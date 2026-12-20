@@ -14,8 +14,8 @@ model Product {
   brand           String
   count           Int      @default(0)
   color           String?
-  price           Int
-  discountedPrice Int?
+  price           BigInt
+  discountedPrice BigInt?
   description     String?
   images          String[]
 
@@ -203,7 +203,7 @@ model Order {
   user   User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   status          OrderStatus @default(PENDING)
-  totalAmount     Int
+  totalAmount     BigInt
   stockReleasedAt DateTime?
   confirmedAt     DateTime?
 
@@ -216,7 +216,7 @@ model Order {
   shippingPlateNumber    String?
   shippingUnitNumber     String?
 
-  shippingCost     Int             @default(0)
+  shippingCost     BigInt          @default(0)
   shippingMethod   String?
   trackingCode     String?
   shippedAt        DateTime?
@@ -253,9 +253,9 @@ model OrderItem {
   productCode String
   title       String
   color       String @default("")
-  unitPrice   Int
+  unitPrice   BigInt
   quantity    Int
-  subtotal    Int
+  subtotal    BigInt
 
   inventoryReturnStatus   InventoryReturnStatus @default(NOT_RETURNED)
   inventoryReturnedAt     DateTime?
