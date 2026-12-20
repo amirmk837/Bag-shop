@@ -22,6 +22,7 @@ import adminAnalyticsRoutes from "./src/routes/adminAnalytics.routes.js";
 import adminPageVisitRoutes from "./src/routes/adminPageVisit.routes.js";
 import siteAnalyticsRoutes from "./src/routes/siteAnalytics.routes.js";
 import feedbackRoutes from "./src/routes/feedback.routes.js";
+import { bigintJson } from "./src/middlewares/bigintJson.middleware.js";
 import { csrfProtection } from "./src/middlewares/csrf.middleware.js";
 import { securityHeaders } from "./src/middlewares/securityHeaders.middleware.js";
 import { requireHttpsInProduction } from "./src/middlewares/https.middleware.js";
@@ -60,6 +61,7 @@ app.use(
 );
 
 app.use(express.json({ limit: "1mb", strict: true }));
+app.use(bigintJson);
 app.use("/api", csrfProtection);
 
 // =========================================
