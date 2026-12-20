@@ -7,7 +7,7 @@ import { reserveStock } from "./stock.service.js";
 
 const MAX_DATABASE_INT = 2147483647;
 
-const getEffectivePrice = (product) => product.discountedPrice ?? product.price;
+const getEffectivePrice = (product) => Number(product.discountedPrice ?? product.price);
 
 const createOrderError = (status, message) => {
   const error = new Error(message);
@@ -182,8 +182,8 @@ export const createCustomerOrderInTransaction = async (
     data: {
       userId: numericUserId,
       status: "PENDING",
-      totalAmount,
-      shippingCost,
+      totalAmount: BigInt(totalAmount),
+      shippingCost: BigInt(shippingCost),
       shippingMethod: shippingMethod.name,
       shippingMethodId: shippingMethod.id,
       shippingRecipientName: address.recipientName,
@@ -200,9 +200,9 @@ export const createCustomerOrderInTransaction = async (
           productCode: item.productCode,
           title: item.title,
           color: item.color,
-          unitPrice: item.unitPrice,
+          unitPrice: BigInt(item.unitPrice),
           quantity: item.quantity,
-          subtotal: item.subtotal,
+          subtotal: BigInt(item.subtotal),
         })),
       },
     },
@@ -487,8 +487,8 @@ export const createProductShippingTestOrder = async (
             data: {
               userId: numericUserId,
               status: "PROCESSING",
-              totalAmount,
-              shippingCost,
+              totalAmount: BigInt(totalAmount),
+              shippingCost: BigInt(shippingCost),
               shippingMethod: shippingMethod.name,
               shippingMethodId: shippingMethod.id,
               shippingRecipientName: address.recipientName,
@@ -505,9 +505,9 @@ export const createProductShippingTestOrder = async (
                   productCode: item.productCode,
                   title: item.title,
                   color: item.color,
-                  unitPrice: item.unitPrice,
+                  unitPrice: BigInt(item.unitPrice),
                   quantity: item.quantity,
-                  subtotal: item.subtotal,
+                  subtotal: BigInt(item.subtotal),
                 })),
               },
             },
