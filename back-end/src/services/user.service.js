@@ -148,12 +148,12 @@ export const getUsers = async ({
       COALESCE(
         MAX(o."totalAmount"),
         0
-      )::int AS "maxOrderAmount",
+      )::bigint AS "maxOrderAmount",
 
       COALESCE(
         SUM(o."totalAmount"),
         0
-      )::int AS "totalSpent",
+      )::bigint AS "totalSpent",
 
       COALESCE((
         SELECT SUM(oi."quantity")

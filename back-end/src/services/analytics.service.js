@@ -161,7 +161,7 @@ export const getAnalyticsReport = async (requestedDays) => {
   ]);
 
   const paidOrders = successfulSales._count._all;
-  const paidRevenue = successfulSales._sum.totalAmount || 0;
+  const paidRevenue = Number(successfulSales._sum.totalAmount || 0n);
   const statusCounts = Object.fromEntries(
     statusGroups.map((group) => [group.status, group._count._all]),
   );

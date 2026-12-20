@@ -41,7 +41,8 @@ const validateShippingMethodId = (shippingMethodId) => {
   return numericId;
 };
 
-const validateRialAmount = (totalAmount) => {
+const validateRialAmount = (storedTotalAmount) => {
+  const totalAmount = Number(storedTotalAmount);
   const amountRial = totalAmount * 10;
 
   if (

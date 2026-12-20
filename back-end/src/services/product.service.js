@@ -193,8 +193,8 @@ const createProduct = async (data) => {
       // با رنگ‌بندی، موجودی کل مجموع موجودی رنگ‌هاست.
       count: hasColors ? sumStocks(stocks) : data.count,
       color: hasColors ? joinColors(stocks) : null,
-      price: data.price,
-      discountedPrice: data.discountedPrice ?? null,
+      price: BigInt(data.price),
+      discountedPrice: data.discountedPrice == null ? null : BigInt(data.discountedPrice),
       description: data.description,
       images: data.images,
 
@@ -232,9 +232,16 @@ const updateProduct = async (productCode, data) => {
     const updateData = {
       ...fields,
 
+      // Prisma BigInt fields are converted only at the database boundary.
+      ...(fields.price !== undefined ? { price: BigInt(fields.price) } : {}),
+      ...(fields.discountedPrice !== undefined
+        ? { discountedPrice: fields.discountedPrice == null ? null : BigInt(fields.discountedPrice) }
+        : {}),
+
       // موقتاً برای سازگاری Frontend قدیمی
       brand: category.name,
     };
+
 
     if (stocks === null) {
       if (count !== undefined) updateData.count = count;
