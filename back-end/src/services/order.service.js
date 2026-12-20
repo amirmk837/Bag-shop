@@ -21,7 +21,7 @@ const parsePositiveInt = (value) => {
 };
 
 const validateAmount = (amount) =>
-  Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_DATABASE_INT;
+  Number.isSafeInteger(amount) && amount > 0;
 
 const orderSelect = {
   id: true,
@@ -57,7 +57,7 @@ export const createCustomerOrderInTransaction = async (
   tx,
   userId,
   shippingMethodId,
-  maxTotalAmount = MAX_DATABASE_INT,
+  maxTotalAmount = Number.MAX_SAFE_INTEGER,
 ) => {
   const numericUserId = parsePositiveInt(userId);
   const numericShippingMethodId = parsePositiveInt(shippingMethodId);
@@ -223,7 +223,7 @@ export const createCustomerOrderInTransaction = async (
 export const createCustomerOrder = async (
   userId,
   shippingMethodId,
-  maxTotalAmount = MAX_DATABASE_INT,
+  maxTotalAmount = Number.MAX_SAFE_INTEGER,
 ) => {
   const numericUserId = parsePositiveInt(userId);
   const numericShippingMethodId = parsePositiveInt(shippingMethodId);
