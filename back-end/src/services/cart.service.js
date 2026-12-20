@@ -49,20 +49,27 @@ const getCartData = (cart) => {
 
   const formattedItems = items.map((item) => {
     const stock = getStockForColor(item.product, item.color);
+    const originalPrice = Number(item.product.price);
+    const discountedPrice = item.product.discountedPrice == null
+      ? null
+      : Number(item.product.discountedPrice);
+    const price = discountedPrice ?? originalPrice;
 
     return {
       id: item.id,
       productCode: item.product.productCode,
       title: item.product.title,
-      price: item.product.discountedPrice ?? item.product.price,
-      originalPrice: item.product.discountedPrice ? item.product.price : null,
-      discountPercent: item.product.discountedPrice ? Math.round((1 - item.product.discountedPrice / item.product.price) * 100) : null,
+      price,
+      originalPrice: discountedPrice !== null ? originalPrice : null,
+      discountPercent: discountedPrice !== null
+        ? Math.round((1 - discountedPrice / originalPrice) * 100)
+        : null,
       images: item.product.images,
       availableQuantity: stock,
       maxQuantity: stock,
       quantity: item.quantity,
       color: item.color,
-      subtotal: (item.product.discountedPrice ?? item.product.price) * item.quantity,
+      subtotal: price * item.quantity,
     };
   });
 
