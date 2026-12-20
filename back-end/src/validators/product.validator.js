@@ -25,8 +25,8 @@ const productFields = z.object({
 
   color: colorSchema,
 
-  price: z.number().int().positive("قیمت باید بیشتر از صفر باشد"),
-  discountedPrice: z.number().int().positive().nullable().optional(),
+  price: z.number().int().refine(Number.isSafeInteger, "قیمت باید عدد صحیح امن باشد").positive("قیمت باید بیشتر از صفر باشد"),
+  discountedPrice: z.number().int().refine(Number.isSafeInteger, "قیمت تخفیف‌خورده باید عدد صحیح امن باشد").positive().nullable().optional(),
 
   description: z.string().nullable().optional(),
 
