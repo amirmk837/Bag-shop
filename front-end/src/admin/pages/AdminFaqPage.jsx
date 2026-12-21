@@ -34,7 +34,10 @@ export default function AdminFaqPage() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const reset = () => {
     setForm(emptyForm);
