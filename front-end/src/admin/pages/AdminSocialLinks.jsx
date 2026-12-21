@@ -47,8 +47,13 @@ const AdminSocialLinks = () => {
 
   useEffect(() => {
     const controller = new AbortController();
-    void loadLinks(controller.signal);
-    return () => controller.abort();
+    const timer = window.setTimeout(() => {
+      void loadLinks(controller.signal);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, []);
 
   const updateDraft = (platform, field, value) => {

@@ -290,6 +290,16 @@ const routes = [
       </ProtectedRoute>
     ),
   },
+  {
+    path: "/admin/administrators",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminAdmins />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
 
   {
     path: "/admin/banners",
