@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import { getAdminFeedbackSummary } from "../../services/feedbackApi";
 import ThemeToggle from "../../components/ThemeToggle";
 import { useAuth } from "../../context/useAuth";
+import { getAdminOrders } from "../../services/adminOrderApi";
 
 const navItems = [
   { label: "داشبورد", to: "/admin" },
   { label: "محصولات", to: "/admin/products" },
   { label: "تخفیف‌ها", to: "/admin/discounts" },
   { label: "بنرها", to: "/admin/banners" },
-  { label: "سفارش‌ها", to: "/admin/orders" },
+  { label: "سفارش‌ها", to: "/admin/orders", badgeKey: "pendingOrders" },
   {
     label: "نظرات و پرسش‌ها",
     to: "/admin/product-comments",
@@ -67,25 +68,34 @@ const AdminLayout = ({ children }) => {
   const { user } = useAuth();
   const visibleNavItems = navItems.filter((item) => user?.role === "ADMIN" || Boolean(NAV_PERMISSION_BY_PATH[item.to] && user?.permissions?.includes(NAV_PERMISSION_BY_PATH[item.to])));
   const isDashboard = location.pathname === "/admin";
+  const canViewOrders = user?.role === "ADMIN" || user?.permissions?.includes("VIEW_ORDERS");
   const [summary, setSummary] = useState({});
 
   useEffect(() => {
     let active = true;
     const loadSummary = async () => {
-      try {
-        const result = await getAdminFeedbackSummary();
-        if (active) setSummary(result || {});
-      } catch {
-        if (active) setSummary({});
-      }
+      const [feedbackResult, ordersResult] = await Promise.allSettled([
+        getAdminFeedbackSummary(),
+        canViewOrders
+          ? getAdminOrders({ page: 1, pageSize: 1, status: "PENDING" })
+          : Promise.resolve(null),
+      ]);
+
+      if (!active) return;
+      const feedback = feedbackResult.status === "fulfilled" ? feedbackResult.value || {} : {};
+      const pendingOrders = ordersResult.status === "fulfilled"
+        ? Number(ordersResult.value?.pagination?.total || 0)
+        : 0;
+      setSummary({ ...feedback, pendingOrders });
     };
-    loadSummary();
+
+    void loadSummary();
     const timer = window.setInterval(loadSummary, 30000);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [canViewOrders]);
 
   const renderBadge = (item) => {
     const count = Number(summary[item.badgeKey] || 0);
