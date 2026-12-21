@@ -2,6 +2,7 @@ import FooterTop from "./FooterTop";
 import FooterAbout from "./FooterAbout";
 import { useSiteSettings } from "../../context/useSiteSettings";
 import FooterTrustBadges from "./FooterTrustBadges";
+import FooterShippingLinks from "./FooterShippingLinks";
 
 const Footer = () => {
   const { siteSettings: site } = useSiteSettings();
@@ -21,6 +22,7 @@ const Footer = () => {
       <div className="container relative mx-auto max-w-7xl">
         <FooterTop />
         <FooterTrustBadges />
+        <FooterShippingLinks />
         <div className="mt-8 sm:mt-10">
           <FooterAbout />
         </div>
