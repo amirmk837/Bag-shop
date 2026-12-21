@@ -64,7 +64,18 @@ export default function AdminBankTransfers() {
     finally { setSaving(false); }
   };
 
-  const editAccount = (account) => {\n    setEditingId(account.id);\n    setForm({ bankName: account.bankName, accountHolder: account.accountHolder, cardNumber: account.cardNumber, sortOrder: String(account.sortOrder ?? 0) });\n    setError(""); setMessage("");\n  };\n\n  const cancelEdit = () => {\n    setEditingId(null);\n    setForm({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });\n  };\n\n  const toggleAccount = async (account) => {
+  const editAccount = (account) => {
+    setEditingId(account.id);
+    setForm({ bankName: account.bankName, accountHolder: account.accountHolder, cardNumber: account.cardNumber, sortOrder: String(account.sortOrder ?? 0) });
+    setError(""); setMessage("");
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setForm({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
+  };
+
+  const toggleAccount = async (account) => {
     setError(""); setMessage("");
     try {
       await request(`/admin/bank-transfers/accounts/${account.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !account.isActive }) });
@@ -106,7 +117,8 @@ export default function AdminBankTransfers() {
           <label className="text-xs text-zinc-400">نام صاحب حساب<input required maxLength={120} value={form.accountHolder} onChange={(e) => setForm({ ...form, accountHolder: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
           <label className="text-xs text-zinc-400">شماره کارت ۱۶ رقمی<input required dir="ltr" inputMode="numeric" pattern="[0-9 -]{16,23}" maxLength={23} value={form.cardNumber} onChange={(e) => setForm({ ...form, cardNumber: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
           <label className="text-xs text-zinc-400">ترتیب نمایش<input type="number" min="0" max="10000" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
-          <button disabled={saving} className="rounded-xl bg-cyan-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2 lg:col-span-4">{saving ? "در حال ذخیره..." : editingId ? "ذخیره تغییرات حساب" : "افزودن حساب بانکی"}</button>\n          {editingId && <button type="button" onClick={cancelEdit} className="rounded-xl border border-zinc-700 px-5 py-3 text-sm text-zinc-300 sm:col-span-2 lg:col-span-4">لغو ویرایش</button>}
+          <button disabled={saving} className="rounded-xl bg-cyan-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2 lg:col-span-4">{saving ? "در حال ذخیره..." : editingId ? "ذخیره تغییرات حساب" : "افزودن حساب بانکی"}</button>
+          {editingId && <button type="button" onClick={cancelEdit} className="rounded-xl border border-zinc-700 px-5 py-3 text-sm text-zinc-300 sm:col-span-2 lg:col-span-4">لغو ویرایش</button>}
         </form>
       </section>
 
