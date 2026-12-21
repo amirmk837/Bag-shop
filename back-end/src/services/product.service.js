@@ -59,13 +59,20 @@ const getProducts = async (filters = {}) => {
   }
 
   if (filters.search) {
-    conditions.push({
-      OR: [
-        { title: { contains: filters.search, mode: "insensitive" } },
-        { productCode: { contains: filters.search, mode: "insensitive" } },
-        { brand: { contains: filters.search, mode: "insensitive" } },
-      ],
-    });
+    const searchField = filters.searchField || "all";
+    if (searchField === "title") {
+      conditions.push({ title: { contains: filters.search, mode: "insensitive" } });
+    } else if (searchField === "brand") {
+      conditions.push({ brand: { contains: filters.search, mode: "insensitive" } });
+    } else {
+      conditions.push({
+        OR: [
+          { title: { contains: filters.search, mode: "insensitive" } },
+          { productCode: { contains: filters.search, mode: "insensitive" } },
+          { brand: { contains: filters.search, mode: "insensitive" } },
+        ],
+      });
+    }
   }
 
   const where = conditions.length ? { AND: conditions } : undefined;
@@ -103,11 +110,17 @@ const getProducts = async (filters = {}) => {
 
     if (filters.search) {
       const searchTerm = `%${filters.search}%`;
-      sqlConditions.push(Prisma.sql`(
-        p."title" ILIKE ${searchTerm}
-        OR p."productCode" ILIKE ${searchTerm}
-        OR p."brand" ILIKE ${searchTerm}
-      )`);
+      if (filters.searchField === "title") {
+        sqlConditions.push(Prisma.sql`p."title" ILIKE ${searchTerm}`);
+      } else if (filters.searchField === "brand") {
+        sqlConditions.push(Prisma.sql`p."brand" ILIKE ${searchTerm}`);
+      } else {
+        sqlConditions.push(Prisma.sql`(
+          p."title" ILIKE ${searchTerm}
+          OR p."productCode" ILIKE ${searchTerm}
+          OR p."brand" ILIKE ${searchTerm}
+        )`);
+      }
     }
 
     const sortExpression =
