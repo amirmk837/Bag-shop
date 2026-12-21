@@ -71,7 +71,7 @@ const TopBar = () => {
 
         <Link
           to="/"
-          aria-label={`صفحه اصلی ${site?.storeName || "فروشگاه کاظمی"}`}
+          aria-label={`صفحه اصلی ${site?.storeName || "Persoona"}`}
           className="
             absolute left-1/2 top-1/2 flex -translate-x-1/2
             -translate-y-1/2 items-center gap-2 rounded-xl p-1
@@ -87,7 +87,7 @@ const TopBar = () => {
           />
           <span className="hidden min-w-0 text-right sm:block">
             <span className="block whitespace-nowrap text-sm font-bold text-white md:text-base">
-              {site?.storeName || "فروشگاه کاظمی"}
+              {site?.storeName || "Persoona"}
             </span>
             {site?.headerText && (
               <span className="mt-0.5 block max-w-56 truncate text-[10px] text-zinc-400 md:text-xs">
