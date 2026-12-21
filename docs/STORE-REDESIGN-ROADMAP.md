@@ -4,10 +4,10 @@
 
 - مخزن: `amirmk837/Bag-shop`
 - شاخه شروع: `feature/store-redesign`
-- شاخه بسته اصلاحات فعلی: `feature/persoona-quality-overhaul`
-- شاخه پایه فعلی: `feature/product-feedback-and-support`
-- آخرین به‌روزرسانی: 2026-12-21
-- وضعیت کلی: **بسته تخفیف در حال اجراست؛ F01 تا F05 پیاده‌سازی اولیه شده‌اند و منتظر تست محلی/بازبینی نهایی هستند.**
+- شاخه بسته اصلاحات فعلی: `feature/persoona-completion-pass`
+- شاخه مقصد PR: `feature/store-redesign` (PR #22؛ باز و Draft، ادغام‌نشده)
+- آخرین به‌روزرسانی: 2026-12-22
+- وضعیت کلی: **پیاده‌سازی بخش عمده بک‌لاگ ۳۶‌موردی در شاخه تکمیل انجام شده است؛ CI آخرین commit موفق است (frontend/backend، شامل lint، build، Prisma validation و تست‌های بک‌اند). وضعیت [~] هر مورد تا تکمیل تست دستی و معیار پذیرش آن حفظ می‌شود. هیچ migration یا deploy تولید اجرا نشده است.**
 - اصل تغییرات دیتابیس: فقط migration افزایشی؛ ممنوعیت `migrate reset` و `db push`.
 - اصل تحویل: کد، migration، تست خودکار، تست دستی و بررسی امنیتی باید همگی مشخص باشند.
 
