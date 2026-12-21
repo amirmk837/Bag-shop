@@ -27,7 +27,7 @@ export const updateBankTransferSettings = async (input, adminId) => {
   const id = positiveId(adminId);
   const reviewHoursText = typeof input?.reviewHoursText === "string" ? input.reviewHoursText.trim() : "";
   if (!id) throw fail(401, "شناسه مدیر معتبر نیست.");
-  if (!reviewHoursText || reviewHoursText.length > 240) {
+  if (reviewHoursText.length < 5 || reviewHoursText.length > 240) {
     throw fail(400, "متن ساعات بررسی رسیدها الزامی و حداکثر ۲۴۰ نویسه است.");
   }
   return prisma.bankTransferSettings.upsert({
