@@ -156,6 +156,20 @@ const ProductInfoes = () => {
             <ProductDetails product={product} />
           </div>
         </div>
+        {Array.isArray(product.specifications) && product.specifications.some((item) => item?.name && item?.value) && (
+          <section className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:rounded-3xl sm:p-7">
+            <h2 className="text-xl font-bold text-white">مشخصات محصول</h2>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              {product.specifications.filter((item) => item?.name && item?.value).map((item, index) => (
+                <div key={index} className="flex min-w-0 items-start justify-between gap-4 rounded-xl border border-white/5 bg-white/[0.025] px-4 py-3">
+                  <dt className="text-sm text-zinc-400">{item.name}</dt>
+                  <dd className="break-words text-left text-sm font-semibold text-zinc-100">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+        
         <ProductComments key={product.productCode ?? product.id} productCode={product.productCode ?? product.id} />
       </div>
     </div>
