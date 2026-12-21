@@ -41,4 +41,4 @@ Do not make broad image, caching, or code-splitting changes until the report ide
 
 ## Current status
 
-F36 remains in progress. No Lighthouse run was available from the repository CI environment for the live site during this implementation pass. No production deployment or configuration change was made.
+F36 remains in progress. A Lighthouse run against the live site was not executed during this implementation pass; the current CI workflow validates build and tests only. No production deployment or configuration change was made.
