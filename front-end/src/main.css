@@ -1,7 +1,6 @@
 /* Vazirmatn is licensed under SIL Open Font License 1.1.
    The CDN request exposes the visitor's network metadata to jsDelivr.
    Keep system fallbacks so text remains readable if the CDN is unavailable. */
-@import url("https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css");
 @import "tailwindcss";
 
 /* =========================================
