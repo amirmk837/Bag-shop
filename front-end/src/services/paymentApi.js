@@ -108,3 +108,8 @@ export const submitBankTransferReceipt = async (paymentId, receipt, note = "") =
   if (!response.ok) throw new Error(data?.message || "ثبت رسید پرداخت ناموفق بود.");
   return data?.data;
 };
+
+export const getBankTransferSettings = async () => {
+  const result = await request("/bank-transfers/settings");
+  return typeof result?.data?.reviewHoursText === "string" ? result.data.reviewHoursText : "رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.";
+};
