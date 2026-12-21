@@ -20,18 +20,16 @@ const Footer = () => {
       "
     >
       <div className="container relative mx-auto max-w-7xl">
-        <FooterTop />
-        <FooterTrustBadges />
-        <FooterShippingLinks />
-        <div className="mt-8 sm:mt-10">
-          <FooterAbout />
-        </div>
-        <div className="mt-8 border-t border-white/10 pt-5 text-center">
+        <FooterTop showContact={site?.showFooterContact !== false} showSocial={site?.showFooterSocialLinks !== false} />
+        {site?.showFooterTrustBadges !== false && <FooterTrustBadges />}
+        {site?.showFooterShippingLinks !== false && <FooterShippingLinks />}
+        {site?.showFooterAboutLinks !== false && <div className="mt-8 sm:mt-10"><FooterAbout /></div>}
+        {site?.showFooterCaption !== false && <div className="mt-8 border-t border-white/10 pt-5 text-center">
           <p className="text-xs text-zinc-500 sm:text-sm">
             {site?.footerCaption ||
               `© ${site?.storeName || "Persoona"} — تمامی حقوق محفوظ است.`}
           </p>
-        </div>
+        </div>}
       </div>
     </footer>
   );
