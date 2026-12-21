@@ -157,7 +157,8 @@ export default function Checkout() {
     !placingOrder &&
     !cartLoading &&
     !cartLoadError &&
-    cartItems.length > 0 &&\n    !transferSession;
+    cartItems.length > 0 &&
+    !transferSession;
 
   const loadAddress = useCallback(async () => {
     setAddressLoading(true);
