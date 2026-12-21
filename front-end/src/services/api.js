@@ -33,7 +33,7 @@ const invalidateReadCache = (path) => {
 const request = async (path, options = {}) => {
   const method = (options.method || "GET").toUpperCase();
   const cacheable =
-    method === "GET" && /^\\/(products|categories)(\\?|$)/.test(path);
+    method === "GET" && /^\/(products|categories)(\?|$)/.test(path);
   const acceptHeader =
     options.headers?.Accept || options.headers?.accept || "";
   const requestKey = `${path}::${options.credentials || "same-origin"}::${acceptHeader}`;

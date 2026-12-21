@@ -18,7 +18,7 @@ const Content = () => {
           <div className="max-w-2xl">
             <div className="store-eyebrow mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/[0.07] px-3 py-1.5 text-[10px] font-extrabold tracking-[.16em] text-cyan-200 sm:text-[11px]">
               <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_12px_rgba(103,232,249,.8)]" />
-              KAZEMI STORE
+              PERSOONA
             </div>
             <h1 className="text-2xl font-black leading-[1.5] tracking-tight text-white sm:text-3xl lg:text-4xl">
               انتخابی مطمئن برای <span className="theme-brand-gradient bg-gradient-to-l from-cyan-200 via-sky-300 to-violet-300 bg-clip-text text-transparent">سبک زندگی شما</span>

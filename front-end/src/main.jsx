@@ -5,7 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import { SiteSettingsProvider } from "./context/SiteSettingsContext";
 import { ThemeProvider } from "./context/ThemeContext";
-import "../public/main.css";
+import "./main.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <ThemeProvider>

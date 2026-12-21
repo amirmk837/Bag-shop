@@ -4,13 +4,13 @@ const SETTINGS_ID = 1;
 
 const DEFAULTS = {
   id: SETTINGS_ID,
-  storeName: "فروشگاه کاظمی",
+  storeName: "Persoona",
   logoUrl: null,
   footerLogoUrl: null,
   phone: "",
   headerText: "",
   footerAbout: "",
-  footerCaption: "© فروشگاه کاظمی — تمامی حقوق محفوظ است.",
+  footerCaption: "© Persoona — تمامی حقوق محفوظ است.",
   showPopularShowcase: true,
   showDiscountShowcase: true,
 };

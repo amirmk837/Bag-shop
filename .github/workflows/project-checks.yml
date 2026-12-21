@@ -2,9 +2,10 @@ name: Project checks
 
 on:
   push:
-    branches: [main, feature/store-redesign]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul]
   pull_request:
-    branches: [main]
+    branches: [main, feature/store-redesign]
+  workflow_dispatch:
 
 jobs:
   frontend:

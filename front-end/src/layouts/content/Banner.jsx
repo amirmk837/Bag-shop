@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiSettings, FiChevronLeft, FiChevronRight } from "react-icons/fi";
 import { getActiveBanners } from "../../services/bannerApi";
@@ -15,6 +15,10 @@ const Banner = () => {
   const [isFocused, setIsFocused] = useState(false);
   const [documentVisible, setDocumentVisible] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [slideDirection, setSlideDirection] = useState(1);
+  const [transitionPhase, setTransitionPhase] = useState("idle");
+  const pointerStart = useRef(null);
+  const dragged = useRef(false);
 
   const { user } = useAuth();
 
@@ -76,8 +80,10 @@ const Banner = () => {
     }
 
     const timer = window.setTimeout(() => {
+      setSlideDirection(1);
       setPreviousIndex(activeIndex);
       setActiveIndex((current) => (current + 1) % banners.length);
+      setTransitionPhase("entering");
     }, SLIDE_INTERVAL);
 
     return () => window.clearTimeout(timer);
@@ -109,20 +115,47 @@ const Banner = () => {
     image.src = nextImageUrl;
   }, [activeIndex, banners]);
 
-  const changeSlide = (nextIndex) => {
+  useEffect(() => {
+    if (transitionPhase !== "entering") return undefined;
+    const frame = window.requestAnimationFrame(() => setTransitionPhase("settled"));
+    return () => window.cancelAnimationFrame(frame);
+  }, [transitionPhase, activeIndex]);
+
+  const changeSlide = (nextIndex, direction = nextIndex > activeIndex ? 1 : -1) => {
     if (banners.length < 2 || nextIndex === activeIndex) return;
 
+    setSlideDirection(direction);
     setPreviousIndex(activeIndex);
     setActiveIndex(nextIndex);
+    setTransitionPhase("entering");
   };
 
   const showPrevious = () => {
-    changeSlide((activeIndex - 1 + banners.length) % banners.length);
+    changeSlide((activeIndex - 1 + banners.length) % banners.length, -1);
   };
 
   const showNext = () => {
-    changeSlide((activeIndex + 1) % banners.length);
+    changeSlide((activeIndex + 1) % banners.length, 1);
   };
+
+  const handlePointerDown = (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointerStart.current = { x: event.clientX, y: event.clientY };
+    dragged.current = false;
+  };
+
+  const handlePointerUp = (event) => {
+    if (!pointerStart.current) return;
+    const deltaX = event.clientX - pointerStart.current.x;
+    const deltaY = event.clientY - pointerStart.current.y;
+    pointerStart.current = null;
+    if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
+    dragged.current = true;
+    if (deltaX < 0) showNext();
+    else showPrevious();
+  };
+
+  const handlePointerCancel = () => { pointerStart.current = null; };
 
   const handleImageError = (bannerId) => {
     setBanners((current) => current.filter((banner) => banner.id !== bannerId));
@@ -144,7 +177,7 @@ const Banner = () => {
 
         <img
           src={banner?.desktopImageUrl || imageUrl}
-          alt={banner?.name || "بنر فروشگاه کاظمی"}
+          alt={banner?.name || "بنر فروشگاه پرسونـا"}
           decoding="async"
           loading={isCurrent ? "eager" : "lazy"}
           fetchPriority={isCurrent ? "high" : "low"}
@@ -202,6 +235,16 @@ const Banner = () => {
   return (
     <section
       className="relative isolate w-full overflow-hidden py-3 sm:py-5 lg:py-7"
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onClickCapture={(event) => {
+        if (dragged.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          dragged.current = false;
+        }
+      }}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onFocusCapture={() => setIsFocused(true)}
@@ -236,7 +279,7 @@ const Banner = () => {
             dir="ltr"
             role="region"
             aria-roledescription="carousel"
-            aria-label="بنرهای فروشگاه کاظمی"
+            aria-label="بنرهای فروشگاه پرسونـا"
             className="
               theme-dark-overlay group relative aspect-[16/10] w-full
               overflow-hidden rounded-[1.75rem]
@@ -277,19 +320,21 @@ const Banner = () => {
                   onTransitionEnd={(event) => {
                     if (event.target === event.currentTarget && isPrevious) {
                       setPreviousIndex(null);
+                      setTransitionPhase("idle");
                     }
                   }}
                   aria-hidden={!isCurrent}
                   className={`
                     absolute inset-0
-                    transition-opacity duration-1000 ease-in-out
+                    transition-[transform,opacity] duration-700 ease-[cubic-bezier(.22,.75,.25,1)]
                     motion-reduce:transition-none
-                    ${
-                      isCurrent
-                        ? "z-[1] opacity-100"
-                        : "pointer-events-none z-0 opacity-0"
-                    }
+                    ${isCurrent ? "z-[1] opacity-100" : "pointer-events-none z-0 opacity-100"}
                   `}
+                  style={{
+                    transform: isCurrent
+                      ? transitionPhase === "entering" ? `translateX(${slideDirection * 100}%)` : "translateX(0)"
+                      : transitionPhase === "settled" ? `translateX(${slideDirection * -100}%)` : "translateX(0)",
+                  }}
                 >
                   {renderBannerImage(banner, index)}
                 </div>

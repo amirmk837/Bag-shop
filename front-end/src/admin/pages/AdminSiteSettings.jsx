@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getSiteSettings, saveSiteSettings } from "../../services/siteSettingsApi";
 import { useSiteSettings } from "../../context/useSiteSettings";
 
-const initial = { storeName: "فروشگاه کاظمی", phone: "", headerText: "", footerAbout: "", footerCaption: "", showPopularShowcase: true, showDiscountShowcase: true, logoUrl: "", footerLogoUrl: "", logoFile: null, footerLogoFile: null };
+const initial = { storeName: "Persoona", phone: "", headerText: "", footerAbout: "", footerCaption: "", showPopularShowcase: true, showDiscountShowcase: true, logoUrl: "", footerLogoUrl: "", logoFile: null, footerLogoFile: null };
 
 function TextField({ label, name, value, onChange, multiline = false, maxLength = 180 }) {
   const common = "w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-3 text-white outline-none focus:border-cyan-500";
