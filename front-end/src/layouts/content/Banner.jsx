@@ -144,7 +144,7 @@ const Banner = () => {
 
         <img
           src={banner?.desktopImageUrl || imageUrl}
-          alt={banner?.name || "بنر فروشگاه کاظمی"}
+          alt={banner?.name || "بنر فروشگاه پرسونـا"}
           decoding="async"
           loading={isCurrent ? "eager" : "lazy"}
           fetchPriority={isCurrent ? "high" : "low"}
@@ -236,7 +236,7 @@ const Banner = () => {
             dir="ltr"
             role="region"
             aria-roledescription="carousel"
-            aria-label="بنرهای فروشگاه کاظمی"
+            aria-label="بنرهای فروشگاه پرسونـا"
             className="
               theme-dark-overlay group relative aspect-[16/10] w-full
               overflow-hidden rounded-[1.75rem]
