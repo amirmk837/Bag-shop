@@ -187,7 +187,8 @@ export default function AdminShippingMethods() {
         <input
           className="rounded-lg border border-white/15 bg-zinc-800 p-3 sm:col-span-2"
           placeholder="آدرس رهگیری HTTPS؛ برای جای کد از {trackingCode} استفاده کن"
-          type="url"
+          type="text"
+          inputMode="url"
           maxLength={2048}
           value={form.trackingUrl}
           onChange={(e) => setForm({ ...form, trackingUrl: e.target.value })}
