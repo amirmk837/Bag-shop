@@ -76,19 +76,19 @@ export const startBankTransferOrder = async (userId, shippingMethodId) => {
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
     const rejectedTransfer = await tx.payment.findFirst({
       where: { provider: "BANK_TRANSFER", status: "REJECTED", order: { userId: uid, status: "PENDING", archivedAt: null } },
-      select: { id: true, orderId: true, amountRial: true, order: { select: { totalAmount: true } } },
+      select: { id: true, orderId: true, bankTransferAccountId: true, bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true, bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     if (rejectedTransfer) {
-      return { paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId, amountToman: Number(rejectedTransfer.order.totalAmount), accountId: accounts[0].id, resubmission: true };
+      return { paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId, amountToman: Number(rejectedTransfer.order.totalAmount), accountId: rejectedTransfer.bankTransferAccountId, bankName: rejectedTransfer.bankTransferBankNameSnapshot, accountHolder: rejectedTransfer.bankTransferAccountHolderSnapshot, cardNumber: rejectedTransfer.bankTransferCardNumberSnapshot, resubmission: true };
     }
     const existingTransfer = await tx.payment.findFirst({
       where: { provider: "BANK_TRANSFER", status: "CREATED", order: { userId: uid, status: "PENDING", archivedAt: null } },
-      select: { id: true, orderId: true, order: { select: { totalAmount: true } } },
+      select: { id: true, orderId: true, bankTransferAccountId: true, bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true, bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     if (existingTransfer) {
-      return { paymentId: existingTransfer.id, orderId: existingTransfer.orderId, amountToman: Number(existingTransfer.order.totalAmount), accountId: accounts[0].id, resubmission: true };
+      return { paymentId: existingTransfer.id, orderId: existingTransfer.orderId, amountToman: Number(existingTransfer.order.totalAmount), accountId: existingTransfer.bankTransferAccountId, bankName: existingTransfer.bankTransferBankNameSnapshot, accountHolder: existingTransfer.bankTransferAccountHolderSnapshot, cardNumber: existingTransfer.bankTransferCardNumberSnapshot, resubmission: true };
     }
     const pending = await tx.payment.findFirst({
       where: { status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] }, order: { userId: uid, status: "PENDING" } },
@@ -102,14 +102,14 @@ export const startBankTransferOrder = async (userId, shippingMethodId) => {
       throw fail(400, "مبلغ سفارش برای پرداخت معتبر نیست.");
     }
     const payment = await tx.payment.create({
-      data: { orderId: order.id, provider: "BANK_TRANSFER", status: "CREATED", amountRial },
+      data: { orderId: order.id, provider: "BANK_TRANSFER", status: "CREATED", amountRial, bankTransferAccountId: accounts[0].id, bankTransferBankNameSnapshot: accounts[0].bankName, bankTransferAccountHolderSnapshot: accounts[0].accountHolder, bankTransferCardNumberSnapshot: accounts[0].cardNumber },
       select: { id: true, orderId: true, amountRial: true },
     });
-    return { paymentId: payment.id, orderId: order.id, amountToman: amount, accountId: accounts[0].id };
+    return { paymentId: payment.id, orderId: order.id, amountToman: amount, accountId: accounts[0].id, bankName: accounts[0].bankName, accountHolder: accounts[0].accountHolder, cardNumber: accounts[0].cardNumber };
   }, { isolationLevel: "Serializable" });
 };
 
-export const submitBankTransferReceipt = async (userId, paymentId, file, note = "", accountId) => {
+export const submitBankTransferReceipt = async (userId, paymentId, file, note = "") => {
   const uid = positiveId(userId), pid = positiveId(paymentId);
   if (!uid || !pid) throw fail(400, "شناسه پرداخت معتبر نیست.");
   if (!file?.filename || !file?.path || !Number.isSafeInteger(file.size) || file.size < 1) throw fail(400, "تصویر رسید معتبر ارسال نشده است.");
@@ -128,15 +128,14 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
         throw fail(409, "برای این پرداخت امکان ثبت یا ارسال مجدد رسید وجود ندارد.");
       }
       previousReceiptStorageKey = payment.bankTransferSubmission?.receiptStorageKey || null;
-      const selectedAccountId = positiveId(accountId);
-      if (!selectedAccountId) throw fail(400, "حساب مقصد انتخاب‌شده معتبر نیست.");
-      const account = await tx.bankTransferAccount.findFirst({ where: { id: selectedAccountId, isActive: true } });
-      if (!account) throw fail(400, "حساب مقصد انتخاب‌شده دیگر فعال نیست؛ صفحه را تازه‌سازی کنید.");
+      if (!payment.bankTransferBankNameSnapshot || !payment.bankTransferAccountHolderSnapshot || !payment.bankTransferCardNumberSnapshot) {
+        throw fail(409, "اطلاعات حساب مقصد برای این پرداخت ثبت نشده است؛ با پشتیبانی تماس بگیرید.");
+      }
       const receiptBuffer = await fs.readFile(file.path);
       const sha256 = crypto.createHash("sha256").update(receiptBuffer).digest("hex");
       const submissionData = {
-        accountId: account.id, bankNameSnapshot: account.bankName,
-        accountHolderSnapshot: account.accountHolder, cardNumberSnapshot: account.cardNumber,
+        accountId: payment.bankTransferAccountId, bankNameSnapshot: payment.bankTransferBankNameSnapshot,
+        accountHolderSnapshot: payment.bankTransferAccountHolderSnapshot, cardNumberSnapshot: payment.bankTransferCardNumberSnapshot,
         receiptStorageKey: file.filename, receiptMimeType: file.mimetype, receiptSize: file.size,
         receiptSha256: sha256, customerNote: customerNote || null,
         status: "PENDING", rejectionReason: null, reviewedById: null, reviewedAt: null,
