@@ -18,7 +18,7 @@ import {
   getAddress,
   saveAddress,
 } from "../services/addressApi";
-import { getBankTransferAccounts, startBankTransfer, startPayment, submitBankTransferReceipt } from "../services/paymentApi";
+import { getBankTransferAccounts, getBankTransferSettings, startBankTransfer, startPayment, submitBankTransferReceipt } from "../services/paymentApi";
 import BackPage from "../components/BackPage";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -119,6 +119,7 @@ export default function Checkout() {
   const [bankAccounts, setBankAccounts] = useState([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
+  const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [transferSession, setTransferSession] = useState(null);
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptNote, setReceiptNote] = useState("");
@@ -272,9 +273,15 @@ export default function Checkout() {
 
       loadAddress();
       loadShippingMethods();
-      getBankTransferAccounts()
-        .then((items) => { if (!cancelled) { setBankAccounts(items); setSelectedBankAccountId(items[0] ? String(items[0].id) : ""); } })
-        .catch((err) => { if (!cancelled) setError(getErrorMessage(err, "دریافت حساب‌های مقصد ناموفق بود.")); })
+      Promise.all([getBankTransferAccounts(), getBankTransferSettings()])
+        .then(([items, hours]) => {
+          if (!cancelled) {
+            setBankAccounts(items);
+            setSelectedBankAccountId(items[0] ? String(items[0].id) : "");
+            setReviewHoursText(hours);
+          }
+        })
+        .catch((err) => { if (!cancelled) setError(getErrorMessage(err, "دریافت تنظیمات کارت‌به‌کارت ناموفق بود.")); })
         .finally(() => { if (!cancelled) setBankAccountsLoading(false); });
 
       if (!cartInitialized && !cartRequestLoading && refreshCart) {
@@ -886,7 +893,7 @@ export default function Checkout() {
             {transferSession && (
               <section className="rounded-3xl border border-cyan-800/60 bg-zinc-900 p-5 sm:p-7">
                 <SectionHeading icon={<FiCreditCard size={21} />} title="اطلاعات واریز سفارش" description={`شماره سفارش: ${Number(transferSession.orderId).toLocaleString("fa-IR")}`} />
-                <p className="mb-4 text-xs leading-6 text-zinc-400">ثبت سفارش و ارسال رسید در تمام ساعات شبانه‌روز امکان‌پذیر است؛ بررسی رسید پس از ثبت توسط مدیریت انجام می‌شود.</p>
+                <p className="mb-4 text-xs leading-6 text-zinc-400">ثبت سفارش و ارسال رسید در تمام ساعات شبانه‌روز امکان‌پذیر است؛ {reviewHoursText}</p>
                 <div className="rounded-2xl border border-zinc-700 bg-zinc-950 p-4">
                   <p className="text-xs text-zinc-400">مبلغ قابل واریز</p>
                   <p className="mt-2 text-2xl font-black text-white">{formatPrice(transferSession.amountToman)}</p>
