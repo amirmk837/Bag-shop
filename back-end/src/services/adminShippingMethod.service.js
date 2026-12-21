@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { validateTrackingUrl } from "../validators/trackingUrl.validator.js";
 
 const createError = (status, message) =>
   Object.assign(new Error(message), { status });
@@ -28,19 +29,6 @@ const validatePrice = (value) => {
   }
 
   return value;
-};
-
-const validateTrackingUrl = (value) => {
-  if (value === undefined || value === null || value === "") return null;
-  if (typeof value !== "string" || value.trim().length > 2048) throw createError(400, "آدرس رهگیری معتبر نیست.");
-  const normalized = value.trim();
-  try {
-    const parsed = new URL(normalized.replaceAll("{trackingCode}", "TRACKING-CODE"));
-    if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) throw new Error("Invalid URL");
-  } catch {
-    throw createError(400, "آدرس رهگیری باید URL معتبر HTTPS باشد؛ برای کد رهگیری از {trackingCode} استفاده کنید.");
-  }
-  return normalized;
 };
 
 const validateDescription = (value) => {
