@@ -113,6 +113,8 @@ model User {
   returnedOrderItems            OrderItem[]            @relation("OrderItemInventoryReturnedBy")
   createdInventoryReturnIssues  InventoryReturnIssue[] @relation("InventoryIssueCreatedBy")
   resolvedInventoryReturnIssues InventoryReturnIssue[] @relation("InventoryIssueResolvedBy")
+  createdBankTransferAccounts BankTransferAccount[] @relation("BankTransferAccountCreatedBy")
+  reviewedBankTransfers BankTransferSubmission[] @relation("BankTransferReviewedBy")
 
   siteVisitEvents        SiteVisitEvent[]
   productComments        ProductComment[]
@@ -349,7 +351,9 @@ enum PaymentStatus {
   CREATED
   REQUESTING
   REQUESTED
+  UNDER_REVIEW
   PAID
+  REJECTED
   FAILED
   CANCELLED
 }
@@ -375,8 +379,56 @@ model Payment {
   updatedAt  DateTime  @updatedAt
 
   merchantIdSnapshot String?
+  bankTransferSubmission BankTransferSubmission?
 
   @@index([orderId, status])
+}
+
+model BankTransferAccount {
+  id            Int      @id @default(autoincrement())
+  bankName      String   @db.VarChar(80)
+  accountHolder String   @db.VarChar(120)
+  cardNumber    String   @db.VarChar(19)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdById   Int?
+  createdBy     User?    @relation("BankTransferAccountCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  submissions  BankTransferSubmission[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model BankTransferSubmission {
+  id                   Int      @id @default(autoincrement())
+  paymentId            Int      @unique
+  payment              Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  accountId            Int?
+  account              BankTransferAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  bankNameSnapshot     String   @db.VarChar(80)
+  accountHolderSnapshot String  @db.VarChar(120)
+  cardNumberSnapshot   String   @db.VarChar(19)
+  receiptStorageKey    String   @unique @db.VarChar(180)
+  receiptMimeType      String   @db.VarChar(40)
+  receiptSize          Int
+  receiptSha256        String   @db.Char(64)
+  status               BankTransferReviewStatus @default(PENDING)
+  customerNote         String?  @db.VarChar(500)
+  rejectionReason      String?  @db.VarChar(500)
+  reviewedById         Int?
+  reviewedBy           User?    @relation("BankTransferReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt           DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+enum BankTransferReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 model ShippingMethod {
@@ -403,6 +455,9 @@ enum AdminAuditAction {
   ORDER_INVENTORY_RETURN_ISSUE_RESOLVED
   PAYMENT_RECONCILIATION
   PAYMENT_EXPIRED_UNSENT
+  BANK_TRANSFER_SUBMITTED
+  BANK_TRANSFER_APPROVED
+  BANK_TRANSFER_REJECTED
   ORDER_STATUS_CHANGED
   ORDER_SHIPPING_UPDATED
   ORDER_DELETED
