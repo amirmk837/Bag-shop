@@ -53,7 +53,7 @@ const FooterTop = () => {
 
         setSocialLinks(
           links
-            .filter((item) => item.isActive !== false && typeof item.url === "string" && item.url.trim() !== "")
+            .filter((item) => item.isActive !== false && typeof item.url === "string" && /^https?:\/\//i.test(item.url.trim()))
             .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)),
         );
       } catch (error) {
@@ -69,16 +69,16 @@ const FooterTop = () => {
     <div className="grid grid-cols-1 items-center gap-8 sm:grid-cols-2 lg:grid-cols-3">
       <a
         href="/"
-        aria-label={`صفحه اصلی ${site?.storeName || "فروشگاه کاظمی"}`}
+        aria-label={`صفحه اصلی ${site?.storeName || "Persoona"}`}
         className="group flex items-center justify-center gap-3 sm:justify-start"
       >
         <img
           src={site?.footerLogoUrl ? `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "")}${site.footerLogoUrl}` : "/images/icon.png"}
-          alt={`لوگوی ${site?.storeName || "فروشگاه کاظمی"}`}
+          alt={`لوگوی ${site?.storeName || "Persoona"}`}
           className="h-12 w-auto object-contain transition-transform duration-300 group-hover:scale-105 sm:h-14"
         />
         <div>
-          <p className="text-lg font-black text-white sm:text-xl">{site?.storeName || "فروشگاه کاظمی"}</p>
+          <p className="text-lg font-black text-white sm:text-xl">{site?.storeName || "Persoona"}</p>
           <p className="mt-1 text-xs text-zinc-400">{site?.headerText || "همراه انتخاب بهتر شما"}</p>
         </div>
       </a>

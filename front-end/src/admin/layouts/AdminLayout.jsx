@@ -106,7 +106,7 @@ const AdminLayout = ({ children }) => {
           <div className="flex min-w-0 items-center gap-2">
             <img
               src="/images/brand-logo.svg"
-              alt="لوگوی فروشگاه کاظمی"
+              alt="لوگوی Persoona"
               className="h-9 w-9 shrink-0 object-contain"
             />
             <div className="min-w-0">
@@ -114,7 +114,7 @@ const AdminLayout = ({ children }) => {
                 پنل مدیریت
               </h1>
               <p className="hidden text-[10px] text-zinc-500 sm:block">
-                فروشگاه کاظمی
+                Persoona
               </p>
             </div>
             {!isDashboard && <BackPage fallback="/admin" />}

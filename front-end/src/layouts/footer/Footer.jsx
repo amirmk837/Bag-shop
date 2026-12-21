@@ -27,7 +27,7 @@ const Footer = () => {
         <div className="mt-8 border-t border-white/10 pt-5 text-center">
           <p className="text-xs text-zinc-500 sm:text-sm">
             {site?.footerCaption ||
-              `© ${site?.storeName || "فروشگاه کاظمی"} — تمامی حقوق محفوظ است.`}
+              `© ${site?.storeName || "Persoona"} — تمامی حقوق محفوظ است.`}
           </p>
         </div>
       </div>

@@ -434,7 +434,7 @@ model AdminAuditLog {
 
 model SiteSettings {
   id                   Int     @id @default(1)
-  storeName            String  @default("فروشگاه کاظمی")
+  storeName            String  @default("Persoona")
   logoUrl              String?
   footerLogoUrl        String?
   phone                String?
