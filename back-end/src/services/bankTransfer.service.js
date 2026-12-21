@@ -77,6 +77,14 @@ export const startBankTransferOrder = async (userId, shippingMethodId) => {
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
+    const rejectedTransfer = await tx.payment.findFirst({
+      where: { provider: "BANK_TRANSFER", status: "REJECTED", order: { userId: uid, status: "PENDING", archivedAt: null } },
+      select: { id: true, orderId: true, amountRial: true, order: { select: { totalAmount: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    if (rejectedTransfer) {
+      return { paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId, amountToman: Number(rejectedTransfer.order.totalAmount), resubmission: true };
+    }
     const pending = await tx.payment.findFirst({
       where: { status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] }, order: { userId: uid, status: "PENDING" } },
       select: { orderId: true },
