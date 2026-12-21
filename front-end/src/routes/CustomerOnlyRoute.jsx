@@ -16,7 +16,7 @@ const CustomerOnlyRoute = ({ children, allowGuest = false }) => {
     );
   }
 
-  if (user?.role === "ADMIN") {
+  if (["ADMIN", "ADMIN_STAFF"].includes(user?.role)) {
     return <Navigate to="/admin" replace />;
   }
 

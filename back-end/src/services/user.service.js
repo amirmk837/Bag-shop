@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { arePermissionsEqual, hasAuthStateChanged } from "../utils/authState.js";
 // =========================================
 // CONSTANTS
 // =========================================
@@ -499,6 +500,21 @@ export const updateUser = async ({
 
     if (isLosingAdminStatus) await ensureAnotherActiveAdmin(tx);
 
+    const beforeState = {
+      role: existingUser.role,
+      permissions: existingUser.permissions,
+      isActive: existingUser.isActive,
+    };
+    const proposedState = {
+      role: nextRole,
+      permissions: nextPermissions,
+      isActive: nextIsActive,
+    };
+
+    if (!hasAuthStateChanged(beforeState, proposedState)) {
+      return tx.user.findUnique({ where: { id: targetId }, select: USER_SELECT });
+    }
+
     const updatedUser = await tx.user.update({
       where: { id: targetId },
       data: {
@@ -506,15 +522,11 @@ export const updateUser = async ({
         permissions: nextPermissions,
         isActive: nextIsActive,
         deletedAt: nextIsActive ? null : existingUser.deletedAt || new Date(),
+        tokenVersion: { increment: 1 },
       },
       select: USER_SELECT,
     });
 
-    const beforeState = {
-      role: existingUser.role,
-      permissions: existingUser.permissions,
-      isActive: existingUser.isActive,
-    };
     const afterState = {
       role: updatedUser.role,
       permissions: updatedUser.permissions,
@@ -543,7 +555,7 @@ export const updateUser = async ({
 
     if (
       isAdminAccount &&
-      JSON.stringify(existingUser.permissions) !== JSON.stringify(updatedUser.permissions)
+      !arePermissionsEqual(existingUser.permissions, updatedUser.permissions)
     ) {
       auditEvents.push({
         action: "ADMIN_PERMISSIONS_CHANGED",
