@@ -118,21 +118,18 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
         orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
       });
       if (!account) throw fail(503, "حساب مقصد فعالی برای کارت‌به‌کارت وجود ندارد.");
-      const sha256 = await new Promise((resolve, reject) => {
-        const hash = crypto.createHash("sha256");
-        const stream = requireStream(file.path);
-        stream.on("data", (chunk) => hash.update(chunk));
-        stream.on("error", reject);
-        stream.on("end", () => resolve(hash.digest("hex")));
-      });
-      const submission = await tx.bankTransferSubmission.create({
-        data: {
-          paymentId: pid, accountId: account.id, bankNameSnapshot: account.bankName,
-          accountHolderSnapshot: account.accountHolder, cardNumberSnapshot: account.cardNumber,
-          receiptStorageKey: file.filename, receiptMimeType: file.mimetype, receiptSize: file.size,
-          receiptSha256: sha256, customerNote: customerNote || null,
-        },
-      });
+      const receiptBuffer = await fs.readFile(file.path);
+      const sha256 = crypto.createHash("sha256").update(receiptBuffer).digest("hex");
+      const submissionData = {
+        accountId: account.id, bankNameSnapshot: account.bankName,
+        accountHolderSnapshot: account.accountHolder, cardNumberSnapshot: account.cardNumber,
+        receiptStorageKey: file.filename, receiptMimeType: file.mimetype, receiptSize: file.size,
+        receiptSha256: sha256, customerNote: customerNote || null,
+        status: "PENDING", rejectionReason: null, reviewedById: null, reviewedAt: null,
+      };
+      const submission = payment.bankTransferSubmission
+        ? await tx.bankTransferSubmission.update({ where: { id: payment.bankTransferSubmission.id }, data: submissionData })
+        : await tx.bankTransferSubmission.create({ data: { ...submissionData, paymentId: pid } });
       const updated = await tx.payment.updateMany({ where: { id: pid, status: payment.status }, data: { status: "UNDER_REVIEW" } });
       if (updated.count !== 1) throw fail(409, "وضعیت پرداخت هم‌زمان تغییر کرده است.");
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
@@ -143,10 +140,6 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
   }
 };
 
-function requireStream(filePath) {
-  // Stream is loaded lazily to keep the service dependency-free outside Node.
-  return import("node:fs").then(({ createReadStream }) => createReadStream(filePath));
-}
 
 export const getCustomerBankTransferStatus = async (userId, paymentId) => {
   const uid = positiveId(userId), pid = positiveId(paymentId);
