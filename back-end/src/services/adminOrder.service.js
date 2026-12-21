@@ -287,7 +287,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   const currentPage = parsePositiveInt(page, 1, 100000);
   const currentPageSize = parsePositiveInt(pageSize, 20, 100);
   const where = {
-    status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
+    status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] },
     order: { status: "PENDING" },
   };
 
