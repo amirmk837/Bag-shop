@@ -10,6 +10,7 @@ export const getActiveShippingMethods = async () => {
       name: true,
       price: true,
       description: true,
+      trackingUrl: true,
     },
     orderBy: {
       price: "asc",
