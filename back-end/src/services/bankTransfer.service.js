@@ -32,10 +32,16 @@ export const updateBankTransferSettings = async (input, adminId) => {
   if (reviewHoursText.length < 5 || reviewHoursText.length > 240) {
     throw fail(400, "متن ساعات بررسی رسیدها الزامی و حداکثر ۲۴۰ نویسه است.");
   }
-  return prisma.bankTransferSettings.upsert({
-    where: { id: 1 },
-    create: { id: 1, reviewHoursText, updatedById: id },
-    update: { reviewHoursText, updatedById: id },
+  return prisma.$transaction(async (tx) => {
+    const data = await tx.bankTransferSettings.upsert({
+      where: { id: 1 },
+      create: { id: 1, reviewHoursText, updatedById: id },
+      update: { reviewHoursText, updatedById: id },
+    });
+    await tx.adminAuditLog.create({
+      data: { adminId: id, action: "BANK_TRANSFER_SETTINGS_UPDATED", targetType: "BANK_TRANSFER_SETTINGS", targetId: 1, details: { reviewHoursText } },
+    });
+    return data;
   });
 };
 
@@ -61,33 +67,47 @@ export const createBankTransferAccount = async (input, adminId) => {
   }
   const id = positiveId(adminId);
   if (!id) throw fail(401, "شناسه مدیر معتبر نیست.");
-  return prisma.bankTransferAccount.create({ data: { ...data, createdById: id } });
+  return prisma.$transaction(async (tx) => {
+    const account = await tx.bankTransferAccount.create({ data: { ...data, createdById: id } });
+    await tx.adminAuditLog.create({
+      data: { adminId: id, action: "BANK_TRANSFER_ACCOUNT_CREATED", targetType: "BANK_TRANSFER_ACCOUNT", targetId: account.id, details: { bankName: account.bankName, cardLast4: account.cardNumber.slice(-4) } },
+    });
+    return account;
+  });
 };
 
-export const updateBankTransferAccount = async (accountId, input) => {
+export const updateBankTransferAccount = async (accountId, input, adminId) => {
   const id = positiveId(accountId);
+  const admin = positiveId(adminId);
   if (!id) throw fail(400, "شناسه حساب بانکی معتبر نیست.");
-  const current = await prisma.bankTransferAccount.findUnique({ where: { id } });
-  if (!current) throw fail(404, "حساب بانکی پیدا نشد.");
-  const data = {};
-  if (input?.bankName !== undefined || input?.accountHolder !== undefined || input?.cardNumber !== undefined || input?.sortOrder !== undefined) {
-    try {
-      Object.assign(data, validateBankTransferAccountInput({
-        bankName: input.bankName ?? current.bankName,
-        accountHolder: input.accountHolder ?? current.accountHolder,
-        cardNumber: input.cardNumber ?? current.cardNumber,
-        sortOrder: input.sortOrder ?? current.sortOrder,
-      }));
-    } catch {
-      throw fail(400, "اطلاعات حساب مقصد معتبر نیست.");
+  if (!admin) throw fail(401, "شناسه مدیر معتبر نیست.");
+  return prisma.$transaction(async (tx) => {
+    const current = await tx.bankTransferAccount.findUnique({ where: { id } });
+    if (!current) throw fail(404, "حساب بانکی پیدا نشد.");
+    const data = {};
+    if (input?.bankName !== undefined || input?.accountHolder !== undefined || input?.cardNumber !== undefined || input?.sortOrder !== undefined) {
+      try {
+        Object.assign(data, validateBankTransferAccountInput({
+          bankName: input.bankName ?? current.bankName,
+          accountHolder: input.accountHolder ?? current.accountHolder,
+          cardNumber: input.cardNumber ?? current.cardNumber,
+          sortOrder: input.sortOrder ?? current.sortOrder,
+        }));
+      } catch {
+        throw fail(400, "اطلاعات حساب مقصد معتبر نیست.");
+      }
     }
-  }
-  if (input?.isActive !== undefined) {
-    if (typeof input.isActive !== "boolean") throw fail(400, "وضعیت فعال بودن حساب معتبر نیست.");
-    data.isActive = input.isActive;
-  }
-  if (!Object.keys(data).length) throw fail(400, "تغییری برای ذخیره ارسال نشده است.");
-  return prisma.bankTransferAccount.update({ where: { id }, data });
+    if (input?.isActive !== undefined) {
+      if (typeof input.isActive !== "boolean") throw fail(400, "وضعیت فعال بودن حساب معتبر نیست.");
+      data.isActive = input.isActive;
+    }
+    if (!Object.keys(data).length) throw fail(400, "تغییری برای ذخیره ارسال نشده است.");
+    const account = await tx.bankTransferAccount.update({ where: { id }, data });
+    await tx.adminAuditLog.create({
+      data: { adminId: admin, action: "BANK_TRANSFER_ACCOUNT_UPDATED", targetType: "BANK_TRANSFER_ACCOUNT", targetId: account.id, details: { bankName: account.bankName, cardLast4: account.cardNumber.slice(-4), isActive: account.isActive } },
+    });
+    return account;
+  }, { isolationLevel: "Serializable" });
 };
 
 export const startBankTransferOrder = async (userId, shippingMethodId, requestedAccountId) => {
