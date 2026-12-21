@@ -18,7 +18,7 @@ import {
   getAddress,
   saveAddress,
 } from "../services/addressApi";
-import { startPayment } from "../services/paymentApi";
+import { getBankTransferAccounts, startBankTransfer, startPayment, submitBankTransferReceipt } from "../services/paymentApi";
 import BackPage from "../components/BackPage";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -115,6 +115,14 @@ export default function Checkout() {
   const [shippingMethods, setShippingMethods] = useState([]);
   const [shippingMethodId, setShippingMethodId] = useState("");
   const [shippingLoading, setShippingLoading] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER");
+  const [bankAccounts, setBankAccounts] = useState([]);
+  const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
+  const [transferSession, setTransferSession] = useState(null);
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [receiptNote, setReceiptNote] = useState("");
+  const [receiptSubmitting, setReceiptSubmitting] = useState(false);
+  const [receiptSubmitted, setReceiptSubmitted] = useState(false);
 
   const [placingOrder, setPlacingOrder] = useState(false);
   const [error, setError] = useState("");
@@ -149,7 +157,7 @@ export default function Checkout() {
     !placingOrder &&
     !cartLoading &&
     !cartLoadError &&
-    cartItems.length > 0;
+    cartItems.length > 0 &&\n    !transferSession;
 
   const loadAddress = useCallback(async () => {
     setAddressLoading(true);
@@ -440,6 +448,23 @@ export default function Checkout() {
     } catch (err) {
       setError(getErrorMessage(err, "شروع فرایند پرداخت با خطا مواجه شد."));
       setPlacingOrder(false);
+    }
+  };
+
+  const handleReceiptSubmit = async (event) => {
+    event.preventDefault();
+    if (!transferSession || !receiptFile || receiptSubmitting) return;
+    setReceiptSubmitting(true);
+    setError("");
+    setSuccess("");
+    try {
+      await submitBankTransferReceipt(transferSession.paymentId, receiptFile, receiptNote);
+      setReceiptSubmitted(true);
+      setSuccess("رسید با موفقیت ثبت شد و پس از بررسی مدیر، نتیجه در وضعیت سفارش نمایش داده می‌شود.");
+    } catch (err) {
+      setError(getErrorMessage(err, "ثبت رسید ناموفق بود."));
+    } finally {
+      setReceiptSubmitting(false);
     }
   };
 
@@ -802,6 +827,45 @@ export default function Checkout() {
               )}
             </section>
 
+            {/* روش پرداخت */}
+            <section className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 sm:p-7">
+              <SectionHeading icon={<FiCreditCard size={21} />} title="روش پرداخت" description="روش پرداخت سفارش را انتخاب کنید." />
+              <div className="space-y-3">
+                <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "BANK_TRANSFER" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"}`}>
+                  <input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === "BANK_TRANSFER"} onChange={() => setPaymentMethod("BANK_TRANSFER")} className="mt-1 accent-cyan-500" />
+                  <span className="min-w-0 flex-1"><strong className="block text-sm">کارت‌به‌کارت</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">واریز به حساب فروشگاه و ارسال تصویر رسید برای بررسی مدیر.</span></span>
+                  <span className="text-xs text-zinc-400">{bankAccountsLoading ? "در حال بررسی..." : bankAccounts.length ? "فعال" : "فعلاً غیرفعال"}</span>
+                </label>
+                <label className={`flex items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "ZARINPAL" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"} ${!PAYMENT_FLOW_READY ? "opacity-60" : "cursor-pointer"}`}>
+                  <input type="radio" name="paymentMethod" value="ZARINPAL" checked={paymentMethod === "ZARINPAL"} onChange={() => setPaymentMethod("ZARINPAL")} disabled={!PAYMENT_FLOW_READY} className="mt-1 accent-cyan-500" />
+                  <span className="min-w-0 flex-1"><strong className="block text-sm">پرداخت آنلاین زرین‌پال</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">پرداخت از طریق درگاه بانکی.</span></span>
+                  <span className="text-xs text-zinc-400">{PAYMENT_FLOW_READY ? "فعال" : "غیرفعال"}</span>
+                </label>
+              </div>
+            </section>
+
+            {transferSession && (
+              <section className="rounded-3xl border border-cyan-800/60 bg-zinc-900 p-5 sm:p-7">
+                <SectionHeading icon={<FiCreditCard size={21} />} title="اطلاعات واریز سفارش" description={`شماره سفارش: ${Number(transferSession.orderId).toLocaleString("fa-IR")}`} />
+                <div className="rounded-2xl border border-zinc-700 bg-zinc-950 p-4">
+                  <p className="text-xs text-zinc-400">مبلغ قابل واریز</p>
+                  <p className="mt-2 text-2xl font-black text-white">{formatPrice(transferSession.amountToman)}</p>
+                  {bankAccounts[0] && <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                    <div><p className="text-xs text-zinc-500">بانک</p><p className="mt-1 font-semibold">{bankAccounts[0].bankName}</p></div>
+                    <div><p className="text-xs text-zinc-500">صاحب حساب</p><p className="mt-1 font-semibold">{bankAccounts[0].accountHolder}</p></div>
+                    <div className="sm:col-span-2"><p className="text-xs text-zinc-500">شماره کارت مقصد</p><p dir="ltr" className="mt-1 text-left text-lg font-bold tracking-wider">{bankAccounts[0].cardNumber}</p></div>
+                  </div>}
+                </div>
+                {receiptSubmitted ? <p className="mt-4 rounded-xl border border-emerald-800/50 bg-emerald-950/30 p-4 text-sm leading-7 text-emerald-300">رسید ثبت شده و در انتظار بررسی مدیر است. تا اعلام نتیجه، از پرداخت مجدد خودداری کنید.</p> : (
+                  <form onSubmit={handleReceiptSubmit} className="mt-5 space-y-4">
+                    <div><label htmlFor="bank-transfer-receipt" className="mb-2 block text-sm font-semibold">تصویر رسید پرداخت (حداکثر ۵ مگابایت)</label><input id="bank-transfer-receipt" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required onChange={(event) => setReceiptFile(event.target.files?.[0] || null)} className="block w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm file:ml-3 file:rounded-lg file:border-0 file:bg-zinc-700 file:px-3 file:py-2 file:text-white" /></div>
+                    <div><label htmlFor="bank-transfer-note" className="mb-2 block text-sm">توضیحات (اختیاری)</label><textarea id="bank-transfer-note" rows={2} maxLength={500} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm outline-none focus:border-cyan-600" /></div>
+                    <button type="submit" disabled={!receiptFile || receiptSubmitting} className="w-full rounded-xl bg-cyan-600 px-5 py-3 font-bold text-white disabled:opacity-50">{receiptSubmitting ? "در حال ثبت رسید..." : "ثبت رسید برای بررسی"}</button>
+                  </form>
+                )}
+              </section>
+            )}
+
             {/* اقلام سفارش */}
             <section className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 sm:p-7">
               <SectionHeading
@@ -924,7 +988,7 @@ export default function Checkout() {
                 className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 font-bold text-zinc-900 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400 cursor-pointer"
               >
                 {placingOrder ? (
-                  "در حال انتقال به درگاه..."
+                  paymentMethod === "ZARINPAL" ? "در حال انتقال به درگاه..." : "در حال ایجاد سفارش..."
                 ) : (
                   <>
                     ادامه و پرداخت
