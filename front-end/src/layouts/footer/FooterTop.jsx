@@ -100,7 +100,7 @@ const FooterTop = ({ showContact = true, showSocial = true }) => {
             <span><span className="block text-xs text-zinc-400">تماس با ما</span><span className="mt-1 block text-sm font-bold text-white">{showPhone ? "بستن شماره تماس" : "نمایش شماره تماس"}</span></span>
           </button>
           {showPhone && (
-            <div id="footer-phone-panel" role="dialog" aria-label="شماره تماس فروشگاه" className="absolute bottom-full z-20 mb-3 w-full animate-[fadeIn_.2s_ease-out] rounded-xl border border-white/10 bg-zinc-900 p-4 text-center shadow-2xl">
+            <div id="footer-phone-panel" role="dialog" aria-label="شماره تماس فروشگاه" className="absolute bottom-full z-20 mb-3 w-full footer-phone-panel rounded-xl border border-white/10 bg-zinc-900 p-4 text-center shadow-2xl">
               <p className="text-xs text-zinc-400">شماره تماس فروشگاه</p>
               {site?.phone ? <a href={`tel:${site.phone.replace(/[^0-9+]/g, "")}`} dir="ltr" className="mt-2 block font-bold text-white hover:text-cyan-300">{site.phone}</a> : <p className="mt-2 text-sm text-zinc-500">شماره تماس ثبت نشده است.</p>}
             </div>
