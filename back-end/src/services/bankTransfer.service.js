@@ -66,9 +66,10 @@ export const updateBankTransferAccount = async (accountId, input) => {
   return prisma.bankTransferAccount.update({ where: { id }, data });
 };
 
-export const startBankTransferOrder = async (userId, shippingMethodId) => {
+export const startBankTransferOrder = async (userId, shippingMethodId, requestedAccountId) => {
   const uid = positiveId(userId), shippingId = positiveId(shippingMethodId);
-  if (!uid || !shippingId) throw fail(400, "اطلاعات سفارش یا روش ارسال معتبر نیست.");
+  const selectedAccountId = requestedAccountId == null || requestedAccountId === "" ? null : positiveId(requestedAccountId);
+  if (!uid || !shippingId || (requestedAccountId != null && requestedAccountId !== "" && !selectedAccountId)) throw fail(400, "اطلاعات سفارش یا حساب مقصد معتبر نیست.");
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
@@ -122,7 +123,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId) => {
     if (pending) throw fail(409, `سفارش شماره ${pending.orderId} هنوز تعیین‌تکلیف نشده است.`);
 
     const account = await tx.bankTransferAccount.findFirst({
-      where: { isActive: true },
+      where: { isActive: true, ...(selectedAccountId ? { id: selectedAccountId } : {}) },
       select: { id: true, bankName: true, accountHolder: true, cardNumber: true },
       orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     });
