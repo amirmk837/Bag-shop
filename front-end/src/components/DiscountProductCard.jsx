@@ -48,11 +48,11 @@ const DiscountProductCard = ({ product }) => {
         />
 
         {/* Discount badge */}
-        <div className="theme-dark-overlay absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-xl border border-rose-300/20 bg-gradient-to-br from-rose-500 to-red-700 px-3 py-2 text-white shadow-[0_7px_20px_rgba(225,29,72,.28)]">
-          <span className="text-xl font-black leading-none sm:text-2xl">
+        <div className="theme-dark-overlay absolute left-3 top-3 z-10 flex items-center gap-1 rounded-lg border border-rose-300/20 bg-gradient-to-br from-rose-500 to-red-700 px-2 py-1 text-white shadow-[0_4px_12px_rgba(225,29,72,.22)]">
+          <span className="text-sm font-extrabold leading-none sm:text-base">
             {discountPercent.toLocaleString("fa-IR")}٪
           </span>
-          <span className="text-[10px] font-extrabold sm:text-xs">تخفیف</span>
+          <span className="text-[9px] font-bold sm:text-[10px]">تخفیف</span>
         </div>
 
         {/* Brand */}
