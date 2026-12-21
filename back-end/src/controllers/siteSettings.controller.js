@@ -31,7 +31,7 @@ export const updateSiteSettingsController = async (req, res) => {
 
     const current = await getSiteSettings();
     const contactEmail = cleanText(req.body.contactEmail, 254) ?? current.contactEmail;
-    if (contactEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)) {
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
       await Promise.all(files.map((file) => unlink(file.path).catch(() => {})));
       return res.status(400).json({ message: "ایمیل فروشگاه معتبر نیست." });
     }
