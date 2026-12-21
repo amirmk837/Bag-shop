@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useState } from "react";
+
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/+$/, "");
+const money = (rial) => `${Math.round(Number(rial || 0) / 10).toLocaleString("fa-IR")} تومان`;
+const request = async (path, options = {}) => {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options, credentials: "include",
+    headers: { Accept: "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || "درخواست ناموفق بود.");
+  return data;
+};
+
+export default function AdminBankTransfers() {
+  const [accounts, setAccounts] = useState([]);
+  const [queue, setQueue] = useState([]);
+  const [form, setForm] = useState({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
+  const [reasons, setReasons] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [accountData, queueData] = await Promise.all([
+        request("/admin/bank-transfers/accounts"),
+        request("/admin/bank-transfers/review-queue?page=1&pageSize=50"),
+      ]);
+      setAccounts(accountData.items || []);
+      setQueue(queueData.items || []);
+    } catch (err) { setError(err.message || "دریافت اطلاعات ناموفق بود."); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const createAccount = async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      await request("/admin/bank-transfers/accounts", { method: "POST", body: JSON.stringify({ ...form, sortOrder: Number(form.sortOrder) }) });
+      setForm({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
+      setMessage("حساب مقصد با موفقیت اضافه شد.");
+      await load();
+    } catch (err) { setError(err.message || "ثبت حساب ناموفق بود."); }
+    finally { setSaving(false); }
+  };
+
+  const toggleAccount = async (account) => {
+    setError(""); setMessage("");
+    try {
+      await request(`/admin/bank-transfers/accounts/${account.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !account.isActive }) });
+      setMessage("وضعیت حساب بانکی به‌روزرسانی شد.");
+      await load();
+    } catch (err) { setError(err.message || "تغییر وضعیت حساب ناموفق بود."); }
+  };
+
+  const review = async (item, decision) => {
+    const reason = String(reasons[item.id] || "").trim();
+    if (decision === "REJECT" && !reason) {
+      setError("برای رد رسید، علت رد را وارد کنید.");
+      return;
+    }
+    setBusyId(item.id); setError(""); setMessage("");
+    try {
+      await request(`/admin/bank-transfers/review/${item.id}`, {
+        method: "POST", body: JSON.stringify({ decision, reason }),
+      });
+      setMessage(decision === "APPROVE" ? "پرداخت تأیید شد و سفارش به وضعیت پرداخت‌شده رفت." : "رسید رد شد.");
+      await load();
+    } catch (err) { setError(err.message || "بررسی رسید ناموفق بود."); }
+    finally { setBusyId(null); }
+  };
+
+  return (
+    <main dir="rtl" className="space-y-6 text-white">
+      <header>
+        <h1 className="text-2xl font-black">مدیریت کارت‌به‌کارت</h1>
+        <p className="mt-2 text-sm leading-7 text-zinc-400">حساب‌های مقصد را مدیریت کن و رسیدهای پرداخت را بررسی کن. تأیید رسید، پرداخت و سفارش را در یک تراکنش ثبت می‌کند.</p>
+      </header>
+      {error && <p role="alert" className="rounded-xl border border-red-800/60 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}
+      {message && <p role="status" className="rounded-xl border border-emerald-800/60 bg-emerald-950/30 p-3 text-sm text-emerald-300">{message}</p>}
+
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <h2 className="mb-4 text-lg font-bold">افزودن حساب مقصد</h2>
+        <form onSubmit={createAccount} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="text-xs text-zinc-400">نام بانک<input required maxLength={80} value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
+          <label className="text-xs text-zinc-400">نام صاحب حساب<input required maxLength={120} value={form.accountHolder} onChange={(e) => setForm({ ...form, accountHolder: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
+          <label className="text-xs text-zinc-400">شماره کارت ۱۶ رقمی<input required dir="ltr" inputMode="numeric" pattern="[0-9 -]{16,23}" maxLength={23} value={form.cardNumber} onChange={(e) => setForm({ ...form, cardNumber: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
+          <label className="text-xs text-zinc-400">ترتیب نمایش<input type="number" min="0" max="10000" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
+          <button disabled={saving} className="rounded-xl bg-cyan-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2 lg:col-span-4">{saving ? "در حال ذخیره..." : "افزودن حساب بانکی"}</button>
+        </form>
+      </section>
+
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-lg font-bold">حساب‌های مقصد</h2><span className="text-xs text-zinc-500">{accounts.length.toLocaleString("fa-IR")} حساب</span></div>
+        {loading ? <p className="text-sm text-zinc-400">در حال دریافت...</p> : accounts.length ? <div className="space-y-3">{accounts.map((account) => <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4"><div><p className="font-bold">{account.bankName} — {account.accountHolder}</p><p dir="ltr" className="mt-1 text-left text-sm tracking-wider text-zinc-400">{account.cardNumber}</p></div><button type="button" onClick={() => toggleAccount(account)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${account.isActive ? "border-emerald-800 text-emerald-300" : "border-zinc-700 text-zinc-400"}`}>{account.isActive ? "فعال — غیرفعال‌سازی" : "غیرفعال — فعال‌سازی"}</button></div>)}</div> : <p className="text-sm text-zinc-500">هنوز حسابی ثبت نشده است.</p>}
+      </section>
+
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">رسیدهای در انتظار بررسی</h2><button type="button" onClick={load} disabled={loading} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">بروزرسانی</button></div>
+        {loading ? <p className="text-sm text-zinc-400">در حال دریافت...</p> : queue.length ? <div className="space-y-4">{queue.map((item) => <article key={item.id} className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+          <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            <p><span className="text-zinc-500">سفارش: </span>#{item.payment?.orderId}</p>
+            <p><span className="text-zinc-500">مشتری: </span>{item.payment?.order?.user?.username || "—"}</p>
+            <p><span className="text-zinc-500">مبلغ: </span><strong>{money(item.payment?.amountRial)}</strong></p>
+            <p><span className="text-zinc-500">بانک مقصد: </span>{item.bankNameSnapshot}</p>
+            <p><span className="text-zinc-500">صاحب حساب: </span>{item.accountHolderSnapshot}</p>
+            <p><span className="text-zinc-500">کارت مقصد: </span><span dir="ltr">{item.cardNumberSnapshot}</span></p>
+          </div>
+          {item.customerNote && <p className="mt-3 rounded-lg bg-zinc-900 p-3 text-sm text-zinc-300">توضیح مشتری: {item.customerNote}</p>}
+          <div className="mt-4 flex flex-wrap gap-2"><a href={`${API_URL}/admin/bank-transfers/receipts/${item.id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-bold text-cyan-300">مشاهده رسید خصوصی</a></div>
+          <label className="mt-4 block text-xs text-zinc-400">علت رد (در صورت رد الزامی)<textarea rows={2} maxLength={500} value={reasons[item.id] || ""} onChange={(e) => setReasons((current) => ({ ...current, [item.id]: e.target.value }))} className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm text-white" /></label>
+          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busyId === item.id} onClick={() => review(item, "APPROVE")} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busyId === item.id ? "در حال ثبت..." : "تأیید پرداخت"}</button><button type="button" disabled={busyId === item.id} onClick={() => review(item, "REJECT")} className="rounded-lg border border-red-800 px-4 py-2 text-xs font-bold text-red-300 disabled:opacity-50">رد رسید</button></div>
+        </article>)}</div> : <p className="text-sm text-zinc-500">رسیدی در انتظار بررسی وجود ندارد.</p>}
+      </section>
+    </main>
+  );
+}
