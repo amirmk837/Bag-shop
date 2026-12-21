@@ -441,15 +441,14 @@ export const updateCategory = async (categoryId, data) => {
 // DELETE /api/categories/:categoryId
 // =================================================
 
-export const deleteCategory = async (categoryId, force = false) => {
-  const query = force ? "?force=true" : "";
+export const deleteCategory = async (categoryId, moveProductsTo = null) => {
+  const query = moveProductsTo
+    ? `?moveProductsTo=${encodeURIComponent(moveProductsTo)}`
+    : "";
 
   const result = await request(
     `/categories/${encodeURIComponent(categoryId)}${query}`,
-    {
-      method: "DELETE",
-      credentials: "include",
-    },
+    { method: "DELETE", credentials: "include" },
   );
 
   return getData(result);
