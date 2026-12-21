@@ -196,6 +196,7 @@ const createProduct = async (data) => {
       price: BigInt(data.price),
       discountedPrice: data.discountedPrice == null ? null : BigInt(data.discountedPrice),
       description: data.description,
+      specifications: data.specifications ?? [],
       images: data.images,
 
       colorStocks: hasColors ? { create: stocks } : undefined,
