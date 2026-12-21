@@ -60,3 +60,17 @@ CREATE INDEX "Payment_bankTransferAccountId_idx" ON "Payment"("bankTransferAccou
 ALTER TABLE "Payment" ADD CONSTRAINT "Payment_bankTransferAccountId_fkey"
   FOREIGN KEY ("bankTransferAccountId") REFERENCES "BankTransferAccount"("id")
   ON DELETE SET NULL ON UPDATE CASCADE;
+
+CREATE TABLE "BankTransferSettings" (
+  "id" INTEGER NOT NULL DEFAULT 1,
+  "reviewHoursText" VARCHAR(240) NOT NULL DEFAULT 'رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.',
+  "updatedById" INTEGER,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "BankTransferSettings_pkey" PRIMARY KEY ("id")
+);
+
+INSERT INTO "BankTransferSettings" ("id", "reviewHoursText", "updatedAt")
+VALUES (1, 'رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.', CURRENT_TIMESTAMP)
+ON CONFLICT ("id") DO NOTHING;
+
+ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'BANK_TRANSFER_SETTINGS_UPDATED';
