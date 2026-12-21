@@ -46,3 +46,6 @@ ALTER TABLE "BankTransferAccount" ADD CONSTRAINT "BankTransferAccount_createdByI
 ALTER TABLE "BankTransferSubmission" ADD CONSTRAINT "BankTransferSubmission_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "BankTransferSubmission" ADD CONSTRAINT "BankTransferSubmission_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "BankTransferAccount"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "BankTransferSubmission" ADD CONSTRAINT "BankTransferSubmission_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'BANK_TRANSFER_ACCOUNT_CREATED';
+ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'BANK_TRANSFER_ACCOUNT_UPDATED';
