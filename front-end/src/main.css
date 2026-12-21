@@ -2216,3 +2216,19 @@ html {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+
+
+.footer-phone-panel {
+  animation: footerPhoneReveal 220ms ease-out both;
+}
+
+@keyframes footerPhoneReveal {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .footer-phone-panel {
+    animation: none;
+  }
+}
