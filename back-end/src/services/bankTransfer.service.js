@@ -224,6 +224,24 @@ export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {
   };
 };
 
+export const getCustomerPrivateReceiptPath = async (userId, paymentId) => {
+  const uid = positiveId(userId), pid = positiveId(paymentId);
+  if (!uid || !pid) throw fail(400, "شناسه پرداخت معتبر نیست.");
+  const payment = await prisma.payment.findFirst({
+    where: { id: pid, provider: "BANK_TRANSFER", order: { userId: uid } },
+    select: {
+      id: true,
+      order: { select: { id: true } },
+      bankTransferSubmission: { select: { receiptStorageKey: true, receiptMimeType: true } },
+    },
+  });
+  if (!payment?.bankTransferSubmission) throw fail(404, "رسید پرداخت پیدا نشد.");
+  const key = payment.bankTransferSubmission.receiptStorageKey;
+  const resolved = path.resolve(PRIVATE_RECEIPT_DIR, key);
+  if (path.dirname(resolved) !== PRIVATE_RECEIPT_DIR) throw fail(400, "مسیر رسید معتبر نیست.");
+  return { path: resolved, mimeType: payment.bankTransferSubmission.receiptMimeType, orderId: payment.order.id };
+};
+
 export const getPrivateReceiptPath = async (submissionId) => {
   const id = positiveId(submissionId);
   if (!id) throw fail(400, "شناسه رسید معتبر نیست.");
