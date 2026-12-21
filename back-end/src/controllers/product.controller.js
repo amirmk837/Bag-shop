@@ -51,6 +51,10 @@ const getProductsController = async (req, res) => {
         message: "عبارت جست‌وجو نامعتبر است",
       });
     }
+    const searchField = req.query.searchField;
+    if (searchField !== undefined && !["all", "title", "brand"].includes(searchField)) {
+      return res.status(400).json({ success: false, message: "نوع جست‌وجو نامعتبر است" });
+    }
 
     const sortBy = req.query.sortBy;
     if (
@@ -82,7 +86,7 @@ const getProductsController = async (req, res) => {
     let filters = {
       ...(categorySlug ? { categorySlug } : {}),
       ...(discountedOnly === "true" ? { discountedOnly: true } : {}),
-      ...(search?.trim() ? { search: search.trim() } : {}),
+      ...(search?.trim() ? { search: search.trim(), searchField: searchField || "all" } : {}),
       ...(sortBy ? { sortBy } : {}),
       ...(sortOrder ? { sortOrder } : {}),
     };
