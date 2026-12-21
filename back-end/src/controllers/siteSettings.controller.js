@@ -50,6 +50,26 @@ export const updateSiteSettingsController = async (req, res) => {
       return res.status(400).json({ message: "متن قوانین حداکثر ۲۰۰۰۰ نویسه باشد." });
     }
     const legalContent = cleanText(req.body.legalContent, 20000) ?? current.legalContent;
+    let storeBenefits = current.storeBenefits;
+    if (req.body.storeBenefits !== undefined) {
+      try {
+        const parsedBenefits = JSON.parse(req.body.storeBenefits);
+        if (!Array.isArray(parsedBenefits) || parsedBenefits.length > 6 || parsedBenefits.some((item) =>
+          !item || typeof item !== "object" ||
+          typeof item.icon !== "string" || item.icon.trim().length > 4 ||
+          typeof item.title !== "string" || !item.title.trim() || item.title.trim().length > 50 ||
+          typeof item.detail !== "string" || item.detail.trim().length > 100
+        )) throw new Error("Invalid benefits");
+        storeBenefits = parsedBenefits.map((item) => ({
+          icon: item.icon.trim(),
+          title: item.title.trim(),
+          detail: item.detail.trim(),
+        }));
+      } catch {
+        await Promise.all(files.map((file) => unlink(file.path).catch(() => {})));
+        return res.status(400).json({ message: "فهرست مزیت‌های فروشگاه معتبر نیست؛ حداکثر ۶ مورد با عنوان و توضیح کوتاه مجاز است." });
+      }
+    }
     const data = {
       storeName: cleanText(req.body.storeName, 80) || current.storeName,
       phone: cleanText(req.body.phone, 30) ?? current.phone,
@@ -66,6 +86,7 @@ export const updateSiteSettingsController = async (req, res) => {
       storeAddress: cleanText(req.body.storeAddress, 500) ?? current.storeAddress,
       mapUrl,
       legalContent,
+      storeBenefits,
       legalUpdatedAt: legalContent !== current.legalContent ? new Date() : current.legalUpdatedAt,
       showFooterSocialLinks: req.body.showFooterSocialLinks === undefined ? current.showFooterSocialLinks !== false : req.body.showFooterSocialLinks === "true" || req.body.showFooterSocialLinks === true,
       showFooterContact: req.body.showFooterContact === undefined ? current.showFooterContact !== false : req.body.showFooterContact === "true" || req.body.showFooterContact === true,
