@@ -33,3 +33,12 @@ test("detects image content from signatures instead of trusting file names", () 
   assert.equal(detectBankTransferReceiptMime(Buffer.from("not an image")), null);
   assert.equal(detectBankTransferReceiptMime("image/png"), null);
 });
+
+test("accepts only generated private receipt storage keys", async () => {
+  const { isValidPrivateReceiptStorageKey } = await import("../src/utils/bankTransfer.rules.js");
+  assert.equal(isValidPrivateReceiptStorageKey("550e8400-e29b-41d4-a716-446655440000.jpg"), true);
+  assert.equal(isValidPrivateReceiptStorageKey("550e8400-e29b-41d4-a716-446655440000.avif"), true);
+  assert.equal(isValidPrivateReceiptStorageKey("../receipt.jpg"), false);
+  assert.equal(isValidPrivateReceiptStorageKey("550e8400-e29b-41d4-a716-446655440000.svg"), false);
+  assert.equal(isValidPrivateReceiptStorageKey(""), false);
+});
