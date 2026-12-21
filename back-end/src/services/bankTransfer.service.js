@@ -69,32 +69,65 @@ export const updateBankTransferAccount = async (accountId, input) => {
 export const startBankTransferOrder = async (userId, shippingMethodId) => {
   const uid = positiveId(userId), shippingId = positiveId(shippingMethodId);
   if (!uid || !shippingId) throw fail(400, "اطلاعات سفارش یا روش ارسال معتبر نیست.");
-  const accounts = await listActiveBankTransferAccounts();
-  if (!accounts.length) throw fail(503, "در حال حاضر حساب مقصد کارت‌به‌کارت فعال نیست.");
   return prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
+
     const rejectedTransfer = await tx.payment.findFirst({
       where: { provider: "BANK_TRANSFER", status: "REJECTED", order: { userId: uid, status: "PENDING", archivedAt: null } },
-      select: { id: true, orderId: true, bankTransferAccountId: true, bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true, bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } } },
+      select: {
+        id: true, orderId: true, bankTransferAccountId: true,
+        bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true,
+        bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } },
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     if (rejectedTransfer) {
-      return { paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId, amountToman: Number(rejectedTransfer.order.totalAmount), accountId: rejectedTransfer.bankTransferAccountId, bankName: rejectedTransfer.bankTransferBankNameSnapshot, accountHolder: rejectedTransfer.bankTransferAccountHolderSnapshot, cardNumber: rejectedTransfer.bankTransferCardNumberSnapshot, resubmission: true };
+      return {
+        paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId,
+        amountToman: Number(rejectedTransfer.order.totalAmount),
+        accountId: rejectedTransfer.bankTransferAccountId,
+        bankName: rejectedTransfer.bankTransferBankNameSnapshot,
+        accountHolder: rejectedTransfer.bankTransferAccountHolderSnapshot,
+        cardNumber: rejectedTransfer.bankTransferCardNumberSnapshot,
+        resubmission: true,
+      };
     }
+
     const existingTransfer = await tx.payment.findFirst({
       where: { provider: "BANK_TRANSFER", status: "CREATED", order: { userId: uid, status: "PENDING", archivedAt: null } },
-      select: { id: true, orderId: true, bankTransferAccountId: true, bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true, bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } } },
+      select: {
+        id: true, orderId: true, bankTransferAccountId: true,
+        bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true,
+        bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } },
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     if (existingTransfer) {
-      return { paymentId: existingTransfer.id, orderId: existingTransfer.orderId, amountToman: Number(existingTransfer.order.totalAmount), accountId: existingTransfer.bankTransferAccountId, bankName: existingTransfer.bankTransferBankNameSnapshot, accountHolder: existingTransfer.bankTransferAccountHolderSnapshot, cardNumber: existingTransfer.bankTransferCardNumberSnapshot, resubmission: true };
+      return {
+        paymentId: existingTransfer.id, orderId: existingTransfer.orderId,
+        amountToman: Number(existingTransfer.order.totalAmount),
+        accountId: existingTransfer.bankTransferAccountId,
+        bankName: existingTransfer.bankTransferBankNameSnapshot,
+        accountHolder: existingTransfer.bankTransferAccountHolderSnapshot,
+        cardNumber: existingTransfer.bankTransferCardNumberSnapshot,
+        resubmission: true,
+      };
     }
+
     const pending = await tx.payment.findFirst({
       where: { status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] }, order: { userId: uid, status: "PENDING" } },
       select: { orderId: true },
     });
     if (pending) throw fail(409, `سفارش شماره ${pending.orderId} هنوز تعیین‌تکلیف نشده است.`);
+
+    const account = await tx.bankTransferAccount.findFirst({
+      where: { isActive: true },
+      select: { id: true, bankName: true, accountHolder: true, cardNumber: true },
+      orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    });
+    if (!account) throw fail(503, "در حال حاضر حساب مقصد کارت‌به‌کارت فعال نیست.");
+
     const order = await createCustomerOrderInTransaction(tx, uid, shippingId, MAX_ORDER_TOMAN);
     const amount = Number(order.totalAmount);
     const amountRial = amount * 10;
@@ -102,10 +135,20 @@ export const startBankTransferOrder = async (userId, shippingMethodId) => {
       throw fail(400, "مبلغ سفارش برای پرداخت معتبر نیست.");
     }
     const payment = await tx.payment.create({
-      data: { orderId: order.id, provider: "BANK_TRANSFER", status: "CREATED", amountRial, bankTransferAccountId: accounts[0].id, bankTransferBankNameSnapshot: accounts[0].bankName, bankTransferAccountHolderSnapshot: accounts[0].accountHolder, bankTransferCardNumberSnapshot: accounts[0].cardNumber },
+      data: {
+        orderId: order.id, provider: "BANK_TRANSFER", status: "CREATED", amountRial,
+        bankTransferAccountId: account.id,
+        bankTransferBankNameSnapshot: account.bankName,
+        bankTransferAccountHolderSnapshot: account.accountHolder,
+        bankTransferCardNumberSnapshot: account.cardNumber,
+      },
       select: { id: true, orderId: true, amountRial: true },
     });
-    return { paymentId: payment.id, orderId: order.id, amountToman: amount, accountId: accounts[0].id, bankName: accounts[0].bankName, accountHolder: accounts[0].accountHolder, cardNumber: accounts[0].cardNumber };
+    return {
+      paymentId: payment.id, orderId: order.id, amountToman: amount,
+      accountId: account.id, bankName: account.bankName,
+      accountHolder: account.accountHolder, cardNumber: account.cardNumber,
+    };
   }, { isolationLevel: "Serializable" });
 };
 
