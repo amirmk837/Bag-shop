@@ -186,10 +186,10 @@ const SupportWidgetContent = ({ user, authLoading, initialOpen = false }) => {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-[80]" dir="rtl">
+    <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-[80] sm:right-4" dir="rtl">
       {open && (
-        <section aria-label="پشتیبانی فروشگاه" className="mb-3 flex h-[min(78vh,650px)] w-[min(92vw,390px)] flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 text-white shadow-2xl shadow-black/50">
-          <header className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-3">
+        <section aria-label="پشتیبانی فروشگاه" className="mb-3 flex h-[min(78dvh,650px)] max-h-[calc(100dvh-5.5rem-env(safe-area-inset-bottom))] min-h-0 w-[calc(100vw-1.5rem)] max-w-[390px] flex-col overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 text-white shadow-2xl shadow-black/50">
+          <header className="flex shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-3">
             <div>
               <h2 className="font-bold">پشتیبانی فروشگاه</h2>
               <p className="mt-1 text-[11px] text-zinc-500">
@@ -199,7 +199,7 @@ const SupportWidgetContent = ({ user, authLoading, initialOpen = false }) => {
             <button type="button" aria-label="بستن پنجره پشتیبانی" onClick={() => setOpen(false)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-800 hover:text-white"><FiX size={20} /></button>
           </header>
 
-          <div className="border-b border-zinc-800 bg-zinc-900/60 p-3">
+          <div className="shrink-0 border-b border-zinc-800 bg-zinc-900/60 p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
               <FiClock className="text-cyan-300" />
               ساعات کاری پشتیبانی
@@ -236,7 +236,7 @@ const SupportWidgetContent = ({ user, authLoading, initialOpen = false }) => {
                 <button type="button" onClick={() => { setSelectedId(null); setTicket(null); setMessage(""); }} className="inline-flex items-center gap-1 text-xs text-cyan-300"><FiArrowRight /> همه درخواست‌ها</button>
                 <span className="text-[11px] text-zinc-500">درخواست #{selectedId.toLocaleString("fa-IR")}</span>
               </div>
-              <div className="flex-1 space-y-3 overflow-y-auto p-3">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
                 {loading && <p className="text-center text-xs text-zinc-500">در حال دریافت گفت‌وگو...</p>}
                 {ticket.messages?.map((item) => (
                   <div key={item.id} className={`max-w-[88%] rounded-xl p-3 text-sm leading-6 ${item.senderRole === "ADMIN" ? "ml-auto bg-cyan-950/60 text-cyan-50" : "mr-auto bg-zinc-800 text-zinc-100"}`}>
@@ -249,7 +249,7 @@ const SupportWidgetContent = ({ user, authLoading, initialOpen = false }) => {
               {ticket.status !== "CLOSED" && <form onSubmit={handleReply} className="border-t border-zinc-800 p-3"><textarea rows={2} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} placeholder="پیام خود را بنویسید..." className="w-full resize-none rounded-xl border border-zinc-700 bg-zinc-900 p-3 text-sm outline-none focus:border-cyan-500" /><button disabled={sending || !message.trim()} className="mt-2 w-full rounded-lg bg-cyan-500 py-2.5 text-sm font-bold text-zinc-950 disabled:opacity-40">{sending ? "در حال ارسال..." : "ارسال پیام"}</button></form>}
             </>
           ) : (
-            <div className="flex-1 space-y-3 overflow-y-auto p-3">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3">
               <button type="button" onClick={() => { setSelectedId(null); setTicket(null); }} className="w-full rounded-xl border border-cyan-700/50 bg-cyan-950/30 p-3 text-right text-sm font-bold text-cyan-200">+ ثبت درخواست جدید</button>
               {tickets.map((item) => (
                 <button key={item.id} type="button" onClick={() => loadTicket(item.id)} className="w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-right hover:border-zinc-600">
