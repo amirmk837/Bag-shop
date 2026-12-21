@@ -38,6 +38,8 @@ const AdminCategories = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingCategoryId, setDeletingCategoryId] = useState(null);
+  const [deleteCandidate, setDeleteCandidate] = useState(null);
+  const [deleteTargetCategoryId, setDeleteTargetCategoryId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -314,85 +316,58 @@ const AdminCategories = () => {
   // حذف Category
   // =================================================
 
-  const handleDelete = async (category) => {
-    if (category.children?.length) {
+  const handleDelete = (category) => {
+    if (category.children?.length || category._count?.children > 0) {
       showError("این گروه زیرمجموعه دارد. ابتدا زیرمجموعه‌ها را به گروه دیگری منتقل کنید.");
       return;
     }
+
+    if (Number(category._count?.products || 0) > 0) {
+      setDeleteCandidate(category);
+      setDeleteTargetCategoryId("");
+      setError("");
+      setSuccess("");
+      return;
+    }
+
+    showConfirm({
+      title: "حذف دسته‌بندی",
+      message: `آیا می‌خواهید دسته‌بندی «${category.name}» حذف شود؟`,
+      confirmText: "حذف دسته‌بندی",
+      onConfirm: async () => {
+        try {
+          setDeletingCategoryId(category.id);
+          await deleteCategory(category.id);
+          setCategories(await getCategories());
+          setSuccess("دسته‌بندی با موفقیت حذف شد.");
+          setDeletingCategoryId(null);
+          return true;
+        } catch (deleteError) {
+          setDeletingCategoryId(null);
+          showError(deleteError.message || "حذف دسته‌بندی ناموفق بود.");
+          return false;
+        }
+      },
+    });
+  };
+
+  const handleMoveProductsAndDelete = async () => {
+    if (!deleteCandidate || !deleteTargetCategoryId || deletingCategoryId) return;
     try {
-      setDeletingCategoryId(category.id);
-
-      await deleteCategory(category.id);
-
+      setDeletingCategoryId(deleteCandidate.id);
+      setError("");
+      await deleteCategory(deleteCandidate.id, Number(deleteTargetCategoryId));
       setCategories(await getCategories());
-
-      setSuccess("دسته‌بندی با موفقیت حذف شد.");
+      setSuccess(`محصولات به دسته مقصد منتقل و «${deleteCandidate.name}» حذف شد.`);
+      setDeleteCandidate(null);
+      setDeleteTargetCategoryId("");
+    } catch (deleteError) {
+      setError(deleteError.message || "انتقال محصولات و حذف دسته‌بندی ناموفق بود.");
+    } finally {
       setDeletingCategoryId(null);
-    } catch (error) {
-      console.error("Delete category error:", error);
-
-      if (error.status === 409 && typeof error.productCount === "number") {
-        const productCount = error.productCount;
-
-        const message =
-          productCount === 0
-            ? `آیا می‌خواهید دسته‌بندی «${category.name}» حذف شود؟`
-            : `این دسته‌بندی ${productCount} محصول دارد.\n\n` +
-              `با حذف آن، تمام محصولات این دسته‌بندی نیز حذف خواهند شد.\n\n` +
-              `آیا مطمئن هستید؟`;
-
-        showConfirm({
-          title:
-            productCount === 0 ? "حذف دسته‌بندی" : "حذف دسته‌بندی و محصولات",
-
-          message,
-
-          confirmText: "حذف",
-          cancelText: "انصراف",
-
-          onConfirm: async () => {
-            try {
-              await deleteCategory(category.id, true);
-
-              setCategories(await getCategories());
-
-              setSuccess(
-                productCount === 0
-                  ? "دسته‌بندی با موفقیت حذف شد."
-                  : `دسته‌بندی و ${productCount} محصول آن حذف شدند.`,
-              );
-
-              setDeletingCategoryId(null);
-
-              return true;
-            } catch (deleteError) {
-              console.error("Force delete category error:", deleteError);
-
-              setDeletingCategoryId(null);
-
-              showError(
-                deleteError.message || "خطا در حذف دسته‌بندی و محصولات",
-                "خطا در حذف",
-              );
-
-              return false;
-            }
-          },
-        });
-
-        return;
-      }
-
-      setDeletingCategoryId(null);
-
-      showError(
-        error.message || "خطا در حذف دسته‌بندی",
-        "خطا در حذف دسته‌بندی",
-      );
     }
   };
 
-  // =================================================
   // Loading
   // =================================================
 
