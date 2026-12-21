@@ -16,6 +16,7 @@ export default function AdminBankTransfers() {
   const [accounts, setAccounts] = useState([]);
   const [queue, setQueue] = useState([]);
   const [form, setForm] = useState({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
+  const [editingId, setEditingId] = useState(null);
   const [reasons, setReasons] = useState({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -48,15 +49,22 @@ export default function AdminBankTransfers() {
     if (saving) return;
     setSaving(true); setError(""); setMessage("");
     try {
-      await request("/admin/bank-transfers/accounts", { method: "POST", body: JSON.stringify({ ...form, sortOrder: Number(form.sortOrder) }) });
+      const payload = { ...form, sortOrder: Number(form.sortOrder) };
+      if (editingId) {
+        await request(`/admin/bank-transfers/accounts/${editingId}`, { method: "PATCH", body: JSON.stringify(payload) });
+        setMessage("اطلاعات حساب مقصد به‌روزرسانی شد.");
+      } else {
+        await request("/admin/bank-transfers/accounts", { method: "POST", body: JSON.stringify(payload) });
+        setMessage("حساب مقصد با موفقیت اضافه شد.");
+      }
+      setEditingId(null);
       setForm({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
-      setMessage("حساب مقصد با موفقیت اضافه شد.");
       await load();
     } catch (err) { setError(err.message || "ثبت حساب ناموفق بود."); }
     finally { setSaving(false); }
   };
 
-  const toggleAccount = async (account) => {
+  const editAccount = (account) => {\n    setEditingId(account.id);\n    setForm({ bankName: account.bankName, accountHolder: account.accountHolder, cardNumber: account.cardNumber, sortOrder: String(account.sortOrder ?? 0) });\n    setError(""); setMessage("");\n  };\n\n  const cancelEdit = () => {\n    setEditingId(null);\n    setForm({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });\n  };\n\n  const toggleAccount = async (account) => {
     setError(""); setMessage("");
     try {
       await request(`/admin/bank-transfers/accounts/${account.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !account.isActive }) });
@@ -98,13 +106,13 @@ export default function AdminBankTransfers() {
           <label className="text-xs text-zinc-400">نام صاحب حساب<input required maxLength={120} value={form.accountHolder} onChange={(e) => setForm({ ...form, accountHolder: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
           <label className="text-xs text-zinc-400">شماره کارت ۱۶ رقمی<input required dir="ltr" inputMode="numeric" pattern="[0-9 -]{16,23}" maxLength={23} value={form.cardNumber} onChange={(e) => setForm({ ...form, cardNumber: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
           <label className="text-xs text-zinc-400">ترتیب نمایش<input type="number" min="0" max="10000" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" /></label>
-          <button disabled={saving} className="rounded-xl bg-cyan-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2 lg:col-span-4">{saving ? "در حال ذخیره..." : "افزودن حساب بانکی"}</button>
+          <button disabled={saving} className="rounded-xl bg-cyan-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2 lg:col-span-4">{saving ? "در حال ذخیره..." : editingId ? "ذخیره تغییرات حساب" : "افزودن حساب بانکی"}</button>\n          {editingId && <button type="button" onClick={cancelEdit} className="rounded-xl border border-zinc-700 px-5 py-3 text-sm text-zinc-300 sm:col-span-2 lg:col-span-4">لغو ویرایش</button>}
         </form>
       </section>
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
         <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-lg font-bold">حساب‌های مقصد</h2><span className="text-xs text-zinc-500">{accounts.length.toLocaleString("fa-IR")} حساب</span></div>
-        {loading ? <p className="text-sm text-zinc-400">در حال دریافت...</p> : accounts.length ? <div className="space-y-3">{accounts.map((account) => <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4"><div><p className="font-bold">{account.bankName} — {account.accountHolder}</p><p dir="ltr" className="mt-1 text-left text-sm tracking-wider text-zinc-400">{account.cardNumber}</p></div><button type="button" onClick={() => toggleAccount(account)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${account.isActive ? "border-emerald-800 text-emerald-300" : "border-zinc-700 text-zinc-400"}`}>{account.isActive ? "فعال — غیرفعال‌سازی" : "غیرفعال — فعال‌سازی"}</button></div>)}</div> : <p className="text-sm text-zinc-500">هنوز حسابی ثبت نشده است.</p>}
+        {loading ? <p className="text-sm text-zinc-400">در حال دریافت...</p> : accounts.length ? <div className="space-y-3">{accounts.map((account) => <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4"><div><p className="font-bold">{account.bankName} — {account.accountHolder}</p><p dir="ltr" className="mt-1 text-left text-sm tracking-wider text-zinc-400">{account.cardNumber}</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => editAccount(account)} className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-bold text-cyan-300">ویرایش</button><button type="button" onClick={() => toggleAccount(account)} className={`rounded-lg border px-3 py-2 text-xs font-bold ${account.isActive ? "border-emerald-800 text-emerald-300" : "border-zinc-700 text-zinc-400"}`}>{account.isActive ? "فعال — غیرفعال‌سازی" : "غیرفعال — فعال‌سازی"}</button></div></div>)}</div> : <p className="text-sm text-zinc-500">هنوز حسابی ثبت نشده است.</p>}
       </section>
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
