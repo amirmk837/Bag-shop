@@ -15,6 +15,8 @@ const request = async (path, options = {}) => {
 export default function AdminBankTransfers() {
   const [accounts, setAccounts] = useState([]);
   const [queue, setQueue] = useState([]);
+  const [queuePage, setQueuePage] = useState(1);
+  const [queuePagination, setQueuePagination] = useState(null);
   const [form, setForm] = useState({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
   const [editingId, setEditingId] = useState(null);
   const [reasons, setReasons] = useState({});
@@ -32,15 +34,16 @@ export default function AdminBankTransfers() {
     try {
       const [accountData, queueData, settingsData] = await Promise.all([
         request("/admin/bank-transfers/accounts"),
-        request("/admin/bank-transfers/review-queue?page=1&pageSize=50"),
+        request("/admin/bank-transfers/review-queue?page=" + queuePage + "&pageSize=20"),
         request("/admin/bank-transfers/settings"),
       ]);
       setAccounts(accountData.items || []);
       setQueue(queueData.items || []);
+      setQueuePagination(queueData.pagination || null);
       setReviewHoursText(settingsData.data?.reviewHoursText || "رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
     } catch (err) { setError(err.message || "دریافت اطلاعات ناموفق بود."); }
     finally { setLoading(false); }
-  }, []);
+  }, [queuePage]);
 
   useEffect(() => {
     let active = true;
@@ -171,6 +174,11 @@ export default function AdminBankTransfers() {
           <label className="mt-4 block text-xs text-zinc-400">علت رد (در صورت رد الزامی)<textarea rows={2} maxLength={500} value={reasons[item.id] || ""} onChange={(e) => setReasons((current) => ({ ...current, [item.id]: e.target.value }))} className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm text-white" /></label>
           <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busyId === item.id} onClick={() => review(item, "APPROVE")} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busyId === item.id ? "در حال ثبت..." : "تأیید پرداخت"}</button><button type="button" disabled={busyId === item.id} onClick={() => review(item, "REJECT")} className="rounded-lg border border-red-800 px-4 py-2 text-xs font-bold text-red-300 disabled:opacity-50">رد رسید</button></div>
         </article>)}</div> : <p className="text-sm text-zinc-500">رسیدی در انتظار بررسی وجود ندارد.</p>}
+        {queuePagination && queuePagination.totalPages > 1 && <div className="mt-5 flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
+          <button type="button" disabled={queuePage <= 1 || loading} onClick={() => setQueuePage((page) => Math.max(1, page - 1))} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-40">صفحه قبل</button>
+          <span className="text-xs text-zinc-500">صفحه {queuePagination.page.toLocaleString("fa-IR")} از {queuePagination.totalPages.toLocaleString("fa-IR")} — {queuePagination.total.toLocaleString("fa-IR")} رسید</span>
+          <button type="button" disabled={queuePage >= queuePagination.totalPages || loading} onClick={() => setQueuePage((page) => page + 1)} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-40">صفحه بعد</button>
+        </div>}
       </section>
     </main>
   );
