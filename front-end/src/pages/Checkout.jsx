@@ -874,6 +874,7 @@ export default function Checkout() {
             {transferSession && (
               <section className="rounded-3xl border border-cyan-800/60 bg-zinc-900 p-5 sm:p-7">
                 <SectionHeading icon={<FiCreditCard size={21} />} title="اطلاعات واریز سفارش" description={`شماره سفارش: ${Number(transferSession.orderId).toLocaleString("fa-IR")}`} />
+                <p className="mb-4 text-xs leading-6 text-zinc-400">ثبت سفارش و ارسال رسید در تمام ساعات شبانه‌روز امکان‌پذیر است؛ بررسی رسید پس از ثبت توسط مدیریت انجام می‌شود.</p>
                 <div className="rounded-2xl border border-zinc-700 bg-zinc-950 p-4">
                   <p className="text-xs text-zinc-400">مبلغ قابل واریز</p>
                   <p className="mt-2 text-2xl font-black text-white">{formatPrice(transferSession.amountToman)}</p>
