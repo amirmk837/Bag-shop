@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
@@ -11,7 +12,8 @@ const positiveId = (value) => {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 const MAX_ORDER_TOMAN = Math.floor(2147483647 / 10);
-const PRIVATE_RECEIPT_DIR = path.resolve(process.cwd(), "private_uploads", "bank-transfer-receipts");
+const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const PRIVATE_RECEIPT_DIR = path.join(BACKEND_ROOT, "private_uploads", "bank-transfer-receipts");
 
 const publicAccount = ({ id, bankName, accountHolder, cardNumber }) => ({ id, bankName, accountHolder, cardNumber });
 
