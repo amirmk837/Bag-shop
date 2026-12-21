@@ -458,7 +458,7 @@ export default function Checkout() {
     setError("");
     setSuccess("");
     try {
-      await submitBankTransferReceipt(transferSession.paymentId, receiptFile, receiptNote);
+      await submitBankTransferReceipt(transferSession.paymentId, receiptFile, receiptNote, transferSession.accountId);
       setReceiptSubmitted(true);
       setSuccess("رسید با موفقیت ثبت شد و پس از بررسی مدیر، نتیجه در وضعیت سفارش نمایش داده می‌شود.");
     } catch (err) {
