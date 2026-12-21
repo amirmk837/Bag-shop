@@ -580,7 +580,7 @@ model FooterTrustBadge {
 model AboutPage {
   id          Int      @id @default(1)
   eyebrow     String   @default("آشنایی با ما") @db.VarChar(80)
-  title       String   @default("درباره فروشگاه کاظمی") @db.VarChar(160)
+  title       String   @default("درباره Persoona") @db.VarChar(160)
   intro       String   @default("") @db.VarChar(600)
   storyTitle  String   @default("داستان ما") @db.VarChar(120)
   story       String   @default("") @db.Text
