@@ -287,7 +287,8 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   const currentPage = parsePositiveInt(page, 1, 100000);
   const currentPageSize = parsePositiveInt(pageSize, 20, 100);
   const where = {
-    status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] },
+    provider: "ZARINPAL",
+    status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
     order: { status: "PENDING" },
   };
 
@@ -669,6 +670,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     if (!payment) throw createOrderError(404, "تراکنش پرداخت پیدا نشد.");
 
     if (
+      payment.provider !== "ZARINPAL" ||
       payment.status !== "CREATED" ||
       payment.authority ||
       payment.order.status !== "PENDING"
@@ -688,7 +690,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     }
 
     const claimed = await tx.payment.updateMany({
-      where: { id, status: "CREATED", authority: null },
+      where: { id, provider: "ZARINPAL", status: "CREATED", authority: null },
       data: { status: "FAILED" },
     });
 
