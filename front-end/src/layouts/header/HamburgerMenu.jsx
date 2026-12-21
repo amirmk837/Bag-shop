@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   FiHelpCircle,
   FiInfo,
+  FiFileText,
   FiLogIn,
   FiLogOut,
   FiMenu,
@@ -220,6 +221,14 @@ const HamburgerMenu = () => {
             onClick={closeMenu}
             open={open}
             delay={200}
+          />
+          <MenuLink
+            to="/terms"
+            icon={<FiFileText />}
+            label="قوانین و شرایط"
+            onClick={closeMenu}
+            open={open}
+            delay={250}
           />
         </div>
       </div>
