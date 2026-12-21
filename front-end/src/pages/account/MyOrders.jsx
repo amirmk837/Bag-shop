@@ -16,6 +16,9 @@ const STATUS_LABELS = {
 const PAYMENT_LABELS = {
   NOT_FOUND: "اطلاعات پرداخت موجود نیست",
   PENDING: "در انتظار پرداخت",
+  UNDER_REVIEW: "رسید در انتظار بررسی مدیر",
+  REJECTED: "رسید رد شده؛ نیازمند ارسال مجدد",
+  PAID: "پرداخت موفق",
   SUCCESS: "پرداخت موفق",
   VERIFIED: "پرداخت تأیید شده",
   FAILED: "پرداخت ناموفق",
@@ -305,7 +308,11 @@ export default function MyOrders() {
                       "اطلاعات موجود نیست"}
                   </Info>
 
-                  <Info label="روش ارسال">{order.shippingMethod}</Info>\n\n                  {payment?.provider === "BANK_TRANSFER" && (\n                    <div className="sm:col-span-2"><BankTransferReceiptPanel payment={payment} /></div>\n                  )}
+                  <Info label="روش ارسال">{order.shippingMethod}</Info>
+
+                  {payment?.provider === "BANK_TRANSFER" && (
+                    <div className="sm:col-span-2"><BankTransferReceiptPanel payment={payment} /></div>
+                  )}
 
                   <Info label="کد رهگیری مرسوله">
                     {order.trackingCode ? (
