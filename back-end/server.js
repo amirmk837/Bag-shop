@@ -29,6 +29,8 @@ import { requireHttpsInProduction } from "./src/middlewares/https.middleware.js"
 import footerTrustBadgeRoutes from "./src/routes/footerTrustBadge.routes.js";
 import aboutRoutes from "./src/routes/about.routes.js";
 import faqRoutes from "./src/routes/faq.routes.js";
+import bankTransferRoutes from "./src/routes/bankTransfer.routes.js";
+import adminBankTransferRoutes from "./src/routes/adminBankTransfer.routes.js";
 
 const app = express();
 const PORT = config.PORT;
@@ -94,6 +96,8 @@ app.use("/api/admin/orders", adminOrderRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
 app.use("/api/admin/payment-settings", paymentSettingsRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/bank-transfers", bankTransferRoutes);
+app.use("/api/admin/bank-transfers", adminBankTransferRoutes);
 app.use("/api/admin/shipping-methods", adminShippingMethodRoutes);
 app.use("/api/shipping-methods", shippingMethodRoutes);
 app.use("/api/footer-trust-badges", footerTrustBadgeRoutes);
