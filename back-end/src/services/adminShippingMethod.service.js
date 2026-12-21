@@ -30,6 +30,19 @@ const validatePrice = (value) => {
   return value;
 };
 
+const validateTrackingUrl = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || value.trim().length > 2048) throw createError(400, "آدرس رهگیری معتبر نیست.");
+  const normalized = value.trim();
+  try {
+    const parsed = new URL(normalized.replaceAll("{trackingCode}", "TRACKING-CODE"));
+    if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) throw new Error("Invalid URL");
+  } catch {
+    throw createError(400, "آدرس رهگیری باید URL معتبر HTTPS باشد؛ برای کد رهگیری از {trackingCode} استفاده کنید.");
+  }
+  return normalized;
+};
+
 const validateDescription = (value) => {
   if (value === undefined || value === null) return null;
 
@@ -49,6 +62,7 @@ export const createShippingMethod = async (body = {}) => {
   const name = validateName(body.name);
   const price = validatePrice(body.price);
   const description = validateDescription(body.description);
+  const trackingUrl = validateTrackingUrl(body.trackingUrl);
 
   if (body.isActive !== undefined && typeof body.isActive !== "boolean") {
     throw createError(400, "وضعیت فعال بودن معتبر نیست.");
@@ -60,6 +74,7 @@ export const createShippingMethod = async (body = {}) => {
         name,
         price,
         description,
+        trackingUrl,
         isActive: body.isActive ?? true,
       },
     });
@@ -83,6 +98,7 @@ export const updateShippingMethod = async (methodId, body = {}) => {
   if (body.description !== undefined) {
     data.description = validateDescription(body.description);
   }
+  if (body.trackingUrl !== undefined) data.trackingUrl = validateTrackingUrl(body.trackingUrl);
 
   if (body.isActive !== undefined) {
     if (typeof body.isActive !== "boolean") {
