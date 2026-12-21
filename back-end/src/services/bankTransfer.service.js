@@ -28,20 +28,13 @@ export const listBankTransferAccounts = async () =>
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
   });
 
-const validateAccount = (input) => {
-  const bankName = typeof input?.bankName === "string" ? input.bankName.trim() : "";
-  const accountHolder = typeof input?.accountHolder === "string" ? input.accountHolder.trim() : "";
-  const cardNumber = normalizeCardNumber(input?.cardNumber);
-  const sortOrder = input?.sortOrder === undefined ? 0 : Number(input.sortOrder);
-  if (!bankName || bankName.length > 80 || !accountHolder || accountHolder.length > 120 ||
-      !/^\d{16}$/.test(cardNumber) || !Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 10000) {
+export const createBankTransferAccount = async (input, adminId) => {
+  let data;
+  try {
+    data = validateBankTransferAccountInput(input);
+  } catch {
     throw fail(400, "نام بانک، صاحب حساب، شماره کارت ۱۶ رقمی و ترتیب نمایش معتبر الزامی است.");
   }
-  return { bankName, accountHolder, cardNumber, sortOrder };
-};
-
-export const createBankTransferAccount = async (input, adminId) => {
-  let data;\n  try { data = validateBankTransferAccountInput(input); } catch { throw fail(400, "نام بانک، صاحب حساب، شماره کارت ۱۶ رقمی و ترتیب نمایش معتبر الزامی است."); }
   const id = positiveId(adminId);
   if (!id) throw fail(401, "شناسه مدیر معتبر نیست.");
   return prisma.bankTransferAccount.create({ data: { ...data, createdById: id } });
@@ -54,12 +47,16 @@ export const updateBankTransferAccount = async (accountId, input) => {
   if (!current) throw fail(404, "حساب بانکی پیدا نشد.");
   const data = {};
   if (input?.bankName !== undefined || input?.accountHolder !== undefined || input?.cardNumber !== undefined || input?.sortOrder !== undefined) {
-    let validated;\n    try { validated = validateBankTransferAccountInput({
-      bankName: input.bankName ?? current.bankName,
-      accountHolder: input.accountHolder ?? current.accountHolder,
-      cardNumber: input.cardNumber ?? current.cardNumber,
-      sortOrder: input.sortOrder ?? current.sortOrder,
-    }));
+    try {
+      Object.assign(data, validateBankTransferAccountInput({
+        bankName: input.bankName ?? current.bankName,
+        accountHolder: input.accountHolder ?? current.accountHolder,
+        cardNumber: input.cardNumber ?? current.cardNumber,
+        sortOrder: input.sortOrder ?? current.sortOrder,
+      }));
+    } catch {
+      throw fail(400, "اطلاعات حساب مقصد معتبر نیست.");
+    }
   }
   if (input?.isActive !== undefined) {
     if (typeof input.isActive !== "boolean") throw fail(400, "وضعیت فعال بودن حساب معتبر نیست.");
