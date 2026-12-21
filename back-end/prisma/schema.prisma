@@ -380,6 +380,11 @@ model Payment {
 
   merchantIdSnapshot String?
   bankTransferSubmission BankTransferSubmission?
+  bankTransferAccountId Int?
+  bankTransferAccount BankTransferAccount? @relation(fields: [bankTransferAccountId], references: [id], onDelete: SetNull)
+  bankTransferBankNameSnapshot String? @db.VarChar(80)
+  bankTransferAccountHolderSnapshot String? @db.VarChar(120)
+  bankTransferCardNumberSnapshot String? @db.VarChar(19)
 
   @@index([orderId, status])
 }
@@ -394,6 +399,7 @@ model BankTransferAccount {
   createdById   Int?
   createdBy     User?    @relation("BankTransferAccountCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   submissions  BankTransferSubmission[]
+  payments     Payment[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
