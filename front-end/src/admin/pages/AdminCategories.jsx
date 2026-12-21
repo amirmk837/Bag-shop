@@ -719,6 +719,32 @@ const AdminCategories = () => {
         </form>
       )}
 
+      {deleteCandidate && (
+        <section role="dialog" aria-modal="true" aria-labelledby="category-delete-title" className="mb-8 max-w-4xl rounded-2xl border border-amber-800/60 bg-amber-950/20 p-5 sm:p-7">
+          <h3 id="category-delete-title" className="text-lg font-bold text-amber-200">انتقال محصولات پیش از حذف</h3>
+          <p className="mt-2 text-sm leading-7 text-zinc-300">
+            دسته «{deleteCandidate.name}» دارای {Number(deleteCandidate._count?.products || 0).toLocaleString("fa-IR")} محصول است. محصولات حذف نمی‌شوند؛ ابتدا مقصد انتقال را انتخاب کنید.
+          </p>
+          <label className="mt-4 block text-sm text-zinc-300">
+            دسته‌بندی مقصد
+            <select value={deleteTargetCategoryId} onChange={(event) => setDeleteTargetCategoryId(event.target.value)} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white">
+              <option value="">انتخاب دسته مقصد</option>
+              {categories.filter((item) => item.id !== deleteCandidate.id).map((item) => (
+                <option key={item.id} value={item.id}>{item.parent?.name ? `${item.parent.name} / ${item.name}` : item.name}</option>
+              ))}
+            </select>
+          </label>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" onClick={handleMoveProductsAndDelete} disabled={!deleteTargetCategoryId || deletingCategoryId === deleteCandidate.id} className="rounded-xl bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+              {deletingCategoryId === deleteCandidate.id ? "در حال انتقال..." : "انتقال محصولات و حذف دسته"}
+            </button>
+            <button type="button" onClick={() => { setDeleteCandidate(null); setDeleteTargetCategoryId(""); }} disabled={deletingCategoryId === deleteCandidate.id} className="rounded-xl border border-zinc-700 px-5 py-3 text-sm text-zinc-300">
+              انصراف
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* ================================================= */}
       {/* Categories */}
       {/* ================================================= */}
@@ -762,7 +788,7 @@ const AdminCategories = () => {
               <div className="p-4">
                 <h3 className="font-bold text-white">{category.name}</h3>
                 {category.parent?.name && <p className="mt-1 text-xs text-cyan-300/70">{category.parent.name}</p>}
-                <p className="mt-1 text-sm text-zinc-500">مشاهده محصولات</p>
+                <p className="mt-1 text-sm text-zinc-500">مشاهده محصولات · {Number(category._count?.products || 0).toLocaleString("fa-IR")} محصول</p>
               </div>
             </Link>
 
