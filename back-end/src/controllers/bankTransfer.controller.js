@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { recordAdminAudit } from "../services/adminAudit.service.js";
 import {
   createBankTransferAccount, getBankTransferReviewQueue, getCustomerBankTransferStatus,
-  getPrivateReceiptPath, listActiveBankTransferAccounts, listBankTransferAccounts,
+  getCustomerPrivateReceiptPath, getPrivateReceiptPath, listActiveBankTransferAccounts, listBankTransferAccounts,
   reviewBankTransfer, startBankTransferOrder, submitBankTransferReceipt, updateBankTransferAccount,
 } from "../services/bankTransfer.service.js";
 
@@ -79,4 +79,17 @@ export const getBankTransferReceiptController = async (req, res) => {
       else res.destroy();
     }).pipe(res);
   } catch (error) { return sendError(res, error, "دریافت امن رسید ناموفق بود."); }
+};
+
+export const getCustomerBankTransferReceiptController = async (req, res) => {
+  try {
+    const receipt = await getCustomerPrivateReceiptPath(req.user.id, req.params.paymentId);
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.type(receipt.mimeType);
+    return fs.createReadStream(receipt.path).on("error", () => {
+      if (!res.headersSent) res.status(404).json({ success: false, message: "فایل رسید پیدا نشد." });
+      else res.destroy();
+    }).pipe(res);
+  } catch (error) { return sendError(res, error, "دریافت رسید پرداخت ناموفق بود."); }
 };
