@@ -16,13 +16,11 @@ const PRIVATE_RECEIPT_DIR = path.resolve(process.cwd(), "private_uploads", "bank
 const publicAccount = ({ id, bankName, accountHolder, cardNumber }) => ({ id, bankName, accountHolder, cardNumber });
 
 export const getBankTransferSettings = async () => {
-  const settings = await prisma.bankTransferSettings.upsert({
+  const settings = await prisma.bankTransferSettings.findUnique({
     where: { id: 1 },
-    create: { id: 1 },
-    update: {},
     select: { reviewHoursText: true },
   });
-  return settings;
+  return settings || { reviewHoursText: "رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند." };
 };
 
 export const updateBankTransferSettings = async (input, adminId) => {
