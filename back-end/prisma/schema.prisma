@@ -383,6 +383,7 @@ model ShippingMethod {
   name        String  @unique
   price       Int     @default(0)
   description String?
+  trackingUrl String? @db.VarChar(2048)
   isActive    Boolean @default(true)
 
   orders Order[]
