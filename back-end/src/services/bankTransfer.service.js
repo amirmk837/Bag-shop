@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import prisma from "../config/prisma.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
+import { validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const positiveId = (value) => {
@@ -10,9 +11,8 @@ const positiveId = (value) => {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 const MAX_ORDER_TOMAN = Math.floor(2147483647 / 10);
-const PRIVATE_RECEIPT_DIR = path.resolve(process.env.PRIVATE_UPLOAD_DIR || path.join(process.cwd(), "private_uploads"), "bank-transfer-receipts");
+const PRIVATE_RECEIPT_DIR = path.resolve(process.cwd(), "private_uploads", "bank-transfer-receipts");
 
-const normalizeCardNumber = (value) => String(value || "").replace(/[\s-]/g, "");
 const publicAccount = ({ id, bankName, accountHolder, cardNumber }) => ({ id, bankName, accountHolder, cardNumber });
 
 export const listActiveBankTransferAccounts = async () =>
@@ -41,7 +41,7 @@ const validateAccount = (input) => {
 };
 
 export const createBankTransferAccount = async (input, adminId) => {
-  const data = validateAccount(input);
+  let data;\n  try { data = validateBankTransferAccountInput(input); } catch { throw fail(400, "نام بانک، صاحب حساب، شماره کارت ۱۶ رقمی و ترتیب نمایش معتبر الزامی است."); }
   const id = positiveId(adminId);
   if (!id) throw fail(401, "شناسه مدیر معتبر نیست.");
   return prisma.bankTransferAccount.create({ data: { ...data, createdById: id } });
@@ -54,7 +54,7 @@ export const updateBankTransferAccount = async (accountId, input) => {
   if (!current) throw fail(404, "حساب بانکی پیدا نشد.");
   const data = {};
   if (input?.bankName !== undefined || input?.accountHolder !== undefined || input?.cardNumber !== undefined || input?.sortOrder !== undefined) {
-    Object.assign(data, validateAccount({
+    let validated;\n    try { validated = validateBankTransferAccountInput({
       bankName: input.bankName ?? current.bankName,
       accountHolder: input.accountHolder ?? current.accountHolder,
       cardNumber: input.cardNumber ?? current.cardNumber,
