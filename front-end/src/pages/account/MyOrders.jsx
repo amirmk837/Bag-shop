@@ -51,7 +51,16 @@ const formatPrice = (value) => {
   return `${amount.toLocaleString("fa-IR")} تومان`;
 };
 
-const getTrackingInfo = (shippingMethod) => {
+const getTrackingInfo = (shippingMethod, configuredUrl, trackingCode) => {
+  if (typeof configuredUrl === "string" && configuredUrl.trim()) {
+    try {
+      const url = configuredUrl.trim().replaceAll("{trackingCode}", encodeURIComponent(String(trackingCode || "")));
+      const parsed = new URL(url);
+      if (parsed.protocol === "https:") return { label: "رهگیری مرسوله", url: parsed.toString() };
+    } catch {
+      // Keep the legacy carrier fallback for invalid historical values.
+    }
+  }
   const method = String(shippingMethod || "")
     .trim()
     .toLowerCase();
@@ -76,9 +85,9 @@ const Info = ({ label, children }) => (
   </div>
 );
 
-function TrackingCode({ trackingCode, shippingMethod }) {
+function TrackingCode({ trackingCode, shippingMethod, trackingUrl }) {
   const [copied, setCopied] = useState(false);
-  const tracking = getTrackingInfo(shippingMethod);
+  const tracking = getTrackingInfo(shippingMethod, trackingUrl, trackingCode);
 
   const copyTrackingCode = async () => {
     try {
@@ -244,6 +253,7 @@ export default function MyOrders() {
                       <TrackingCode
                         trackingCode={order.trackingCode}
                         shippingMethod={order.shippingMethod}
+                        trackingUrl={order.shippingOption?.trackingUrl}
                       />
                     ) : (
                       <span className="text-sm text-zinc-500">
