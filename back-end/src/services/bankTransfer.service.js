@@ -173,15 +173,52 @@ export const getCustomerBankTransferStatus = async (userId, paymentId) => {
 export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {}) => {
   const p = Math.min(Math.max(Number(page) || 1, 1), 100000);
   const size = Math.min(Math.max(Number(pageSize) || 20, 1), 100);
-  const where = { status: "PENDING", payment: { status: "UNDER_REVIEW", provider: "BANK_TRANSFER", order: { status: "PENDING" } } };
+  const where = {
+    status: "PENDING",
+    payment: {
+      status: "UNDER_REVIEW",
+      provider: "BANK_TRANSFER",
+      order: { status: "PENDING" },
+    },
+  };
   const [total, items] = await prisma.$transaction([
     prisma.bankTransferSubmission.count({ where }),
     prisma.bankTransferSubmission.findMany({
-      where, include: { payment: { select: { id: true, amountRial: true, orderId: true, order: { select: { id: true, totalAmount: true, createdAt: true, user: { select: { id: true, username: true, phone: true } } } } } },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: (p - 1) * size, take: size,
+      where,
+      include: {
+        payment: {
+          select: {
+            id: true,
+            amountRial: true,
+            orderId: true,
+            order: {
+              select: {
+                id: true,
+                totalAmount: true,
+                createdAt: true,
+                user: { select: { id: true, username: true, phone: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      skip: (p - 1) * size,
+      take: size,
     }),
   ]);
-  return { items: items.map(({ receiptStorageKey, receiptSha256, ...item }) => ({ ...item, receiptAvailable: Boolean(receiptStorageKey) })), pagination: { page: p, pageSize: size, total, totalPages: Math.ceil(total / size) } };
+  return {
+    items: items.map(({ receiptStorageKey, receiptSha256, ...item }) => ({
+      ...item,
+      receiptAvailable: Boolean(receiptStorageKey),
+    })),
+    pagination: {
+      page: p,
+      pageSize: size,
+      total,
+      totalPages: Math.ceil(total / size),
+    },
+  };
 };
 
 export const getPrivateReceiptPath = async (submissionId) => {
