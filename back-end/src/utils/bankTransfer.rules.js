@@ -20,3 +20,7 @@ export const detectBankTransferReceiptMime = (buffer) => {
   if (buffer.length >= 12 && buffer.toString("ascii", 4, 8) === "ftyp" && ["avif", "avis"].includes(buffer.toString("ascii", 8, 12))) return "image/avif";
   return null;
 };
+
+export const isValidPrivateReceiptStorageKey = (value) =>
+  typeof value === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\.(?:jpg|png|webp|avif)$/.test(value);
