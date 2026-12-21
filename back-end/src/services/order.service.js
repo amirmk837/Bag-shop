@@ -280,6 +280,10 @@ export const getCustomerOrders = async (userId) => {
           id: true,
           provider: true,
           status: true,
+          bankTransferAccountId: true,
+          bankTransferBankNameSnapshot: true,
+          bankTransferAccountHolderSnapshot: true,
+          bankTransferCardNumberSnapshot: true,
           refId: true,
           verifiedAt: true,
           bankTransferSubmission: {
