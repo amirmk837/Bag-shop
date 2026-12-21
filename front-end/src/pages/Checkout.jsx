@@ -117,6 +117,7 @@ export default function Checkout() {
   const [shippingLoading, setShippingLoading] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER");
   const [bankAccounts, setBankAccounts] = useState([]);
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
   const [transferSession, setTransferSession] = useState(null);
   const [receiptFile, setReceiptFile] = useState(null);
@@ -149,7 +150,7 @@ export default function Checkout() {
   const finalTotal = productSubtotal + shippingCost;
 
   const canPlaceOrder =
-    (paymentMethod === "ZARINPAL" ? PAYMENT_FLOW_READY : (!bankAccountsLoading && bankAccounts.length > 0)) &&
+    (paymentMethod === "ZARINPAL" ? PAYMENT_FLOW_READY : (!bankAccountsLoading && bankAccounts.length > 0 && Boolean(selectedBankAccountId))) &&
     hasAddress &&
     !hasUnsavedAddressChanges &&
     Boolean(selectedShippingMethod) &&
@@ -272,7 +273,7 @@ export default function Checkout() {
       loadAddress();
       loadShippingMethods();
       getBankTransferAccounts()
-        .then((items) => { if (!cancelled) setBankAccounts(items); })
+        .then((items) => { if (!cancelled) { setBankAccounts(items); setSelectedBankAccountId(items[0] ? String(items[0].id) : ""); } })
         .catch((err) => { if (!cancelled) setError(getErrorMessage(err, "دریافت حساب‌های مقصد ناموفق بود.")); })
         .finally(() => { if (!cancelled) setBankAccountsLoading(false); });
 
@@ -390,7 +391,7 @@ export default function Checkout() {
     }
 
     if (paymentMethod === "BANK_TRANSFER") {
-      if (!bankAccounts.length) {
+      if (!bankAccounts.length || !selectedBankAccountId) {
         setError("حساب مقصد کارت‌به‌کارت در دسترس نیست.");
         return;
       }
@@ -400,7 +401,7 @@ export default function Checkout() {
       }
       setPlacingOrder(true);
       try {
-        const result = await startBankTransfer({ shippingMethodId: selectedShippingMethod.id });
+        const result = await startBankTransfer({ shippingMethodId: selectedShippingMethod.id, accountId: selectedBankAccountId });
         setTransferSession(result);
         setSuccess("سفارش ایجاد شد. مبلغ را به حساب مقصد واریز و تصویر رسید را ثبت کنید.");
       } catch (err) {
@@ -869,6 +870,17 @@ export default function Checkout() {
                   <span className="text-xs text-zinc-400">{PAYMENT_FLOW_READY ? "فعال" : "غیرفعال"}</span>
                 </label>
               </div>
+              {paymentMethod === "BANK_TRANSFER" && bankAccounts.length > 0 && !transferSession && (
+                <div className="mt-4 space-y-2">
+                  <p className="text-xs font-semibold text-zinc-400">حساب مقصد را انتخاب کنید</p>
+                  {bankAccounts.map((account) => (
+                    <label key={account.id} className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${String(account.id) === selectedBankAccountId ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"}`}>
+                      <input type="radio" name="bankTransferAccount" checked={String(account.id) === selectedBankAccountId} onChange={() => setSelectedBankAccountId(String(account.id))} className="mt-1 accent-cyan-500" />
+                      <span className="min-w-0 flex-1 text-sm"><strong className="block">{account.bankName} — {account.accountHolder}</strong><span dir="ltr" className="mt-1 block text-left text-xs tracking-wider text-zinc-400">{account.cardNumber}</span></span>
+                    </label>
+                  ))}
+                </div>
+              )}
             </section>
 
             {transferSession && (
