@@ -133,7 +133,7 @@ export default function AdminBankTransfers() {
         <h2 className="mb-3 text-lg font-bold">ساعات بررسی رسیدها</h2>
         <p className="mb-3 text-xs leading-6 text-zinc-400">این متن در checkout و تاریخچه سفارش مشتری نمایش داده می‌شود. ثبت سفارش و ارسال رسید مستقل از ساعات بررسی، شبانه‌روزی در دسترس است.</p>
         <form onSubmit={saveReviewHours} className="space-y-3">
-          <textarea required maxLength={240} rows={2} value={reviewHoursText} onChange={(event) => setReviewHoursText(event.target.value)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" />
+          <textarea required minLength={5} maxLength={240} rows={2} value={reviewHoursText} onChange={(event) => setReviewHoursText(event.target.value)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" />
           <button disabled={savingHours} className="rounded-xl border border-cyan-800 px-4 py-2 text-sm font-bold text-cyan-300 disabled:opacity-50">{savingHours ? "در حال ذخیره..." : "ذخیره ساعات بررسی"}</button>
         </form>
       </section>
