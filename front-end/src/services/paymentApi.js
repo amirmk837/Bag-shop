@@ -90,14 +90,14 @@ export const startBankTransfer = async ({ shippingMethodId } = {}) => {
   return result.data;
 };
 
-export const submitBankTransferReceipt = async (paymentId, receipt, note = "") => {
+export const submitBankTransferReceipt = async (paymentId, receipt, note = "", accountId) => {
   const id = Number(paymentId);
   if (!Number.isSafeInteger(id) || id < 1 || !(receipt instanceof File)) {
     throw new Error("تصویر رسید معتبر انتخاب نشده است.");
   }
   const formData = new FormData();
   formData.append("receipt", receipt);
-  formData.append("note", note);
+  formData.append("note", note);\n  formData.append("accountId", String(accountId || ""));
   const response = await fetch(`${API_URL}/bank-transfers/payments/${id}/receipt`, {
     method: "POST",
     credentials: "include",
