@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import { recordAdminAudit } from "../services/adminAudit.service.js";
 import {
-  createBankTransferAccount, getBankTransferReviewQueue, getCustomerBankTransferStatus,
+  createBankTransferAccount, getBankTransferReviewQueue, getBankTransferSettings, getCustomerBankTransferStatus,
   getCustomerPrivateReceiptPath, getPrivateReceiptPath, listActiveBankTransferAccounts, listBankTransferAccounts,
-  reviewBankTransfer, startBankTransferOrder, submitBankTransferReceipt, updateBankTransferAccount,
+  reviewBankTransfer, startBankTransferOrder, submitBankTransferReceipt, updateBankTransferAccount, updateBankTransferSettings,
 } from "../services/bankTransfer.service.js";
 
 const sendError = (res, error, fallback) => {
@@ -20,6 +20,19 @@ const sendError = (res, error, fallback) => {
         ? "این اطلاعات قبلاً ثبت شده است."
         : fallback;
   return res.status(status).json({ success: false, message });
+};
+
+export const getBankTransferSettingsController = async (_req, res) => {
+  try { return res.json({ success: true, data: await getBankTransferSettings() }); }
+  catch (error) { return sendError(res, error, "دریافت ساعات بررسی رسیدها ناموفق بود."); }
+};
+
+export const updateBankTransferSettingsController = async (req, res) => {
+  try {
+    const data = await updateBankTransferSettings(req.body, req.user.id);
+    await recordAdminAudit({ adminId: req.user.id, action: "BANK_TRANSFER_SETTINGS_UPDATED", targetType: "BANK_TRANSFER_SETTINGS", targetId: 1, details: { reviewHoursText: data.reviewHoursText } });
+    return res.json({ success: true, data });
+  } catch (error) { return sendError(res, error, "ذخیره ساعات بررسی رسیدها ناموفق بود."); }
 };
 
 export const getActiveBankTransferAccounts = async (_req, res) => {
