@@ -22,7 +22,7 @@ export const startBankTransferOrderController = async (req, res) => {
 
 export const submitBankTransferReceiptController = async (req, res) => {
   try {
-    const data = await submitBankTransferReceipt(req.user.id, req.params.paymentId, req.privateReceiptFile, req.body?.note);
+    const data = await submitBankTransferReceipt(req.user.id, req.params.paymentId, req.privateReceiptFile, req.body?.note, req.body?.accountId);
     return res.status(201).json({ success: true, message: "رسید برای بررسی ثبت شد.", data });
   } catch (error) {
     if (req.privateReceiptFile?.path) await import("node:fs/promises").then(({ unlink }) => unlink(req.privateReceiptFile.path).catch(() => {}));
@@ -41,13 +41,19 @@ export const getBankTransferAccountsAdminController = async (_req, res) => {
 };
 
 export const createBankTransferAccountController = async (req, res) => {
-  try { return res.status(201).json({ success: true, data: await createBankTransferAccount(req.body, req.user.id) }); }
-  catch (error) { return sendError(res, error, "ایجاد حساب بانکی ناموفق بود."); }
+  try {
+    const data = await createBankTransferAccount(req.body, req.user.id);
+    await recordAdminAudit({ adminId: req.user.id, action: "BANK_TRANSFER_ACCOUNT_CREATED", targetType: "BANK_TRANSFER_ACCOUNT", targetId: data.id, details: { bankName: data.bankName, cardLast4: data.cardNumber.slice(-4) } });
+    return res.status(201).json({ success: true, data });
+  } catch (error) { return sendError(res, error, "ایجاد حساب بانکی ناموفق بود."); }
 };
 
 export const updateBankTransferAccountController = async (req, res) => {
-  try { return res.json({ success: true, data: await updateBankTransferAccount(req.params.accountId, req.body) }); }
-  catch (error) { return sendError(res, error, "ویرایش حساب بانکی ناموفق بود."); }
+  try {
+    const data = await updateBankTransferAccount(req.params.accountId, req.body);
+    await recordAdminAudit({ adminId: req.user.id, action: "BANK_TRANSFER_ACCOUNT_UPDATED", targetType: "BANK_TRANSFER_ACCOUNT", targetId: data.id, details: { bankName: data.bankName, cardLast4: data.cardNumber.slice(-4), isActive: data.isActive } });
+    return res.json({ success: true, data });
+  } catch (error) { return sendError(res, error, "ویرایش حساب بانکی ناموفق بود."); }
 };
 
 export const getBankTransferReviewQueueController = async (req, res) => {
