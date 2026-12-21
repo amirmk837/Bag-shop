@@ -16,6 +16,7 @@ import CustomerOnlyRoute from "./routes/CustomerOnlyRoute";
 const Content = lazy(() => import("./layouts/content/Content"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const FaqPage = lazy(() => import("./pages/FaqPage"));
+const TermsPage = lazy(() => import("./pages/TermsPage"));
 const AdminFaqPage = lazy(() => import("./admin/pages/AdminFaqPage"));
 const AdminAboutPage = lazy(() => import("./admin/pages/AdminAboutPage"));
 const ProductInfo = lazy(() => import("./pages/productInfo/ProductInfo"));
@@ -79,6 +80,14 @@ const routes = [
   {
     path: "/faq",
     element: <FaqPage />,
+  },
+  {
+    path: "/terms",
+    element: <TermsPage />,
+  },
+  {
+    path: "/privacy",
+    element: <Navigate to="/terms" replace />,
   },
   {
     path: "/discounts",
