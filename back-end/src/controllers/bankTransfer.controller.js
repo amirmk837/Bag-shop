@@ -22,7 +22,7 @@ export const startBankTransferOrderController = async (req, res) => {
 
 export const submitBankTransferReceiptController = async (req, res) => {
   try {
-    const data = await submitBankTransferReceipt(req.user.id, req.params.paymentId, req.privateReceiptFile, req.body?.note, req.body?.accountId);
+    const data = await submitBankTransferReceipt(req.user.id, req.params.paymentId, req.privateReceiptFile, req.body?.note);
     return res.status(201).json({ success: true, message: "رسید برای بررسی ثبت شد.", data });
   } catch (error) {
     if (req.privateReceiptFile?.path) await import("node:fs/promises").then(({ unlink }) => unlink(req.privateReceiptFile.path).catch(() => {}));
