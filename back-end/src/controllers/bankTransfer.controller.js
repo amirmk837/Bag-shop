@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import { recordAdminAudit } from "../services/adminAudit.service.js";
 import {
   createBankTransferAccount, getBankTransferReviewQueue, getBankTransferSettings, getCustomerBankTransferStatus,
   getCustomerPrivateReceiptPath, getPrivateReceiptPath, listActiveBankTransferAccounts, listBankTransferAccounts,
@@ -30,7 +29,6 @@ export const getBankTransferSettingsController = async (_req, res) => {
 export const updateBankTransferSettingsController = async (req, res) => {
   try {
     const data = await updateBankTransferSettings(req.body, req.user.id);
-    await recordAdminAudit({ adminId: req.user.id, action: "BANK_TRANSFER_SETTINGS_UPDATED", targetType: "BANK_TRANSFER_SETTINGS", targetId: 1, details: { reviewHoursText: data.reviewHoursText } });
     return res.json({ success: true, data });
   } catch (error) { return sendError(res, error, "ذخیره ساعات بررسی رسیدها ناموفق بود."); }
 };
@@ -68,15 +66,13 @@ export const getBankTransferAccountsAdminController = async (_req, res) => {
 export const createBankTransferAccountController = async (req, res) => {
   try {
     const data = await createBankTransferAccount(req.body, req.user.id);
-    await recordAdminAudit({ adminId: req.user.id, action: "BANK_TRANSFER_ACCOUNT_CREATED", targetType: "BANK_TRANSFER_ACCOUNT", targetId: data.id, details: { bankName: data.bankName, cardLast4: data.cardNumber.slice(-4) } });
     return res.status(201).json({ success: true, data });
   } catch (error) { return sendError(res, error, "ایجاد حساب بانکی ناموفق بود."); }
 };
 
 export const updateBankTransferAccountController = async (req, res) => {
   try {
-    const data = await updateBankTransferAccount(req.params.accountId, req.body);
-    await recordAdminAudit({ adminId: req.user.id, action: "BANK_TRANSFER_ACCOUNT_UPDATED", targetType: "BANK_TRANSFER_ACCOUNT", targetId: data.id, details: { bankName: data.bankName, cardLast4: data.cardNumber.slice(-4), isActive: data.isActive } });
+    const data = await updateBankTransferAccount(req.params.accountId, req.body, req.user.id);
     return res.json({ success: true, data });
   } catch (error) { return sendError(res, error, "ویرایش حساب بانکی ناموفق بود."); }
 };
