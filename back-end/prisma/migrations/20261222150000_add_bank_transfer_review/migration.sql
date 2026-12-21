@@ -49,3 +49,14 @@ ALTER TABLE "BankTransferSubmission" ADD CONSTRAINT "BankTransferSubmission_revi
 
 ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'BANK_TRANSFER_ACCOUNT_CREATED';
 ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'BANK_TRANSFER_ACCOUNT_UPDATED';
+
+ALTER TABLE "Payment"
+  ADD COLUMN "bankTransferAccountId" INTEGER,
+  ADD COLUMN "bankTransferBankNameSnapshot" VARCHAR(80),
+  ADD COLUMN "bankTransferAccountHolderSnapshot" VARCHAR(120),
+  ADD COLUMN "bankTransferCardNumberSnapshot" VARCHAR(19);
+
+CREATE INDEX "Payment_bankTransferAccountId_idx" ON "Payment"("bankTransferAccountId");
+ALTER TABLE "Payment" ADD CONSTRAINT "Payment_bankTransferAccountId_fkey"
+  FOREIGN KEY ("bankTransferAccountId") REFERENCES "BankTransferAccount"("id")
+  ON DELETE SET NULL ON UPDATE CASCADE;
