@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getSiteSettings, saveSiteSettings } from "../../services/siteSettingsApi";
 import { useSiteSettings } from "../../context/useSiteSettings";
 
-const initial = { storeName: "Persoona", phone: "", headerText: "", footerAbout: "", footerCaption: "", showPopularShowcase: true, showDiscountShowcase: true, contactEmail: "", storeAddress: "", mapUrl: "", legalContent: "", showFooterSocialLinks: true, showFooterContact: true, showFooterTrustBadges: true, showFooterAboutLinks: true, showFooterShippingLinks: true, showFooterCaption: true, logoUrl: "", footerLogoUrl: "", logoFile: null, footerLogoFile: null };
+const initial = { storeName: "Persoona", phone: "", headerText: "", footerAbout: "", footerCaption: "", showPopularShowcase: true, showDiscountShowcase: true, storeBenefits: [{ icon: "◈", title: "انتخاب متنوع", detail: "دسته‌بندی‌های کاربردی" }, { icon: "٪", title: "پیشنهادهای ویژه", detail: "قیمت‌های تخفیف‌دار" }, { icon: "↗", title: "خرید آسان", detail: "دسترسی سریع به محصولات" }], contactEmail: "", storeAddress: "", mapUrl: "", legalContent: "", showFooterSocialLinks: true, showFooterContact: true, showFooterTrustBadges: true, showFooterAboutLinks: true, showFooterShippingLinks: true, showFooterCaption: true, logoUrl: "", footerLogoUrl: "", logoFile: null, footerLogoFile: null };
 
 function TextField({ label, name, value, onChange, multiline = false, maxLength = 180, inputType = "text" }) {
   const common = "w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-3 text-white outline-none focus:border-cyan-500";
@@ -26,6 +26,18 @@ export default function AdminSiteSettings() {
   }, []);
 
   const change = (event) => setForm((old) => ({ ...old, [event.target.name]: event.target.value }));
+  const updateBenefit = (index, key, value) => setForm((old) => ({
+    ...old,
+    storeBenefits: old.storeBenefits.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item),
+  }));
+  const addBenefit = () => {
+    if (form.storeBenefits.length >= 6) return;
+    setForm((old) => ({ ...old, storeBenefits: [...old.storeBenefits, { icon: "✦", title: "", detail: "" }] }));
+  };
+  const removeBenefit = (index) => setForm((old) => ({
+    ...old,
+    storeBenefits: old.storeBenefits.filter((_, itemIndex) => itemIndex !== index),
+  }));
   const chooseFile = (key) => (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -73,6 +85,16 @@ export default function AdminSiteSettings() {
       <div className="grid gap-4 lg:grid-cols-2">{imageField("لوگوی اصلی سربرگ", "logoFile", "logoUrl")}{imageField("لوگوی فوتر", "footerLogoFile", "footerLogoUrl")}</div>
       <TextField label="متن معرفی کنار لوگو در فوتر" name="footerAbout" value={form.footerAbout} onChange={change} multiline maxLength={1000} />
       <div className="grid gap-4 sm:grid-cols-2"><TextField label="نشانی فروشگاه" name="storeAddress" value={form.storeAddress} onChange={change} maxLength={500} /><TextField label="لینک نقشه (HTTPS)" name="mapUrl" value={form.mapUrl} onChange={change} maxLength={2048} /></div>
+      <fieldset className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+        <div className="flex items-center justify-between gap-3"><legend className="text-sm font-semibold text-zinc-200">مزیت‌های فروشگاه در صفحه اصلی</legend><button type="button" onClick={addBenefit} disabled={form.storeBenefits.length >= 6} className="rounded-lg bg-cyan-800 px-3 py-2 text-xs font-semibold disabled:opacity-40">افزودن مورد</button></div>
+        <p className="text-xs text-zinc-500">حداکثر ۶ مورد؛ فقط مزیت‌هایی را ثبت کن که واقعاً در فروشگاه ارائه می‌شوند.</p>
+        {form.storeBenefits.map((item, index) => <div key={index} className="grid gap-2 sm:grid-cols-[80px_1fr_2fr_auto]">
+          <input aria-label="نماد" value={item.icon} onChange={(event) => updateBenefit(index, "icon", event.target.value)} maxLength={4} className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-center text-white" />
+          <input aria-label="عنوان مزیت" value={item.title} onChange={(event) => updateBenefit(index, "title", event.target.value)} maxLength={50} placeholder="عنوان" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-white" />
+          <input aria-label="توضیح مزیت" value={item.detail} onChange={(event) => updateBenefit(index, "detail", event.target.value)} maxLength={100} placeholder="توضیح کوتاه" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-white" />
+          <button type="button" onClick={() => removeBenefit(index)} className="rounded-lg border border-red-900 px-3 py-2 text-xs text-red-300">حذف</button>
+        </div>)}
+      </fieldset>
       <fieldset className="rounded-xl border border-zinc-800 bg-zinc-950 p-4"><legend className="px-2 text-sm font-semibold text-zinc-200">نمایش بخش‌های فوتر</legend><div className="grid gap-3 sm:grid-cols-2">{[["showFooterSocialLinks","شبکه‌های اجتماعی"],["showFooterContact","اطلاعات تماس"],["showFooterTrustBadges","مجوزها و نمادها"],["showFooterAboutLinks","لینک‌های راهنما"],["showFooterShippingLinks","لینک‌های رهگیری"],["showFooterCaption","متن کپی‌رایت"]].map(([key,label]) => <label key={key} className="flex items-center gap-3 text-sm text-zinc-300"><input type="checkbox" checked={form[key] !== false} onChange={(event) => setForm((old) => ({ ...old, [key]: event.target.checked }))} className="h-4 w-4 accent-cyan-500" />{label}</label>)}</div></fieldset>
       <TextField label="متن قوانین و شرایط استفاده (Markdown ساده)" name="legalContent" value={form.legalContent} onChange={change} multiline maxLength={20000} />
       <TextField label="متن انتهایی فوتر" name="footerCaption" value={form.footerCaption} onChange={change} maxLength={180} />
