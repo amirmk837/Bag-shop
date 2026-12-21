@@ -452,6 +452,7 @@ model SiteSettings {
   mapUrl               String?  @db.VarChar(2048)
   legalContent         String?  @db.Text
   legalUpdatedAt       DateTime?
+  storeBenefits        Json?
   showFooterSocialLinks Boolean @default(true)
   showFooterContact Boolean @default(true)
   showFooterTrustBadges Boolean @default(true)
