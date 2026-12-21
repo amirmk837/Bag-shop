@@ -115,8 +115,9 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
   if (!file?.filename || !file?.path || !Number.isSafeInteger(file.size) || file.size < 1) throw fail(400, "تصویر رسید معتبر ارسال نشده است.");
   const customerNote = typeof note === "string" ? note.trim() : "";
   if (customerNote.length > 500) throw fail(400, "توضیحات رسید نباید بیشتر از ۵۰۰ نویسه باشد.");
+  let previousReceiptStorageKey = null;
   try {
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findFirst({
         where: { id: pid, provider: "BANK_TRANSFER", order: { userId: uid, status: "PENDING", archivedAt: null } },
         include: { bankTransferSubmission: true, order: { select: { id: true, totalAmount: true } } },
@@ -126,6 +127,7 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
           (payment.bankTransferSubmission && payment.bankTransferSubmission.status !== "REJECTED")) {
         throw fail(409, "برای این پرداخت امکان ثبت یا ارسال مجدد رسید وجود ندارد.");
       }
+      previousReceiptStorageKey = payment.bankTransferSubmission?.receiptStorageKey || null;
       const selectedAccountId = positiveId(accountId);
       if (!selectedAccountId) throw fail(400, "حساب مقصد انتخاب‌شده معتبر نیست.");
       const account = await tx.bankTransferAccount.findFirst({ where: { id: selectedAccountId, isActive: true } });
@@ -149,6 +151,10 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
       });
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
     }, { isolationLevel: "Serializable" });
+    if (previousReceiptStorageKey && previousReceiptStorageKey !== file.filename) {
+      await fs.unlink(path.join(PRIVATE_RECEIPT_DIR, path.basename(previousReceiptStorageKey))).catch(() => {});
+    }
+    return result;
   } catch (error) {
     await fs.unlink(file.path).catch(() => {});
     throw error;
