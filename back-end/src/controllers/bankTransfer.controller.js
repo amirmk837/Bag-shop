@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { recordAdminAudit } from "../services/adminAudit.service.js";
 import {
   createBankTransferAccount, getBankTransferReviewQueue, getCustomerBankTransferStatus,
   getPrivateReceiptPath, listActiveBankTransferAccounts, listBankTransferAccounts,
