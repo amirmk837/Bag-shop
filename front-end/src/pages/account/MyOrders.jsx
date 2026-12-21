@@ -140,8 +140,15 @@ function BankTransferReceiptPanel({ payment }) {
   const [submitted, setSubmitted] = useState(payment.status === "UNDER_REVIEW");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
 
-
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => getBankTransferSettings()).then((value) => {
+      if (active) setReviewHoursText(value);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const canSubmit = ["CREATED", "REJECTED"].includes(payment.status) && !submitted;
   const handleSubmit = async (event) => {
