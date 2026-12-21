@@ -18,6 +18,8 @@ export default function AdminBankTransfers() {
   const [form, setForm] = useState({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
   const [editingId, setEditingId] = useState(null);
   const [reasons, setReasons] = useState({});
+  const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
+  const [savingHours, setSavingHours] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState(null);
@@ -28,12 +30,14 @@ export default function AdminBankTransfers() {
     setLoading(true);
     setError("");
     try {
-      const [accountData, queueData] = await Promise.all([
+      const [accountData, queueData, settingsData] = await Promise.all([
         request("/admin/bank-transfers/accounts"),
         request("/admin/bank-transfers/review-queue?page=1&pageSize=50"),
+        request("/admin/bank-transfers/settings"),
       ]);
       setAccounts(accountData.items || []);
       setQueue(queueData.items || []);
+      setReviewHoursText(settingsData.data?.reviewHoursText || "رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
     } catch (err) { setError(err.message || "دریافت اطلاعات ناموفق بود."); }
     finally { setLoading(false); }
   }, []);
@@ -84,6 +88,21 @@ export default function AdminBankTransfers() {
     } catch (err) { setError(err.message || "تغییر وضعیت حساب ناموفق بود."); }
   };
 
+  const saveReviewHours = async (event) => {
+    event.preventDefault();
+    if (savingHours) return;
+    setSavingHours(true); setError(""); setMessage("");
+    try {
+      await request("/admin/bank-transfers/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ reviewHoursText }),
+      });
+      setMessage("ساعات بررسی رسیدها ذخیره شد.");
+    } catch (err) {
+      setError(err.message || "ذخیره ساعات بررسی ناموفق بود.");
+    } finally { setSavingHours(false); }
+  };
+
   const review = async (item, decision) => {
     const reason = String(reasons[item.id] || "").trim();
     if (decision === "REJECT" && !reason) {
@@ -109,6 +128,15 @@ export default function AdminBankTransfers() {
       </header>
       {error && <p role="alert" className="rounded-xl border border-red-800/60 bg-red-950/30 p-3 text-sm text-red-300">{error}</p>}
       {message && <p role="status" className="rounded-xl border border-emerald-800/60 bg-emerald-950/30 p-3 text-sm text-emerald-300">{message}</p>}
+
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+        <h2 className="mb-3 text-lg font-bold">ساعات بررسی رسیدها</h2>
+        <p className="mb-3 text-xs leading-6 text-zinc-400">این متن در checkout و تاریخچه سفارش مشتری نمایش داده می‌شود. ثبت سفارش و ارسال رسید مستقل از ساعات بررسی، شبانه‌روزی در دسترس است.</p>
+        <form onSubmit={saveReviewHours} className="space-y-3">
+          <textarea required maxLength={240} rows={2} value={reviewHoursText} onChange={(event) => setReviewHoursText(event.target.value)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm text-white" />
+          <button disabled={savingHours} className="rounded-xl border border-cyan-800 px-4 py-2 text-sm font-bold text-cyan-300 disabled:opacity-50">{savingHours ? "در حال ذخیره..." : "ذخیره ساعات بررسی"}</button>
+        </form>
+      </section>
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
         <h2 className="mb-4 text-lg font-bold">افزودن حساب مقصد</h2>
