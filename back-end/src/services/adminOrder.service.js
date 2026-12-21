@@ -455,18 +455,56 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
           // تراکنش در حال انجام را نمی‌توان با لغو سفارش بی‌اثر کرد؛
           // ممکن است پرداخت در درگاه انجام شده باشد و callback هنوز نرسیده باشد.
           if (order.status === "PENDING" && nextStatus === "CANCELLED") {
-            const inFlightPayment = await tx.payment.findFirst({
+            const inFlightPayments = await tx.payment.findMany({
               where: {
                 orderId: order.id,
-                status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
+                status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] },
               },
-              select: { id: true },
+              select: {
+                id: true,
+                provider: true,
+                status: true,
+                createdAt: true,
+                bankTransferSubmission: { select: { id: true } },
+              },
             });
 
-            if (inFlightPayment) {
+            const blockingPayments = [];
+            for (const payment of inFlightPayments) {
+              const isAbandonedUnsubmittedTransfer =
+                payment.provider === "BANK_TRANSFER" &&
+                payment.status === "CREATED" &&
+                !payment.bankTransferSubmission &&
+                Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
+
+              if (!isAbandonedUnsubmittedTransfer) {
+                blockingPayments.push(payment);
+                continue;
+              }
+
+              const expired = await tx.payment.updateMany({
+                where: { id: payment.id, provider: "BANK_TRANSFER", status: "CREATED" },
+                data: { status: "FAILED" },
+              });
+              if (expired.count !== 1) {
+                throw createOrderError(409, "وضعیت پرداخت کارت‌به‌کارت هم‌زمان تغییر کرده است.");
+              }
+              await tx.adminAuditLog.create({
+                data: {
+                  adminId: Number(adminId),
+                  action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
+                  targetType: "PAYMENT",
+                  targetId: payment.id,
+                  orderId: order.id,
+                  details: { reason: "NO_RECEIPT_AFTER_15_MINUTES" },
+                },
+              });
+            }
+
+            if (blockingPayments.length) {
               throw createOrderError(
                 409,
-                "برای این سفارش تراکنش پرداخت تعیین‌تکلیف‌نشده وجود دارد؛ تا بررسی قطعی وضعیت درگاه، لغو سفارش و آزادسازی موجودی مجاز نیست.",
+                "برای این سفارش پرداخت در حال انجام یا رسید در انتظار بررسی وجود دارد؛ لغو سفارش مجاز نیست.",
               );
             }
           }
