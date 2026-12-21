@@ -277,9 +277,14 @@ export const getCustomerOrders = async (userId) => {
         orderBy: { createdAt: "desc" },
         take: 1,
         select: {
+          id: true,
+          provider: true,
           status: true,
           refId: true,
           verifiedAt: true,
+          bankTransferSubmission: {
+            select: { status: true, rejectionReason: true, createdAt: true, reviewedAt: true },
+          },
         },
       },
     },
