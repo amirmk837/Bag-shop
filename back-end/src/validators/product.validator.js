@@ -30,6 +30,11 @@ const productFields = z.object({
 
   description: z.string().nullable().optional(),
 
+  specifications: z.array(z.object({
+    name: z.string().trim().min(1).max(80),
+    value: z.string().trim().min(1).max(300),
+  }).strict()).max(30).optional(),
+
   images: z.array(z.string()),
 
   colorStocks: z.array(colorStockSchema).max(30).optional(),
@@ -38,6 +43,14 @@ const productFields = z.object({
 const validateDiscount = (schema) => schema.superRefine((data, ctx) => {
   if (data.discountedPrice != null && data.discountedPrice >= data.price) {
     ctx.addIssue({ code: "custom", path: ["discountedPrice"], message: "قیمت تخفیف‌خورده باید کمتر از قیمت اصلی باشد." });
+  }
+  const names = new Set();
+  for (const [index, item] of (data.specifications || []).entries()) {
+    const normalized = item.name.toLocaleLowerCase();
+    if (names.has(normalized)) {
+      ctx.addIssue({ code: "custom", path: ["specifications", index, "name"], message: "نام ویژگی نباید تکراری باشد." });
+    }
+    names.add(normalized);
   }
 });
 
