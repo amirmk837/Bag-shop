@@ -6,6 +6,7 @@ const emptyForm = {
   name: "",
   price: "",
   description: "",
+  trackingUrl: "",
 };
 
 export default function AdminShippingMethods() {
@@ -85,6 +86,7 @@ export default function AdminShippingMethods() {
           name: form.name.trim(),
           price,
           description: form.description.trim(),
+          trackingUrl: form.trackingUrl.trim() || null,
         }),
       });
 
@@ -105,6 +107,7 @@ export default function AdminShippingMethods() {
       name: item.name,
       price: String(item.price),
       description: item.description || "",
+      trackingUrl: item.trackingUrl || "",
     });
     setMessage("");
     setError("");
@@ -183,6 +186,15 @@ export default function AdminShippingMethods() {
 
         <input
           className="rounded-lg border border-white/15 bg-zinc-800 p-3 sm:col-span-2"
+          placeholder="آدرس رهگیری HTTPS؛ برای جای کد از {trackingCode} استفاده کن"
+          type="url"
+          maxLength={2048}
+          value={form.trackingUrl}
+          onChange={(e) => setForm({ ...form, trackingUrl: e.target.value })}
+        />
+
+        <input
+          className="rounded-lg border border-white/15 bg-zinc-800 p-3 sm:col-span-2"
           placeholder="توضیحات (اختیاری)"
           maxLength={500}
           value={form.description}
@@ -234,6 +246,7 @@ export default function AdminShippingMethods() {
               <tr>
                 <th className="p-3">نام</th>
                 <th className="p-3">هزینه (تومان)</th>
+                <th className="p-3">رهگیری</th>
                 <th className="p-3">وضعیت</th>
                 <th className="p-3">عملیات</th>
               </tr>
@@ -250,6 +263,7 @@ export default function AdminShippingMethods() {
                     )}
                   </td>
                   <td className="p-3">{item.price.toLocaleString("fa-IR")}</td>
+                  <td className="p-3 text-xs">{item.trackingUrl ? "تنظیم شده" : "تنظیم نشده"}</td>
                   <td className="p-3">{item.isActive ? "فعال" : "غیرفعال"}</td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2">
