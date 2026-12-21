@@ -129,11 +129,10 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
           (payment.bankTransferSubmission && payment.bankTransferSubmission.status !== "REJECTED")) {
         throw fail(409, "برای این پرداخت امکان ثبت یا ارسال مجدد رسید وجود ندارد.");
       }
-      const account = await tx.bankTransferAccount.findFirst({
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-      });
-      if (!account) throw fail(503, "حساب مقصد فعالی برای کارت‌به‌کارت وجود ندارد.");
+      const selectedAccountId = positiveId(accountId);
+      if (!selectedAccountId) throw fail(400, "حساب مقصد انتخاب‌شده معتبر نیست.");
+      const account = await tx.bankTransferAccount.findFirst({ where: { id: selectedAccountId, isActive: true } });
+      if (!account) throw fail(400, "حساب مقصد انتخاب‌شده دیگر فعال نیست؛ صفحه را تازه‌سازی کنید.");
       const receiptBuffer = await fs.readFile(file.path);
       const sha256 = crypto.createHash("sha256").update(receiptBuffer).digest("hex");
       const submissionData = {
@@ -148,6 +147,9 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
         : await tx.bankTransferSubmission.create({ data: { ...submissionData, paymentId: pid } });
       const updated = await tx.payment.updateMany({ where: { id: pid, status: payment.status }, data: { status: "UNDER_REVIEW" } });
       if (updated.count !== 1) throw fail(409, "وضعیت پرداخت هم‌زمان تغییر کرده است.");
+      await tx.adminAuditLog.create({
+        data: { action: "BANK_TRANSFER_SUBMITTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: submission.id, orderId: payment.order.id, details: { paymentId: pid, userId: uid, amountRial: payment.amountRial } },
+      });
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
     }, { isolationLevel: "Serializable" });
   } catch (error) {
