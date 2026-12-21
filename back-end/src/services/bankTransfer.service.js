@@ -83,7 +83,15 @@ export const startBankTransferOrder = async (userId, shippingMethodId) => {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     if (rejectedTransfer) {
-      return { paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId, amountToman: Number(rejectedTransfer.order.totalAmount), resubmission: true };
+      return { paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId, amountToman: Number(rejectedTransfer.order.totalAmount), accountId: accounts[0].id, resubmission: true };
+    }
+    const existingTransfer = await tx.payment.findFirst({
+      where: { provider: "BANK_TRANSFER", status: "CREATED", order: { userId: uid, status: "PENDING", archivedAt: null } },
+      select: { id: true, orderId: true, order: { select: { totalAmount: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    if (existingTransfer) {
+      return { paymentId: existingTransfer.id, orderId: existingTransfer.orderId, amountToman: Number(existingTransfer.order.totalAmount), accountId: accounts[0].id, resubmission: true };
     }
     const pending = await tx.payment.findFirst({
       where: { status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] }, order: { userId: uid, status: "PENDING" } },
@@ -100,11 +108,11 @@ export const startBankTransferOrder = async (userId, shippingMethodId) => {
       data: { orderId: order.id, provider: "BANK_TRANSFER", status: "CREATED", amountRial },
       select: { id: true, orderId: true, amountRial: true },
     });
-    return { paymentId: payment.id, orderId: order.id, amountToman: amount };
+    return { paymentId: payment.id, orderId: order.id, amountToman: amount, accountId: accounts[0].id };
   }, { isolationLevel: "Serializable" });
 };
 
-export const submitBankTransferReceipt = async (userId, paymentId, file, note = "") => {
+export const submitBankTransferReceipt = async (userId, paymentId, file, note = "", accountId) => {
   const uid = positiveId(userId), pid = positiveId(paymentId);
   if (!uid || !pid) throw fail(400, "شناسه پرداخت معتبر نیست.");
   if (!file?.filename || !file?.path || !Number.isSafeInteger(file.size) || file.size < 1) throw fail(400, "تصویر رسید معتبر ارسال نشده است.");
