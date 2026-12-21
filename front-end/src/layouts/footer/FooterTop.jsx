@@ -36,6 +36,7 @@ const SocialIcon = ({ platform }) => {
 
 const FooterTop = ({ showContact = true, showSocial = true }) => {
   const [socialLinks, setSocialLinks] = useState([]);
+  const [showPhone, setShowPhone] = useState(false);
   const { siteSettings: site } = useSiteSettings();
 
   useEffect(() => {
@@ -85,21 +86,26 @@ const FooterTop = ({ showContact = true, showSocial = true }) => {
 
       {showContact && (
       <div className="flex flex-col items-center justify-center gap-3">
-        <a
-          href={site?.phone ? `tel:${site.phone.replace(/[^0-9+]/g, "")}` : undefined}
-          dir="rtl"
-          className="group flex w-full max-w-xs items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-all duration-300 hover:border-white/20 hover:bg-white/[0.07]"
-        >
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white">
-            <FiPhone size={21} />
-          </span>
-          <span>
-            <span className="block text-xs text-zinc-400">تماس با ما</span>
-            <span dir="ltr" className="mt-1 block text-base font-bold text-white">
-              {site?.phone || "شماره تماس ثبت نشده"}
-            </span>
-          </span>
-        </a>
+        <div className="relative w-full max-w-xs">
+          <a
+            href={site?.phone ? `tel:${site.phone.replace(/[^0-9+]/g, "")}` : undefined}
+            dir="rtl"
+            className="group flex w-full items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 transition-all duration-300 hover:border-white/20 hover:bg-white/[0.07] sm:hidden"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white"><FiPhone size={21} /></span>
+            <span><span className="block text-xs text-zinc-400">تماس با ما</span><span dir="ltr" className="mt-1 block text-base font-bold text-white">{site?.phone || "شماره تماس ثبت نشده"}</span></span>
+          </a>
+          <button type="button" aria-expanded={showPhone} aria-controls="footer-phone-panel" onClick={() => setShowPhone((value) => !value)} dir="rtl" className="hidden w-full items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-right transition-all duration-300 hover:border-white/20 hover:bg-white/[0.07] sm:flex">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white"><FiPhone size={21} /></span>
+            <span><span className="block text-xs text-zinc-400">تماس با ما</span><span className="mt-1 block text-sm font-bold text-white">{showPhone ? "بستن شماره تماس" : "نمایش شماره تماس"}</span></span>
+          </button>
+          {showPhone && (
+            <div id="footer-phone-panel" role="dialog" aria-label="شماره تماس فروشگاه" className="absolute bottom-full z-20 mb-3 w-full animate-[fadeIn_.2s_ease-out] rounded-xl border border-white/10 bg-zinc-900 p-4 text-center shadow-2xl">
+              <p className="text-xs text-zinc-400">شماره تماس فروشگاه</p>
+              {site?.phone ? <a href={`tel:${site.phone.replace(/[^0-9+]/g, "")}`} dir="ltr" className="mt-2 block font-bold text-white hover:text-cyan-300">{site.phone}</a> : <p className="mt-2 text-sm text-zinc-500">شماره تماس ثبت نشده است.</p>}
+            </div>
+          )}
+        </div>
         {(site?.contactEmail || site?.storeAddress) && (
           <div className="w-full max-w-xs space-y-2 text-center text-xs text-zinc-400">
             {site?.contactEmail && <a href={"mailto:" + site.contactEmail} className="block transition hover:text-cyan-400">{site.contactEmail}</a>}
