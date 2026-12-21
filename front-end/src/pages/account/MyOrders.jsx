@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import BackPage from "../../components/BackPage";
 import { getCustomerOrders } from "../../services/orderApi";
+import { getBankTransferAccounts, submitBankTransferReceipt } from "../../services/paymentApi";
 
 const STATUS_LABELS = {
   PENDING: "در انتظار پرداخت",
@@ -126,6 +127,64 @@ function TrackingCode({ trackingCode, shippingMethod, trackingUrl }) {
   );
 }
 
+
+function BankTransferReceiptPanel({ payment }) {
+  const [accounts, setAccounts] = useState([]);
+  const [file, setFile] = useState(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(payment.status === "UNDER_REVIEW");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => getBankTransferAccounts()).then((items) => {
+      if (active) setAccounts(items);
+    }).catch((err) => {
+      if (active) setError(err.message || "دریافت حساب مقصد ناموفق بود.");
+    });
+    return () => { active = false; };
+  }, []);
+
+  const canSubmit = ["CREATED", "REJECTED"].includes(payment.status) && !submitted;
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!file || !accounts[0] || busy) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await submitBankTransferReceipt(payment.id, file, note, accounts[0].id);
+      setSubmitted(true);
+      setMessage("رسید ثبت شد و در انتظار بررسی مدیر است.");
+    } catch (err) {
+      setError(err.message || "ثبت رسید ناموفق بود.");
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="rounded-xl border border-cyan-900/50 bg-cyan-950/20 p-4">
+      <h3 className="font-bold text-cyan-200">پرداخت کارت‌به‌کارت</h3>
+      {payment.status === "UNDER_REVIEW" || submitted ? (
+        <p className="mt-2 text-sm leading-7 text-emerald-300">{message || "رسید شما ثبت شده و در صف بررسی مدیر قرار دارد."}</p>
+      ) : payment.status === "PAID" ? (
+        <p className="mt-2 text-sm text-emerald-300">پرداخت تأیید شده است.</p>
+      ) : (
+        <>
+          {payment.status === "REJECTED" && <p className="mt-2 rounded-lg bg-red-950/40 p-3 text-sm leading-7 text-red-300">رسید قبلی رد شده است: {payment.bankTransferSubmission?.rejectionReason || "لطفاً رسید معتبر دیگری ارسال کنید."}</p>}
+          {accounts[0] && <div className="mt-3 rounded-lg bg-zinc-950 p-3 text-sm"><p>{accounts[0].bankName} — {accounts[0].accountHolder}</p><p dir="ltr" className="mt-2 text-left font-bold tracking-wider">{accounts[0].cardNumber}</p></div>}
+          {canSubmit && <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+            <label className="block text-xs text-zinc-400">تصویر رسید (حداکثر ۵ مگابایت)<input type="file" required accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setFile(event.target.files?.[0] || null)} className="mt-2 block w-full text-sm" /></label>
+            <textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="توضیحات اختیاری" className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm" />
+            <button type="submit" disabled={!file || !accounts.length || busy} className="rounded-lg bg-cyan-700 px-4 py-2 text-xs font-bold disabled:opacity-50">{busy ? "در حال ثبت..." : "ارسال رسید برای بررسی"}</button>
+          </form>}
+        </>
+      )}
+      {error && <p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
+      {message && <p role="status" className="mt-3 text-xs text-emerald-300">{message}</p>}
+    </section>
+  );
+}
+
 export default function MyOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -206,7 +265,7 @@ export default function MyOrders() {
         <div className="space-y-5">
           {orders.map((order) => {
             const items = Array.isArray(order.items) ? order.items : [];
-            const payment = order.payment;
+            const payment = order.payments?.[0] ?? order.payment;
             const statusLabel = STATUS_LABELS[order.status] || "وضعیت نامشخص";
 
             return (
@@ -246,7 +305,7 @@ export default function MyOrders() {
                       "اطلاعات موجود نیست"}
                   </Info>
 
-                  <Info label="روش ارسال">{order.shippingMethod}</Info>
+                  <Info label="روش ارسال">{order.shippingMethod}</Info>\n\n                  {payment?.provider === "BANK_TRANSFER" && (\n                    <div className="sm:col-span-2"><BankTransferReceiptPanel payment={payment} /></div>\n                  )}
 
                   <Info label="کد رهگیری مرسوله">
                     {order.trackingCode ? (
