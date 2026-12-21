@@ -997,7 +997,7 @@ export default function Checkout() {
                 )}
               </button>
 
-              {!PAYMENT_FLOW_READY && (
+              {paymentMethod === "ZARINPAL" && !PAYMENT_FLOW_READY && (
                 <p className="mt-3 rounded-xl border border-amber-900/50 bg-amber-950/20 p-3 text-xs leading-6 text-amber-200">
                   درگاه پرداخت هنوز برای استفاده واقعی فعال نشده است.
                 </p>
