@@ -446,6 +446,17 @@ model SiteSettings {
   showDiscountShowcase Boolean @default(true)
   supportHours         Json?
   supportResponseText  String? @db.VarChar(240)
+  contactEmail         String?  @db.VarChar(254)
+  storeAddress         String?  @db.VarChar(500)
+  mapUrl               String?  @db.VarChar(2048)
+  legalContent         String?  @db.Text
+  legalUpdatedAt       DateTime?
+  showFooterSocialLinks Boolean @default(true)
+  showFooterContact Boolean @default(true)
+  showFooterTrustBadges Boolean @default(true)
+  showFooterAboutLinks Boolean @default(true)
+  showFooterShippingLinks Boolean @default(true)
+  showFooterCaption Boolean @default(true)
 
   updatedAt DateTime @updatedAt
 }
