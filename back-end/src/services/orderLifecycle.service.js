@@ -115,7 +115,7 @@ export const archiveAdminOrder = async (orderId, payload, adminValue) => {
     });
     if (!order) throw fail(404, "سفارش پیدا نشد.");
     if (order.archivedAt) throw fail(409, "این سفارش قبلاً آرشیو شده است.");
-    if (order.payments.some((p) => ["CREATED", "REQUESTING", "REQUESTED"].includes(p.status))) {
+    if (order.payments.some((p) => ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"].includes(p.status))) {
       throw fail(409, "برای این سفارش پرداخت تعیین‌تکلیف‌نشده وجود دارد؛ ابتدا وضعیت پرداخت را مشخص کنید.");
     }
     if (payload.returnStock && requiresPhysicalInventoryReturn(order.status)) {
