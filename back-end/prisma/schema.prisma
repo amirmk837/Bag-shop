@@ -16,6 +16,7 @@ model Product {
   color           String?
   price           BigInt
   discountedPrice BigInt?
+  specifications  Json?
   description     String?
   images          String[]
 
