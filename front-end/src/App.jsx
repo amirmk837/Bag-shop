@@ -50,6 +50,7 @@ const AdminSiteSettings = lazy(() => import("./admin/pages/AdminSiteSettings"));
 const AdminPaymentSettings = lazy(
   () => import("./admin/pages/AdminPaymentSettings"),
 );
+const AdminBankTransfers = lazy(() => import("./admin/pages/AdminBankTransfers"));
 const PaymentResult = lazy(() => import("./pages/payment/PaymentResult"));
 const MyOrders = lazy(() => import("./pages/account/MyOrders"));
 const AdminShippingMethods = lazy(
@@ -338,6 +339,17 @@ const routes = [
       <ProtectedRoute>
         <AdminLayout>
           <AdminSocialLinks />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
+  {
+    path: "/admin/bank-transfers",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminBankTransfers />
         </AdminLayout>
       </ProtectedRoute>
     ),
