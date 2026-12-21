@@ -77,12 +77,12 @@ export const getBankTransferAccounts = async () => {
   return Array.isArray(result?.items) ? result.items : [];
 };
 
-export const startBankTransfer = async ({ shippingMethodId } = {}) => {
+export const startBankTransfer = async ({ shippingMethodId, accountId } = {}) => {
   const id = Number(shippingMethodId);
   if (!Number.isSafeInteger(id) || id < 1) throw new Error("لطفاً یک روش ارسال معتبر انتخاب کنید.");
   const result = await request("/bank-transfers/start", {
     method: "POST",
-    body: JSON.stringify({ shippingMethodId: id }),
+    body: JSON.stringify({ shippingMethodId: id, accountId: Number(accountId) }),
   });
   if (!Number.isSafeInteger(Number(result?.data?.paymentId)) || !Number.isSafeInteger(Number(result?.data?.orderId))) {
     throw new Error("اطلاعات سفارش کارت‌به‌کارت معتبر نیست.");
