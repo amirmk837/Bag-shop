@@ -406,6 +406,13 @@ model BankTransferAccount {
   @@index([isActive, sortOrder])
 }
 
+model BankTransferSettings {
+  id              Int      @id @default(1)
+  reviewHoursText String   @default("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.") @db.VarChar(240)
+  updatedById     Int?
+  updatedAt       DateTime @updatedAt
+}
+
 model BankTransferSubmission {
   id                   Int      @id @default(autoincrement())
   paymentId            Int      @unique
@@ -464,6 +471,7 @@ enum AdminAuditAction {
   BANK_TRANSFER_SUBMITTED
   BANK_TRANSFER_ACCOUNT_CREATED
   BANK_TRANSFER_ACCOUNT_UPDATED
+  BANK_TRANSFER_SETTINGS_UPDATED
   BANK_TRANSFER_APPROVED
   BANK_TRANSFER_REJECTED
   ORDER_STATUS_CHANGED
