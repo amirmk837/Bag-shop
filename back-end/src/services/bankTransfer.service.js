@@ -127,6 +127,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       select: { id: true, bankName: true, accountHolder: true, cardNumber: true },
       orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     });
+    if (!account && selectedAccountId) throw fail(400, "حساب مقصد انتخاب‌شده دیگر فعال نیست؛ صفحه را تازه‌سازی کنید.");
     if (!account) throw fail(503, "در حال حاضر حساب مقصد کارت‌به‌کارت فعال نیست.");
 
     const order = await createCustomerOrderInTransaction(tx, uid, shippingId, MAX_ORDER_TOMAN);
