@@ -31,7 +31,7 @@ const navItems = [
   { label: "صفحه درباره ما", to: "/admin/about" },
   { label: "پرسش‌های متداول", to: "/admin/faq" },
   { label: "شبکه‌های اجتماعی", to: "/admin/social-links" },
-  { label: "تنظیمات پرداخت", to: "/admin/payment-settings" },
+  { label: "تنظیمات پرداخت", to: "/admin/payment-settings" },\n  { label: "مدیریت کارت‌به‌کارت", to: "/admin/bank-transfers" },
   { label: "تنظیمات ارسال", to: "/admin/shipping-methods" },
   { label: "نمادهای اعتماد فوتر", to: "/admin/footer-trust-badges" },
 ];
@@ -50,7 +50,7 @@ const NAV_PERMISSION_BY_PATH = {
   "/admin/site-settings": "MANAGE_SITE_SETTINGS",
   "/admin/about": "MANAGE_CONTENT",
   "/admin/faq": "MANAGE_CONTENT",
-  "/admin/social-links": "MANAGE_SOCIAL_LINKS",
+  "/admin/social-links": "MANAGE_SOCIAL_LINKS",\n  "/admin/bank-transfers": "RECONCILE_PAYMENTS",
   "/admin/shipping-methods": "MANAGE_SHIPPING_SETTINGS",
   "/admin/footer-trust-badges": "MANAGE_CONTENT",
 };
