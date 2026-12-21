@@ -97,7 +97,8 @@ export const submitBankTransferReceipt = async (paymentId, receipt, note = "", a
   }
   const formData = new FormData();
   formData.append("receipt", receipt);
-  formData.append("note", note);\n  formData.append("accountId", String(accountId || ""));
+  formData.append("note", note);
+  formData.append("accountId", String(accountId || ""));
   const response = await fetch(`${API_URL}/bank-transfers/payments/${id}/receipt`, {
     method: "POST",
     credentials: "include",
