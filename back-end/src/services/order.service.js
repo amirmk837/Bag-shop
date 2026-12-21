@@ -30,6 +30,7 @@ const orderSelect = {
   shippingCost: true,
   shippingMethod: true,
   trackingCode: true,
+  shippingOption: { select: { trackingUrl: true } },
   shippedAt: true,
   deliveredAt: true,
   createdAt: true,
