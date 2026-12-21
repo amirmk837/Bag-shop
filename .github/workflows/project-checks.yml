@@ -5,6 +5,7 @@ on:
     branches: [main, feature/store-redesign, feature/persoona-quality-overhaul]
   pull_request:
     branches: [main, feature/store-redesign]
+  workflow_dispatch:
 
 jobs:
   frontend:
@@ -79,38 +80,3 @@ jobs:
         run: |
           node --check server.js
           while IFS= read -r -d '' file; do node --check "$file"; done < <(find src -type f -name '*.js' -print0)
-
-  dependency-lock-refresh:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Regenerate frontend lockfile
-        working-directory: front-end
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Regenerate backend lockfile
-        working-directory: back-end
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-      - name: Upload regenerated lockfiles for review
-        uses: actions/upload-artifact@v4
-        with:
-          name: regenerated-package-locks
-          path: |
-            front-end/package-lock.json
-            back-end/package-lock.json
-          if-no-files-found: error
-      - name: Commit regenerated lockfiles
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add front-end/package-lock.json back-end/package-lock.json
-          if git diff --cached --quiet; then
-            echo "Lockfiles already up to date"
-          else
-            git commit -m "chore(deps): regenerate npm lockfiles"
-            git push
-          fi
