@@ -57,7 +57,8 @@ const AdminFooterTrustBadges = () => {
   };
 
   useEffect(() => {
-    loadBadges();
+    const timer = window.setTimeout(() => { void loadBadges(); }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const resetForm = () => {
