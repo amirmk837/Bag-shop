@@ -1,0 +1,210 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import prisma from "../config/prisma.js";
+import { createCustomerOrderInTransaction } from "./order.service.js";
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const positiveId = (value) => {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+const MAX_ORDER_TOMAN = Math.floor(2147483647 / 10);
+const PRIVATE_RECEIPT_DIR = path.resolve(process.env.PRIVATE_UPLOAD_DIR || path.join(process.cwd(), "private_uploads"), "bank-transfer-receipts");
+
+const normalizeCardNumber = (value) => String(value || "").replace(/[\s-]/g, "");
+const publicAccount = ({ id, bankName, accountHolder, cardNumber }) => ({ id, bankName, accountHolder, cardNumber });
+
+export const listActiveBankTransferAccounts = async () =>
+  (await prisma.bankTransferAccount.findMany({
+    where: { isActive: true },
+    select: { id: true, bankName: true, accountHolder: true, cardNumber: true },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+  })).map(publicAccount);
+
+export const listBankTransferAccounts = async () =>
+  prisma.bankTransferAccount.findMany({
+    select: { id: true, bankName: true, accountHolder: true, cardNumber: true, isActive: true, sortOrder: true, createdAt: true, updatedAt: true },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+  });
+
+const validateAccount = (input) => {
+  const bankName = typeof input?.bankName === "string" ? input.bankName.trim() : "";
+  const accountHolder = typeof input?.accountHolder === "string" ? input.accountHolder.trim() : "";
+  const cardNumber = normalizeCardNumber(input?.cardNumber);
+  const sortOrder = input?.sortOrder === undefined ? 0 : Number(input.sortOrder);
+  if (!bankName || bankName.length > 80 || !accountHolder || accountHolder.length > 120 ||
+      !/^\d{16}$/.test(cardNumber) || !Number.isSafeInteger(sortOrder) || sortOrder < 0 || sortOrder > 10000) {
+    throw fail(400, "نام بانک، صاحب حساب، شماره کارت ۱۶ رقمی و ترتیب نمایش معتبر الزامی است.");
+  }
+  return { bankName, accountHolder, cardNumber, sortOrder };
+};
+
+export const createBankTransferAccount = async (input, adminId) => {
+  const data = validateAccount(input);
+  const id = positiveId(adminId);
+  if (!id) throw fail(401, "شناسه مدیر معتبر نیست.");
+  return prisma.bankTransferAccount.create({ data: { ...data, createdById: id } });
+};
+
+export const updateBankTransferAccount = async (accountId, input) => {
+  const id = positiveId(accountId);
+  if (!id) throw fail(400, "شناسه حساب بانکی معتبر نیست.");
+  const current = await prisma.bankTransferAccount.findUnique({ where: { id } });
+  if (!current) throw fail(404, "حساب بانکی پیدا نشد.");
+  const data = {};
+  if (input?.bankName !== undefined || input?.accountHolder !== undefined || input?.cardNumber !== undefined || input?.sortOrder !== undefined) {
+    Object.assign(data, validateAccount({
+      bankName: input.bankName ?? current.bankName,
+      accountHolder: input.accountHolder ?? current.accountHolder,
+      cardNumber: input.cardNumber ?? current.cardNumber,
+      sortOrder: input.sortOrder ?? current.sortOrder,
+    }));
+  }
+  if (input?.isActive !== undefined) {
+    if (typeof input.isActive !== "boolean") throw fail(400, "وضعیت فعال بودن حساب معتبر نیست.");
+    data.isActive = input.isActive;
+  }
+  if (!Object.keys(data).length) throw fail(400, "تغییری برای ذخیره ارسال نشده است.");
+  return prisma.bankTransferAccount.update({ where: { id }, data });
+};
+
+export const startBankTransferOrder = async (userId, shippingMethodId) => {
+  const uid = positiveId(userId), shippingId = positiveId(shippingMethodId);
+  if (!uid || !shippingId) throw fail(400, "اطلاعات سفارش یا روش ارسال معتبر نیست.");
+  const accounts = await listActiveBankTransferAccounts();
+  if (!accounts.length) throw fail(503, "در حال حاضر حساب مقصد کارت‌به‌کارت فعال نیست.");
+  return prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
+    if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
+    const pending = await tx.payment.findFirst({
+      where: { status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] }, order: { userId: uid, status: "PENDING" } },
+      select: { orderId: true },
+    });
+    if (pending) throw fail(409, `سفارش شماره ${pending.orderId} هنوز تعیین‌تکلیف نشده است.`);
+    const order = await createCustomerOrderInTransaction(tx, uid, shippingId, MAX_ORDER_TOMAN);
+    const amount = Number(order.totalAmount);
+    const amountRial = amount * 10;
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(amountRial) || amountRial > 2147483647) {
+      throw fail(400, "مبلغ سفارش برای پرداخت معتبر نیست.");
+    }
+    const payment = await tx.payment.create({
+      data: { orderId: order.id, provider: "BANK_TRANSFER", status: "CREATED", amountRial },
+      select: { id: true, orderId: true, amountRial: true },
+    });
+    return { paymentId: payment.id, orderId: order.id, amountToman: amount };
+  }, { isolationLevel: "Serializable" });
+};
+
+export const submitBankTransferReceipt = async (userId, paymentId, file, note = "") => {
+  const uid = positiveId(userId), pid = positiveId(paymentId);
+  if (!uid || !pid) throw fail(400, "شناسه پرداخت معتبر نیست.");
+  if (!file?.filename || !file?.path || !Number.isSafeInteger(file.size) || file.size < 1) throw fail(400, "تصویر رسید معتبر ارسال نشده است.");
+  const customerNote = typeof note === "string" ? note.trim() : "";
+  if (customerNote.length > 500) throw fail(400, "توضیحات رسید نباید بیشتر از ۵۰۰ نویسه باشد.");
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findFirst({
+        where: { id: pid, provider: "BANK_TRANSFER", order: { userId: uid, status: "PENDING", archivedAt: null } },
+        include: { bankTransferSubmission: true, order: { select: { id: true, totalAmount: true } } },
+      });
+      if (!payment) throw fail(404, "پرداخت یا سفارش متعلق به این حساب پیدا نشد.");
+      if (!["CREATED", "REJECTED"].includes(payment.status) ||
+          (payment.bankTransferSubmission && payment.bankTransferSubmission.status !== "REJECTED")) {
+        throw fail(409, "برای این پرداخت امکان ثبت یا ارسال مجدد رسید وجود ندارد.");
+      }
+      const account = await tx.bankTransferAccount.findFirst({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+      });
+      if (!account) throw fail(503, "حساب مقصد فعالی برای کارت‌به‌کارت وجود ندارد.");
+      const sha256 = await new Promise((resolve, reject) => {
+        const hash = crypto.createHash("sha256");
+        const stream = requireStream(file.path);
+        stream.on("data", (chunk) => hash.update(chunk));
+        stream.on("error", reject);
+        stream.on("end", () => resolve(hash.digest("hex")));
+      });
+      const submission = await tx.bankTransferSubmission.create({
+        data: {
+          paymentId: pid, accountId: account.id, bankNameSnapshot: account.bankName,
+          accountHolderSnapshot: account.accountHolder, cardNumberSnapshot: account.cardNumber,
+          receiptStorageKey: file.filename, receiptMimeType: file.mimetype, receiptSize: file.size,
+          receiptSha256: sha256, customerNote: customerNote || null,
+        },
+      });
+      const updated = await tx.payment.updateMany({ where: { id: pid, status: payment.status }, data: { status: "UNDER_REVIEW" } });
+      if (updated.count !== 1) throw fail(409, "وضعیت پرداخت هم‌زمان تغییر کرده است.");
+      return { id: submission.id, status: submission.status, orderId: payment.order.id };
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    await fs.unlink(file.path).catch(() => {});
+    throw error;
+  }
+};
+
+function requireStream(filePath) {
+  // Stream is loaded lazily to keep the service dependency-free outside Node.
+  return import("node:fs").then(({ createReadStream }) => createReadStream(filePath));
+}
+
+export const getCustomerBankTransferStatus = async (userId, paymentId) => {
+  const uid = positiveId(userId), pid = positiveId(paymentId);
+  if (!uid || !pid) throw fail(400, "شناسه پرداخت معتبر نیست.");
+  const payment = await prisma.payment.findFirst({
+    where: { id: pid, provider: "BANK_TRANSFER", order: { userId: uid } },
+    select: { id: true, orderId: true, status: true, amountRial: true, bankTransferSubmission: { select: { status: true, rejectionReason: true, createdAt: true, reviewedAt: true } } },
+  });
+  if (!payment) throw fail(404, "پرداخت پیدا نشد.");
+  return payment;
+};
+
+export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {}) => {
+  const p = Math.min(Math.max(Number(page) || 1, 1), 100000);
+  const size = Math.min(Math.max(Number(pageSize) || 20, 1), 100);
+  const where = { status: "PENDING", payment: { status: "UNDER_REVIEW", provider: "BANK_TRANSFER", order: { status: "PENDING" } } };
+  const [total, items] = await prisma.$transaction([
+    prisma.bankTransferSubmission.count({ where }),
+    prisma.bankTransferSubmission.findMany({
+      where, include: { payment: { select: { id: true, amountRial: true, orderId: true, order: { select: { id: true, totalAmount: true, createdAt: true, user: { select: { id: true, username: true, phone: true } } } } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }], skip: (p - 1) * size, take: size,
+    }),
+  ]);
+  return { items: items.map(({ receiptStorageKey, receiptSha256, ...item }) => ({ ...item, receiptAvailable: Boolean(receiptStorageKey) })), pagination: { page: p, pageSize: size, total, totalPages: Math.ceil(total / size) } };
+};
+
+export const getPrivateReceiptPath = async (submissionId) => {
+  const id = positiveId(submissionId);
+  if (!id) throw fail(400, "شناسه رسید معتبر نیست.");
+  const submission = await prisma.bankTransferSubmission.findUnique({ where: { id }, select: { receiptStorageKey: true, receiptMimeType: true, payment: { select: { order: { select: { id: true } } } } } });
+  if (!submission) throw fail(404, "رسید پیدا نشد.");
+  const resolved = path.resolve(PRIVATE_RECEIPT_DIR, submission.receiptStorageKey);
+  if (path.dirname(resolved) !== PRIVATE_RECEIPT_DIR) throw fail(400, "مسیر رسید معتبر نیست.");
+  return { path: resolved, mimeType: submission.receiptMimeType, orderId: submission.payment.order.id };
+};
+
+export const reviewBankTransfer = async (submissionId, decision, reason, adminId) => {
+  const sid = positiveId(submissionId), aid = positiveId(adminId);
+  if (!sid || !aid || !["APPROVE", "REJECT"].includes(decision)) throw fail(400, "اطلاعات بررسی پرداخت معتبر نیست.");
+  const rejectionReason = typeof reason === "string" ? reason.trim() : "";
+  if (decision === "REJECT" && (!rejectionReason || rejectionReason.length > 500)) throw fail(400, "برای رد رسید، علت معتبر و حداکثر ۵۰۰ نویسه الزامی است.");
+  return prisma.$transaction(async (tx) => {
+    const submission = await tx.bankTransferSubmission.findUnique({ where: { id: sid }, include: { payment: { include: { order: { select: { id: true, status: true, archivedAt: true } } } } } });
+    if (!submission) throw fail(404, "رسید پیدا نشد.");
+    if (submission.status !== "PENDING" || submission.payment.status !== "UNDER_REVIEW" || submission.payment.order.status !== "PENDING" || submission.payment.order.archivedAt) throw fail(409, "این رسید قبلاً بررسی شده یا سفارش دیگر در انتظار پرداخت نیست.");
+    const now = new Date();
+    const next = decision === "APPROVE" ? "APPROVED" : "REJECTED";
+    const claimed = await tx.bankTransferSubmission.updateMany({ where: { id: sid, status: "PENDING" }, data: { status: next, reviewedById: aid, reviewedAt: now, rejectionReason: decision === "REJECT" ? rejectionReason : null } });
+    if (claimed.count !== 1) throw fail(409, "رسید هم‌زمان توسط مدیر دیگری بررسی شده است.");
+    const payment = await tx.payment.updateMany({ where: { id: submission.paymentId, status: "UNDER_REVIEW" }, data: { status: decision === "APPROVE" ? "PAID" : "REJECTED", verifiedAt: decision === "APPROVE" ? now : null } });
+    if (payment.count !== 1) throw fail(409, "وضعیت پرداخت هم‌زمان تغییر کرده است.");
+    if (decision === "APPROVE") {
+      const order = await tx.order.updateMany({ where: { id: submission.payment.order.id, status: "PENDING", archivedAt: null }, data: { status: "PAID", confirmedAt: now } });
+      if (order.count !== 1) throw fail(409, "وضعیت سفارش هم‌زمان تغییر کرده است.");
+    }
+    await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
+    return { submissionId: sid, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
+  }, { isolationLevel: "Serializable" });
+};
+
+export const privateReceiptDirectory = PRIVATE_RECEIPT_DIR;
