@@ -149,7 +149,7 @@ export default function Checkout() {
   const finalTotal = productSubtotal + shippingCost;
 
   const canPlaceOrder =
-    PAYMENT_FLOW_READY &&
+    (paymentMethod === "ZARINPAL" ? PAYMENT_FLOW_READY : (!bankAccountsLoading && bankAccounts.length > 0)) &&
     hasAddress &&
     !hasUnsavedAddressChanges &&
     Boolean(selectedShippingMethod) &&
@@ -271,6 +271,10 @@ export default function Checkout() {
 
       loadAddress();
       loadShippingMethods();
+      getBankTransferAccounts()
+        .then((items) => { if (!cancelled) setBankAccounts(items); })
+        .catch((err) => { if (!cancelled) setError(getErrorMessage(err, "دریافت حساب‌های مقصد ناموفق بود.")); })
+        .finally(() => { if (!cancelled) setBankAccountsLoading(false); });
 
       if (!cartInitialized && !cartRequestLoading && refreshCart) {
         refreshCart().catch((err) => {
@@ -380,8 +384,30 @@ export default function Checkout() {
     setError("");
     setSuccess("");
 
-    if (!PAYMENT_FLOW_READY) {
+    if (paymentMethod === "ZARINPAL" && !PAYMENT_FLOW_READY) {
       setError("پرداخت آنلاین هنوز در تنظیمات محیط فعال نشده است.");
+      return;
+    }
+
+    if (paymentMethod === "BANK_TRANSFER") {
+      if (!bankAccounts.length) {
+        setError("حساب مقصد کارت‌به‌کارت در دسترس نیست.");
+        return;
+      }
+      if (!hasAddress || hasUnsavedAddressChanges || !selectedShippingMethod || cartLoading || !cartItems.length) {
+        setError("ابتدا آدرس، روش ارسال و سبد خرید را بررسی کنید.");
+        return;
+      }
+      setPlacingOrder(true);
+      try {
+        const result = await startBankTransfer({ shippingMethodId: selectedShippingMethod.id });
+        setTransferSession(result);
+        setSuccess("سفارش ایجاد شد. مبلغ را به حساب مقصد واریز و تصویر رسید را ثبت کنید.");
+      } catch (err) {
+        setError(getErrorMessage(err, "ایجاد سفارش کارت‌به‌کارت ناموفق بود."));
+      } finally {
+        setPlacingOrder(false);
+      }
       return;
     }
 
