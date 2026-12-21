@@ -6,9 +6,21 @@ import {
   reviewBankTransfer, startBankTransferOrder, submitBankTransferReceipt, updateBankTransferAccount,
 } from "../services/bankTransfer.service.js";
 
-const sendError = (res, error, fallback) => res.status(Number.isInteger(error?.status) ? error.status : 500).json({
-  success: false, message: Number.isInteger(error?.status) ? error.message : fallback,
-});
+const sendError = (res, error, fallback) => {
+  const status = Number.isInteger(error?.status)
+    ? error.status
+    : ["P2002", "P2034"].includes(error?.code)
+      ? 409
+      : 500;
+  const message = Number.isInteger(error?.status)
+    ? error.message
+    : error?.code === "P2034"
+      ? "این عملیات هم‌زمان تغییر کرده است؛ دوباره تلاش کنید."
+      : error?.code === "P2002"
+        ? "این اطلاعات قبلاً ثبت شده است."
+        : fallback;
+  return res.status(status).json({ success: false, message });
+};
 
 export const getActiveBankTransferAccounts = async (_req, res) => {
   try { return res.json({ success: true, items: await listActiveBankTransferAccounts() }); }
