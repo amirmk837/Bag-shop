@@ -4,6 +4,8 @@ import BackPage from "../../components/BackPage";
 import { getCustomerOrders } from "../../services/orderApi";
 import { getBankTransferAccounts, submitBankTransferReceipt } from "../../services/paymentApi";
 
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/+$/, "");
+
 const STATUS_LABELS = {
   PENDING: "در انتظار پرداخت",
   CONFIRMED: "تأیید شده",
@@ -166,7 +168,8 @@ function BankTransferReceiptPanel({ payment }) {
 
   return (
     <section className="rounded-xl border border-cyan-900/50 bg-cyan-950/20 p-4">
-      <h3 className="font-bold text-cyan-200">پرداخت کارت‌به‌کارت</h3>
+      <h3 className="font-bold text-cyan-200">پرداخت کارت‌به‌کارت</h3>\n      <p className="mt-2 text-xs leading-6 text-zinc-400">ثبت سفارش و ارسال رسید در تمام ساعات شبانه‌روز امکان‌پذیر است؛ بررسی رسید پس از ثبت توسط مدیریت انجام می‌شود.</p>
+      {payment.bankTransferSubmission && <a href={`${API_URL}/bank-transfers/payments/${payment.id}/receipt`} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-cyan-300 underline underline-offset-4">مشاهده رسید ثبت‌شده</a>}
       {payment.status === "UNDER_REVIEW" || submitted ? (
         <p className="mt-2 text-sm leading-7 text-emerald-300">{message || "رسید شما ثبت شده و در صف بررسی مدیر قرار دارد."}</p>
       ) : payment.status === "PAID" ? (
