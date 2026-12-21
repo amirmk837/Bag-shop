@@ -1,47 +1,10 @@
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import prisma from "../config/prisma.js";
 import { createRegistrationConflictError } from "../utils/registrationErrors.js";
+import { createAuthToken, verifyToken } from "../utils/jwtTokens.js";
+import { isValidPassword } from "../utils/passwordPolicy.js";
 
-// =========================================
-// JWT
-// =========================================
-
-const getJwtSecret = () => {
-  const secret = process.env.JWT_SECRET;
-
-  if (typeof secret !== "string" || Buffer.byteLength(secret, "utf8") < 32) {
-    throw new Error("JWT_SECRET باید حداقل ۳۲ بایت باشد.");
-  }
-
-  return secret;
-};
-
-export const createAuthToken = (user) => {
-  return jwt.sign(
-    {
-      sub: String(user.id),
-      role: user.role,
-      username: user.username,
-      tokenVersion: Number.isSafeInteger(user.tokenVersion) ? user.tokenVersion : 0,
-    },
-    getJwtSecret(),
-    {
-      algorithm: "HS256",
-      expiresIn: "24h",
-      issuer: "bag-shop-api",
-      audience: "bag-shop-client",
-    },
-  );
-};
-
-export const verifyToken = (token) => {
-  return jwt.verify(token, getJwtSecret(), {
-    algorithms: ["HS256"],
-    issuer: "bag-shop-api",
-    audience: "bag-shop-client",
-  });
-};
+export { createAuthToken, verifyToken, isValidPassword };
 
 // =========================================
 // PHONE
@@ -70,25 +33,6 @@ export const normalizePhone = (value) => {
 // =========================================
 // PASSWORD
 // =========================================
-
-export const isValidPassword = (password) => {
-  if (typeof password !== "string") {
-    return false;
-  }
-
-  const byteLength = Buffer.byteLength(password, "utf8");
-
-  if (password.length < 8) {
-    return false;
-  }
-
-  if (byteLength > 72) {
-    return false;
-  }
-
-  // فقط کاراکترهای ASCII قابل چاپ
-  return /^[\x21-\x7E]+$/.test(password);
-};
 
 export const hashPassword = async (password) => {
   return bcrypt.hash(password, 12);

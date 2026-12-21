@@ -1,6 +1,6 @@
 import "dotenv/config";
 import prisma from "../src/config/prisma.js";
-import { hashPassword } from "../src/services/auth.service.js";
+import { hashPassword, isValidPassword } from "../src/services/auth.service.js";
 
 const createAdmin = async () => {
   const username = process.env.ADMIN_USERNAME;
@@ -12,8 +12,8 @@ const createAdmin = async () => {
     );
   }
 
-  if (Buffer.byteLength(password, "utf8") > 72) {
-    throw new Error("رمز عبور نباید بیشتر از 72 بایت باشد.");
+  if (!isValidPassword(password)) {
+    throw new Error("رمز عبور باید حداقل ۸ کاراکتر ASCII قابل چاپ و حداکثر ۷۲ بایت باشد.");
   }
 
   const existingUser = await prisma.user.findUnique({

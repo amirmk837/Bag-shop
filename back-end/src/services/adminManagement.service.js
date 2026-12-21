@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { hashPassword, isValidPassword } from "./auth.service.js";
 import { hardDeleteUser } from "./user.service.js";
 import { ADMIN_PERMISSIONS } from "../middlewares/authorization.middleware.js";
+import { arePermissionsEqual, hasAuthStateChanged } from "../utils/authState.js";
 
 const STAFF_SELECT = {
   id: true, username: true, phone: true, role: true, permissions: true,
@@ -113,24 +114,58 @@ export const updateManagedStaff = async ({ targetId, actorId, permissions, isAct
   return prisma.$transaction(async (tx) => {
     const existing = await tx.user.findUnique({ where: { id }, select: STAFF_SELECT });
     if (!existing || existing.role !== "ADMIN_STAFF") fail("مدیر محدود پیدا نشد.", 404);
+    const beforeState = {
+      role: existing.role,
+      permissions: existing.permissions,
+      isActive: existing.isActive,
+    };
+    const afterState = {
+      role: existing.role,
+      permissions: nextPermissions ?? existing.permissions,
+      isActive: isActive ?? existing.isActive,
+    };
+
+    if (!hasAuthStateChanged(beforeState, afterState)) return existing;
+
+    const permissionsChanged = !arePermissionsEqual(existing.permissions, afterState.permissions);
+    const statusChanged = existing.isActive !== afterState.isActive;
     const data = {};
-    if (nextPermissions !== undefined) data.permissions = nextPermissions;
-    if (isActive !== undefined) {
-      data.isActive = isActive;
-      data.deletedAt = isActive ? null : new Date();
-      data.tokenVersion = { increment: 1 };
+
+    if (permissionsChanged) data.permissions = afterState.permissions;
+    if (statusChanged) {
+      data.isActive = afterState.isActive;
+      data.deletedAt = afterState.isActive ? null : new Date();
     }
+
+    // Any effective authorization-state change invalidates all existing sessions.
+    data.tokenVersion = { increment: 1 };
+
     const updated = await tx.user.update({ where: { id }, data, select: STAFF_SELECT });
-    if (nextPermissions !== undefined && JSON.stringify(existing.permissions) !== JSON.stringify(updated.permissions)) {
+
+    if (permissionsChanged) {
       await tx.adminAuditLog.create({
-        data: { adminId: Number(actorId), action: "ADMIN_PERMISSIONS_CHANGED", targetType: "ADMIN", targetId: id, details: { before: existing.permissions, after: updated.permissions } },
+        data: {
+          adminId: Number(actorId),
+          action: "ADMIN_PERMISSIONS_CHANGED",
+          targetType: "ADMIN",
+          targetId: id,
+          details: { before: existing.permissions, after: updated.permissions },
+        },
       });
     }
-    if (isActive !== undefined && existing.isActive !== updated.isActive) {
+
+    if (statusChanged) {
       await tx.adminAuditLog.create({
-        data: { adminId: Number(actorId), action: "ADMIN_STATUS_CHANGED", targetType: "ADMIN", targetId: id, details: { before: existing.isActive, after: updated.isActive } },
+        data: {
+          adminId: Number(actorId),
+          action: "ADMIN_STATUS_CHANGED",
+          targetType: "ADMIN",
+          targetId: id,
+          details: { before: existing.isActive, after: updated.isActive },
+        },
       });
     }
+
     return updated;
   });
 };

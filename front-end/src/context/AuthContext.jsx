@@ -69,8 +69,21 @@ export const AuthProvider = ({ children }) => {
   const logout = async () => {
     try {
       await logoutRequest();
-    } finally {
       setUser(null);
+    } catch (logoutError) {
+      // The response can be lost after the server invalidates the cookie.
+      // Confirm the session state before deciding whether to clear local auth.
+      try {
+        const currentUser = await getMe();
+        if (currentUser === null) {
+          setUser(null);
+          return;
+        }
+      } catch {
+        // A network/server error cannot prove that the session was invalidated.
+      }
+
+      throw logoutError;
     }
   };
 
