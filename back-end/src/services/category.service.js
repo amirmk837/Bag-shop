@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { getCategoryDeletionPlan } from "../utils/category.rules.js";
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const select={id:true,name:true,slug:true,image:true,parentId:true,sortOrder:true,createdAt:true,updatedAt:true,parent:{select:{id:true,name:true,slug:true}},children:{orderBy:[{sortOrder:"asc"},{name:"asc"}],select:{id:true,name:true,slug:true,image:true,parentId:true,sortOrder:true}},_count:{select:{products:true,children:true}}};
 export const getCategories=()=>prisma.category.findMany({orderBy:[{sortOrder:"asc"},{name:"asc"}],select});
@@ -12,25 +13,22 @@ export const deleteCategory = async (id, moveProductsTo = null) =>
       select: { id: true, _count: { select: { products: true, children: true } } },
     });
     if (!category) throw fail("CATEGORY_NOT_FOUND", "دسته‌بندی پیدا نشد.");
-    if (category._count.children > 0) {
-      throw fail("CATEGORY_HAS_CHILDREN", "ابتدا زیرمجموعه‌ها را به گروه دیگری منتقل کنید.");
-    }
+    const plan = getCategoryDeletionPlan({
+      categoryId: id,
+      productCount: category._count.products,
+      childCount: category._count.children,
+      moveProductsTo,
+    });
 
-    if (category._count.products > 0) {
-      const targetId = Number(moveProductsTo);
-      if (!Number.isSafeInteger(targetId) || targetId < 1 || targetId === id) {
-        const error = fail("CATEGORY_REASSIGN_REQUIRED", "برای حذف این دسته‌بندی، ابتدا مقصد انتقال محصولات را انتخاب کنید.");
-        error.productCount = category._count.products;
-        throw error;
-      }
+    if (plan.moveProductsTo) {
       const target = await tx.category.findUnique({
-        where: { id: targetId },
+        where: { id: plan.moveProductsTo },
         select: { id: true },
       });
       if (!target) throw fail("CATEGORY_TARGET_NOT_FOUND", "دسته‌بندی مقصد پیدا نشد.");
       await tx.product.updateMany({
         where: { categoryId: id },
-        data: { categoryId: targetId },
+        data: { categoryId: plan.moveProductsTo },
       });
     }
 
