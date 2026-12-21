@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import BackPage from "../../components/BackPage";
 import { getCustomerOrders } from "../../services/orderApi";
-import { getBankTransferAccounts, submitBankTransferReceipt } from "../../services/paymentApi";
+import { submitBankTransferReceipt } from "../../services/paymentApi";
 
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/+$/, "");
 
@@ -134,7 +134,6 @@ function TrackingCode({ trackingCode, shippingMethod, trackingUrl }) {
 
 
 function BankTransferReceiptPanel({ payment }) {
-  const [accounts, setAccounts] = useState([]);
   const [file, setFile] = useState(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -142,23 +141,15 @@ function BankTransferReceiptPanel({ payment }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    Promise.resolve().then(() => getBankTransferAccounts()).then((items) => {
-      if (active) setAccounts(items);
-    }).catch((err) => {
-      if (active) setError(err.message || "دریافت حساب مقصد ناموفق بود.");
-    });
-    return () => { active = false; };
-  }, []);
+
 
   const canSubmit = ["CREATED", "REJECTED"].includes(payment.status) && !submitted;
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!file || !accounts[0] || busy) return;
+    if (!file || busy) return;
     setBusy(true); setError(""); setMessage("");
     try {
-      await submitBankTransferReceipt(payment.id, file, note, accounts[0].id);
+      await submitBankTransferReceipt(payment.id, file, note);
       setSubmitted(true);
       setMessage("رسید ثبت شد و در انتظار بررسی مدیر است.");
     } catch (err) {
@@ -178,11 +169,11 @@ function BankTransferReceiptPanel({ payment }) {
       ) : (
         <>
           {payment.status === "REJECTED" && <p className="mt-2 rounded-lg bg-red-950/40 p-3 text-sm leading-7 text-red-300">رسید قبلی رد شده است: {payment.bankTransferSubmission?.rejectionReason || "لطفاً رسید معتبر دیگری ارسال کنید."}</p>}
-          {accounts[0] && <div className="mt-3 rounded-lg bg-zinc-950 p-3 text-sm"><p>{accounts[0].bankName} — {accounts[0].accountHolder}</p><p dir="ltr" className="mt-2 text-left font-bold tracking-wider">{accounts[0].cardNumber}</p></div>}
+          {payment.bankTransferBankNameSnapshot && <div className="mt-3 rounded-lg bg-zinc-950 p-3 text-sm"><p>{payment.bankTransferBankNameSnapshot} — {payment.bankTransferAccountHolderSnapshot}</p><p dir="ltr" className="mt-2 text-left font-bold tracking-wider">{payment.bankTransferCardNumberSnapshot}</p></div>}
           {canSubmit && <form onSubmit={handleSubmit} className="mt-3 space-y-3">
             <label className="block text-xs text-zinc-400">تصویر رسید (حداکثر ۵ مگابایت)<input type="file" required accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setFile(event.target.files?.[0] || null)} className="mt-2 block w-full text-sm" /></label>
             <textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="توضیحات اختیاری" className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm" />
-            <button type="submit" disabled={!file || !accounts.length || busy} className="rounded-lg bg-cyan-700 px-4 py-2 text-xs font-bold disabled:opacity-50">{busy ? "در حال ثبت..." : "ارسال رسید برای بررسی"}</button>
+            <button type="submit" disabled={!file || busy} className="rounded-lg bg-cyan-700 px-4 py-2 text-xs font-bold disabled:opacity-50">{busy ? "در حال ثبت..." : "ارسال رسید برای بررسی"}</button>
           </form>}
         </>
       )}
