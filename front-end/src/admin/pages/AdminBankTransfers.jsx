@@ -37,7 +37,7 @@ export default function AdminBankTransfers() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {\n    let active = true;\n    Promise.resolve().then(() => { if (active) void load(); });\n    return () => { active = false; };\n  }, [load]);
 
   const createAccount = async (event) => {
     event.preventDefault();
