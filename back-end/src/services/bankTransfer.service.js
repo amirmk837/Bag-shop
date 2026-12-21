@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
-import { validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
+import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const positiveId = (value) => {
@@ -16,6 +16,24 @@ const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const PRIVATE_RECEIPT_DIR = path.join(BACKEND_ROOT, "private_uploads", "bank-transfer-receipts");
 
 const publicAccount = ({ id, bankName, accountHolder, cardNumber }) => ({ id, bankName, accountHolder, cardNumber });
+
+const resolvePrivateReceiptFile = async (storageKey, mimeType) => {
+  const allowedMimeTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
+  if (!isValidPrivateReceiptStorageKey(storageKey) || !allowedMimeTypes.has(mimeType)) {
+    throw fail(404, "فایل رسید پیدا نشد.");
+  }
+  const resolved = path.resolve(PRIVATE_RECEIPT_DIR, storageKey);
+  if (path.dirname(resolved) !== PRIVATE_RECEIPT_DIR) throw fail(404, "فایل رسید پیدا نشد.");
+  try {
+    const file = await fs.lstat(resolved);
+    if (!file.isFile() || file.isSymbolicLink()) throw fail(404, "فایل رسید پیدا نشد.");
+  } catch (error) {
+    if (error?.status) throw error;
+    if (error?.code === "ENOENT") throw fail(404, "فایل رسید پیدا نشد.");
+    throw error;
+  }
+  return resolved;
+};
 
 export const getBankTransferSettings = async () => {
   const settings = await prisma.bankTransferSettings.findUnique({
@@ -324,9 +342,10 @@ export const getCustomerPrivateReceiptPath = async (userId, paymentId) => {
     },
   });
   if (!payment?.bankTransferSubmission) throw fail(404, "رسید پرداخت پیدا نشد.");
-  const key = payment.bankTransferSubmission.receiptStorageKey;
-  const resolved = path.resolve(PRIVATE_RECEIPT_DIR, key);
-  if (path.dirname(resolved) !== PRIVATE_RECEIPT_DIR) throw fail(400, "مسیر رسید معتبر نیست.");
+  const resolved = await resolvePrivateReceiptFile(
+    payment.bankTransferSubmission.receiptStorageKey,
+    payment.bankTransferSubmission.receiptMimeType,
+  );
   return { path: resolved, mimeType: payment.bankTransferSubmission.receiptMimeType, orderId: payment.order.id };
 };
 
@@ -335,8 +354,7 @@ export const getPrivateReceiptPath = async (submissionId) => {
   if (!id) throw fail(400, "شناسه رسید معتبر نیست.");
   const submission = await prisma.bankTransferSubmission.findUnique({ where: { id }, select: { receiptStorageKey: true, receiptMimeType: true, payment: { select: { order: { select: { id: true } } } } } });
   if (!submission) throw fail(404, "رسید پیدا نشد.");
-  const resolved = path.resolve(PRIVATE_RECEIPT_DIR, submission.receiptStorageKey);
-  if (path.dirname(resolved) !== PRIVATE_RECEIPT_DIR) throw fail(400, "مسیر رسید معتبر نیست.");
+  const resolved = await resolvePrivateReceiptFile(submission.receiptStorageKey, submission.receiptMimeType);
   return { path: resolved, mimeType: submission.receiptMimeType, orderId: submission.payment.order.id };
 };
 
