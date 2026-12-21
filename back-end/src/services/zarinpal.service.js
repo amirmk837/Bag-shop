@@ -100,7 +100,7 @@ export const requestZarinpalPayment = async ({
     merchant_id: merchantId.trim(),
     amount: amountRial,
     callback_url: parsedCallbackUrl.toString(),
-    description: String(description || "پرداخت سفارش فروشگاه کاظمی").slice(
+    description: String(description || "پرداخت سفارش Persoona").slice(
       0,
       500,
     ),
