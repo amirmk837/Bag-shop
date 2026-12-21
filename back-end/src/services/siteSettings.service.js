@@ -13,6 +13,17 @@ const DEFAULTS = {
   footerCaption: "© Persoona — تمامی حقوق محفوظ است.",
   showPopularShowcase: true,
   showDiscountShowcase: true,
+  contactEmail: "",
+  storeAddress: "",
+  mapUrl: "",
+  legalContent: "## قوانین و شرایط استفاده از Persoona\\n\\nاین متن نمونه است و باید پیش از انتشار با شرایط واقعی فروشگاه تطبیق داده شود.\\n\\n### ثبت سفارش\\nاطلاعات محصول، قیمت و هزینه ارسال در زمان نهایی‌سازی سفارش نمایش داده می‌شود.\\n\\n### پرداخت و ارسال\\nوضعیت پرداخت و ارسال از طریق حساب کاربری قابل پیگیری است.\\n\\n### حریم خصوصی\\nاطلاعات مشتری فقط برای پردازش سفارش، ارسال، پشتیبانی و الزامات قانونی مرتبط استفاده می‌شود.\\n\\n### پشتیبانی\\nبرای پیگیری درخواست‌ها از راه‌های ارتباطی اعلام‌شده در سایت استفاده کنید.",
+  legalUpdatedAt: null,
+  showFooterSocialLinks: true,
+  showFooterContact: true,
+  showFooterTrustBadges: true,
+  showFooterAboutLinks: true,
+  showFooterShippingLinks: true,
+  showFooterCaption: true,
 };
 
 export const getSiteSettings = async () =>
