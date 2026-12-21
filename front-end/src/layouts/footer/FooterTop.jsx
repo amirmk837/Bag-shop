@@ -34,7 +34,7 @@ const SocialIcon = ({ platform }) => {
   );
 };
 
-const FooterTop = () => {
+const FooterTop = ({ showContact = true, showSocial = true }) => {
   const [socialLinks, setSocialLinks] = useState([]);
   const { siteSettings: site } = useSiteSettings();
 
@@ -83,7 +83,8 @@ const FooterTop = () => {
         </div>
       </a>
 
-      <div className="flex justify-center">
+      {showContact && (
+      <div className="flex flex-col items-center justify-center gap-3">
         <a
           href={site?.phone ? `tel:${site.phone.replace(/[^0-9+]/g, "")}` : undefined}
           dir="rtl"
@@ -99,8 +100,18 @@ const FooterTop = () => {
             </span>
           </span>
         </a>
+        {(site?.contactEmail || site?.storeAddress) && (
+          <div className="w-full max-w-xs space-y-2 text-center text-xs text-zinc-400">
+            {site?.contactEmail && <a href={"mailto:" + site.contactEmail} className="block transition hover:text-cyan-400">{site.contactEmail}</a>}
+            {site?.storeAddress && (site?.mapUrl ? (
+              <a href={site.mapUrl} target="_blank" rel="noopener noreferrer" className="block leading-6 transition hover:text-cyan-400">{site.storeAddress}</a>
+            ) : <p className="leading-6">{site.storeAddress}</p>)}
+          </div>
+        )}
       </div>
+      )}
 
+      {showSocial && (
       <div aria-label="شبکه‌های اجتماعی فروشگاه" className="flex flex-wrap items-center justify-center gap-3 sm:col-span-2 lg:col-span-1 lg:justify-end">
         {socialLinks.map((item) => {
           const label = item.label || item.platform;
@@ -119,6 +130,7 @@ const FooterTop = () => {
           );
         })}
       </div>
+      )}
     </div>
   );
 };
