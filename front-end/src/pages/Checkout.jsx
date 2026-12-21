@@ -485,7 +485,7 @@ export default function Checkout() {
     setError("");
     setSuccess("");
     try {
-      await submitBankTransferReceipt(transferSession.paymentId, receiptFile, receiptNote, transferSession.accountId);
+      await submitBankTransferReceipt(transferSession.paymentId, receiptFile, receiptNote);
       setReceiptSubmitted(true);
       setSuccess("رسید با موفقیت ثبت شد و پس از بررسی مدیر، نتیجه در وضعیت سفارش نمایش داده می‌شود.");
     } catch (err) {
@@ -878,10 +878,10 @@ export default function Checkout() {
                 <div className="rounded-2xl border border-zinc-700 bg-zinc-950 p-4">
                   <p className="text-xs text-zinc-400">مبلغ قابل واریز</p>
                   <p className="mt-2 text-2xl font-black text-white">{formatPrice(transferSession.amountToman)}</p>
-                  {bankAccounts[0] && <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-                    <div><p className="text-xs text-zinc-500">بانک</p><p className="mt-1 font-semibold">{bankAccounts[0].bankName}</p></div>
-                    <div><p className="text-xs text-zinc-500">صاحب حساب</p><p className="mt-1 font-semibold">{bankAccounts[0].accountHolder}</p></div>
-                    <div className="sm:col-span-2"><p className="text-xs text-zinc-500">شماره کارت مقصد</p><p dir="ltr" className="mt-1 text-left text-lg font-bold tracking-wider">{bankAccounts[0].cardNumber}</p></div>
+                  {transferSession.bankName && <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                    <div><p className="text-xs text-zinc-500">بانک</p><p className="mt-1 font-semibold">{transferSession.bankName}</p></div>
+                    <div><p className="text-xs text-zinc-500">صاحب حساب</p><p className="mt-1 font-semibold">{transferSession.accountHolder}</p></div>
+                    <div className="sm:col-span-2"><p className="text-xs text-zinc-500">شماره کارت مقصد</p><p dir="ltr" className="mt-1 text-left text-lg font-bold tracking-wider">{transferSession.cardNumber}</p></div>
                   </div>}
                 </div>
                 {receiptSubmitted ? <p className="mt-4 rounded-xl border border-emerald-800/50 bg-emerald-950/30 p-4 text-sm leading-7 text-emerald-300">رسید ثبت شده و در انتظار بررسی مدیر است. تا اعلام نتیجه، از پرداخت مجدد خودداری کنید.</p> : (
