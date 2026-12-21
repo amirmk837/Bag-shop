@@ -15,6 +15,30 @@ const PRIVATE_RECEIPT_DIR = path.resolve(process.cwd(), "private_uploads", "bank
 
 const publicAccount = ({ id, bankName, accountHolder, cardNumber }) => ({ id, bankName, accountHolder, cardNumber });
 
+export const getBankTransferSettings = async () => {
+  const settings = await prisma.bankTransferSettings.upsert({
+    where: { id: 1 },
+    create: { id: 1 },
+    update: {},
+    select: { reviewHoursText: true },
+  });
+  return settings;
+};
+
+export const updateBankTransferSettings = async (input, adminId) => {
+  const id = positiveId(adminId);
+  const reviewHoursText = typeof input?.reviewHoursText === "string" ? input.reviewHoursText.trim() : "";
+  if (!id) throw fail(401, "شناسه مدیر معتبر نیست.");
+  if (!reviewHoursText || reviewHoursText.length > 240) {
+    throw fail(400, "متن ساعات بررسی رسیدها الزامی و حداکثر ۲۴۰ نویسه است.");
+  }
+  return prisma.bankTransferSettings.upsert({
+    where: { id: 1 },
+    create: { id: 1, reviewHoursText, updatedById: id },
+    update: { reviewHoursText, updatedById: id },
+  });
+};
+
 export const listActiveBankTransferAccounts = async () =>
   (await prisma.bankTransferAccount.findMany({
     where: { isActive: true },
