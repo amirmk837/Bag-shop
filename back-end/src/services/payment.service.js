@@ -5,8 +5,6 @@ import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
 
-const MAX_TRANSACTION_ATTEMPTS = 3;
-
 const createPaymentError = (status, message) => {
   const error = new Error(message);
   error.status = status;
