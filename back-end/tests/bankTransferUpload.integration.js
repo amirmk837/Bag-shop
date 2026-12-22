@@ -86,6 +86,5 @@ test("private receipt upload enforces MIME signatures, size limits and filesyste
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await Promise.all(createdPaths.map((filePath) => fs.unlink(filePath).catch(() => {})));
-    await fs.rmdir(privateReceiptDirectory).catch(() => {});
   }
 });
