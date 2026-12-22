@@ -29,7 +29,7 @@ const runSerializableTransaction = async (callback) => {
   throw fail(503, "تراکنش پرداخت تکمیل نشد؛ وضعیت سفارش را بررسی کنید.");
 };
 
-export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null }) => {
+export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
     throw fail(400, "شناسه پرداخت معتبر نیست.");
   }
@@ -98,7 +98,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   let verification;
 
   try {
-    verification = await verifyZarinpalPayment({
+    verification = await verifyPayment({
       merchantId: merchantId.trim(),
       amountRial: payment.amountRial,
       authority: normalizedAuthority,
