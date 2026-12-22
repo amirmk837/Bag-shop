@@ -345,3 +345,13 @@
 - تست واقعی با PostgreSQL آزمایشی، sandbox زرین‌پال، بارگذاری رسید واقعی و تست هم‌زمانی چند درخواست همچنان خارج از این CI و نیازمند محیط staging است. F26/F34 و سناریوهای پرداخت تا اجرای staging QA در [~] می‌مانند.
 
 - اعتبارسنجی نهایی این بسته: GitHub Actions run `50947115099`، head کد `05fb682b7ed023a74275ab2cd0455d75cff76ad0`؛ ۱۱۱ تست بک‌اند موفق، صفر شکست و صفر یافته وابستگی Production؛ هر دو job فرانت‌اند و بک‌اند موفق.
+
+
+### افزودن PostgreSQL موقت به CI و آزمون رقابت موجودی — 2026-12-22
+
+- workflow بک‌اند اکنون یک PostgreSQL 16 disposable service با دیتابیس اختصاصی `persoona_test` اجرا می‌کند؛ مقادیر اتصال فقط test-only هستند و هیچ Secret یا URL محیط Production خوانده نمی‌شود.
+- پس از `prisma validate` و `prisma generate`، تمام migrationهای افزایشی با `prisma migrate deploy` فقط روی همان دیتابیس موقت CI اعمال می‌شوند.
+- اسکریپت مستقل `npm run test:integration` و تست `tests/stock.concurrency.integration.js` اضافه شد: هشت رزرو هم‌زمان برای سه واحد موجودی، بررسی عدم oversell و کنترل rollback موجودی رنگی در صورت شکست کاهش موجودی کل محصول.
+- تست برای جلوگیری از اتصال تصادفی به محیط واقعی، فقط با `NODE_ENV=test`، میزبان loopback و نام دیتابیس دقیق `persoona_test` اجرا می‌شود؛ در اجرای عادی unit testها skip است.
+- این مرحله تست واقعی تراکنش PostgreSQL در CI را اضافه می‌کند، اما callback واقعی زرین‌پال، آپلود فایل رسید در مرورگر، تست staging و Lighthouse همچنان نیازمند محیط مستقل/دستی هستند.
+- وضعیت این قابلیت تا پایان CI جدید در انتظار نتیجه باقی است؛ هیچ migration روی Production اجرا نشده و PR #22 همچنان Draft و ادغام‌نشده است.
