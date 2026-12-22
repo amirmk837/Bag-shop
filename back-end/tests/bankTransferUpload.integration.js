@@ -34,7 +34,7 @@ test("private receipt upload enforces MIME signatures, size limits and filesyste
       mimeType: file.mimetype,
       fileMode: fileStat.mode & 0o777,
       directoryMode: directoryStat.mode & 0o777,
-      contentMatches: content.equals(req.file?.buffer ?? content),
+      contentBase64: content.toString("base64"),
     });
   });
   const server = createServer(app);
@@ -54,13 +54,13 @@ test("private receipt upload enforces MIME signatures, size limits and filesyste
     const validResponse = await fetch(endpoint, { method: "POST", body: validForm });
     const valid = await validResponse.json();
     assert.equal(validResponse.status, 201);
-    assert.match(valid.filename, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.jpg$/);
+    assert.match(valid.filename, /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.]jpg$/);
     assert.notEqual(valid.filename, "user-controlled-name.jpg");
     assert.equal(valid.size, jpeg.length);
     assert.equal(valid.mimeType, "image/jpeg");
     assert.equal(valid.fileMode, 0o600);
     assert.equal(valid.directoryMode, 0o700);
-    assert.equal(valid.contentMatches, true);
+    assert.equal(valid.contentBase64, Buffer.from(jpeg).toString("base64"));
 
     const spoofedForm = new FormData();
     spoofedForm.append("receipt", new Blob(["this is not a jpeg"], { type: "image/jpeg" }), "spoof.jpg");
