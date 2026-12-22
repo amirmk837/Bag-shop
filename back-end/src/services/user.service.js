@@ -1,6 +1,6 @@
 import prisma from "../config/prisma.js";
 import { arePermissionsEqual, hasAuthStateChanged } from "../utils/authState.js";
-import { buildUserSearchPattern } from "../utils/userQuery.rules.js";
+import { assertCustomerAccountMutation, buildUserSearchPattern } from "../utils/userQuery.rules.js";
 // =========================================
 // CONSTANTS
 // =========================================
@@ -450,6 +450,7 @@ export const updateUser = async ({
     targetUserId,
     actorUserId,
   );
+  assertCustomerAccountMutation({ role, permissions });
 
   return runUserAdminTransaction(async (tx) => {
     const existingUser = await tx.user.findUnique({
