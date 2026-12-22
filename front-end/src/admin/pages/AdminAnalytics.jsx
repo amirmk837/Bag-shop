@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getAnalyticsReport, getLoggedInUsers, getRecentAdminPageVisits } from "../../services/adminAnalyticsApi";
+import { getAnalyticsReport, getLoggedInUsers, getRecentAdminActivity, getRecentAdminPageVisits } from "../../services/adminAnalyticsApi";
 
 const number = (value) => Number(value || 0).toLocaleString("fa-IR");
 const money = (value) => `${number(value)} تومان`;
@@ -96,6 +96,8 @@ export default function AdminAnalytics() {
   const [report, setReport] = useState(null);
   const [users, setUsers] = useState(null);
   const [recentPages, setRecentPages] = useState(null);
+  const [recentActivity, setRecentActivity] = useState(null);
+  const [showAllActivity, setShowAllActivity] = useState(false);
   const [userPage, setUserPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -114,9 +116,15 @@ export default function AdminAnalytics() {
       }
 
       try {
-        setRecentPages(await getRecentAdminPageVisits());
+        const [pages, activity] = await Promise.all([
+          getRecentAdminPageVisits(),
+          getRecentAdminActivity(),
+        ]);
+        setRecentPages(pages);
+        setRecentActivity(activity);
       } catch {
         setRecentPages(null);
+        setRecentActivity(null);
       }
     } catch (e) {
       setError(e.message || "دریافت گزارش مدیریتی ناموفق بود.");
@@ -236,6 +244,68 @@ export default function AdminAnalytics() {
           </div>
         )}
       </section>
+      )}
+
+      {recentActivity && (
+        <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#151d2a]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4">
+            <div>
+              <h3 className="font-bold">۵۰ فعالیت اخیر حساب شما</h3>
+              <p className="mt-1 text-xs text-zinc-500">فقط رویدادهای ثبت‌شده برای مدیر واردشده؛ جزئیات حساس در این فهرست نمایش داده نمی‌شود.</p>
+            </div>
+            {recentActivity.length > 25 && (
+              <button type="button" onClick={() => setShowAllActivity((value) => !value)} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-cyan-200 hover:bg-white/5">
+                {showAllActivity ? "نمایش ۲۵ مورد" : "نمایش همه ۵۰ مورد"}
+              </button>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px] text-right text-sm">
+              <thead className="bg-black/20 text-zinc-400">
+                <tr>
+                  <th className="px-4 py-3 font-medium">رویداد</th>
+                  <th className="px-4 py-3 font-medium">هدف</th>
+                  <th className="px-4 py-3 font-medium">زمان</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentActivity.slice(0, showAllActivity ? 50 : 25).map((item) => (
+                  <tr key={item.id} className="border-t border-white/5">
+                    <td className="px-4 py-3 font-medium">{({
+                      ADMIN_LOGIN_SUCCESS: "ورود موفق",
+                      ADMIN_LOGIN_FAILED: "تلاش ورود ناموفق",
+                      ADMIN_LOGOUT: "خروج از حساب",
+                      ADMIN_ROLE_CHANGED: "ایجاد یا تغییر نقش مدیر",
+                      ADMIN_PERMISSIONS_CHANGED: "تغییر مجوزهای مدیر",
+                      ADMIN_STATUS_CHANGED: "تغییر وضعیت مدیر",
+                      ADMIN_DELETED: "حذف حساب مدیر",
+                      USER_UPDATED: "ویرایش مشتری",
+                      USER_SOFT_DELETED: "غیرفعال‌سازی مشتری",
+                      USER_DELETED: "حذف/ناشناس‌سازی مشتری",
+                      ORDER_STATUS_CHANGED: "تغییر وضعیت سفارش",
+                      ORDER_ARCHIVED: "آرشیو سفارش",
+                      ORDER_RESTORED: "بازیابی سفارش",
+                      ORDER_INVENTORY_RETURNED: "بازگشت موجودی سفارش",
+                      ORDER_INVENTORY_RETURN_ISSUE_CREATED: "ثبت مغایرت مرجوعی",
+                      ORDER_INVENTORY_RETURN_ISSUE_RESOLVED: "رسیدگی به مغایرت مرجوعی",
+                      BANK_TRANSFER_APPROVED: "تأیید کارت‌به‌کارت",
+                      BANK_TRANSFER_REJECTED: "رد کارت‌به‌کارت",
+                      BANK_TRANSFER_SUBMITTED: "ثبت رسید کارت‌به‌کارت",
+                      BANK_TRANSFER_ACCOUNT_CREATED: "ایجاد کارت مقصد",
+                      BANK_TRANSFER_ACCOUNT_UPDATED: "ویرایش کارت مقصد",
+                      BANK_TRANSFER_SETTINGS_UPDATED: "تغییر تنظیمات بررسی پرداخت",
+                      ORDER_SHIPPING_UPDATED: "به‌روزرسانی ارسال سفارش",
+                      PAYMENT_RECONCILIATION: "تطبیق پرداخت",
+                    })[item.action] || "فعالیت مدیریتی"}</td>
+                    <td className="px-4 py-3 text-zinc-400">{item.orderId ? `سفارش #${number(item.orderId)}` : item.targetType === "ADMIN" ? "حساب مدیر" : item.targetType === "USER" ? "حساب مشتری" : item.targetType || "—"}{item.targetId ? ` · ${number(item.targetId)}` : ""}</td>
+                    <td className="px-4 py-3 text-zinc-400">{date(item.createdAt)}</td>
+                  </tr>
+                ))}
+                {!recentActivity.length && <tr><td colSpan="3" className="p-6 text-center text-zinc-500">هنوز فعالیتی برای این حساب ثبت نشده است.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       {recentPages && (
