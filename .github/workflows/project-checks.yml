@@ -41,6 +41,29 @@ jobs:
         working-directory: front-end
         run: npm run build
 
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: front-end
+        run: npm ci
+      - name: Install Playwright test runner
+        working-directory: front-end
+        run: npm install --no-save @playwright/test
+      - name: Install Chromium
+        working-directory: front-end
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        working-directory: front-end
+        run: npx playwright test
+
   backend:
     runs-on: ubuntu-latest
     services:
