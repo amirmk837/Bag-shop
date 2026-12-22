@@ -234,6 +234,7 @@ const AdminOrders = () => {
 
     let cancellationReason = "";
     if (statusDraft === "CANCELLED") {
+      if (!window.confirm("مرحله اول تأیید: آیا می‌خواهید فرایند لغو این سفارش را ادامه دهید؟")) return;
       cancellationReason = window.prompt(
         "علت لغو سفارش را وارد کنید (حداقل ۵ نویسه):",
         "",
@@ -243,7 +244,7 @@ const AdminOrders = () => {
         return;
       }
       if (!window.confirm(
-        "از لغو سفارش با علت «" + cancellationReason.trim() + "» مطمئن هستید؟ موجودی طبق منطق بک‌اند آزاد می‌شود.",
+        "تأیید نهایی لغو سفارش با علت «" + cancellationReason.trim() + "»؛ موجودی طبق منطق بک‌اند آزاد می‌شود.",
       )) return;
     }
 
@@ -323,7 +324,7 @@ const AdminOrders = () => {
 
   const handleArchiveOrder = async (order) => {
     if (!order || archivingOrderId !== null) return;
-    if (!window.confirm("آیا از انتقال سفارش شماره " + order.id + " به آرشیو مطمئن هستید؟ سوابق مالی و سفارش حفظ می‌شوند.")) return;
+    if (!window.confirm("مرحله اول تأیید: سفارش شماره " + order.id + " وارد فرایند آرشیو شود؟ سوابق مالی حذف نمی‌شوند.")) return;
     const reason = window.prompt("علت آرشیو سفارش را وارد کنید (حداقل ۵ نویسه):", "");
     if (!reason || reason.trim().length < 5) {
       setError("برای آرشیو سفارش، علت معتبر الزامی است.");
@@ -333,6 +334,10 @@ const AdminOrders = () => {
     if (!["SHIPPED", "DELIVERED"].includes(order.status)) {
       returnStock = window.confirm("آیا موجودی رزروشده این سفارش نیز به انبار برگردد؟ اگر «خیر» را بزنید، رزرو موجودی حفظ می‌شود.");
     }
+    const stockDecision = returnStock ? "موجودی آزاد شود" : "رزرو موجودی حفظ شود";
+    if (!window.confirm(
+      "تأیید نهایی آرشیو سفارش شماره " + order.id + " با علت «" + reason.trim() + "»؛ تصمیم موجودی: " + stockDecision + ". سوابق مالی حفظ می‌شوند.",
+    )) return;
     try {
       setArchivingOrderId(order.id);
       setError("");
