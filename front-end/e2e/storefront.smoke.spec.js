@@ -142,7 +142,7 @@ test("customer can add a product, create a bank-transfer order, and submit a rec
   await expect(page.getByRole("heading", { name: product.title })).toBeVisible();
   await page.getByRole("button", { name: "افزودن به سبد خرید" }).click();
   await expect(page.getByText("به سبد خرید اضافه شد")).toBeVisible();
-  await page.getByRole("link", { name: "سبد خرید" }).click();
+  await page.locator('a[href="/cart"]').last().click();
 
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.getByRole("heading", { name: "سبد خرید" })).toBeVisible();
