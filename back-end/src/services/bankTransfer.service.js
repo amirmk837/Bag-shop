@@ -8,6 +8,17 @@ import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } fro
 import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, isBankTransferReviewReady } from "../utils/paymentWorkflow.rules.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
+const withSerializableRetry = async (operation, maxAttempts = 3) => {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (error?.code !== "P2034" || attempt === maxAttempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 20 * attempt));
+    }
+  }
+  throw new Error("Serializable transaction retry limit exceeded.");
+};
 const positiveId = (value) => {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -100,7 +111,7 @@ export const updateBankTransferAccount = async (accountId, input, adminId) => {
   const admin = positiveId(adminId);
   if (!id) throw fail(400, "شناسه حساب بانکی معتبر نیست.");
   if (!admin) throw fail(401, "شناسه مدیر معتبر نیست.");
-  return prisma.$transaction(async (tx) => {
+  return withSerializableRetry(async (tx) => {
     const current = await tx.bankTransferAccount.findUnique({ where: { id } });
     if (!current) throw fail(404, "حساب بانکی پیدا نشد.");
     const data = {};
@@ -126,14 +137,14 @@ export const updateBankTransferAccount = async (accountId, input, adminId) => {
       data: { adminId: admin, action: "BANK_TRANSFER_ACCOUNT_UPDATED", targetType: "BANK_TRANSFER_ACCOUNT", targetId: account.id, details: { bankName: account.bankName, cardLast4: account.cardNumber.slice(-4), isActive: account.isActive } },
     });
     return account;
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 export const startBankTransferOrder = async (userId, shippingMethodId, requestedAccountId) => {
   const uid = positiveId(userId), shippingId = positiveId(shippingMethodId);
   const selectedAccountId = requestedAccountId == null || requestedAccountId === "" ? null : positiveId(requestedAccountId);
   if (!uid || !shippingId || (requestedAccountId != null && requestedAccountId !== "" && !selectedAccountId)) throw fail(400, "اطلاعات سفارش یا حساب مقصد معتبر نیست.");
-  return prisma.$transaction(async (tx) => {
+  return withSerializableRetry(async (tx) => {
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
 
@@ -214,7 +225,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       accountId: account.id, bankName: account.bankName,
       accountHolder: account.accountHolder, cardNumber: account.cardNumber,
     };
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 export const submitBankTransferReceipt = async (userId, paymentId, file, note = "") => {
@@ -225,7 +236,7 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
   if (customerNote.length > 500) throw fail(400, "توضیحات رسید نباید بیشتر از ۵۰۰ نویسه باشد.");
   let previousReceiptStorageKey = null;
   try {
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await withSerializableRetry(async (tx) => {
       const payment = await tx.payment.findFirst({
         where: { id: pid, provider: "BANK_TRANSFER", order: { userId: uid, status: "PENDING", archivedAt: null } },
         include: { bankTransferSubmission: true, order: { select: { id: true, totalAmount: true } } },
@@ -261,7 +272,7 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
         data: { action: "BANK_TRANSFER_SUBMITTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: submission.id, orderId: payment.order.id, details: { paymentId: pid, userId: uid, amountRial: payment.amountRial } },
       });
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
-    }, { isolationLevel: "Serializable" });
+    });
     if (previousReceiptStorageKey && previousReceiptStorageKey !== file.filename) {
       await fs.unlink(path.join(PRIVATE_RECEIPT_DIR, path.basename(previousReceiptStorageKey))).catch(() => {});
     }
@@ -368,7 +379,7 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
   if (!sid || !aid || !["APPROVE", "REJECT"].includes(decision)) throw fail(400, "اطلاعات بررسی پرداخت معتبر نیست.");
   const rejectionReason = typeof reason === "string" ? reason.trim() : "";
   if (decision === "REJECT" && (!rejectionReason || rejectionReason.length > 500)) throw fail(400, "برای رد رسید، علت معتبر و حداکثر ۵۰۰ نویسه الزامی است.");
-  return prisma.$transaction(async (tx) => {
+  return withSerializableRetry(async (tx) => {
     const submission = await tx.bankTransferSubmission.findUnique({ where: { id: sid }, include: { payment: { include: { order: { select: { id: true, status: true, archivedAt: true } } } } } });
     if (!submission) throw fail(404, "رسید پیدا نشد.");
     if (!isBankTransferReviewReady({
@@ -391,7 +402,7 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
     }
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
     return { submissionId: sid, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
-  }, { isolationLevel: "Serializable" });
+  });
 };
 
 export const privateReceiptDirectory = PRIVATE_RECEIPT_DIR;
