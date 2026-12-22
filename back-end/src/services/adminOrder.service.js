@@ -650,7 +650,7 @@ export const updateAdminOrderShipping = async (
     throw createOrderError(401, "شناسه مدیر معتبر نیست.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(prisma, async (tx) => {
     const order = await tx.order.findUnique({
       where: { id },
       select: { id: true, status: true, archivedAt: true, shippingMethod: true, trackingCode: true },
@@ -688,7 +688,7 @@ export const updateAdminOrderShipping = async (
     });
 
     return tx.order.findUnique({ where: { id }, include: orderInclude });
-  }, { isolationLevel: "Serializable" });
+  }, { maxAttempts: 5 });
 };
 
 
@@ -697,7 +697,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
   const id = parsePositiveInt(paymentId);
   if (!id) throw createOrderError(400, "شناسه تراکنش معتبر نیست.");
 
-  return prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(prisma, async (tx) => {
     const payment = await tx.payment.findUnique({
       where: { id },
       include: {
@@ -766,5 +766,5 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     });
 
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
-  }, { isolationLevel: "Serializable" });
+  }, { maxAttempts: 5 });
 };
