@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
 import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -9,25 +10,8 @@ const fail = (status, message) => {
   return error;
 };
 
-const MAX_ATTEMPTS = 3;
-
-const runSerializableTransaction = async (callback) => {
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      return await prisma.$transaction(callback, {
-        isolationLevel: "Serializable",
-      });
-    } catch (error) {
-      if (error?.code !== "P2034" || attempt === MAX_ATTEMPTS) {
-        throw error;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
-
-  throw fail(503, "تراکنش پرداخت تکمیل نشد؛ وضعیت سفارش را بررسی کنید.");
-};
+const runSerializablePaymentTransaction = (callback) =>
+  runSerializableTransaction(prisma, callback, { maxAttempts: 5, baseDelayMs: 40 });
 
 export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
