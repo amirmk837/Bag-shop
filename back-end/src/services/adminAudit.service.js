@@ -144,3 +144,32 @@ export const getAdminAuditLogs = async ({
     },
   };
 };
+
+
+export const getRecentAdminActivity = async (adminId, requestedLimit = 50) => {
+  const normalizedAdminId = Number(adminId);
+  if (!Number.isSafeInteger(normalizedAdminId) || normalizedAdminId < 1) {
+    const error = new Error("شناسه مدیر معتبر نیست.");
+    error.status = 400;
+    throw error;
+  }
+
+  const parsedLimit = Number(requestedLimit);
+  const limit = Number.isSafeInteger(parsedLimit) && parsedLimit > 0
+    ? Math.min(parsedLimit, 50)
+    : 50;
+
+  return prisma.adminAuditLog.findMany({
+    where: { adminId: normalizedAdminId },
+    select: {
+      id: true,
+      action: true,
+      targetType: true,
+      targetId: true,
+      orderId: true,
+      createdAt: true,
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
+};
