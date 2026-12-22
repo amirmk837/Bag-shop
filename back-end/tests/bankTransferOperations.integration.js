@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
 
@@ -19,6 +20,8 @@ test("PostgreSQL bank-transfer operations serialize competing reviews and safely
     privateReceiptDirectory,
     reviewBankTransfer,
     submitBankTransferReceipt,
+    getCustomerPrivateReceiptPath,
+    getPrivateReceiptPath,
   }] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/services/bankTransfer.service.js"),
@@ -137,6 +140,7 @@ test("PostgreSQL bank-transfer operations serialize competing reviews and safely
     // private file is removed only after the database transaction commits,
     // and review metadata is reset for the new submission.
     const customer = await createUser("customer", "USER");
+    const outsider = await createUser("outsider", "USER");
     const resubmission = await createPayment({ userId: customer, status: "REJECTED" });
     const oldKey = `${crypto.randomUUID()}.jpg`;
     const newKey = `${crypto.randomUUID()}.jpg`;
@@ -182,6 +186,31 @@ test("PostgreSQL bank-transfer operations serialize competing reviews and safely
     assert.equal(resubmitted.receiptSha256, crypto.createHash("sha256").update(Buffer.from("new-receipt")).digest("hex"));
     assert.equal(resubmittedPayment.status, "UNDER_REVIEW");
     assert.equal(submittedAuditCount, 1);
+
+    const customerReceipt = await getCustomerPrivateReceiptPath(customer, resubmission.paymentId);
+    assert.equal(customerReceipt.path, newPath);
+    assert.equal(customerReceipt.orderId, resubmission.orderId);
+    await assert.rejects(
+      getCustomerPrivateReceiptPath(outsider, resubmission.paymentId),
+      (error) => error?.status === 404,
+      "A different customer must not be able to resolve this receipt.",
+    );
+
+    // A valid-looking UUID key must still not allow a symlink to escape the
+    // private receipt directory.
+    const symlinkFixture = await createPayment({ userId: customer, status: "UNDER_REVIEW" });
+    const symlinkKey = `${crypto.randomUUID()}.jpg`;
+    const symlinkSubmissionId = await createSubmission(symlinkFixture.paymentId, { receiptStorageKey: symlinkKey });
+    const outsidePath = path.join(os.tmpdir(), `ci-receipt-outside-${suffix}`);
+    const symlinkPath = path.join(privateReceiptDirectory, symlinkKey);
+    receiptPaths.push(outsidePath, symlinkPath);
+    await fs.writeFile(outsidePath, Buffer.from("outside-private-directory"), { flag: "wx", mode: 0o600 });
+    await fs.symlink(outsidePath, symlinkPath);
+    await assert.rejects(
+      getPrivateReceiptPath(symlinkSubmissionId),
+      (error) => error?.status === 404,
+      "A symlink stored under the private directory must not be served.",
+    );
   } finally {
     await Promise.all(receiptPaths.map((filePath) => fs.unlink(filePath).catch(() => {})));
     if (submissionIds.length) {
