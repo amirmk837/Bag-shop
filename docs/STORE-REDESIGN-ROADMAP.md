@@ -341,5 +341,7 @@
 - بررسی رسید از guard واحد برای وضعیت هم‌زمان submission=PENDING، payment=UNDER_REVIEW، order=PENDING و archivedAt=null استفاده می‌کند؛ نگاشت APPROVE/REJECT به وضعیت‌های submission/payment/order به‌صورت صریح و قابل‌آزمون ثبت شد.
 - تبدیل مبلغ تومان به ریال و پذیرش پاسخ Verify در `paymentAmount.rules.js` استخراج شد؛ مرز حداکثر مبلغ دیتابیس، مبلغ صفر/منفی/اعشاری/نامعتبر و کدهای موفق ۱۰۰/۱۰۱ همراه با refId غیرخالی تست می‌شوند.
 - تست‌های جدید: چهار سناریوی state guard کارت‌به‌کارت/زرین‌پال و سه سناریوی تبدیل مبلغ/پاسخ درگاه؛ هیچ تستی به دیتابیس Production یا درگاه واقعی متصل نمی‌شود.
-- CI روی commit `4f6657813e16722fe8f1fed4670b8fa65a6294d9` موفق بوده؛ CI تغییرات تبدیل مبلغ و مصرف guard در callback روی commitهای بعدی در صف/درحال اجراست و باید قبل از اعلام نهایی تأیید شود.
+- CI کامل run `50947115099` روی commit `05fb682b7ed023a74275ab2cd0455d75cff76ad0` موفق شد: backend و frontend موفق، ۱۱۱ تست بک‌اند pass و صفر fail، Prisma validation/generation، syntax، frontend lint/build و production dependency audit با صفر یافته.
 - تست واقعی با PostgreSQL آزمایشی، sandbox زرین‌پال، بارگذاری رسید واقعی و تست هم‌زمانی چند درخواست همچنان خارج از این CI و نیازمند محیط staging است. F26/F34 و سناریوهای پرداخت تا اجرای staging QA در [~] می‌مانند.
+
+- اعتبارسنجی نهایی این بسته: GitHub Actions run `50947115099`، head کد `05fb682b7ed023a74275ab2cd0455d75cff76ad0`؛ ۱۱۱ تست بک‌اند موفق، صفر شکست و صفر یافته وابستگی Production؛ هر دو job فرانت‌اند و بک‌اند موفق.
