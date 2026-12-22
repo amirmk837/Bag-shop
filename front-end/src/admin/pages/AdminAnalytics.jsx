@@ -18,6 +18,8 @@ const ADMIN_PAGE_LABELS = {
   "/admin/support": "پشتیبانی",
   "/admin/analytics": "آمار فروشگاه",
   "/admin/users": "کاربران",
+  "/admin/administrators": "مدیریت مدیران",
+  "/admin/bank-transfers": "مدیریت کارت‌به‌کارت",
   "/admin/banners": "بنرها",
   "/admin/footer-trust-badges": "نمادهای اعتماد",
   "/admin/social-links": "شبکه‌های اجتماعی",
