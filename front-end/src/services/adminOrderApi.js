@@ -71,7 +71,7 @@ export const getAdminOrderDetail = async (orderId) => {
   return data.order;
 };
 
-export const updateAdminOrderStatus = async (orderId, status) => {
+export const updateAdminOrderStatus = async (orderId, status, reason = "") => {
   const url = `${API_URL}/admin/orders/${encodeURIComponent(orderId)}/status`;
 
   const response = await fetch(url, {
@@ -80,7 +80,7 @@ export const updateAdminOrderStatus = async (orderId, status) => {
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, ...(reason ? { reason } : {}) }),
   });
 
   const data = await response.json().catch(() => null);
