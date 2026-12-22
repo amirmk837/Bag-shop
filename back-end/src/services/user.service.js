@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { arePermissionsEqual, hasAuthStateChanged } from "../utils/authState.js";
+import { buildUserSearchPattern } from "../utils/userQuery.rules.js";
 // =========================================
 // CONSTANTS
 // =========================================
@@ -89,15 +90,17 @@ export const getUsers = async ({
   const whereParts = [];
   const params = [];
 
+  whereParts.push(`u."role" = 'USER'`);
+
   if (search?.trim()) {
-    const searchPattern = `%${search.trim()}%`;
+    const searchPattern = buildUserSearchPattern(search);
 
     params.push(searchPattern);
 
     whereParts.push(`
       (
-        u."username" ILIKE $${params.length}
-        OR COALESCE(u."phone", '') ILIKE $${params.length}
+        u."username" ILIKE ${params.length} ESCAPE E'\\\\'
+        OR COALESCE(u."phone", '') ILIKE ${params.length} ESCAPE E'\\\\'
       )
     `);
   }
@@ -139,7 +142,6 @@ export const getUsers = async ({
       u."username",
       u."phone",
       u."role",
-      u."permissions",
       u."isActive",
       u."deletedAt",
       u."createdAt",
@@ -260,9 +262,10 @@ export const getUserDetail = async (
   const currentPage = parsePositiveInt(orderPage, 1, 100000);
   const currentPageSize = parsePositiveInt(orderPageSize, 10, 50);
 
-  const user = await prisma.user.findUnique({
+  const user = await prisma.user.findFirst({
     where: {
       id,
+      role: "USER",
     },
     select: {
       id: true,
