@@ -314,7 +314,7 @@ export default function AdminAnalytics() {
         <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#151d2a]">
           <div className="border-b border-white/10 p-4">
             <h3 className="font-bold">صفحات اخیر بازدیدشده توسط شما</h3>
-            <p className="mt-1 text-xs text-zinc-500">حداکثر ۵۰ صفحه اخیر؛ سوابق پس از ۹۰ روز پاک‌سازی می‌شوند.</p>
+            <p className="mt-1 text-xs text-zinc-500">حداکثر ۲۵ صفحه اخیر؛ سوابق پس از ۹۰ روز پاک‌سازی می‌شوند.</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[420px] text-right text-sm">
