@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildUserSearchPattern } from "../src/utils/userQuery.rules.js";
+import { assertCustomerAccountMutation, buildUserSearchPattern } from "../src/utils/userQuery.rules.js";
 
 test("trims customer search and wraps it for partial matching", () => {
   assert.equal(buildUserSearchPattern("  Amir  "), "%Amir%");
