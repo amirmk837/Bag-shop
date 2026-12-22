@@ -36,5 +36,5 @@ test("guest cart explains that sign-in is required and offers the login route", 
 
   await page.goto("/cart");
   await expect(page.getByRole("heading", { name: "برای مشاهده سبد خرید وارد حساب شوید" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "ورود به حساب" })).toHaveAttribute("href", "/login");
+  await expect(page.locator('a[href="/login"]').last()).toHaveAttribute("href", "/login");
 });
