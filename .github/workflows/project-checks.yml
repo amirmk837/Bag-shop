@@ -65,9 +65,22 @@ jobs:
       - name: Install Chromium
         working-directory: front-end
         run: npx playwright install --with-deps chromium
-      - name: Run browser smoke tests
+      - name: Build production frontend for browser verification
+        working-directory: front-end
+        run: npm run build
+      - name: Run browser smoke tests against production preview
         working-directory: front-end
         run: npx playwright test
+      - name: Upload Playwright diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostics
+          path: |
+            front-end/test-results/
+            front-end/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
   backend:
     runs-on: ubuntu-latest
