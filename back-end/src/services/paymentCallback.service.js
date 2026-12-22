@@ -114,7 +114,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   }
 
   try {
-    return await runSerializableTransaction(async (tx) => {
+    return await runSerializablePaymentTransaction(async (tx) => {
       const currentPayment = await tx.payment.findUnique({
         where: { id: payment.id },
         include: {
