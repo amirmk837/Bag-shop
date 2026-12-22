@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
+
+test("PostgreSQL order archive/restore is atomic, idempotent under races, and reconciles stock exactly once", {
+  skip: !enabled,
+  timeout: 30000,
+}, async () => {
+  assert.equal(process.env.NODE_ENV, "test", "Integration tests must run in NODE_ENV=test.");
+  const databaseUrl = new URL(process.env.DATABASE_URL || "");
+  assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname), "Refusing to run integration tests against a remote database.");
+  assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
+
+  const [{ default: prisma }, { archiveAdminOrder, restoreAdminOrder }] = await Promise.all([
+    import("../src/config/prisma.js"),
+    import("../src/services/orderLifecycle.service.js"),
+  ]);
+
+  const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  let adminId;
+  let productId;
+  let orderId;
+
+  try {
+    const admin = await prisma.user.create({
+      data: { username: `ci-admin-${suffix}`, passwordHash: "ci-only-not-a-real-password", role: "ADMIN" },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const product = await prisma.product.create({
+      data: {
+        productCode: `CI-LIFECYCLE-${suffix}`,
+        title: "CI lifecycle product",
+        brand: "Persoona CI",
+        count: 4,
+        price: 100000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productId = product.id;
+    await prisma.productColorStock.create({
+      data: { productId, color: "Black", count: 4 },
+    });
+
+    const order = await prisma.order.create({
+      data: {
+        status: "PENDING",
+        totalAmount: 200000n,
+        shippingCost: 0n,
+        items: {
+          create: [{
+            productId,
+            productCode: `CI-LIFECYCLE-${suffix}`,
+            title: "CI lifecycle product",
+            color: "Black",
+            unitPrice: 100000n,
+            quantity: 2,
+            subtotal: 200000n,
+          }],
+        },
+      },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const archiveAttempts = await Promise.allSettled([
+      archiveAdminOrder(orderId, { reason: "CI atomic archive test", returnStock: true }, adminId),
+      archiveAdminOrder(orderId, { reason: "CI concurrent archive test", returnStock: true }, adminId),
+    ]);
+    assert.equal(archiveAttempts.filter((result) => result.status === "fulfilled").length, 1, "Exactly one concurrent archive may succeed.");
+    assert.equal(archiveAttempts.filter((result) => result.status === "rejected").length, 1, "The competing archive must be rejected.");
+
+    const [archived, releasedProduct, releasedColor, archiveAudits] = await Promise.all([
+      prisma.order.findUnique({ where: { id: orderId }, select: { archivedAt: true, stockReleasedAt: true } }),
+      prisma.product.findUnique({ where: { id: productId }, select: { count: true } }),
+      prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "Black" } }, select: { count: true } }),
+      prisma.adminAuditLog.count({ where: { orderId, action: "ORDER_ARCHIVED" } }),
+    ]);
+    assert.ok(archived.archivedAt);
+    assert.ok(archived.stockReleasedAt);
+    assert.equal(releasedProduct.count, 6, "Archive must release the two reserved product units exactly once.");
+    assert.equal(releasedColor.count, 6, "Archive must release the two reserved color units exactly once.");
+    assert.equal(archiveAudits, 1, "Only the winning archive should create an audit event.");
+
+    await restoreAdminOrder(orderId, adminId);
+    const [restored, reservedProduct, reservedColor, restoreAudits] = await Promise.all([
+      prisma.order.findUnique({ where: { id: orderId }, select: { archivedAt: true, stockReleasedAt: true } }),
+      prisma.product.findUnique({ where: { id: productId }, select: { count: true } }),
+      prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "Black" } }, select: { count: true } }),
+      prisma.adminAuditLog.count({ where: { orderId, action: "ORDER_RESTORED" } }),
+    ]);
+    assert.equal(restored.archivedAt, null);
+    assert.equal(restored.stockReleasedAt, null);
+    assert.equal(reservedProduct.count, 4, "Restore must reserve the same two units again.");
+    assert.equal(reservedColor.count, 4, "Restore must reserve the same two color units again.");
+    assert.equal(restoreAudits, 1);
+
+    await assert.rejects(
+      restoreAdminOrder(orderId, adminId),
+      (error) => error?.status === 409,
+      "A second restore must not reserve stock again.",
+    );
+    const finalProduct = await prisma.product.findUnique({ where: { id: productId }, select: { count: true } });
+    assert.equal(finalProduct.count, 4, "Repeated restore attempts must not alter stock.");
+  } finally {
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } });
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } });
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } });
+    await prisma.$disconnect();
+  }
+});
