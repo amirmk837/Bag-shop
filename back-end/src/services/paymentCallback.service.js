@@ -131,96 +131,96 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
 
   try {
     return await runSerializableTransaction(async (tx) => {
-    const currentPayment = await tx.payment.findUnique({
-      where: { id: payment.id },
-      include: {
-        order: {
-          select: {
-            status: true,
+      const currentPayment = await tx.payment.findUnique({
+        where: { id: payment.id },
+        include: {
+          order: {
+            select: {
+              status: true,
+            },
           },
         },
-      },
-    });
-
-    if (!currentPayment) {
-      throw fail(404, "تراکنش پرداخت پیدا نشد.");
-    }
-
-    if (currentPayment.status === "PAID") {
+      });
+  
+      if (!currentPayment) {
+        throw fail(404, "تراکنش پرداخت پیدا نشد.");
+      }
+  
+      if (currentPayment.status === "PAID") {
+        return {
+          status: "success",
+          orderId: currentPayment.orderId,
+          referenceId: currentPayment.refId,
+        };
+      }
+  
+      if (!isOnlinePaymentCallbackReady({
+        paymentStatus: currentPayment.status,
+        orderStatus: currentPayment.order.status,
+      })) {
+        throw fail(
+          409,
+          "درگاه پرداخت را تأیید کرده، اما وضعیت داخلی تغییر کرده است؛ بررسی دستی لازم است.",
+        );
+      }
+  
+      // refId is globally unique. Reject a reference already attached to another
+      // payment before changing the order; the database constraint remains the
+      // final guard against two concurrent callbacks claiming the same reference.
+      const referenceOwner = await tx.payment.findUnique({
+        where: { refId: referenceId },
+        select: { id: true },
+      });
+  
+      if (referenceOwner && referenceOwner.id !== currentPayment.id) {
+        throw fail(409, "شناسه پیگیری درگاه قبلاً به تراکنش دیگری اختصاص یافته است؛ بررسی دستی لازم است.");
+      }
+  
+      const orderUpdate = await tx.order.updateMany({
+        where: {
+          id: currentPayment.orderId,
+          status: "PENDING",
+        },
+        data: {
+          status: "PAID",
+        },
+      });
+  
+      if (orderUpdate.count !== 1) {
+        throw fail(
+          409,
+          "پرداخت در درگاه تأیید شده، اما سفارش به‌روزرسانی نشد؛ بررسی دستی لازم است.",
+        );
+      }
+  
+      await tx.payment.update({
+        where: { id: currentPayment.id },
+        data: {
+          status: "PAID",
+          refId: referenceId,
+          verifiedAt: new Date(),
+        },
+      });
+  
+      if (auditAdminId !== null) {
+        await tx.adminAuditLog.create({
+          data: {
+            adminId: Number(auditAdminId),
+            action: "PAYMENT_RECONCILIATION",
+            targetType: "PAYMENT",
+            targetId: currentPayment.id,
+            orderId: currentPayment.orderId,
+            details: { result: "success" },
+          },
+        });
+      }
+  
       return {
         status: "success",
         orderId: currentPayment.orderId,
-        referenceId: currentPayment.refId,
+        referenceId,
       };
-    }
-
-    if (!isOnlinePaymentCallbackReady({
-      paymentStatus: currentPayment.status,
-      orderStatus: currentPayment.order.status,
-    })) {
-      throw fail(
-        409,
-        "درگاه پرداخت را تأیید کرده، اما وضعیت داخلی تغییر کرده است؛ بررسی دستی لازم است.",
-      );
-    }
-
-    // refId is globally unique. Reject a reference already attached to another
-    // payment before changing the order; the database constraint remains the
-    // final guard against two concurrent callbacks claiming the same reference.
-    const referenceOwner = await tx.payment.findUnique({
-      where: { refId: referenceId },
-      select: { id: true },
-    });
-
-    if (referenceOwner && referenceOwner.id !== currentPayment.id) {
-      throw fail(409, "شناسه پیگیری درگاه قبلاً به تراکنش دیگری اختصاص یافته است؛ بررسی دستی لازم است.");
-    }
-
-    const orderUpdate = await tx.order.updateMany({
-      where: {
-        id: currentPayment.orderId,
-        status: "PENDING",
-      },
-      data: {
-        status: "PAID",
-      },
-    });
-
-    if (orderUpdate.count !== 1) {
-      throw fail(
-        409,
-        "پرداخت در درگاه تأیید شده، اما سفارش به‌روزرسانی نشد؛ بررسی دستی لازم است.",
-      );
-    }
-
-    await tx.payment.update({
-      where: { id: currentPayment.id },
-      data: {
-        status: "PAID",
-        refId: referenceId,
-        verifiedAt: new Date(),
-      },
-    });
-
-    if (auditAdminId !== null) {
-      await tx.adminAuditLog.create({
-        data: {
-          adminId: Number(auditAdminId),
-          action: "PAYMENT_RECONCILIATION",
-          targetType: "PAYMENT",
-          targetId: currentPayment.id,
-          orderId: currentPayment.orderId,
-          details: { result: "success" },
-        },
       });
-    }
-
-    return {
-      status: "success",
-      orderId: currentPayment.orderId,
-      referenceId,
-    };
-    });
   } catch (error) {
     // A concurrent transaction can win the unique refId constraint after the
     // lookup above. Convert that race into a safe reconciliation conflict.
