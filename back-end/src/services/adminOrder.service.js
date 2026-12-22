@@ -1,6 +1,6 @@
 import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
-import { isAllowedOrderTransition } from "./orderLifecycle.rules.js";
+import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
 
 // =========================================
 // CONSTANTS
@@ -399,7 +399,7 @@ const releaseOrderStockOnce = async (tx, order) => {
 // UPDATE ORDER STATUS
 // =========================================
 
-export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
+export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reasonValue) => {
   const id = parsePositiveInt(orderId);
 
   if (!id) {
@@ -408,6 +408,13 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
 
   if (!VALID_STATUSES.includes(nextStatus)) {
     throw createOrderError(400, "وضعیت سفارش نامعتبر است.");
+  }
+
+  const cancellationReason = nextStatus === "CANCELLED"
+    ? normalizeRequiredReason(reasonValue)
+    : null;
+  if (nextStatus === "CANCELLED" && !cancellationReason) {
+    throw createOrderError(400, "علت لغو سفارش باید بین ۵ تا ۵۰۰ نویسه باشد.");
   }
 
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -558,6 +565,11 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
             shippedAt: nextStatus === "SHIPPED" ? new Date() : undefined,
             deliveredAt: nextStatus === "DELIVERED" ? new Date() : undefined,
             stockReleasedAt: order.status === "CANCELLED" && nextStatus === "PENDING" ? null : undefined,
+            cancellationReason: nextStatus === "CANCELLED"
+              ? cancellationReason
+              : order.status === "CANCELLED" && nextStatus === "PENDING"
+                ? null
+                : undefined,
           };
 
           const updated = await tx.order.updateMany({
@@ -587,7 +599,11 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
               targetType: "ORDER",
               targetId: id,
               orderId: id,
-              details: { from: order.status, to: nextStatus },
+              details: {
+                from: order.status,
+                to: nextStatus,
+                ...(nextStatus === "CANCELLED" ? { cancellationReason } : {}),
+              },
             },
           });
 
@@ -740,7 +756,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
 
     const cancelledOrder = await tx.order.updateMany({
       where: { id: payment.orderId, status: "PENDING" },
-      data: { status: "CANCELLED" },
+      data: { status: "CANCELLED", cancellationReason: "پرداخت در مهلت مقرر تکمیل نشد." },
     });
 
     if (cancelledOrder.count !== 1) {
@@ -759,7 +775,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
         targetType: "PAYMENT",
         targetId: id,
         orderId: payment.orderId,
-        details: { paymentStatus: "FAILED" },
+        details: { paymentStatus: "FAILED", cancellationReason: "پرداخت در مهلت مقرر تکمیل نشد." },
       },
     });
 
