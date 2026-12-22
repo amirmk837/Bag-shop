@@ -424,4 +424,5 @@
 - Verifies reactivation reserves product/color stock exactly once and clears the cancellation reason.
 - Verifies PAID Zarinpal payments, REQUESTED Zarinpal payments, and bank transfers UNDER_REVIEW block cancellation without releasing inventory.
 - Verifies an unsubmitted BANK_TRANSFER payment older than 15 minutes is marked FAILED atomically with order cancellation, stock release, and the expiry audit event.
-- The new integration suite is picked up by the existing `npm run test:integration` glob and is restricted to NODE_ENV=test, loopback PostgreSQL, and the disposable `persoona_test` database. CI result is pending; this is not live staging QA.
+- The new integration suite is picked up by the existing `npm run test:integration` glob and is restricted to NODE_ENV=test, loopback PostgreSQL, and the disposable `persoona_test` database.
+- CI run [51140036078](https://github.com/amirmk837/Bag-shop/actions/runs/51140036078) passed on head `b6cab98d842d5d3d8e7c60ff6eda0f273e8eb045`: backend and frontend jobs succeeded; unit tests, all 7 PostgreSQL integration files (including cancellation/payment guards), Prisma validation/generation, disposable database migrations, syntax checks, frontend lint/build, and production dependency audits passed. This is automated CI evidence, not live staging QA.
