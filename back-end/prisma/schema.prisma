@@ -207,8 +207,9 @@ model Order {
 
   status          OrderStatus @default(PENDING)
   totalAmount     BigInt
-  stockReleasedAt DateTime?
-  confirmedAt     DateTime?
+  stockReleasedAt   DateTime?
+  confirmedAt       DateTime?
+  cancellationReason String?
 
   shippingRecipientName  String?
   shippingRecipientPhone String?
