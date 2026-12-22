@@ -458,6 +458,7 @@ export const updateUser = async ({
     });
 
     if (!existingUser) throw new Error("کاربر پیدا نشد.");
+    if (existingUser.role !== "USER") throw new Error("این بخش فقط برای مدیریت حساب مشتریان است.");
 
     const actorIsSuperAdmin = actorRole === "ADMIN";
     const targetIsAdmin = ["ADMIN", "ADMIN_STAFF"].includes(existingUser.role);
@@ -589,7 +590,7 @@ export const updateUser = async ({
   });
 };
 
-export const hardDeleteUser = async (targetUserId, actorUserId, actorRole) => {
+export const hardDeleteUser = async (targetUserId, actorUserId, actorRole, allowedTargetRoles = ["USER"]) => {
   const { targetId, actorId } = validateUserMutationIds(
     targetUserId,
     actorUserId,
@@ -611,6 +612,9 @@ export const hardDeleteUser = async (targetUserId, actorUserId, actorRole) => {
     });
 
     if (!targetUser) throw new Error("کاربر پیدا نشد.");
+    if (!allowedTargetRoles.includes(targetUser.role)) {
+      throw new Error("این بخش اجازه حذف این نوع حساب را ندارد.");
+    }
 
     if (["ADMIN", "ADMIN_STAFF"].includes(targetUser.role) && actorRole !== "ADMIN") {
       throw new Error("حذف حساب مدیر فقط برای مدیر کل مجاز است.");
