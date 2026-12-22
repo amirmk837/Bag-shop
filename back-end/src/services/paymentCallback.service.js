@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
+import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -72,15 +73,11 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
     };
   }
 
-  if (payment.status !== "REQUESTED") {
-    throw fail(409, "وضعیت تراکنش برای تأیید معتبر نیست؛ بررسی دستی لازم است.");
-  }
-
-  if (payment.order.status !== "PENDING") {
-    throw fail(
-      409,
-      "وضعیت سفارش با تراکنش پرداخت سازگار نیست؛ بررسی دستی لازم است.",
-    );
+  if (!isOnlinePaymentCallbackReady({
+    paymentStatus: payment.status,
+    orderStatus: payment.order.status,
+  })) {
+    throw fail(409, "وضعیت تراکنش یا سفارش برای تأیید پرداخت معتبر نیست؛ بررسی دستی لازم است.");
   }
 
   const merchantId = payment.merchantIdSnapshot;
@@ -157,10 +154,10 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       };
     }
 
-    if (
-      currentPayment.status !== "REQUESTED" ||
-      currentPayment.order.status !== "PENDING"
-    ) {
+    if (!isOnlinePaymentCallbackReady({
+      paymentStatus: currentPayment.status,
+      orderStatus: currentPayment.order.status,
+    })) {
       throw fail(
         409,
         "درگاه پرداخت را تأیید کرده، اما وضعیت داخلی تغییر کرده است؛ بررسی دستی لازم است.",
