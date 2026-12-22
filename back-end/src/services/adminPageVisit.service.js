@@ -2,7 +2,7 @@ import prisma from "../config/prisma.js";
 import { normalizeAdminPagePath } from "../utils/adminPageVisit.rules.js";
 
 const RETENTION_DAYS = 90;
-const MAX_VISITS_PER_ADMIN = 50;
+const MAX_VISITS_PER_ADMIN = 25;
 const DEDUPE_WINDOW_MS = 30_000;
 
 const purgeExpiredVisits = (db, cutoff) => db.adminPageVisit.deleteMany({
