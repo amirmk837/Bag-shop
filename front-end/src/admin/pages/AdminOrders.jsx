@@ -232,14 +232,19 @@ const AdminOrders = () => {
       return;
     }
 
+    let cancellationReason = "";
     if (statusDraft === "CANCELLED") {
-      if (
-        !window.confirm(
-          "از لغو این سفارش مطمئن هستید؟ موجودی باید طبق منطق بک‌اند مدیریت شود.",
-        )
-      ) {
+      cancellationReason = window.prompt(
+        "علت لغو سفارش را وارد کنید (حداقل ۵ نویسه):",
+        "",
+      ) || "";
+      if (cancellationReason.trim().length < 5) {
+        setDetailError("برای لغو سفارش، علت معتبر با حداقل ۵ نویسه الزامی است.");
         return;
       }
+      if (!window.confirm(
+        "از لغو سفارش با علت «" + cancellationReason.trim() + "» مطمئن هستید؟ موجودی طبق منطق بک‌اند آزاد می‌شود.",
+      )) return;
     }
 
     if (selectedOrder.status === "CANCELLED" && statusDraft === "PENDING") {
@@ -256,6 +261,7 @@ const AdminOrders = () => {
       const result = await updateAdminOrderStatus(
         selectedOrder.id,
         statusDraft,
+        cancellationReason.trim(),
       );
 
       if (!result?.order) {
@@ -722,6 +728,11 @@ const AdminOrders = () => {
                     <p className="mt-2 text-sm text-zinc-500">
                       تاریخ ثبت: {formatDate(selectedOrder.createdAt)}
                     </p>
+                    {selectedOrder.cancellationReason && (
+                      <p className="mt-2 rounded-lg border border-red-900/40 bg-red-950/20 p-3 text-xs leading-6 text-red-200">
+                        علت لغو سفارش: {selectedOrder.cancellationReason}
+                      </p>
+                    )}
                     {selectedOrder.archivedAt && (
                       <p className="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs leading-6 text-amber-200">
                         این سفارش در تاریخ {formatDate(selectedOrder.archivedAt)} آرشیو شده است.
