@@ -32,12 +32,12 @@ test("PostgreSQL bank-transfer operations serialize competing reviews and safely
   const receiptPaths = [];
   const receiptKeys = [];
 
-  const createUser = async (label) => {
+  const createUser = async (label, role = "ADMIN") => {
     const user = await prisma.user.create({
       data: {
         username: `ci-bank-ops-${label}-${suffix}`,
         passwordHash: "ci-only-not-a-real-password",
-        role: "ADMIN",
+        role,
       },
       select: { id: true },
     });
@@ -136,7 +136,7 @@ test("PostgreSQL bank-transfer operations serialize competing reviews and safely
     // A rejected receipt may be replaced. The new file is retained, the old
     // private file is removed only after the database transaction commits,
     // and review metadata is reset for the new submission.
-    const customer = await createUser("customer");
+    const customer = await createUser("customer", "USER");
     const resubmission = await createPayment({ userId: customer, status: "REJECTED" });
     const oldKey = `${crypto.randomUUID()}.jpg`;
     const newKey = `${crypto.randomUUID()}.jpg`;
