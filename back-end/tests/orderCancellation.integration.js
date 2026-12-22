@@ -123,11 +123,15 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
       }),
     ]);
     assert.equal(cancelled.status, "CANCELLED");
-    assert.equal(cancelled.cancellationReason, "Customer requested cancellation");
+    const winningReason = cancelled.cancellationReason;
+    assert.ok(
+      ["Customer requested cancellation", "Duplicate cancellation attempt"].includes(winningReason),
+      "The successful concurrent cancellation must persist one of the submitted reasons.",
+    );
     assert.ok(cancelled.stockReleasedAt);
     assert.deepEqual(releasedInventory, { product: 2, color: 2 });
     assert.equal(cancelAudits.length, 1);
-    assert.equal(cancelAudits[0].details.cancellationReason, "Customer requested cancellation");
+    assert.equal(cancelAudits[0].details.cancellationReason, winningReason);
 
     // Reactivation reserves the same stock again, clears the cancellation reason,
     // and a repeated reactivation cannot reserve a second time.
