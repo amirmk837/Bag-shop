@@ -407,3 +407,6 @@
 - Verifies successful callback, duplicate callback idempotency, persisted reference, and atomic PAID state across payment/order.
 - Archives the paid unshipped order through the actual order lifecycle service and verifies product/color stock is released exactly once, one audit event is written, and the financial payment record remains intact.
 - Repeated archive is required to return 409 without a second stock release or duplicate audit. The test is restricted to NODE_ENV=test and loopback `persoona_test`; it does not exercise a live gateway, browser UI, staging host, or production database.
+
+
+- اعتبارسنجی E2E جدید در CI run 51132497180: Frontend job کامل success؛ در Backend تمام مراحل از نصب، Prisma validate/generate، migration روی PostgreSQL موقت، audit، ۱۱۱ تست واحد، ۶ تست یکپارچه PostgreSQL و syntax با نتیجه success ثبت شدند. تست جدید checkout→payment callback→archive نیز در خروجی PostgreSQL با `ok` و بدون شکست ثبت شد. در زمان ثبت این یادداشت، API وضعیت کلی Backend run را هنوز `in_progress` نشان می‌داد، با اینکه تمام stepها success و Complete job اجرا شده بود؛ بنابراین وضعیت نهایی run را success قطعی اعلام نمی‌کنیم تا وضعیت workflow نهایی شود.
