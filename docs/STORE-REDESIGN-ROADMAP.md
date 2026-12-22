@@ -410,3 +410,9 @@
 
 
 - CI run 51132527805 روی commit `7a853b2d3007c7836c0f702c3bf76c2230f1aceb` کامل success شد: Backend و Frontend هر دو success؛ ۱۱۱ تست واحد و ۶ تست یکپارچه PostgreSQL موفق و بدون شکست؛ تست checkout→payment callback→archive نیز موفق؛ Prisma validation/generation، migration روی PostgreSQL موقت، syntax، lint/build و audit وابستگی‌های Production با صفر یافته موفق شدند. commit بعدی `9286f3d` فقط گزارش QA را به مستندات اضافه کرد.
+
+
+### Staging release gate and evidence checklist
+- Added docs/STAGING-RELEASE-GATE.md with 20 acceptance scenarios covering checkout, stock, Zarinpal Sandbox callbacks, callback idempotency, reference collisions, bank-transfer receipt security/review, admin permissions, and archive/inventory reconciliation.
+- Added staging prerequisites, required evidence, browser/mobile and Lighthouse/Core Web Vitals checks, release stop conditions, and safe rollback sequencing.
+- The checklist explicitly distinguishes automated disposable-PostgreSQL CI from live staging QA; all environment-dependent scenarios remain pending until executed with recorded evidence. It does not authorize merge, production deployment, or production migrations.
