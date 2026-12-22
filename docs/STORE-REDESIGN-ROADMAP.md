@@ -416,3 +416,12 @@
 - Added docs/STAGING-RELEASE-GATE.md with 20 acceptance scenarios covering checkout, stock, Zarinpal Sandbox callbacks, callback idempotency, reference collisions, bank-transfer receipt security/review, admin permissions, and archive/inventory reconciliation.
 - Added staging prerequisites, required evidence, browser/mobile and Lighthouse/Core Web Vitals checks, release stop conditions, and safe rollback sequencing.
 - The checklist explicitly distinguishes automated disposable-PostgreSQL CI from live staging QA; all environment-dependent scenarios remain pending until executed with recorded evidence. It does not authorize merge, production deployment, or production migrations.
+
+
+### PostgreSQL integration coverage for order cancellation — 2026-12-22
+- Added `orderCancellation.integration.js` to exercise the real admin order-status service against the disposable PostgreSQL database.
+- Verifies invalid reason rejection without mutation; two concurrent cancellation attempts converge on one cancellation, one inventory release, and one audit event.
+- Verifies reactivation reserves product/color stock exactly once and clears the cancellation reason.
+- Verifies PAID Zarinpal payments, REQUESTED Zarinpal payments, and bank transfers UNDER_REVIEW block cancellation without releasing inventory.
+- Verifies an unsubmitted BANK_TRANSFER payment older than 15 minutes is marked FAILED atomically with order cancellation, stock release, and the expiry audit event.
+- The new integration suite is picked up by the existing `npm run test:integration` glob and is restricted to NODE_ENV=test, loopback PostgreSQL, and the disposable `persoona_test` database. CI result is pending; this is not live staging QA.
