@@ -145,20 +145,20 @@ test("customer can add a product, create a bank-transfer order, and submit a rec
 
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.getByRole("heading", { name: "سبد خرید" })).toBeVisible();
-  await expect(page.getByText("125,000 تومان")).toBeVisible();
+  await expect(page.getByText(/۱۲۵٬۰۰۰ تومان/)).toBeVisible();
   await page.getByRole("link", { name: "ادامه فرایند خرید" }).click();
 
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(page.getByRole("heading", { name: "تکمیل سفارش" })).toBeVisible();
   await expect(page.getByText("مشتری آزمایشی")).toBeVisible();
-  await expect(page.getByText("150,000 تومان")).toBeVisible();
+  await expect(page.getByText(/۱۵۰٬۰۰۰ تومان/)).toBeVisible();
 
   const submitOrder = page.getByRole("button", { name: "ادامه و پرداخت" });
   await expect(submitOrder).toBeEnabled();
   await submitOrder.click();
 
   await expect(page.getByRole("heading", { name: "اطلاعات واریز سفارش" })).toBeVisible();
-  await expect(page.getByText("789")).toBeVisible();
+  await expect(page.getByText(/۷۸۹/)).toBeVisible();
   expect(createdOrderPayload).toEqual({ shippingMethodId: 3, accountId: 7 });
 
   await page.locator("#bank-transfer-receipt").setInputFiles({
