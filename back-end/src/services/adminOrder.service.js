@@ -1,6 +1,7 @@
 import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 // =========================================
 // CONSTANTS
@@ -417,10 +418,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
     throw createOrderError(400, "علت لغو سفارش باید بین ۵ تا ۵۰۰ نویسه باشد.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
+  return runSerializableTransaction(prisma, async (tx) => {
           const order = await tx.order.findUnique({
             where: { id },
             include: orderInclude,
@@ -611,19 +609,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             where: { id },
             include: orderInclude,
           });
-        },
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw createOrderError(409, "به‌روزرسانی سفارش انجام نشد؛ دوباره تلاش کنید.");
+  }, { maxAttempts: 5 });
 };
 
 // =========================================
