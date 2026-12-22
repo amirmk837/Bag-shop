@@ -3,6 +3,7 @@ import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
+import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
@@ -112,10 +113,8 @@ const getPaymentSettings = async () => {
 // =========================================
 
 const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
-  for (let attempt = 1; attempt <= MAX_TRANSACTION_ATTEMPTS; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
+  try {
+    return await runSerializableTransaction(prisma, async (tx) => {
           // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
           const lockedUsers = await tx.$queryRaw`
             SELECT "id"
@@ -187,22 +186,13 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
             order,
             payment,
           };
-        },
-        {
-          isolationLevel: "Serializable",
-        },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < MAX_TRANSACTION_ATTEMPTS) {
-        await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-        continue;
-      }
-
-      throw error;
+    }, { maxAttempts: 5, baseDelayMs: 40 });
+  } catch (error) {
+    if (isRetryableTransactionConflict(error)) {
+      throw createPaymentError(409, "شروع پرداخت به‌دلیل تداخل هم‌زمان تکمیل نشد؛ وضعیت سفارش را بررسی و دوباره تلاش کنید.");
     }
+    throw error;
   }
-
-  throw createPaymentError(409, "شروع پرداخت انجام نشد؛ دوباره تلاش کنید.");
 };
 
 // =========================================
