@@ -113,3 +113,5 @@
 - [ ] مقدارهای ارسالی POST سفارش و رسید، مبلغ نهایی نمایشی و وضعیت انتظار بررسی رسید بررسی شوند.
 - [ ] خروجی CI و Trace/Screenshot خطاها برای commit نهایی نگهداری شود.
 - این سناریو فقط رابط کاربری و قراردادهای HTTP شبیه‌سازی‌شده را می‌آزماید؛ جایگزین ST-01 تا ST-20 در Staging، تست Sandbox زرین‌پال یا آزمون واقعی آپلود/اسکن فایل نیست.
+
+- CI run [51155390374](https://github.com/amirmk837/Bag-shop/actions/runs/51155390374) passed on commit `f1559fdadee17f1d66634ed1836db1f8e469b827`: Playwright Chromium 4/4, backend unit 117/117, PostgreSQL integration 7/7, frontend lint/build and all other CI checks succeeded. The subsequent head `1702093089b5e35763383a2a5613fe9946fde5c9` only narrows the toast cart-link locator; its CI run [51155550169](https://github.com/amirmk837/Bag-shop/actions/runs/51155550169) is pending, so final-head validation is not yet claimed.
