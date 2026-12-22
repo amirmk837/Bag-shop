@@ -435,3 +435,13 @@
 - Added six unit tests for nested adapter/SQLSTATE detection, retry limits, successful retry, and non-retryable business errors.
 - Regression found: a prior CI run intermittently failed the archive/restore race test with TransactionWriteConflict. After the shared retry fix, CI run [51151933992](https://github.com/amirmk837/Bag-shop/actions/runs/51151933992) passed on code commit e13870c545b48996d5c56da0df733b3770893916: 117 unit tests and all 7 PostgreSQL integration suites passed; frontend lint/build, Prisma validation/generation, disposable migrations, syntax checks, and production dependency audits passed.
 - This is automated CI evidence only. Staging concurrency/load validation remains pending; no Production migration or deployment was performed.
+
+
+
+### Browser E2E purchase flow — 2026-12-22
+- Added Playwright/Chromium smoke coverage for storefront startup, guest checkout redirect, and guest cart sign-in guidance.
+- Added a mocked end-to-end customer journey: product detail → add to cart → cart → checkout → bank-transfer order creation → receipt submission.
+- The browser test asserts the selected product/color payload, server-returned shipping/account choices, final displayed amount, order creation payload, and receipt submission confirmation.
+- API responses are deterministic fixtures. No live gateway, merchant secret, real customer, staging server, or Production database is involved.
+- Added Chromium binary caching to the CI browser job to reduce repeated setup time.
+- CI is still the acceptance gate for these changes; the browser job must pass on the final head before this coverage is marked green. Browser-mocked API tests do not replace manual Staging/Sandbox QA.
