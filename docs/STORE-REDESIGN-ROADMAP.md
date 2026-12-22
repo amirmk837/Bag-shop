@@ -398,3 +398,12 @@
 - توسعه تست برخورد شناسه پیگیری: اگر Verify یک refId متعلق به پرداخت دیگر را برگرداند، پرداخت دوم و سفارش آن باید بدون تغییر باقی بمانند.
 - تست‌های موجود callback تکراری ترتیبی، عدم تأیید درگاه، و اتمیک بودن تغییر وضعیت سفارش و پرداخت حفظ شده‌اند.
 - CI run 51128587572 روی commit کد/تست 64a07b006b2b6b8d15414883e5b9f634e39a0be9 موفق شد: Backend و Frontend هر دو success؛ ۱۱۱ تست واحد و هر ۵ فایل تست یکپارچه PostgreSQL موفق؛ Prisma validation/generation، migrationهای دیتابیس موقت، syntax، lint/build و audit وابستگی‌های Production موفق. دو commit بعدی فقط قالب‌بندی همان سرویس و مستندسازی هستند (بدون تغییر منطق). تست زنده با حساب sandbox زرین‌پال و مرورگر staging انجام نشده و نباید به‌عنوان QA محیط واقعی تلقی شود.
+
+
+### End-to-end checkout, payment and inventory reconciliation
+- Added a PostgreSQL-backed end-to-end integration test that exercises the actual customer checkout service with a disposable customer, address, cart, shipping method and product.
+- Verifies server-calculated order totals, product/color stock reservation, shipping snapshot, and cart clearing.
+- Creates a CI-only REQUESTED Zarinpal payment and injects a deterministic verifier; no gateway network calls or real merchant credentials are used.
+- Verifies successful callback, duplicate callback idempotency, persisted reference, and atomic PAID state across payment/order.
+- Archives the paid unshipped order through the actual order lifecycle service and verifies product/color stock is released exactly once, one audit event is written, and the financial payment record remains intact.
+- Repeated archive is required to return 409 without a second stock release or duplicate audit. The test is restricted to NODE_ENV=test and loopback `persoona_test`; it does not exercise a live gateway, browser UI, staging host, or production database.
