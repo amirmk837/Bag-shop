@@ -2,14 +2,6 @@ import { useState } from "react";
 import { deleteUser, updateUser } from "../../services/adminUserApi";
 import { IoClose } from "react-icons/io5";
 
-const permissionLabels = {
-  MANAGE_PRODUCTS: "مدیریت محصولات",
-  MANAGE_CATEGORIES: "مدیریت دسته‌بندی‌ها",
-  VIEW_ORDERS: "مشاهده سفارش‌ها",
-  MANAGE_ORDERS: "مدیریت سفارش‌ها",
-  MANAGE_USERS: "مدیریت کاربران",
-};
-
 const formatDate = (date) => {
   if (!date) return "ثبت نشده";
 
@@ -27,8 +19,6 @@ const AdminUserModal = ({ data, onClose, onChanged }) => {
 
   const orderItems = orders?.items || [];
 
-  const [role, setRole] = useState(user.role);
-  const [permissions, setPermissions] = useState(user.permissions || []);
   const [isActive, setIsActive] = useState(user.isActive);
 
   const [saving, setSaving] = useState(false);
@@ -39,18 +29,6 @@ const AdminUserModal = ({ data, onClose, onChanged }) => {
   const [error, setError] = useState("");
 
   // =========================================
-  // PERMISSION
-  // =========================================
-
-  const togglePermission = (permission) => {
-    setPermissions((current) =>
-      current.includes(permission)
-        ? current.filter((item) => item !== permission)
-        : [...current, permission],
-    );
-  };
-
-  // =========================================
   // SAVE
   // =========================================
 
@@ -59,11 +37,7 @@ const AdminUserModal = ({ data, onClose, onChanged }) => {
       setSaving(true);
       setError("");
 
-      await updateUser(user.id, {
-        role,
-        permissions: role === "ADMIN" ? [] : permissions,
-        isActive,
-      });
+      await updateUser(user.id, { isActive });
 
       await onChanged();
     } catch (requestError) {
@@ -233,97 +207,29 @@ const AdminUserModal = ({ data, onClose, onChanged }) => {
           )}
         </section>
 
-        {/* ACCESS AND ACCOUNT STATUS */}
+        {/* CUSTOMER ACCOUNT STATUS */}
 
         <section className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-950 p-5">
-          <h4 className="font-bold text-amber-300">دسترسی و وضعیت حساب</h4>
-
-          <div className="mt-5 grid gap-5 md:grid-cols-2">
-            <div>
-              <label className="mb-2 block text-sm text-zinc-400">نقش</label>
-
-              <select
-                value={role}
-                onChange={(event) => setRole(event.target.value)}
-                className="
-                  w-full rounded-xl border border-zinc-700
-                  bg-zinc-900 px-4 py-3 text-white outline-none
-                "
-              >
-                <option value="USER">کاربر معمولی</option>
-                <option value="ADMIN">مدیر</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm text-zinc-400">
-                وضعیت حساب
-              </label>
-
-              <select
-                value={isActive ? "active" : "inactive"}
-                onChange={(event) =>
-                  setIsActive(event.target.value === "active")
-                }
-                className="
-                  w-full rounded-xl border border-zinc-700
-                  bg-zinc-900 px-4 py-3 text-white outline-none
-                "
-              >
-                <option value="active">فعال</option>
-                <option value="inactive">غیرفعال</option>
-              </select>
-            </div>
+          <h4 className="font-bold text-amber-300">وضعیت حساب مشتری</h4>
+          <p className="mt-2 text-sm text-zinc-400">تغییر نقش و مجوزهای مدیران فقط از بخش مستقل مدیریت مدیران و توسط مدیر کل انجام می‌شود.</p>
+          <div className="mt-5 max-w-sm">
+            <label className="mb-2 block text-sm text-zinc-400">وضعیت حساب</label>
+            <select
+              value={isActive ? "active" : "inactive"}
+              onChange={(event) => setIsActive(event.target.value === "active")}
+              className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-white outline-none"
+            >
+              <option value="active">فعال</option>
+              <option value="inactive">غیرفعال</option>
+            </select>
           </div>
-
-          {/* PERMISSIONS */}
-
-          <div className="mt-6">
-            <p className="mb-3 text-sm text-zinc-400">مجوزها</p>
-
-            {role === "ADMIN" ? (
-              <div className="rounded-xl border border-amber-900/40 bg-amber-950/20 p-4 text-sm text-amber-300">
-                مدیر به تمام بخش‌های مدیریتی دسترسی دارد و نیازی به مجوز جداگانه
-                ندارد.
-              </div>
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                {Object.entries(permissionLabels).map(([permission, label]) => (
-                  <label
-                    key={permission}
-                    className="
-                        flex cursor-pointer items-center gap-3
-                        rounded-xl border border-zinc-800
-                        bg-zinc-900 p-3
-                      "
-                  >
-                    <input
-                      type="checkbox"
-                      checked={permissions.includes(permission)}
-                      onChange={() => togglePermission(permission)}
-                      className="h-4 w-4"
-                    />
-
-                    <span className="text-sm">{label}</span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-
           <button
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="
-              mt-6 w-full rounded-xl
-              bg-white/90 px-4 py-3
-              font-bold text-zinc-900
-              transition hover:bg-zinc-200
-              disabled:cursor-not-allowed disabled:opacity-50
-            "
+            className="mt-6 w-full rounded-xl bg-white/90 px-4 py-3 font-bold text-zinc-900 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? "در حال ذخیره..." : "ذخیره تغییرات"}
+            {saving ? "در حال ذخیره..." : "ذخیره وضعیت حساب"}
           </button>
         </section>
 
