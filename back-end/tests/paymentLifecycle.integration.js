@@ -91,7 +91,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
       assert.equal(merchantId, "ci-only-merchant-snapshot");
       assert.equal(amountRial, 1250000);
       assert.equal(authority, online.authority);
-      return { code: 100, ref_id: "CI-ZARINPAL-REFERENCE-001" };
+      return { code: 100, refId: "CI-ZARINPAL-REFERENCE-001" };
     };
 
     const firstCallback = await handleZarinpalCallback({
