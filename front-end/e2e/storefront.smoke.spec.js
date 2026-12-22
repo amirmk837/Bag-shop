@@ -38,3 +38,137 @@ test("guest cart explains that sign-in is required and offers the login route", 
   await expect(page.getByRole("heading", { name: "برای مشاهده سبد خرید وارد حساب شوید" })).toBeVisible();
   await expect(page.locator('a[href="/login"]').last()).toHaveAttribute("href", "/login");
 });
+
+test("customer can add a product, create a bank-transfer order, and submit a receipt", async ({ page }) => {
+  const product = {
+    productCode: "TEST-BAG-001",
+    title: "کوله پشتی آزمایشی Persoona",
+    brand: "Persoona",
+    price: 125000,
+    count: 8,
+    color: ["مشکی"],
+    images: [],
+    description: "محصول آزمایشی برای بررسی مسیر خرید.",
+  };
+  const savedAddress = {
+    recipientName: "مشتری آزمایشی",
+    recipientPhone: "09123456789",
+    province: "تهران",
+    city: "تهران",
+    addressLine: "خیابان آزمایشی، پلاک ۱",
+    postalCode: "1234567890",
+    plateNumber: "۱",
+    unitNumber: "۲",
+  };
+  const cart = {
+    id: 21,
+    totalItems: 1,
+    subtotal: 125000,
+    items: [{
+      id: 31,
+      productCode: product.productCode,
+      title: product.title,
+      color: "مشکی",
+      quantity: 1,
+      maxQuantity: 8,
+      price: 125000,
+      subtotal: 125000,
+      images: [],
+    }],
+  };
+  let createdOrderPayload = null;
+  let receiptWasSubmitted = false;
+
+  await page.route("**/api/auth/me", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ user: { id: 9001, role: "USER", username: "browser-test" } }),
+    });
+  });
+  await page.route("**/api/products/TEST-BAG-001", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: product }) });
+  });
+  await page.route("**/api/cart", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cart) });
+      return;
+    }
+    await route.continue();
+  });
+  await page.route("**/api/cart/items", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    const payload = route.request().postDataJSON();
+    expect(payload).toEqual({ productCode: product.productCode, quantity: 1, color: "مشکی" });
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cart) });
+  });
+  await page.route("**/api/auth/address", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ address: savedAddress }) });
+  });
+  await page.route("**/api/shipping-methods/active", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: [{ id: 3, name: "ارسال آزمایشی", description: "ویژه تست مرورگر", price: 25000, isActive: true }] }) });
+  });
+  await page.route("**/api/bank-transfers/accounts", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [{ id: 7, bankName: "بانک آزمایشی", accountHolder: "Persoona Test", cardNumber: "1111-2222-3333-4444" }] }) });
+  });
+  await page.route("**/api/bank-transfers/settings", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { reviewHoursText: "محیط آزمایشی؛ هیچ پرداخت واقعی انجام نمی‌شود." } }) });
+  });
+  await page.route("**/api/bank-transfers/start", async (route) => {
+    createdOrderPayload = route.request().postDataJSON();
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ data: {
+        paymentId: 456,
+        orderId: 789,
+        amountToman: 150000,
+        bankName: "بانک آزمایشی",
+        accountHolder: "Persoona Test",
+        cardNumber: "1111-2222-3333-4444",
+      } }),
+    });
+  });
+  await page.route("**/api/bank-transfers/payments/456/receipt", async (route) => {
+    receiptWasSubmitted = route.request().method() === "POST";
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { submitted: true } }) });
+  });
+
+  await page.goto("/product/TEST-BAG-001");
+  await expect(page.getByRole("heading", { name: product.title })).toBeVisible();
+  await page.getByRole("button", { name: "افزودن به سبد خرید" }).click();
+  await expect(page.getByText("به سبد خرید اضافه شد")).toBeVisible();
+  await page.getByRole("link", { name: "سبد خرید" }).click();
+
+  await expect(page).toHaveURL(/\/cart$/);
+  await expect(page.getByRole("heading", { name: "سبد خرید" })).toBeVisible();
+  await expect(page.getByText("125,000 تومان")).toBeVisible();
+  await page.getByRole("link", { name: "ادامه فرایند خرید" }).click();
+
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expect(page.getByRole("heading", { name: "تکمیل سفارش" })).toBeVisible();
+  await expect(page.getByText("مشتری آزمایشی")).toBeVisible();
+  await expect(page.getByText("150,000 تومان")).toBeVisible();
+
+  const submitOrder = page.getByRole("button", { name: "ادامه و پرداخت" });
+  await expect(submitOrder).toBeEnabled();
+  await submitOrder.click();
+
+  await expect(page.getByRole("heading", { name: "اطلاعات واریز سفارش" })).toBeVisible();
+  await expect(page.getByText("789")).toBeVisible();
+  expect(createdOrderPayload).toEqual({ shippingMethodId: 3, accountId: 7 });
+
+  await page.locator("#bank-transfer-receipt").setInputFiles({
+    name: "receipt-test.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("browser-test-receipt"),
+  });
+  await page.getByRole("button", { name: "ثبت رسید برای بررسی" }).click();
+
+  await expect(page.getByText(/رسید ثبت شده و در انتظار بررسی مدیر است/)).toBeVisible();
+  expect(receiptWasSubmitted).toBe(true);
+});
+
