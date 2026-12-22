@@ -426,3 +426,12 @@
 - Verifies an unsubmitted BANK_TRANSFER payment older than 15 minutes is marked FAILED atomically with order cancellation, stock release, and the expiry audit event.
 - The new integration suite is picked up by the existing `npm run test:integration` glob and is restricted to NODE_ENV=test, loopback PostgreSQL, and the disposable `persoona_test` database.
 - CI run [51140036078](https://github.com/amirmk837/Bag-shop/actions/runs/51140036078) passed on head `b6cab98d842d5d3d8e7c60ff6eda0f273e8eb045`: backend and frontend jobs succeeded; unit tests, all 7 PostgreSQL integration files (including cancellation/payment guards), Prisma validation/generation, disposable database migrations, syntax checks, frontend lint/build, and production dependency audits passed. This is automated CI evidence, not live staging QA.
+
+
+### Serializable transaction conflict recovery — 2026-12-22
+- Centralized retry classification in back-end/src/utils/serializableTransaction.js for Prisma P2034, PostgreSQL 40001/40P01, and PostgreSQL adapter TransactionWriteConflict / serialization / deadlock errors.
+- Bounded retries (default five attempts with short linear backoff); business/validation/unique-constraint failures are not retried.
+- Applied the shared wrapper to checkout, payment creation/callback, bank-transfer operations, order status/cancellation, archive/restore, inventory-return flows, shipping updates, and unsent-payment reconciliation.
+- Added six unit tests for nested adapter/SQLSTATE detection, retry limits, successful retry, and non-retryable business errors.
+- Regression found: a prior CI run intermittently failed the archive/restore race test with TransactionWriteConflict. After the shared retry fix, CI run [51151933992](https://github.com/amirmk837/Bag-shop/actions/runs/51151933992) passed on code commit e13870c545b48996d5c56da0df733b3770893916: 117 unit tests and all 7 PostgreSQL integration suites passed; frontend lint/build, Prisma validation/generation, disposable migrations, syntax checks, and production dependency audits passed.
+- This is automated CI evidence only. Staging concurrency/load validation remains pending; no Production migration or deployment was performed.
