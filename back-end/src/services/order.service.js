@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { reserveStock } from "./stock.service.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 // =========================================
 // CONSTANTS & HELPERS
@@ -233,29 +234,16 @@ export const createCustomerOrder = async (
     throw createOrderError(400, "اطلاعات سفارش معتبر نیست.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) =>
-          createCustomerOrderInTransaction(
-            tx,
-            numericUserId,
-            numericShippingMethodId,
-            maxTotalAmount,
-          ),
-
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw createOrderError(409, "ثبت سفارش انجام نشد؛ دوباره تلاش کنید.");
+  return runSerializableTransaction(
+    prisma,
+    (tx) => createCustomerOrderInTransaction(
+      tx,
+      numericUserId,
+      numericShippingMethodId,
+      maxTotalAmount,
+    ),
+    { maxAttempts: 5 },
+  );
 };
 
 // =========================================
@@ -385,10 +373,7 @@ export const createProductShippingTestOrder = async (
     throw createOrderError(400, "اطلاعات سفارش آزمایشی معتبر نیست.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
+  return runSerializableTransaction(prisma, async (tx) => {
           const address = await tx.userAddress.findUnique({
             where: { userId: numericUserId },
           });
@@ -529,20 +514,5 @@ export const createProductShippingTestOrder = async (
           });
 
           return order;
-        },
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw createOrderError(
-    409,
-    "ساخت سفارش آزمایشی انجام نشد؛ دوباره تلاش کنید.",
-  );
+  }, { maxAttempts: 5 });
 };
