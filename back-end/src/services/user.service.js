@@ -99,8 +99,8 @@ export const getUsers = async ({
 
     whereParts.push(`
       (
-        u."username" ILIKE ${params.length} ESCAPE E'\\\\'
-        OR COALESCE(u."phone", '') ILIKE ${params.length} ESCAPE E'\\\\'
+        u."username" ILIKE $${params.length} ESCAPE E'\\\\'
+        OR COALESCE(u."phone", '') ILIKE $${params.length} ESCAPE E'\\\\'
       )
     `);
   }
