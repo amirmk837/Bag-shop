@@ -6,19 +6,11 @@ import prisma from "../config/prisma.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
 import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, isBankTransferReviewReady } from "../utils/paymentWorkflow.rules.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
-const withSerializableRetry = async (operation, maxAttempts = 3) => {
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
-    } catch (error) {
-      if (error?.code !== "P2034" || attempt === maxAttempts) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 20 * attempt));
-    }
-  }
-  throw new Error("Serializable transaction retry limit exceeded.");
-};
+const withSerializableRetry = (operation, maxAttempts = 5) =>
+  runSerializableTransaction(prisma, operation, { maxAttempts });
 const positiveId = (value) => {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
