@@ -129,7 +129,8 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
     );
   }
 
-  return runSerializableTransaction(async (tx) => {
+  try {
+    return await runSerializableTransaction(async (tx) => {
     const currentPayment = await tx.payment.findUnique({
       where: { id: payment.id },
       include: {
@@ -161,6 +162,18 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         409,
         "درگاه پرداخت را تأیید کرده، اما وضعیت داخلی تغییر کرده است؛ بررسی دستی لازم است.",
       );
+    }
+
+    // refId is globally unique. Reject a reference already attached to another
+    // payment before changing the order; the database constraint remains the
+    // final guard against two concurrent callbacks claiming the same reference.
+    const referenceOwner = await tx.payment.findUnique({
+      where: { refId: referenceId },
+      select: { id: true },
+    });
+
+    if (referenceOwner && referenceOwner.id !== currentPayment.id) {
+      throw fail(409, "شناسه پیگیری درگاه قبلاً به تراکنش دیگری اختصاص یافته است؛ بررسی دستی لازم است.");
     }
 
     const orderUpdate = await tx.order.updateMany({
@@ -207,7 +220,19 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       orderId: currentPayment.orderId,
       referenceId,
     };
-  });
+    });
+  } catch (error) {
+    // A concurrent transaction can win the unique refId constraint after the
+    // lookup above. Convert that race into a safe reconciliation conflict.
+    if (error?.code === "P2002") {
+      console.error("ZARINPAL REFERENCE COLLISION:", {
+        paymentId: payment.id,
+        orderId: payment.orderId,
+      });
+      throw fail(409, "شناسه پیگیری درگاه قبلاً ثبت شده است؛ بررسی دستی لازم است.");
+    }
+    throw error;
+  }
 };
 
 
