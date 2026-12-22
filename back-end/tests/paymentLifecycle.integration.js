@@ -1,0 +1,213 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
+
+test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and commits bank-transfer review atomically", {
+  skip: !enabled,
+  timeout: 30000,
+}, async () => {
+  assert.equal(process.env.NODE_ENV, "test", "Integration tests must run in NODE_ENV=test.");
+  const databaseUrl = new URL(process.env.DATABASE_URL || "");
+  assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname), "Refusing to run integration tests against a remote database.");
+  assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
+
+  const [{ default: prisma }, { handleZarinpalCallback }, { reviewBankTransfer }] = await Promise.all([
+    import("../src/config/prisma.js"),
+    import("../src/services/paymentCallback.service.js"),
+    import("../src/services/bankTransfer.service.js"),
+  ]);
+
+  const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  let adminId;
+  const orderIds = [];
+  const paymentIds = [];
+  const submissionIds = [];
+
+  const createOrderAndPayment = async ({ label, provider, paymentStatus, amount = 125000 }) => {
+    const order = await prisma.order.create({
+      data: { status: "PENDING", totalAmount: BigInt(amount), shippingCost: 0n },
+      select: { id: true },
+    });
+    orderIds.push(order.id);
+    const payment = await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        provider,
+        status: paymentStatus,
+        amountRial: amount * 10,
+        ...(provider === "ZARINPAL" ? {
+          authority: `CI-${label}-${suffix}`,
+          merchantIdSnapshot: "ci-only-merchant-snapshot",
+        } : {
+          bankTransferBankNameSnapshot: "CI Bank",
+          bankTransferAccountHolderSnapshot: "Persoona CI",
+          bankTransferCardNumberSnapshot: "6037990000000000",
+        }),
+      },
+      select: { id: true, authority: true },
+    });
+    paymentIds.push(payment.id);
+    return { orderId: order.id, paymentId: payment.id, authority: payment.authority };
+  };
+
+  const createSubmission = async (paymentId, label) => {
+    const submission = await prisma.bankTransferSubmission.create({
+      data: {
+        paymentId,
+        bankNameSnapshot: "CI Bank",
+        accountHolderSnapshot: "Persoona CI",
+        cardNumberSnapshot: "6037990000000000",
+        receiptStorageKey: `00000000-0000-4000-8000-${String(submissionIds.length + 1).padStart(12, "0")}.jpg`,
+        receiptMimeType: "image/jpeg",
+        receiptSize: 128,
+        receiptSha256: "a".repeat(64),
+        customerNote: label,
+        status: "PENDING",
+      },
+      select: { id: true },
+    });
+    submissionIds.push(submission.id);
+    return submission.id;
+  };
+
+  try {
+    const admin = await prisma.user.create({
+      data: { username: `ci-payment-admin-${suffix}`, passwordHash: "ci-only-not-a-real-password", role: "ADMIN" },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    // A verified callback must atomically pay both records. A duplicate callback
+    // returns the stored reference without calling the gateway a second time.
+    const online = await createOrderAndPayment({
+      label: "ONLINE",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+    });
+    let verificationCalls = 0;
+    const verifyPayment = async ({ merchantId, amountRial, authority }) => {
+      verificationCalls += 1;
+      assert.equal(merchantId, "ci-only-merchant-snapshot");
+      assert.equal(amountRial, 1250000);
+      assert.equal(authority, online.authority);
+      return { code: 100, ref_id: "CI-ZARINPAL-REFERENCE-001" };
+    };
+
+    const firstCallback = await handleZarinpalCallback({
+      authority: online.authority,
+      callbackStatus: "OK",
+      verifyPayment,
+    });
+    const duplicateCallback = await handleZarinpalCallback({
+      authority: online.authority,
+      callbackStatus: "OK",
+      verifyPayment,
+    });
+    assert.equal(firstCallback.status, "success");
+    assert.equal(duplicateCallback.status, "success");
+    assert.equal(duplicateCallback.referenceId, "CI-ZARINPAL-REFERENCE-001");
+    assert.equal(verificationCalls, 1, "A duplicate callback must not re-verify an already paid transaction.");
+
+    const [paidOnlinePayment, paidOnlineOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: online.paymentId }, select: { status: true, refId: true, verifiedAt: true } }),
+      prisma.order.findUnique({ where: { id: online.orderId }, select: { status: true } }),
+    ]);
+    assert.equal(paidOnlinePayment.status, "PAID");
+    assert.equal(paidOnlinePayment.refId, "CI-ZARINPAL-REFERENCE-001");
+    assert.ok(paidOnlinePayment.verifiedAt);
+    assert.equal(paidOnlineOrder.status, "PAID");
+
+    // An unsuccessful gateway verification must leave payment and order untouched.
+    const unverified = await createOrderAndPayment({
+      label: "UNVERIFIED",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+    });
+    await assert.rejects(
+      handleZarinpalCallback({
+        authority: unverified.authority,
+        callbackStatus: "OK",
+        verifyPayment: async () => ({ code: -1, ref_id: "" }),
+      }),
+      (error) => error?.status === 409,
+    );
+    const [unchangedPayment, unchangedOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: unverified.paymentId }, select: { status: true, refId: true } }),
+      prisma.order.findUnique({ where: { id: unverified.orderId }, select: { status: true } }),
+    ]);
+    assert.equal(unchangedPayment.status, "REQUESTED");
+    assert.equal(unchangedPayment.refId, null);
+    assert.equal(unchangedOrder.status, "PENDING");
+
+    // Approval changes submission, payment and order in one transaction.
+    const approval = await createOrderAndPayment({
+      label: "BANK-APPROVE",
+      provider: "BANK_TRANSFER",
+      paymentStatus: "UNDER_REVIEW",
+    });
+    const approvalSubmissionId = await createSubmission(approval.paymentId, "approval fixture");
+    const approved = await reviewBankTransfer(approvalSubmissionId, "APPROVE", "", adminId);
+    assert.equal(approved.paymentStatus, "PAID");
+    const [approvedSubmission, approvedPayment, approvedOrder, approvalAuditCount] = await Promise.all([
+      prisma.bankTransferSubmission.findUnique({ where: { id: approvalSubmissionId }, select: { status: true, reviewedById: true, reviewedAt: true } }),
+      prisma.payment.findUnique({ where: { id: approval.paymentId }, select: { status: true, verifiedAt: true } }),
+      prisma.order.findUnique({ where: { id: approval.orderId }, select: { status: true, confirmedAt: true } }),
+      prisma.adminAuditLog.count({ where: { orderId: approval.orderId, action: "BANK_TRANSFER_APPROVED" } }),
+    ]);
+    assert.equal(approvedSubmission.status, "APPROVED");
+    assert.equal(approvedSubmission.reviewedById, adminId);
+    assert.ok(approvedSubmission.reviewedAt);
+    assert.equal(approvedPayment.status, "PAID");
+    assert.ok(approvedPayment.verifiedAt);
+    assert.equal(approvedOrder.status, "PAID");
+    assert.ok(approvedOrder.confirmedAt);
+    assert.equal(approvalAuditCount, 1);
+    await assert.rejects(
+      reviewBankTransfer(approvalSubmissionId, "APPROVE", "", adminId),
+      (error) => error?.status === 409,
+      "A second review must not approve an already reviewed receipt.",
+    );
+
+    // Rejection preserves the pending order for a corrected receipt submission.
+    const rejection = await createOrderAndPayment({
+      label: "BANK-REJECT",
+      provider: "BANK_TRANSFER",
+      paymentStatus: "UNDER_REVIEW",
+    });
+    const rejectionSubmissionId = await createSubmission(rejection.paymentId, "rejection fixture");
+    const rejected = await reviewBankTransfer(rejectionSubmissionId, "REJECT", "رسید ناخوانا است", adminId);
+    assert.equal(rejected.paymentStatus, "REJECTED");
+    const [rejectedSubmission, rejectedPayment, rejectedOrder, rejectionAuditCount] = await Promise.all([
+      prisma.bankTransferSubmission.findUnique({ where: { id: rejectionSubmissionId }, select: { status: true, rejectionReason: true, reviewedById: true } }),
+      prisma.payment.findUnique({ where: { id: rejection.paymentId }, select: { status: true, verifiedAt: true } }),
+      prisma.order.findUnique({ where: { id: rejection.orderId }, select: { status: true } }),
+      prisma.adminAuditLog.count({ where: { orderId: rejection.orderId, action: "BANK_TRANSFER_REJECTED" } }),
+    ]);
+    assert.equal(rejectedSubmission.status, "REJECTED");
+    assert.equal(rejectedSubmission.rejectionReason, "رسید ناخوانا است");
+    assert.equal(rejectedSubmission.reviewedById, adminId);
+    assert.equal(rejectedPayment.status, "REJECTED");
+    assert.equal(rejectedPayment.verifiedAt, null);
+    assert.equal(rejectedOrder.status, "PENDING");
+    assert.equal(rejectionAuditCount, 1);
+    await assert.rejects(
+      reviewBankTransfer(rejectionSubmissionId, "REJECT", "تکرار بررسی", adminId),
+      (error) => error?.status === 409,
+      "A second review must not reject an already reviewed receipt.",
+    );
+  } finally {
+    if (submissionIds.length) {
+      await prisma.bankTransferSubmission.deleteMany({ where: { id: { in: submissionIds } } });
+    }
+    if (paymentIds.length) {
+      await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
+    }
+    if (orderIds.length) {
+      await prisma.adminAuditLog.deleteMany({ where: { orderId: { in: orderIds } } });
+      await prisma.order.deleteMany({ where: { id: { in: orderIds } } });
+    }
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } });
+    await prisma.$disconnect();
+  }
+});
