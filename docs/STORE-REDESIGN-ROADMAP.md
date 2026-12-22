@@ -332,3 +332,14 @@
 - CI run `50946527419` روی head `8e3b8dcdf30b807b39785a1e014a8349a80c934f` موفق شد: backend و frontend هر دو success؛ ۱۰۴ تست بک‌اند pass و ۰ fail؛ Prisma validate/generate، backend syntax، frontend lint/build و production dependency audits موفق؛ یافته‌های وابستگی Production برابر صفر.
 - اصلاحات آخرین مرحله شامل جداسازی کامل endpoint و UI مشتریان از مدیریت مدیران و حذف permissions از پاسخ‌های customer detail/list است.
 - تست‌های دستی چندحسابی، مرور بصری موبایل/دسکتاپ، سناریوهای واقعی checkout/پرداخت/موجودی و اندازه‌گیری Lighthouse هنوز انجام نشده‌اند؛ بنابراین هیچ‌یک از F28–F36 صرفاً به‌خاطر CI به‌صورت کامل [x] نمی‌شوند.
+
+
+### بسته یکپارچه قواعد چرخه پرداخت و سفارش — 2026-12-22
+
+- قواعد callback زرین‌پال در `paymentWorkflow.rules.js` متمرکز شد: فقط payment با وضعیت REQUESTED و order با وضعیت PENDING اجازه ورود به Verify/تأیید نهایی دارند؛ بررسی دوباره داخل تراکنش Serializable نیز از همان guard استفاده می‌کند.
+- ارسال یا ارسال مجدد رسید کارت‌به‌کارت اکنون از guard مشترک استفاده می‌کند: فقط CREATED/REJECTED با submission خالی/REJECTED و سفارش PENDING و آرشیونشده پذیرفته می‌شود.
+- بررسی رسید از guard واحد برای وضعیت هم‌زمان submission=PENDING، payment=UNDER_REVIEW، order=PENDING و archivedAt=null استفاده می‌کند؛ نگاشت APPROVE/REJECT به وضعیت‌های submission/payment/order به‌صورت صریح و قابل‌آزمون ثبت شد.
+- تبدیل مبلغ تومان به ریال و پذیرش پاسخ Verify در `paymentAmount.rules.js` استخراج شد؛ مرز حداکثر مبلغ دیتابیس، مبلغ صفر/منفی/اعشاری/نامعتبر و کدهای موفق ۱۰۰/۱۰۱ همراه با refId غیرخالی تست می‌شوند.
+- تست‌های جدید: چهار سناریوی state guard کارت‌به‌کارت/زرین‌پال و سه سناریوی تبدیل مبلغ/پاسخ درگاه؛ هیچ تستی به دیتابیس Production یا درگاه واقعی متصل نمی‌شود.
+- CI روی commit `4f6657813e16722fe8f1fed4670b8fa65a6294d9` موفق بوده؛ CI تغییرات تبدیل مبلغ و مصرف guard در callback روی commitهای بعدی در صف/درحال اجراست و باید قبل از اعلام نهایی تأیید شود.
+- تست واقعی با PostgreSQL آزمایشی، sandbox زرین‌پال، بارگذاری رسید واقعی و تست هم‌زمانی چند درخواست همچنان خارج از این CI و نیازمند محیط staging است. F26/F34 و سناریوهای پرداخت تا اجرای staging QA در [~] می‌مانند.
