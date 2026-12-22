@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
+import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, isBankTransferReviewReady } from "../utils/paymentWorkflow.rules.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const positiveId = (value) => {
@@ -230,8 +231,12 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
         include: { bankTransferSubmission: true, order: { select: { id: true, totalAmount: true } } },
       });
       if (!payment) throw fail(404, "پرداخت یا سفارش متعلق به این حساب پیدا نشد.");
-      if (!["CREATED", "REJECTED"].includes(payment.status) ||
-          (payment.bankTransferSubmission && payment.bankTransferSubmission.status !== "REJECTED")) {
+      if (!isBankTransferReceiptSubmissionReady({
+        paymentStatus: payment.status,
+        submissionStatus: payment.bankTransferSubmission?.status ?? null,
+        orderStatus: "PENDING",
+        archivedAt: null,
+      })) {
         throw fail(409, "برای این پرداخت امکان ثبت یا ارسال مجدد رسید وجود ندارد.");
       }
       previousReceiptStorageKey = payment.bankTransferSubmission?.receiptStorageKey || null;
@@ -366,15 +371,22 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
   return prisma.$transaction(async (tx) => {
     const submission = await tx.bankTransferSubmission.findUnique({ where: { id: sid }, include: { payment: { include: { order: { select: { id: true, status: true, archivedAt: true } } } } } });
     if (!submission) throw fail(404, "رسید پیدا نشد.");
-    if (submission.status !== "PENDING" || submission.payment.status !== "UNDER_REVIEW" || submission.payment.order.status !== "PENDING" || submission.payment.order.archivedAt) throw fail(409, "این رسید قبلاً بررسی شده یا سفارش دیگر در انتظار پرداخت نیست.");
+    if (!isBankTransferReviewReady({
+      submissionStatus: submission.status,
+      paymentStatus: submission.payment.status,
+      orderStatus: submission.payment.order.status,
+      archivedAt: submission.payment.order.archivedAt,
+    })) throw fail(409, "این رسید قبلاً بررسی شده یا سفارش دیگر در انتظار پرداخت نیست.");
+    const transition = getBankTransferReviewTransition(decision);
+    if (!transition) throw fail(400, "تصمیم بررسی پرداخت معتبر نیست.");
     const now = new Date();
-    const next = decision === "APPROVE" ? "APPROVED" : "REJECTED";
+    const next = transition.submissionStatus;
     const claimed = await tx.bankTransferSubmission.updateMany({ where: { id: sid, status: "PENDING" }, data: { status: next, reviewedById: aid, reviewedAt: now, rejectionReason: decision === "REJECT" ? rejectionReason : null } });
     if (claimed.count !== 1) throw fail(409, "رسید هم‌زمان توسط مدیر دیگری بررسی شده است.");
-    const payment = await tx.payment.updateMany({ where: { id: submission.paymentId, status: "UNDER_REVIEW" }, data: { status: decision === "APPROVE" ? "PAID" : "REJECTED", verifiedAt: decision === "APPROVE" ? now : null } });
+    const payment = await tx.payment.updateMany({ where: { id: submission.paymentId, status: "UNDER_REVIEW" }, data: { status: transition.paymentStatus, verifiedAt: decision === "APPROVE" ? now : null } });
     if (payment.count !== 1) throw fail(409, "وضعیت پرداخت هم‌زمان تغییر کرده است.");
     if (decision === "APPROVE") {
-      const order = await tx.order.updateMany({ where: { id: submission.payment.order.id, status: "PENDING", archivedAt: null }, data: { status: "PAID", confirmedAt: now } });
+      const order = await tx.order.updateMany({ where: { id: submission.payment.order.id, status: "PENDING", archivedAt: null }, data: { status: transition.orderStatus, confirmedAt: now } });
       if (order.count !== 1) throw fail(409, "وضعیت سفارش هم‌زمان تغییر کرده است.");
     }
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
