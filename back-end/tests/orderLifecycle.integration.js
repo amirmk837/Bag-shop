@@ -34,7 +34,7 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
         productCode: `CI-LIFECYCLE-${suffix}`,
         title: "CI lifecycle product",
         brand: "Persoona CI",
-        count: 4,
+        count: 2,
         price: 100000n,
         images: [],
       },
@@ -42,7 +42,7 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
     });
     productId = product.id;
     await prisma.productColorStock.create({
-      data: { productId, color: "Black", count: 4 },
+      data: { productId, color: "Black", count: 2 },
     });
 
     const order = await prisma.order.create({
@@ -81,8 +81,8 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
     ]);
     assert.ok(archived.archivedAt);
     assert.ok(archived.stockReleasedAt);
-    assert.equal(releasedProduct.count, 6, "Archive must release the two reserved product units exactly once.");
-    assert.equal(releasedColor.count, 6, "Archive must release the two reserved color units exactly once.");
+    assert.equal(releasedProduct.count, 4, "Archive must release the two reserved product units exactly once.");
+    assert.equal(releasedColor.count, 4, "Archive must release the two reserved color units exactly once.");
     assert.equal(archiveAudits, 1, "Only the winning archive should create an audit event.");
 
     await restoreAdminOrder(orderId, adminId);
@@ -94,8 +94,8 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
     ]);
     assert.equal(restored.archivedAt, null);
     assert.equal(restored.stockReleasedAt, null);
-    assert.equal(reservedProduct.count, 4, "Restore must reserve the same two units again.");
-    assert.equal(reservedColor.count, 4, "Restore must reserve the same two color units again.");
+    assert.equal(reservedProduct.count, 2, "Restore must reserve the same two units again.");
+    assert.equal(reservedColor.count, 2, "Restore must reserve the same two color units again.");
     assert.equal(restoreAudits, 1);
 
     await assert.rejects(
@@ -104,7 +104,7 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
       "A second restore must not reserve stock again.",
     );
     const finalProduct = await prisma.product.findUnique({ where: { id: productId }, select: { count: true } });
-    assert.equal(finalProduct.count, 4, "Repeated restore attempts must not alter stock.");
+    assert.equal(finalProduct.count, 2, "Repeated restore attempts must not alter stock.");
   } finally {
     if (orderId) await prisma.order.deleteMany({ where: { id: orderId } });
     if (productId) await prisma.product.deleteMany({ where: { id: productId } });
