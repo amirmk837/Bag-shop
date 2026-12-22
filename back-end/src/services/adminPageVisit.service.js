@@ -4,27 +4,6 @@ const RETENTION_DAYS = 90;
 const MAX_VISITS_PER_ADMIN = 50;
 const DEDUPE_WINDOW_MS = 30_000;
 
-const STATIC_ADMIN_PAGES = new Set([
-  "/admin",
-  "/admin/products",
-  "/admin/products/create",
-  "/admin/discounts",
-  "/admin/categories",
-  "/admin/orders",
-  "/admin/product-comments",
-  "/admin/support",
-  "/admin/analytics",
-  "/admin/users",
-  "/admin/banners",
-  "/admin/footer-trust-badges",
-  "/admin/social-links",
-  "/admin/payment-settings",
-  "/admin/faq",
-  "/admin/about",
-  "/admin/site-settings",
-  "/admin/shipping-methods",
-]);
-
 export const normalizeAdminPagePath = (value) => {
   if (typeof value !== "string" || value.length > 500) return null;
   const path = value.split(/[?#]/, 1)[0];
