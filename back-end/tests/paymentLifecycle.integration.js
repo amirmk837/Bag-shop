@@ -118,6 +118,73 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.ok(paidOnlinePayment.verifiedAt);
     assert.equal(paidOnlineOrder.status, "PAID");
 
+    // Two callbacks arriving together may both reach Verify, but must converge
+    // on one paid payment/order state and the same persisted reference.
+    const concurrent = await createOrderAndPayment({
+      label: "CONCURRENT",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+    });
+    let concurrentVerifyCalls = 0;
+    let releaseConcurrentVerification;
+    const concurrentVerificationBarrier = new Promise((resolve) => {
+      releaseConcurrentVerification = resolve;
+    });
+    const concurrentVerifyPayment = async () => {
+      concurrentVerifyCalls += 1;
+      if (concurrentVerifyCalls === 2) releaseConcurrentVerification();
+      await concurrentVerificationBarrier;
+      return { code: 100, refId: "CI-ZARINPAL-REFERENCE-CONCURRENT" };
+    };
+    const concurrentResults = await Promise.all([
+      handleZarinpalCallback({
+        authority: concurrent.authority,
+        callbackStatus: "OK",
+        verifyPayment: concurrentVerifyPayment,
+      }),
+      handleZarinpalCallback({
+        authority: concurrent.authority,
+        callbackStatus: "OK",
+        verifyPayment: concurrentVerifyPayment,
+      }),
+    ]);
+    assert.deepEqual(concurrentResults.map((result) => result.status), ["success", "success"]);
+    assert.equal(concurrentVerifyCalls, 2);
+    const [concurrentPayment, concurrentOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: concurrent.paymentId }, select: { status: true, refId: true } }),
+      prisma.order.findUnique({ where: { id: concurrent.orderId }, select: { status: true } }),
+    ]);
+    assert.equal(concurrentPayment.status, "PAID");
+    assert.equal(concurrentPayment.refId, "CI-ZARINPAL-REFERENCE-CONCURRENT");
+    assert.equal(concurrentOrder.status, "PAID");
+
+    // A gateway reference already owned by another payment must never pay a
+    // second order, even when Verify itself reports success.
+    const collision = await createOrderAndPayment({
+      label: "REFERENCE-COLLISION",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+    });
+    await assert.rejects(
+      handleZarinpalCallback({
+        authority: collision.authority,
+        callbackStatus: "OK",
+        verifyPayment: async () => ({
+          code: 100,
+          refId: "CI-ZARINPAL-REFERENCE-001",
+        }),
+      }),
+      (error) => error?.status === 409,
+      "A reference ID cannot be claimed by two different payments.",
+    );
+    const [collisionPayment, collisionOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: collision.paymentId }, select: { status: true, refId: true } }),
+      prisma.order.findUnique({ where: { id: collision.orderId }, select: { status: true } }),
+    ]);
+    assert.equal(collisionPayment.status, "REQUESTED");
+    assert.equal(collisionPayment.refId, null);
+    assert.equal(collisionOrder.status, "PENDING");
+
     // An unsuccessful gateway verification must leave payment and order untouched.
     const unverified = await createOrderAndPayment({
       label: "UNVERIFIED",
