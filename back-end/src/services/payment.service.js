@@ -4,7 +4,6 @@ import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 
-const MAX_DATABASE_INT = 2147483647;
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
 const createPaymentError = (status, message) => {
