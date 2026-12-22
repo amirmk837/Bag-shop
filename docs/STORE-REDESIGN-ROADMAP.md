@@ -445,3 +445,5 @@
 - API responses are deterministic fixtures. No live gateway, merchant secret, real customer, staging server, or Production database is involved.
 - Added Chromium binary caching to the CI browser job to reduce repeated setup time.
 - CI is still the acceptance gate for these changes; the browser job must pass on the final head before this coverage is marked green. Browser-mocked API tests do not replace manual Staging/Sandbox QA.
+
+- CI run [51155390374](https://github.com/amirmk837/Bag-shop/actions/runs/51155390374) passed on commit `f1559fdadee17f1d66634ed1836db1f8e469b827`: Playwright Chromium 4/4, backend unit 117/117, PostgreSQL integration 7/7, frontend lint/build and all other CI checks succeeded. The subsequent head `1702093089b5e35763383a2a5613fe9946fde5c9` only narrows the toast cart-link locator; its CI run [51155550169](https://github.com/amirmk837/Bag-shop/actions/runs/51155550169) is pending, so final-head validation is not yet claimed.
