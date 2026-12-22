@@ -1,8 +1,13 @@
 /* global process */
 import { defineConfig, devices } from "@playwright/test";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const configDirectory = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
-  testDir: "./e2e",
+  testDir: resolve(configDirectory, "e2e"),
+  testMatch: "**/*.spec.js",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
