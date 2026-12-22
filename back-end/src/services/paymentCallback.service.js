@@ -1,6 +1,7 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
 import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
+import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -112,15 +113,13 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
     throw fail(503, "نتیجه تأیید پرداخت مشخص نیست؛ سفارش لغو نشده است.");
   }
 
-  const verificationCode = Number(verification?.code);
-  const referenceId =
-    verification?.refId != null ? String(verification.refId).trim() : "";
+  const referenceId = getVerifiedZarinpalReference(verification);
 
-  if (![100, 101].includes(verificationCode) || !referenceId) {
+  if (!referenceId) {
     console.error("ZARINPAL PAYMENT NEEDS REVIEW:", {
       paymentId: payment.id,
       orderId: payment.orderId,
-      verificationCode,
+      verificationCode: Number(verification?.code),
       hasReferenceId: Boolean(referenceId),
     });
 
