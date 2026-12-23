@@ -41,6 +41,8 @@ DATABASE_URL=postgresql://persoona_staging_app:REPLACE_WITH_STAGING_ONLY_PASSWOR
 PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback
 ZARINPAL_SANDBOX=true
 JWT_SECRET=REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+PAYMENT_SETTINGS_ENCRYPTION_KEY=REPLACE_WITH_A_STAGING_ONLY_32_BYTE_BASE64_KEY
+ZARINPAL_LIVE_PAYMENTS_ALLOWED=false
 ```
 
 این نمونه فقط برای سرویس Staging مستقل است. در Production واقعی، `STAGING_ENVIRONMENT` باید خاموش و `ZARINPAL_SANDBOX=false` باشد. قبل از استفاده، اطمینان حاصل کنید DNS، TLS، دیتابیس و فایل‌استوریج جداگانه‌اند. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
