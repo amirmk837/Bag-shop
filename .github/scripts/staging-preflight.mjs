@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 const STAGING_FRONTEND_HOST = "staging.persoona.ir";
 const STAGING_BACKEND_HOST = "staging-api.persoona.ir";
-const normalizeHost = (hostname) => hostname.toLowerCase().replace(/\\.$/, "");
+const normalizeHost = (hostname) => hostname.toLowerCase().replace(/\.$/, "");
 const isPersoonaHost = (hostname) => {
   const host = normalizeHost(hostname);
   return host === "persoona.ir" || host.endsWith(".persoona.ir");
