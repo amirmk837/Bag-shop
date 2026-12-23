@@ -117,7 +117,48 @@ test("Staging rejects the known Production database name", () => {
   assert.match(result.stderr, /Staging DATABASE_URL must point to the dedicated persoona_staging database/);
 });
 
-test("Staging rejects any database other than the dedicated staging database", () => {\n  const result = loadConfig({ STAGING_ENVIRONMENT: "true", DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/other_db" });\n  assert.notEqual(result.status, 0);\n  assert.match(result.stderr, /dedicated persoona_staging database/);\n});\n\ntest("Staging requires the exact backend callback path and no query string", () => {\n  for (const url of [\n    "https://staging-api.persoona.ir/other",\n    "https://staging-api.persoona.ir/api/payments/callback?redirect=https://persoona.ir",\n  ]) {\n    const result = loadConfig({ STAGING_ENVIRONMENT: "true", PAYMENT_CALLBACK_URL: url });\n    assert.notEqual(result.status, 0, url);\n    assert.match(result.stderr, /exact HTTPS callback/);\n  }\n});\n\ntest("Staging requires sandbox mode and keeps live payments disabled", () => {\n  const sandboxOff = loadConfig({ STAGING_ENVIRONMENT: "true", ZARINPAL_SANDBOX: "false" });\n  assert.notEqual(sandboxOff.status, 0);\n  assert.match(sandboxOff.stderr, /ZARINPAL_SANDBOX=true is required/);\n  const liveOn = loadConfig({ STAGING_ENVIRONMENT: "true", ZARINPAL_LIVE_PAYMENTS_ALLOWED: "true" });\n  assert.notEqual(liveOn.status, 0);\n  assert.match(liveOn.stderr, /must remain false in Staging/);\n});\n\ntest("Staging requires a separate valid 32-byte encryption key", () => {\n  const result = loadConfig({ STAGING_ENVIRONMENT: "true", PAYMENT_SETTINGS_ENCRYPTION_KEY: "not-a-valid-key" });\n  assert.notEqual(result.status, 0);\n  assert.match(result.stderr, /valid 32-byte base64/);\n});\n\ntest("Staging requires its dedicated backend port and trusted proxy", () => {\n  const wrongPort = loadConfig({ STAGING_ENVIRONMENT: "true", PORT: "5000" });\n  assert.notEqual(wrongPort.status, 0);\n  assert.match(wrongPort.stderr, /PORT must be 5001/);\n  const noProxy = loadConfig({ STAGING_ENVIRONMENT: "true", TRUST_PROXY: "false" });\n  assert.notEqual(noProxy.status, 0);\n  assert.match(noProxy.stderr, /TRUST_PROXY=true is required/);\n});\n\ntest("Staging requires a payment callback URL", () => {
+test("Staging rejects any database other than the dedicated staging database", () => {
+  const result = loadConfig({ STAGING_ENVIRONMENT: "true", DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/other_db" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /dedicated persoona_staging database/);
+});
+
+test("Staging requires the exact backend callback path and no query string", () => {
+  for (const url of [
+    "https://staging-api.persoona.ir/other",
+    "https://staging-api.persoona.ir/api/payments/callback?redirect=https://persoona.ir",
+  ]) {
+    const result = loadConfig({ STAGING_ENVIRONMENT: "true", PAYMENT_CALLBACK_URL: url });
+    assert.notEqual(result.status, 0, url);
+    assert.match(result.stderr, /exact HTTPS callback/);
+  }
+});
+
+test("Staging requires sandbox mode and keeps live payments disabled", () => {
+  const sandboxOff = loadConfig({ STAGING_ENVIRONMENT: "true", ZARINPAL_SANDBOX: "false" });
+  assert.notEqual(sandboxOff.status, 0);
+  assert.match(sandboxOff.stderr, /ZARINPAL_SANDBOX=true is required/);
+  const liveOn = loadConfig({ STAGING_ENVIRONMENT: "true", ZARINPAL_LIVE_PAYMENTS_ALLOWED: "true" });
+  assert.notEqual(liveOn.status, 0);
+  assert.match(liveOn.stderr, /must remain false in Staging/);
+});
+
+test("Staging requires a separate valid 32-byte encryption key", () => {
+  const result = loadConfig({ STAGING_ENVIRONMENT: "true", PAYMENT_SETTINGS_ENCRYPTION_KEY: "not-a-valid-key" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /valid 32-byte base64/);
+});
+
+test("Staging requires its dedicated backend port and trusted proxy", () => {
+  const wrongPort = loadConfig({ STAGING_ENVIRONMENT: "true", PORT: "5000" });
+  assert.notEqual(wrongPort.status, 0);
+  assert.match(wrongPort.stderr, /PORT must be 5001/);
+  const noProxy = loadConfig({ STAGING_ENVIRONMENT: "true", TRUST_PROXY: "false" });
+  assert.notEqual(noProxy.status, 0);
+  assert.match(noProxy.stderr, /TRUST_PROXY=true is required/);
+});
+
+test("Staging requires a payment callback URL", () => {
   const result = loadConfig({
     STAGING_ENVIRONMENT: "true",
     PAYMENT_CALLBACK_URL: "",
