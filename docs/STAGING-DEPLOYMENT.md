@@ -62,7 +62,7 @@ Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api
 Workflow دستی `.github/workflows/staging-preflight.yml` از validator مشترک `.github/scripts/staging-preflight.mjs` استفاده می‌کند و دو origin را بررسی می‌کند (redirect را دنبال نمی‌کند تا ناخواسته مقصد دیگری از جمله Production را probe نکند):
 - Frontend باید HTTPS و پاسخ HTML با HTTP 200 بدهد.
 - Backend باید marker ریشه برنامه و پاسخ JSON از `/api/products` با HTTP 200 بدهد.
-- دامنه اصلی `persoona.ir` و تمام زیردامنه‌های آن عمداً رد می‌شوند؛ hostname پیش از مقایسه lowercase و از نظر نقطهٔ انتهایی DNS نرمال می‌شود تا شکل‌هایی مانند `persoona.ir.` نیز رد شوند. localhost، IPv4/IPv6 loopback و originهای یکسان نیز رد می‌شوند. برای Staging از دامنه‌ای مستقل از دامنه Production استفاده کنید. دو origin باید متفاوت باشند.
+- دامنه اصلی و تمام زیردامنه‌های Persoona به‌جز جفت دقیق و نقش‌محور `staging.persoona.ir` و `staging-api.persoona.ir` رد می‌شوند؛ hostname پیش از مقایسه lowercase و از نظر نقطهٔ انتهایی DNS نرمال می‌شود. localhost، IPv4/IPv6 loopback و originهای یکسان نیز رد می‌شوند. جزئیات DNS و جداسازی زیرساخت در `docs/STAGING-SUBDOMAIN-DEPLOYMENT.md` آمده است.
 - این workflow فقط درخواست GET عمومی ارسال می‌کند و SSH، دیتابیس، Migration، پرداخت یا Deployment انجام نمی‌دهد.
 
 پس از آماده‌شدن DNS، TLS و دو سرویس Staging، از GitHub Actions، workflow با نام **Staging preflight** را دستی اجرا و دو origin آزمایشی را وارد کنید. اجرای موفق فقط دسترس‌پذیری پایه را اثبات می‌کند، نه قبولی خرید یا پرداخت.
