@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       frontend_url:
-        description: HTTPS origin: https://staging.persoona.ir
+        description: "HTTPS origin: https://staging.persoona.ir"
         required: true
         type: string
       backend_url:
-        description: HTTPS origin: https://staging-api.persoona.ir
+        description: "HTTPS origin: https://staging-api.persoona.ir"
         required: true
         type: string
 
