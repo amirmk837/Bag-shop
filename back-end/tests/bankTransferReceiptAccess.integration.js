@@ -30,18 +30,24 @@ test("bank-transfer receipt HTTP endpoint enforces authentication and customer o
   const receiptBytes = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x01, 0x02]);
   let ownerId;
   let otherId;
+  let restrictedAdminId;
+  let permittedAdminId;
   let orderId;
   let paymentId;
   let submissionId;
   let httpServer;
 
   try {
-    const [owner, other] = await Promise.all([
+    const [owner, other, restrictedAdmin, permittedAdmin] = await Promise.all([
       prisma.user.create({ data: { username: ownerUsername, passwordHash: "ci-only-not-a-real-password", role: "USER" }, select: { id: true, username: true, role: true, tokenVersion: true } }),
       prisma.user.create({ data: { username: otherUsername, passwordHash: "ci-only-not-a-real-password", role: "USER" }, select: { id: true, username: true, role: true, tokenVersion: true } }),
+      prisma.user.create({ data: { username: `ci-receipt-no-permission-${suffix}`, passwordHash: "ci-only-not-a-real-password", role: "ADMIN_STAFF", permissions: [] }, select: { id: true, username: true, role: true, tokenVersion: true } }),
+      prisma.user.create({ data: { username: `ci-receipt-permitted-${suffix}`, passwordHash: "ci-only-not-a-real-password", role: "ADMIN_STAFF", permissions: ["RECONCILE_PAYMENTS"] }, select: { id: true, username: true, role: true, tokenVersion: true } }),
     ]);
     ownerId = owner.id;
     otherId = other.id;
+    restrictedAdminId = restrictedAdmin.id;
+    permittedAdminId = permittedAdmin.id;
 
     const order = await prisma.order.create({
       data: { userId: ownerId, status: "PENDING", totalAmount: 125000n, shippingCost: 0n },
@@ -94,13 +100,27 @@ test("bank-transfer receipt HTTP endpoint enforces authentication and customer o
 
     const malformedTokenResponse = await fetch(endpoint, { headers: { Cookie: "auth_token=not-a-valid-token" } });
     assert.equal(malformedTokenResponse.status, 401);
+
+    const adminEndpoint = `${new URL(endpoint).origin}/api/admin/bank-transfers/receipts/${submissionId}`;
+    const customerAdminResponse = await fetch(adminEndpoint, { headers: { Cookie: `auth_token=${encodeURIComponent(ownerToken)}` } });
+    assert.equal(customerAdminResponse.status, 403, "Customers must not access the administrative receipt endpoint.");
+
+    const restrictedAdmin = { id: restrictedAdminId, username: `ci-receipt-no-permission-${suffix}`, role: "ADMIN_STAFF", tokenVersion: 0 };
+    const restrictedAdminResponse = await fetch(adminEndpoint, { headers: { Cookie: `auth_token=${encodeURIComponent(createAuthToken(restrictedAdmin))}` } });
+    assert.equal(restrictedAdminResponse.status, 403, "Staff without RECONCILE_PAYMENTS must not access receipt files.");
+
+    const permittedAdmin = { id: permittedAdminId, username: `ci-receipt-permitted-${suffix}`, role: "ADMIN_STAFF", tokenVersion: 0 };
+    const permittedAdminResponse = await fetch(adminEndpoint, { headers: { Cookie: `auth_token=${encodeURIComponent(createAuthToken(permittedAdmin))}` } });
+    assert.equal(permittedAdminResponse.status, 200, "Staff with RECONCILE_PAYMENTS must be able to review receipt files.");
+    assert.deepEqual(Buffer.from(await permittedAdminResponse.arrayBuffer()), receiptBytes);
   } finally {
     if (httpServer?.listening) await new Promise((resolve) => httpServer.close(resolve));
     await fs.unlink(receiptPath).catch(() => {});
     if (submissionId) await prisma.bankTransferSubmission.deleteMany({ where: { id: submissionId } });
     if (paymentId) await prisma.payment.deleteMany({ where: { id: paymentId } });
     if (orderId) await prisma.order.deleteMany({ where: { id: orderId } });
-    if (ownerId || otherId) await prisma.user.deleteMany({ where: { id: { in: [ownerId, otherId].filter(Boolean) } } });
+    const userIds = [ownerId, otherId, restrictedAdminId, permittedAdminId].filter(Boolean);
+    if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     await prisma.$disconnect();
   }
 });
