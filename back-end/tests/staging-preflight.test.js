@@ -12,12 +12,36 @@ test("accepts and canonicalizes a separate HTTPS Staging origin", () => {
   );
 });
 
-test("rejects the Production apex domain", () => {
-  assert.throws(() => parseStagingOrigin("https://persoona.ir"), /Production domain/);
+test("accepts the exact dedicated Persoona frontend and API Staging hosts", () => {
+  assert.deepEqual(
+    validateStagingOrigins("https://staging.persoona.ir", "https://staging-api.persoona.ir"),
+    {
+      frontend: "https://staging.persoona.ir",
+      backend: "https://staging-api.persoona.ir",
+    },
+  );
 });
 
-test("rejects Production subdomains, including a trailing DNS dot", () => {
-  assert.throws(() => parseStagingOrigin("https://api.persoona.ir."), /Production domain/);
+test("rejects the Production apex domain", () => {
+  assert.throws(() => parseStagingOrigin("https://persoona.ir"), /approved dedicated/);
+});
+
+test("rejects every Persoona subdomain except the exact role-specific Staging host", () => {
+  assert.throws(() => parseStagingOrigin("https://www.persoona.ir", "frontend_url", "staging.persoona.ir"), /approved dedicated/);
+  assert.throws(() => parseStagingOrigin("https://admin.persoona.ir", "frontend_url", "staging.persoona.ir"), /approved dedicated/);
+  assert.throws(() => parseStagingOrigin("https://staging-api.persoona.ir", "frontend_url", "staging.persoona.ir"), /approved dedicated/);
+  assert.throws(() => parseStagingOrigin("https://staging.persoona.ir", "backend_url", "staging-api.persoona.ir"), /approved dedicated/);
+});
+
+test("rejects Persoona Staging hosts with a trailing DNS dot unless canonicalized to the exact role", () => {
+  assert.equal(
+    parseStagingOrigin("https://staging.persoona.ir.", "frontend_url", "staging.persoona.ir"),
+    "https://staging.persoona.ir",
+  );
+  assert.equal(
+    parseStagingOrigin("https://staging-api.persoona.ir.", "backend_url", "staging-api.persoona.ir"),
+    "https://staging-api.persoona.ir",
+  );
 });
 
 test("rejects non-HTTPS URLs and non-origin URL components", () => {
@@ -54,5 +78,12 @@ test("requires distinct frontend and backend origins after canonicalization", ()
       frontend: "https://shop.example.test",
       backend: "https://api.example.test",
     },
+  );
+});
+
+test("does not allow mixing a Persoona Staging host with an unrelated API domain", () => {
+  assert.throws(
+    () => validateStagingOrigins("https://staging.persoona.ir", "https://api.example.test"),
+    /must use both dedicated hosts/,
   );
 });
