@@ -1,9 +1,10 @@
+import { config } from "../config/env.js";
 import { startCustomerPayment } from "../services/payment.service.js";
 import { handleZarinpalCallback } from "../services/paymentCallback.service.js";
 import { getCustomerPaymentStatus } from "../services/paymentStatus.service.js";
 
 const getFrontendUrl = () => {
-  const value = process.env.FRONTEND_URL?.trim();
+  const value = config.FRONTEND_URL;
 
   if (!value) {
     throw new Error("آدرس فرانت‌اند تنظیم نشده است.");
