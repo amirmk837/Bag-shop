@@ -137,7 +137,7 @@
 - [x] Zarinpal Sandbox is rejected in ordinary Production and requires explicit Staging opt-in.
 - [x] Staging callback, CORS origins and payment-result frontend redirect are pinned to the exact role-specific hosts `staging-api.persoona.ir` and `staging.persoona.ir`; all other Persoona hosts are rejected.
 - [x] Staging `FRONTEND_URL` is required and must be included in `FRONTEND_ORIGINS`.
-- [x] Staging rejects the known Production database name `persoona` and requires an explicit HTTPS `PAYMENT_CALLBACK_URL`.
+- [x] Staging requires the exact `persoona_staging` database, backend port `5001`, trusted HTTPS proxy, valid independent 32-byte encryption key, Sandbox mode, and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`; the callback must use the exact API hostname and fixed callback path.
 - [x] Production callback and frontend origin guards normalize trailing DNS dots; the preflight workflow applies the same hostname normalization before rejecting Production hosts.
 - [x] All configuration subprocess tests, including Production database-name and mandatory callback guards, passed in final-head CI run [51333208476](https://github.com/amirmk837/Bag-shop/actions/runs/51333208476); the follow-up trailing-dot regression tests passed in [51334338504](https://github.com/amirmk837/Bag-shop/actions/runs/51334338504): 131/131 backend unit tests, 8/8 PostgreSQL integration suites and Playwright 4/4.
 - [ ] Verify on the actual Staging hosts that the configured DB, role, file-storage directory, JWT secret, encryption key and payment merchant are all separate from Production. Config validation cannot prove infrastructure-level isolation.
@@ -173,7 +173,7 @@
 - [x] Backend configuration accepts only `staging.persoona.ir` as the Staging frontend origin and `staging-api.persoona.ir` as the callback/API host; it rejects the apex, www, admin and all other Persoona subdomains.
 - [x] GitHub Actions preflight enforces the same exact role-specific hostname pair and rejects mixed Persoona/external origins.
 - [x] Authentication cookie remains host-only (no `Domain` attribute), so the Staging API cannot set a parent-domain cookie for Production.
-- [x] CORS/CSRF continue to use the exact Staging frontend origin; staging must use unique JWT/encryption secrets, database, app process and private storage.
+- [x] CORS/CSRF continue to use the exact Staging frontend origin; startup guards require the dedicated database name, non-Production port, Sandbox-only mode and valid independent encryption key; operations must provide a unique JWT secret and private storage.
 - [ ] Create DNS A records and issue TLS certificates for both Staging hosts.
 - [ ] Deploy Staging as a separate application directory/service/port and verify no shared Production database, secrets or storage.
 - [ ] Run the staging-preflight workflow against both live HTTPS origins and complete Sandbox/browser acceptance.
