@@ -41,6 +41,14 @@ if (env.STAGING_ENVIRONMENT && env.NODE_ENV !== "production") {
   throw new Error("STAGING_ENVIRONMENT may be enabled only with NODE_ENV=production.");
 }
 
+const STAGING_FRONTEND_HOST = "staging.persoona.ir";
+const STAGING_BACKEND_HOST = "staging-api.persoona.ir";
+const normalizeHostname = (hostname) => hostname.toLowerCase().replace(/\.$/, "");
+const isPersoonaHost = (hostname) => {
+  const normalized = normalizeHostname(hostname);
+  return normalized === "persoona.ir" || normalized.endsWith(".persoona.ir");
+};
+
 if (env.STAGING_ENVIRONMENT) {
   const databaseName = decodeURIComponent(new URL(env.DATABASE_URL).pathname.slice(1));
   if (databaseName === "persoona") {
@@ -50,11 +58,6 @@ if (env.STAGING_ENVIRONMENT) {
     throw new Error("PAYMENT_CALLBACK_URL is required in Staging.");
   }
 }
-
-const isProductionHost = (hostname) => {
-  const normalized = hostname.toLowerCase().replace(/\.$/, "");
-  return normalized === "persoona.ir" || normalized.endsWith(".persoona.ir");
-};
 
 if (env.PAYMENT_CALLBACK_URL) {
   let callbackUrl;
@@ -71,8 +74,11 @@ if (env.PAYMENT_CALLBACK_URL) {
   const isAllowedLocalSandbox =
     env.ZARINPAL_SANDBOX && isLocalhost && callbackUrl.protocol === "http:";
 
-  if (env.STAGING_ENVIRONMENT && isProductionHost(callbackUrl.hostname)) {
-    throw new Error("Staging PAYMENT_CALLBACK_URL must not target the Production persoona.ir domain.");
+  if (
+    env.STAGING_ENVIRONMENT &&
+    normalizeHostname(callbackUrl.hostname) !== STAGING_BACKEND_HOST
+  ) {
+    throw new Error("Staging PAYMENT_CALLBACK_URL must use staging-api.persoona.ir.");
   }
 
   if (
@@ -100,8 +106,11 @@ for (const origin of origins) {
     throw new Error("FRONTEND_ORIGINS contains an invalid URL origin.");
   }
 
-  if (env.STAGING_ENVIRONMENT && isProductionHost(parsedOrigin.hostname)) {
-    throw new Error("Staging FRONTEND_ORIGINS must not include the Production persoona.ir domain.");
+  if (
+    env.STAGING_ENVIRONMENT &&
+    normalizeHostname(parsedOrigin.hostname) !== STAGING_FRONTEND_HOST
+  ) {
+    throw new Error("Staging FRONTEND_ORIGINS must contain only https://staging.persoona.ir.");
   }
 
   if (
@@ -145,10 +154,18 @@ if (env.FRONTEND_URL) {
     throw new Error("FRONTEND_URL must be included in FRONTEND_ORIGINS.");
   }
 
-  if (env.STAGING_ENVIRONMENT && isProductionHost(frontendUrl.hostname)) {
-    throw new Error("Staging FRONTEND_URL must not target the Production persoona.ir domain.");
+  if (
+    env.STAGING_ENVIRONMENT &&
+    normalizeHostname(frontendUrl.hostname) !== STAGING_FRONTEND_HOST
+  ) {
+    throw new Error("Staging FRONTEND_URL must use https://staging.persoona.ir.");
   }
 }
+
+// Staging is intentionally pinned to two exact hostnames. Do not broaden this
+// to *.persoona.ir: the API auth cookie remains host-only (no Domain attribute),
+// CORS/CSRF allow only the exact staging frontend origin, and the staging
+// backend must use its own JWT secret, database, storage and payment key.
 
 export const config = Object.freeze({
   ...env,
