@@ -25,32 +25,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Check out validation script
+        uses: actions/checkout@v4
+
       - name: Validate target origins and reject Production
         env:
           FRONTEND_URL: ${{ inputs.frontend_url }}
           BACKEND_URL: ${{ inputs.backend_url }}
-        run: |
-          node --input-type=module <<'NODE'
-          const parseOrigin = (value, label) => {
-            let url;
-            try { url = new URL(value); } catch { throw new Error(`${label} must be an absolute URL`); }
-            const host = url.hostname.toLowerCase().replace(/\.$/, "");
-            if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-              throw new Error(`${label} must be a clean HTTPS origin without credentials, path, query or fragment`);
-            }
-            if (host === "persoona.ir" || host.endsWith(".persoona.ir")) {
-              throw new Error(`${label} resolves to the Production domain; refusing to probe it`);
-            }
-            if (host === "localhost" || host === "127.0.0.1" || host === "::1") {
-              throw new Error(`${label} must be a remotely reachable Staging HTTPS origin`);
-            }
-            return url.origin;
-          };
-          const frontend = parseOrigin(process.env.FRONTEND_URL, "frontend_url");
-          const backend = parseOrigin(process.env.BACKEND_URL, "backend_url");
-          if (frontend === backend) throw new Error("Frontend and backend Staging origins must be separate");
-          console.log("Validated two distinct HTTPS origins; Production persoona.ir is explicitly blocked.");
-          NODE
+        run: node .github/scripts/staging-preflight.mjs
 
       - name: Check Staging storefront responds with HTML
         env:
