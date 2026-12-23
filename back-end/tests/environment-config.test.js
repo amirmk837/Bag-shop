@@ -7,10 +7,10 @@ const baseEnv = {
   NODE_ENV: "production",
   JWT_SECRET: "test-only-secret-that-is-long-enough-for-validation",
   DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/persoona_test",
-  FRONTEND_ORIGINS: "https://staging.persoona.ir",
+  FRONTEND_ORIGINS: "https://staging.persoona-staging.ir",
   TRUST_PROXY: "true",
   ZARINPAL_SANDBOX: "false",
-  PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
+  PAYMENT_CALLBACK_URL: "https://api.persoona-staging.ir/api/payments/callback",
 };
 
 function loadConfig(overrides = {}) {
@@ -29,7 +29,7 @@ test("production keeps Zarinpal sandbox disabled by default", () => {
     nodeEnv: "production",
     isStaging: false,
     sandbox: false,
-    origins: ["https://staging.persoona.ir"],
+    origins: ["https://staging.persoona-staging.ir"],
   });
 });
 
@@ -49,7 +49,7 @@ test("isolated Staging may explicitly enable the payment sandbox", () => {
     nodeEnv: "production",
     isStaging: true,
     sandbox: true,
-    origins: ["https://staging.persoona.ir"],
+    origins: ["https://staging.persoona-staging.ir"],
   });
 });
 
@@ -87,7 +87,8 @@ test("Staging rejects a Production subdomain callback host", () => {
   const result = loadConfig({
     STAGING_ENVIRONMENT: "true",
     ZARINPAL_SANDBOX: "true",
-    PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
+    PAYMENT_CALLBACK_URL: "https://admin.persoona.ir/api/payments/callback",
   });
-  assert.equal(result.status, 0, result.stderr);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must not target the Production/);
 });
