@@ -453,3 +453,10 @@
 - Playwright browser smoke tests now run against Vite's production preview server rather than the development server. The browser job builds the production bundle before starting Chromium, catching preview/build-only routing and asset issues.
 - Playwright writes traces and screenshots to a stable `front-end/test-results/` directory and emits an HTML report. GitHub Actions uploads both diagnostics directories for every browser-job outcome, retaining artifacts for seven days; missing directories are non-fatal.
 - This improves reproducibility and post-failure diagnosis, but does not change the scope of the existing mocked browser checkout: live Staging, live Zarinpal Sandbox and real deployment acceptance remain pending.
+
+
+### Private receipt HTTP authorization integration — 2026-12-23
+- Extracted the Express application into `back-end/src/app.js`; `server.js` now owns only process startup. This permits tests to bind the exact production middleware and routes to an ephemeral loopback port without opening the configured application port.
+- Added a PostgreSQL-backed HTTP integration test for the customer receipt endpoint. It creates isolated customer/order/payment/submission fixtures and a private receipt file, then verifies unauthenticated access is rejected, the owner receives the exact bytes with `no-store` and `nosniff` headers, a different customer receives a non-disclosing 404, and malformed authentication is rejected.
+- The test refuses non-local hosts and any database other than the disposable `persoona_test`; all rows and the receipt file are cleaned in `finally`. It is included automatically by `npm run test:integration` and CI.
+- This closes an important API-level authorization gap but does not replace full Staging checkout/payment acceptance or live gateway verification.
