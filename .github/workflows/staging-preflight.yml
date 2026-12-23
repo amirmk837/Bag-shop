@@ -57,7 +57,7 @@ jobs:
           FRONTEND_URL: ${{ inputs.frontend_url }}
         run: |
           body="$(mktemp)"
-          status="$(curl --silent --show-error --location --max-redirs 3 --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$FRONTEND_URL/")"
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$FRONTEND_URL/")"
           test "$status" = "200" || { echo "Frontend returned HTTP $status"; exit 1; }
           grep -Eiq '<!doctype html|<html' "$body" || { echo "Frontend response is not HTML"; exit 1; }
           echo "Staging frontend: HTTP 200 and HTML response."
@@ -67,12 +67,12 @@ jobs:
           BACKEND_URL: ${{ inputs.backend_url }}
         run: |
           root_body="$(mktemp)"
-          root_status="$(curl --silent --show-error --location --max-redirs 3 --connect-timeout 10 --max-time 30 --output "$root_body" --write-out '%{http_code}' "$BACKEND_URL/")"
+          root_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$root_body" --write-out '%{http_code}' "$BACKEND_URL/")"
           test "$root_status" = "200" || { echo "Backend root returned HTTP $root_status"; exit 1; }
           grep -q 'Backend is working!' "$root_body" || { echo "Backend root did not return the expected application marker"; exit 1; }
 
           api_body="$(mktemp)"
-          api_status="$(curl --silent --show-error --location --max-redirs 3 --connect-timeout 10 --max-time 30 --output "$api_body" --write-out '%{http_code}' "$BACKEND_URL/api/products")"
+          api_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$api_body" --write-out '%{http_code}' "$BACKEND_URL/api/products")"
           test "$api_status" = "200" || { echo "Products API returned HTTP $api_status"; cat "$api_body"; exit 1; }
           node --input-type=module - "$api_body" <<'NODE'
           import fs from "node:fs";
