@@ -79,6 +79,24 @@ test("superadmin-only middleware rejects restricted admins", () => {
   assert.equal(staff.response.statusCode, 403);
 });
 
+test("payment settings require the dedicated permission for staff", () => {
+  const allowed = run(requirePermission("MANAGE_PAYMENT_SETTINGS"), {
+    role: "ADMIN_STAFF",
+    permissions: ["MANAGE_PAYMENT_SETTINGS"],
+  });
+  const denied = run(requirePermission("MANAGE_PAYMENT_SETTINGS"), {
+    role: "ADMIN_STAFF",
+    permissions: ["RECONCILE_PAYMENTS"],
+  });
+  const customer = run(requirePermission("MANAGE_PAYMENT_SETTINGS"), {
+    role: "USER",
+    permissions: ["MANAGE_PAYMENT_SETTINGS"],
+  });
+  assert.equal(allowed.nextCalled, true);
+  assert.equal(denied.response.statusCode, 403);
+  assert.equal(customer.response.statusCode, 403);
+});
+
 test("unknown permissions are rejected at middleware registration", () => {
   assert.throws(() => requirePermission("NOT_A_REAL_PERMISSION"), /Unknown admin permission/);
 });
