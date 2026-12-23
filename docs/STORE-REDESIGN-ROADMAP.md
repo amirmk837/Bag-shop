@@ -472,7 +472,7 @@
 ### Staging infrastructure preparation — 2026-12-23
 - Added a manual, read-only Staging preflight workflow. It requires two distinct HTTPS origins, explicitly rejects `persoona.ir` and all its subdomains, does not follow redirects, checks the frontend HTML response and backend root/API JSON response, and performs no SSH, database, migration, payment or deployment operation.
 - Added `docs/STAGING-DEPLOYMENT.md` describing isolated database/role, private file storage, process/Nginx/TLS separation, test-only data, backup/restore and acceptance requirements.
-- The current backend environment validator explicitly rejects `ZARINPAL_SANDBOX=true` when `NODE_ENV=production`; the guide records this as a blocking code/configuration prerequisite. No workaround or production payment setting is recommended. A follow-up change must introduce a narrowly scoped, fail-closed Staging-only sandbox guard and test it before any sandbox callback test.
+- At the time this note was first written, the backend validator rejected Sandbox in production mode. The follow-up guard is now implemented below: Sandbox remains blocked in ordinary Production and is allowed only with the explicit, default-false `STAGING_ENVIRONMENT=true` flag plus isolated callback/frontend/database configuration.
 - DNS, TLS, a separate staging database and the Staging services have not been verified. Preflight has not been run; manual Staging QA remains blocked. No deployment, merge or Production migration was performed.
 
 
@@ -482,5 +482,13 @@
 - Added a required, validated `FRONTEND_URL` for Staging, constrained to one of the configured `FRONTEND_ORIGINS`. Payment callback redirects now consume this validated configuration rather than reading an unchecked process environment variable.
 - Added subprocess-based configuration tests covering ordinary Production sandbox denial, explicit Staging sandbox enablement, invalid Staging NODE_ENV, Production callback/frontend origin rejection, and redirect allowlist enforcement.
 - Updated `back-end/.env.example` and `docs/STAGING-DEPLOYMENT.md`. Staging must use a separate registrable domain (not a `*.persoona.ir` subdomain), separate database role/database, and separate private file storage.
-- The latest CI run for the final commit is queued/pending; this change is not considered validated until all jobs pass. The previous full CI run [51331680975](https://github.com/amirmk837/Bag-shop/actions/runs/51331680975) passed, but it predates the sandbox guard and tests.
+- The initial implementation and environment tests passed CI run [51332587928](https://github.com/amirmk837/Bag-shop/actions/runs/51332587928) on `2e284f1c7326b2ad420267cce498fb3942b49db2`: frontend, backend, and browser-smoke all succeeded; backend unit tests 127/127, PostgreSQL integration suites 8/8, Playwright 4/4. Follow-up guards for the known Production database name and mandatory Staging callback were added afterward; final-head CI is pending.
 - No credentials were added, no live gateway request was made, and no merge, deployment, or Production migration occurred.
+
+
+### Final Staging fail-closed configuration guard — 2026-12-23
+- Staging now rejects the known Production PostgreSQL database name `persoona`, preventing an accidental `STAGING_ENVIRONMENT=true` configuration from booting against the production database name.
+- Staging startup now requires an explicit `PAYMENT_CALLBACK_URL` in addition to the previously required validated `FRONTEND_URL`; callback URLs must be HTTPS and must not target `persoona.ir` or any of its subdomains.
+- Added subprocess tests for both guards. The new final-head CI run is pending and must pass before these last changes are considered validated.
+- The CI workflow now also runs on pushes to `feature/persoona-completion-pass`, so branch-head validation is visible independently of the PR event.
+- No Production database, credential, gateway or server was accessed; no deployment, merge or Production migration occurred.
