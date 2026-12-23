@@ -8,6 +8,7 @@ const baseEnv = {
   JWT_SECRET: "test-only-secret-that-is-long-enough-for-validation",
   DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/persoona_test",
   FRONTEND_ORIGINS: "https://staging.persoona-staging.ir",
+  FRONTEND_URL: "https://staging.persoona-staging.ir",
   TRUST_PROXY: "true",
   ZARINPAL_SANDBOX: "false",
   PAYMENT_CALLBACK_URL: "https://api.persoona-staging.ir/api/payments/callback",
@@ -91,4 +92,32 @@ test("Staging rejects a Production subdomain callback host", () => {
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must not target the Production/);
+});
+
+test("Staging requires a validated frontend redirect origin", () => {
+  const result = loadConfig({
+    STAGING_ENVIRONMENT: "true",
+    FRONTEND_URL: "",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /FRONTEND_URL is required in Staging/);
+});
+
+test("Staging rejects a frontend redirect origin outside the allowlist", () => {
+  const result = loadConfig({
+    STAGING_ENVIRONMENT: "true",
+    FRONTEND_URL: "https://other.persoona-staging.ir",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /FRONTEND_URL must be included in FRONTEND_ORIGINS/);
+});
+
+test("Staging rejects a Production frontend redirect host", () => {
+  const result = loadConfig({
+    STAGING_ENVIRONMENT: "true",
+    FRONTEND_ORIGINS: "https://persoona.ir",
+    FRONTEND_URL: "https://persoona.ir",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Staging FRONTEND_ORIGINS must not include the Production/);
 });
