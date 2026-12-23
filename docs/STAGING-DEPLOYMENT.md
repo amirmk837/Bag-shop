@@ -35,6 +35,7 @@ NODE_ENV=production
 STAGING_ENVIRONMENT=true
 PORT=5100
 FRONTEND_ORIGINS=https://staging.persoona-staging.ir
+FRONTEND_URL=https://staging.persoona-staging.ir
 TRUST_PROXY=true
 DATABASE_URL=postgresql://persoona_staging_app:REPLACE_WITH_STAGING_ONLY_PASSWORD@127.0.0.1:5432/persoona_staging
 PAYMENT_CALLBACK_URL=https://api.persoona-staging.ir/api/payments/callback
