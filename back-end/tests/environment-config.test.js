@@ -11,7 +11,8 @@ const baseEnv = {
   FRONTEND_ORIGINS: "https://staging.persoona.ir",
   FRONTEND_URL: "https://staging.persoona.ir",
   TRUST_PROXY: "true",
-  ZARINPAL_SANDBOX: "false",
+  PAYMENT_SETTINGS_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  ZARINPAL_SANDBOX: "true",
   PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
 };
 
@@ -24,7 +25,7 @@ function loadConfig(overrides = {}) {
 }
 
 test("production keeps Zarinpal sandbox disabled by default", () => {
-  const result = loadConfig();
+  const result = loadConfig({ ZARINPAL_SANDBOX: "false" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout.trim()), {
     nodeEnv: "production",
