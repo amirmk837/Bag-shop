@@ -44,10 +44,6 @@ if (env.STAGING_ENVIRONMENT && env.NODE_ENV !== "production") {
 const STAGING_FRONTEND_HOST = "staging.persoona.ir";
 const STAGING_BACKEND_HOST = "staging-api.persoona.ir";
 const normalizeHostname = (hostname) => hostname.toLowerCase().replace(/\.$/, "");
-const isPersoonaHost = (hostname) => {
-  const normalized = normalizeHostname(hostname);
-  return normalized === "persoona.ir" || normalized.endsWith(".persoona.ir");
-};
 
 if (env.STAGING_ENVIRONMENT) {
   const databaseName = decodeURIComponent(new URL(env.DATABASE_URL).pathname.slice(1));
