@@ -474,3 +474,13 @@
 - Added `docs/STAGING-DEPLOYMENT.md` describing isolated database/role, private file storage, process/Nginx/TLS separation, test-only data, backup/restore and acceptance requirements.
 - The current backend environment validator explicitly rejects `ZARINPAL_SANDBOX=true` when `NODE_ENV=production`; the guide records this as a blocking code/configuration prerequisite. No workaround or production payment setting is recommended. A follow-up change must introduce a narrowly scoped, fail-closed Staging-only sandbox guard and test it before any sandbox callback test.
 - DNS, TLS, a separate staging database and the Staging services have not been verified. Preflight has not been run; manual Staging QA remains blocked. No deployment, merge or Production migration was performed.
+
+
+### Staging-only sandbox guard and callback-origin validation — 2026-12-23
+- Added `STAGING_ENVIRONMENT` as an explicit, default-false configuration flag. It is accepted only with `NODE_ENV=production`, preserving production-like cookie/runtime behavior without inventing a new NODE_ENV mode.
+- Zarinpal sandbox remains rejected in ordinary Production. It is permitted only when the explicit Staging flag is enabled; Staging callback hosts, all frontend CORS origins, and the payment-result redirect origin are rejected if they resolve to `persoona.ir` or any of its subdomains.
+- Added a required, validated `FRONTEND_URL` for Staging, constrained to one of the configured `FRONTEND_ORIGINS`. Payment callback redirects now consume this validated configuration rather than reading an unchecked process environment variable.
+- Added subprocess-based configuration tests covering ordinary Production sandbox denial, explicit Staging sandbox enablement, invalid Staging NODE_ENV, Production callback/frontend origin rejection, and redirect allowlist enforcement.
+- Updated `back-end/.env.example` and `docs/STAGING-DEPLOYMENT.md`. Staging must use a separate registrable domain (not a `*.persoona.ir` subdomain), separate database role/database, and separate private file storage.
+- The latest CI run for the final commit is queued/pending; this change is not considered validated until all jobs pass. The previous full CI run [51331680975](https://github.com/amirmk837/Bag-shop/actions/runs/51331680975) passed, but it predates the sandbox guard and tests.
+- No credentials were added, no live gateway request was made, and no merge, deployment, or Production migration occurred.
