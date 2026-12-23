@@ -144,3 +144,11 @@
 - [ ] Verify Sandbox payment request and callback end-to-end using only provider Sandbox credentials after the separate Staging environment exists.
 
 - [x] Regression test: Staging rejects Production callback/frontend hostnames with a trailing DNS dot; latest push and PR CI runs 51334338504 and 51334331268 both passed on `467426b2722a0137f1f49a531190eb1e8e88153d`.
+
+
+### ST-26 — تست مستقل اعتبارسنجی originهای Staging
+- [x] منطق Workflow در `.github/scripts/staging-preflight.mjs` استخراج و در CI با تست‌های مستقل اجرا می‌شود.
+- [x] رد Production apex/subdomain حتی با نقطهٔ انتهایی DNS، URL غیر HTTPS، credentials و اجزای path/query/fragment.
+- [x] رد localhost، IPv4 loopback، IPv6 loopback و unspecified IPv4؛ الزام Frontend و Backend origin متمایز پس از canonicalization.
+- [x] CI run [51335276542](https://github.com/amirmk837/Bag-shop/actions/runs/51335276542) موفق: 137/137 unit tests، 8/8 PostgreSQL integration suites و Playwright 4/4.
+- [ ] اجرای Preflight با آدرس‌های واقعی Staging؛ تا زمان ایجاد DNS و TLS این مورد BLOCKED است.
