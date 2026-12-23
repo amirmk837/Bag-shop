@@ -1,4 +1,5 @@
 import { getAuthUserById, getUserById, verifyToken } from "../services/auth.service.js";
+import { AUTH_COOKIE_NAME } from "../utils/authCookie.js";
 
 // =========================================
 // READ TOKEN FROM COOKIE
@@ -12,12 +13,12 @@ const getTokenFromCookie = (req) => {
   const authCookies = cookieHeader
     .split(";")
     .map((cookie) => cookie.trim())
-    .filter((cookie) => cookie.startsWith("auth_token="));
+    .filter((cookie) => cookie.startsWith(`${AUTH_COOKIE_NAME}=`));
 
   // Duplicate authentication cookies are ambiguous and must be rejected.
   if (authCookies.length !== 1) return null;
 
-  const rawToken = authCookies[0].slice("auth_token=".length);
+  const rawToken = authCookies[0].slice(`${AUTH_COOKIE_NAME}=`.length);
   if (!rawToken) return null;
 
   try {
