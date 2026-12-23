@@ -6,8 +6,8 @@
 
 | جزء | Production | Staging |
 |---|---|---|
-| Frontend | `https://persoona.ir` | زیردامنه مستقل مانند `https://staging.persoona.ir` |
-| Backend | API فعلی Production | API مستقل مانند `https://staging-api.persoona.ir` |
+| Frontend | `https://persoona.ir` | دامنه آزمایشی مستقل مانند `https://staging.persoona-staging.ir` |
+| Backend | API فعلی Production | API مستقل مانند `https://api.persoona-staging.ir` |
 | PostgreSQL | دیتابیس Production | دیتابیس و role مستقل، مثلاً `persoona_staging` |
 | فایل‌های خصوصی | مسیر فعلی Production | مسیر جداگانه مانند `/var/lib/persoona-staging/private` |
 | پرداخت | تنظیمات واقعی Production | فقط زرین‌پال Sandbox |
@@ -34,17 +34,17 @@
 NODE_ENV=production
 STAGING_ENVIRONMENT=true
 PORT=5100
-FRONTEND_ORIGINS=https://staging.persoona.ir
+FRONTEND_ORIGINS=https://staging.persoona-staging.ir
 TRUST_PROXY=true
 DATABASE_URL=postgresql://persoona_staging_app:REPLACE_WITH_STAGING_ONLY_PASSWORD@127.0.0.1:5432/persoona_staging
-PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback
+PAYMENT_CALLBACK_URL=https://api.persoona-staging.ir/api/payments/callback
 ZARINPAL_SANDBOX=true
 JWT_SECRET=REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
 ```
 
 این نمونه عمداً Sandbox را خاموش نگه می‌دارد. در کد فعلی فعال‌سازی Sandbox در حالت production ممنوع است؛ بنابراین تا زمان اصلاح و تست سیاست محیط، تست پرداخت Sandbox را انجام ندهید. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
 
-Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api` build شود. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
+Frontend Staging باید با `VITE_API_URL=https://api.persoona-staging.ir/api` build شود. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
 
 ## پیش‌نیازهای Nginx و سرویس
 
@@ -61,7 +61,7 @@ Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api
 Workflow دستی `.github/workflows/staging-preflight.yml` فقط دو origin را بررسی می‌کند (redirect را دنبال نمی‌کند تا ناخواسته مقصد دیگری از جمله Production را probe نکند):
 - Frontend باید HTTPS و پاسخ HTML با HTTP 200 بدهد.
 - Backend باید marker ریشه برنامه و پاسخ JSON از `/api/products` با HTTP 200 بدهد.
-- originهای `persoona.ir` و تمام زیردامنه‌های آن عمداً رد می‌شوند؛ دو origin باید متفاوت باشند.
+- دامنه اصلی `persoona.ir` و تمام زیردامنه‌های آن عمداً رد می‌شوند؛ برای Staging از دامنه‌ای مستقل از دامنه Production استفاده کنید. دو origin باید متفاوت باشند.
 - این workflow فقط درخواست GET عمومی ارسال می‌کند و SSH، دیتابیس، Migration، پرداخت یا Deployment انجام نمی‌دهد.
 
 پس از آماده‌شدن DNS، TLS و دو سرویس Staging، از GitHub Actions، workflow با نام **Staging preflight** را دستی اجرا و دو origin آزمایشی را وارد کنید. اجرای موفق فقط دسترس‌پذیری پایه را اثبات می‌کند، نه قبولی خرید یا پرداخت.
