@@ -460,3 +460,10 @@
 - Added a PostgreSQL-backed HTTP integration test for the customer receipt endpoint. It creates isolated customer/order/payment/submission fixtures and a private receipt file, then verifies unauthenticated access is rejected, the owner receives the exact bytes with `no-store` and `nosniff` headers, a different customer receives a non-disclosing 404, and malformed authentication is rejected.
 - The test refuses non-local hosts and any database other than the disposable `persoona_test`; all rows and the receipt file are cleaned in `finally`. It is included automatically by `npm run test:integration` and CI.
 - This closes an important API-level authorization gap but does not replace full Staging checkout/payment acceptance or live gateway verification.
+
+
+### Final HTTP receipt authorization CI — 2026-12-23
+- Extracted the production Express app into an importable module and retained `server.js` as the process entry point.
+- The real HTTP integration test now verifies both sides of the receipt boundary: the payment owner can fetch the exact private bytes; another customer gets a non-disclosing 404; unauthenticated/malformed sessions are rejected; customer accounts cannot use the admin receipt route; `ADMIN_STAFF` without `RECONCILE_PAYMENTS` is denied; and staff with that permission can retrieve the receipt.
+- Verified in [CI run 51330270449](https://github.com/amirmk837/Bag-shop/actions/runs/51330270449) on head `305033c190cc78cf2f1eb55f36fc6c005c385dbc`: all three jobs succeeded; 117/117 backend unit tests and 8/8 PostgreSQL integration tests passed with zero skips; frontend lint/build, production dependency audit, Prisma validation/generation, disposable migrations, backend syntax and Chromium production-preview tests all passed. Playwright diagnostics were uploaded.
+- The integration test is restricted to loopback `persoona_test`, uses generated disposable records and removes its rows/files in `finally`. No Production database, live payment provider, merge or deployment was used.
