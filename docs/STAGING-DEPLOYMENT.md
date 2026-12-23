@@ -21,7 +21,7 @@
 2. از Production dump حاوی اطلاعات مشتری برای Staging استفاده نکنید. داده‌ها باید مصنوعی و آزمایشی باشند.
 3. فایل‌های آپلود و رسیدهای بانکی Staging در مسیر خصوصی مجزا ذخیره شوند؛ هیچ symlink یا mount مشترک با Production نسازید.
 4. `JWT_SECRET` و تمام credentialها برای Staging مستقل و تصادفی باشند.
-5. `NODE_ENV=production` برای Staging حفظ می‌شود تا تنظیمات امنیتی production-like فعال باشند. فعال‌سازی Sandbox فقط با `STAGING_ENVIRONMENT=true` مجاز است؛ این پرچم صرفاً برای سرویس آزمایشی مستقل است و در همان حالت، callback و تمام originهای Frontend باید خارج از `persoona.ir` و همه زیردامنه‌های آن باشند. `NODE_ENV=staging` عمداً پشتیبانی نمی‌شود.
+5. `NODE_ENV=production` برای Staging حفظ می‌شود تا تنظیمات امنیتی production-like فعال باشند. فعال‌سازی Sandbox فقط با `STAGING_ENVIRONMENT=true` مجاز است؛ این پرچم صرفاً برای سرویس آزمایشی مستقل است و در همان حالت، callback باید فقط روی `staging-api.persoona.ir` و origin فرانت‌اند فقط روی `staging.persoona.ir` باشد؛ تمام میزبان‌های دیگر Persoona رد می‌شوند. `NODE_ENV=staging` عمداً پشتیبانی نمی‌شود.
 6. در Production واقعی، `STAGING_ENVIRONMENT` باید `false` یا unset و `ZARINPAL_SANDBOX=false` باشد. هیچ‌گاه این پرچم را برای سرویس Production تنظیم نکنید.
 7. Callback فقط به دامنه HTTPS Staging اشاره کند. ایمیل، پیامک و وب‌هوک واقعی باید غیرفعال یا به مقصد آزمایشی هدایت شوند.
 8. قبل از هر migration روی Staging، backup همان دیتابیس تهیه و بازیابی آن آزمایش شود. هرگز `migrate reset` یا `db push` اجرا نشود.
