@@ -6,7 +6,8 @@ const envModule = new URL("../src/config/env.js", import.meta.url).href;
 const baseEnv = {
   NODE_ENV: "production",
   JWT_SECRET: "test-only-secret-that-is-long-enough-for-validation",
-  DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/persoona_staging",\n  PORT: "5001",
+  DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/persoona_staging",
+  PORT: "5001",
   FRONTEND_ORIGINS: "https://staging.persoona.ir",
   FRONTEND_URL: "https://staging.persoona.ir",
   TRUST_PROXY: "true",
