@@ -139,3 +139,22 @@ test("Staging requires a payment callback origin", () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /PAYMENT_CALLBACK_URL is required in Staging/);
 });
+
+test("Staging rejects a Production callback host with a trailing DNS dot", () => {
+  const result = loadConfig({
+    STAGING_ENVIRONMENT: "true",
+    PAYMENT_CALLBACK_URL: "https://persoona.ir./api/payments/callback",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must not target the Production/);
+});
+
+test("Staging rejects a Production frontend origin with a trailing DNS dot", () => {
+  const result = loadConfig({
+    STAGING_ENVIRONMENT: "true",
+    FRONTEND_ORIGINS: "https://www.persoona.ir.",
+    FRONTEND_URL: "https://www.persoona.ir.",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Staging FRONTEND_ORIGINS must not include the Production/);
+});
