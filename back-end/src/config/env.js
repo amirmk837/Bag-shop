@@ -21,6 +21,7 @@ const schema = z.object({
     "DATABASE_URL must be a PostgreSQL connection URL.",
   ),
   FRONTEND_ORIGINS: z.string().min(1),
+  FRONTEND_URL: z.string().trim().default(""),
   TRUST_PROXY: booleanFromEnv.default(false),
   ZARINPAL_SANDBOX: booleanFromEnv.default(false),
   PAYMENT_CALLBACK_URL: z.string().trim().default(""),
@@ -102,6 +103,38 @@ for (const origin of origins) {
 
   if (env.NODE_ENV === "production" && parsedOrigin.protocol !== "https:") {
     throw new Error("Every FRONTEND_ORIGINS entry must use HTTPS in production.");
+  }
+}
+
+if (env.STAGING_ENVIRONMENT && !env.FRONTEND_URL) {
+  throw new Error("FRONTEND_URL is required in Staging.");
+}
+
+if (env.FRONTEND_URL) {
+  let frontendUrl;
+  try {
+    frontendUrl = new URL(env.FRONTEND_URL);
+  } catch {
+    throw new Error("FRONTEND_URL must be a valid absolute URL.");
+  }
+
+  if (
+    frontendUrl.username ||
+    frontendUrl.password ||
+    frontendUrl.pathname !== "/" ||
+    frontendUrl.search ||
+    frontendUrl.hash ||
+    (env.NODE_ENV === "production" && frontendUrl.protocol !== "https:")
+  ) {
+    throw new Error("FRONTEND_URL must be a clean HTTPS origin in production.");
+  }
+
+  if (!origins.includes(frontendUrl.origin)) {
+    throw new Error("FRONTEND_URL must be included in FRONTEND_ORIGINS.");
+  }
+
+  if (env.STAGING_ENVIRONMENT && isProductionHost(frontendUrl.hostname)) {
+    throw new Error("Staging FRONTEND_URL must not target the Production persoona.ir domain.");
   }
 }
 
