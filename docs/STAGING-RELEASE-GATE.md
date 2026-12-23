@@ -138,6 +138,9 @@
 - [x] Staging callback, CORS origins and payment-result frontend redirect cannot target `persoona.ir` or any subdomain.
 - [x] Staging `FRONTEND_URL` is required and must be included in `FRONTEND_ORIGINS`.
 - [x] Staging rejects the known Production database name `persoona` and requires an explicit HTTPS `PAYMENT_CALLBACK_URL`.
-- [x] All configuration subprocess tests, including Production database-name and mandatory callback guards, passed in final-head CI run [51333208476](https://github.com/amirmk837/Bag-shop/actions/runs/51333208476); 129/129 backend unit tests, 8/8 PostgreSQL integration suites and Playwright 4/4 also passed.
+- [x] Production callback and frontend origin guards normalize trailing DNS dots; the preflight workflow applies the same hostname normalization before rejecting Production hosts.
+- [x] All configuration subprocess tests, including Production database-name and mandatory callback guards, passed in final-head CI run [51333208476](https://github.com/amirmk837/Bag-shop/actions/runs/51333208476); the follow-up trailing-dot regression tests passed in [51334338504](https://github.com/amirmk837/Bag-shop/actions/runs/51334338504): 131/131 backend unit tests, 8/8 PostgreSQL integration suites and Playwright 4/4.
 - [ ] Verify on the actual Staging host that the configured DB, role, file-storage directory, credentials and payment merchant are all separate from Production. Config validation cannot prove infrastructure-level isolation.
 - [ ] Verify Sandbox payment request and callback end-to-end using only provider Sandbox credentials after the separate Staging environment exists.
+
+- [x] Regression test: Staging rejects Production callback/frontend hostnames with a trailing DNS dot; latest push and PR CI runs 51334338504 and 51334331268 both passed on `467426b2722a0137f1f49a531190eb1e8e88153d`.
