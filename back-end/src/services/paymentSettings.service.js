@@ -56,7 +56,7 @@ export const getAdminPaymentSettings = async () => {
     isEnabled: row?.isEnabled === true && configured && policyAllows,
     configured,
     serverPolicyAllows: policyAllows,
-    status: !configured ? "INCOMPLETE" : !row?.isEnabled ? "DISABLED" : !policyAllows ? "BLOCKED_BY_SERVER_POLICY" : "READY",
+    status: !configured ? "INCOMPLETE" : !policyAllows ? "BLOCKED_BY_SERVER_POLICY" : !row?.isEnabled ? "DISABLED" : "READY",
     updatedAt: row?.updatedAt ?? null,
   };
 };
@@ -85,9 +85,6 @@ export const updatePaymentSettings = async (input = {}, adminId) => {
   const nextEnvironment = input.environment ?? current?.environment ?? (config.ZARINPAL_SANDBOX ? "SANDBOX" : "PRODUCTION");
   if (!["SANDBOX", "PRODUCTION"].includes(nextEnvironment)) throw fail(400, "حالت درگاه معتبر نیست.");
   if (config.IS_STAGING && nextEnvironment !== "SANDBOX") throw fail(403, "محیط Staging فقط مجاز به استفاده از Sandbox است.");
-  if (nextEnvironment === "PRODUCTION" && !(config.NODE_ENV === "production" && config.ZARINPAL_LIVE_PAYMENTS_ALLOWED) && input.environment !== undefined) {
-    throw fail(403, "سیاست سرور اجازه انتخاب Production را نداده است.");
-  }
 
   let encrypted = current?.merchantIdCiphertext ?? null;
   let legacyMerchant = current?.merchantId ?? null;
