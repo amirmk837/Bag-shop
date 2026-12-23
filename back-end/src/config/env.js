@@ -39,6 +39,16 @@ if (env.STAGING_ENVIRONMENT && env.NODE_ENV !== "production") {
   throw new Error("STAGING_ENVIRONMENT may be enabled only with NODE_ENV=production.");
 }
 
+if (env.STAGING_ENVIRONMENT) {
+  const databaseName = decodeURIComponent(new URL(env.DATABASE_URL).pathname.replace(/^\\//, ""));
+  if (databaseName === "persoona") {
+    throw new Error("Staging DATABASE_URL must not point to the Production persoona database.");
+  }
+  if (!env.PAYMENT_CALLBACK_URL) {
+    throw new Error("PAYMENT_CALLBACK_URL is required in Staging.");
+  }
+}
+
 const isProductionHost = (hostname) => {
   const normalized = hostname.toLowerCase().replace(/\.$/, "");
   return normalized === "persoona.ir" || normalized.endsWith(".persoona.ir");
