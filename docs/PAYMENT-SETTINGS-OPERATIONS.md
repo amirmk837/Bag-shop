@@ -30,3 +30,22 @@
 6. بعد از تأیید دستی تمام سناریوهای پرداخت، مجوز Production را جداگانه فعال کنید.
 
 مقادیر legacy در ستون `merchantId` تا زمان provision شدن کلید حفظ می‌شوند؛ پس از ثبت کلید، اولین خواندن تنظیمات آن‌ها را با به‌روزرسانی شرطی و امن به AES-256-GCM منتقل و ستون plaintext را پاک می‌کند. snapshotهای قدیمی پرداخت نیز برای سازگاری حفظ می‌شوند؛ snapshot پرداخت‌های جدید رمزنگاری‌شده‌اند. Snapshotهای قدیمی شناسه پذیرنده دست‌نخورده و برای سازگاری خوانده می‌شوند؛ snapshot پرداخت‌های جدید در ستون رمزنگاری‌شده جداگانه ذخیره می‌شود.
+
+
+## استفاده از دامنه فعلی برای Staging
+برای جلوگیری از خرید دامنه جدید، محیط آزمایشی فقط روی دو hostname دقیق زیر مجاز است:
+- Frontend: `https://staging.persoona.ir`
+- Backend/API و Callback: `https://staging-api.persoona.ir`
+
+این مجوز به معنی اجازه استفاده از هر زیردامنه‌ای از `persoona.ir` نیست. اعتبارسنجی برنامه و Preflight فقط همین دو hostname را برای نقش مشخص‌شده می‌پذیرند.
+
+الزامات جداسازی:
+- Staging باید checkout، پوشه استقرار، سرویس systemd، پورت Node، فایل `.env` و پوشه ذخیره‌سازی خصوصی مستقل داشته باشد؛ از مسیر برنامه Production یا `public/uploads` آن استفاده نکند.
+- دیتابیس و role مستقل PostgreSQL بسازید؛ نام دیتابیس Staging را `persoona_staging` بگذارید و هرگز از `persoona` استفاده نکنید.
+- `JWT_SECRET` و `PAYMENT_SETTINGS_ENCRYPTION_KEY` باید مستقل و تصادفی باشند؛ کلید Staging را از Production کپی نکنید.
+- کوکی `auth_token` عمداً بدون ویژگی `Domain` تنظیم می‌شود تا فقط میزبان API آن را دریافت کند. این ویژگی را به `.persoona.ir` تغییر ندهید.
+- CORS و CSRF فقط باید `https://staging.persoona.ir` را بپذیرند.
+- در Staging مقدارهای `STAGING_ENVIRONMENT=true`، `ZARINPAL_SANDBOX=true` و `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false` باشند.
+- `FRONTEND_URL=https://staging.persoona.ir`، `FRONTEND_ORIGINS=https://staging.persoona.ir` و `PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback` باشند.
+- در Build آزمایشی فرانت‌اند، `VITE_API_URL=https://staging-api.persoona.ir/api` تنظیم شود.
+- قبل از اجرای Migration، نام دیتابیس و مسیر ذخیره‌سازی را دوباره بررسی و از دیتابیس آزمایشی Backup تهیه کنید.
