@@ -40,7 +40,7 @@ if (env.STAGING_ENVIRONMENT && env.NODE_ENV !== "production") {
 }
 
 if (env.STAGING_ENVIRONMENT) {
-  const databaseName = decodeURIComponent(new URL(env.DATABASE_URL).pathname.replace(/^\\//, ""));
+  const databaseName = decodeURIComponent(new URL(env.DATABASE_URL).pathname.slice(1));
   if (databaseName === "persoona") {
     throw new Error("Staging DATABASE_URL must not point to the Production persoona database.");
   }
