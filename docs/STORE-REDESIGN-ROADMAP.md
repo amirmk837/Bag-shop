@@ -482,13 +482,13 @@
 - Added a required, validated `FRONTEND_URL` for Staging, constrained to one of the configured `FRONTEND_ORIGINS`. Payment callback redirects now consume this validated configuration rather than reading an unchecked process environment variable.
 - Added subprocess-based configuration tests covering ordinary Production sandbox denial, explicit Staging sandbox enablement, invalid Staging NODE_ENV, Production callback/frontend origin rejection, and redirect allowlist enforcement.
 - Updated `back-end/.env.example` and `docs/STAGING-DEPLOYMENT.md`. Staging must use a separate registrable domain (not a `*.persoona.ir` subdomain), separate database role/database, and separate private file storage.
-- The initial implementation and environment tests passed CI run [51332587928](https://github.com/amirmk837/Bag-shop/actions/runs/51332587928) on `2e284f1c7326b2ad420267cce498fb3942b49db2`: frontend, backend, and browser-smoke all succeeded; backend unit tests 127/127, PostgreSQL integration suites 8/8, Playwright 4/4. Follow-up guards for the known Production database name and mandatory Staging callback were added afterward; final-head CI is pending.
+- The initial implementation passed CI run [51332587928](https://github.com/amirmk837/Bag-shop/actions/runs/51332587928) on `2e284f1c7326b2ad420267cce498fb3942b49db2`: frontend, backend, and browser-smoke succeeded; backend unit tests 127/127, PostgreSQL integration suites 8/8, Playwright 4/4.
 - No credentials were added, no live gateway request was made, and no merge, deployment, or Production migration occurred.
 
 
 ### Final Staging fail-closed configuration guard — 2026-12-23
 - Staging now rejects the known Production PostgreSQL database name `persoona`, preventing an accidental `STAGING_ENVIRONMENT=true` configuration from booting against the production database name.
 - Staging startup now requires an explicit `PAYMENT_CALLBACK_URL` in addition to the previously required validated `FRONTEND_URL`; callback URLs must be HTTPS and must not target `persoona.ir` or any of its subdomains.
-- Added subprocess tests for both guards. The new final-head CI run is pending and must pass before these last changes are considered validated.
+- Added subprocess tests for both guards. Final-head CI run [51333208476](https://github.com/amirmk837/Bag-shop/actions/runs/51333208476) passed on `0524f0ab962492226294a148409a6e6f709393c8`: all three jobs succeeded; backend unit tests 129/129, PostgreSQL integration suites 8/8, Playwright 4/4; Prisma validation/generation, disposable migrations, backend syntax, frontend lint/build and production dependency audit passed.
 - The CI workflow now also runs on pushes to `feature/persoona-completion-pass`, so branch-head validation is visible independently of the PR event.
 - No Production database, credential, gateway or server was accessed; no deployment, merge or Production migration occurred.
