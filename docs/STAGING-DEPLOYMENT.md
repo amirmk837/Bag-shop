@@ -32,12 +32,13 @@
 
 ```dotenv
 NODE_ENV=production
+STAGING_ENVIRONMENT=true
 PORT=5100
 FRONTEND_ORIGINS=https://staging.persoona.ir
 TRUST_PROXY=true
 DATABASE_URL=postgresql://persoona_staging_app:REPLACE_WITH_STAGING_ONLY_PASSWORD@127.0.0.1:5432/persoona_staging
 PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback
-ZARINPAL_SANDBOX=false
+ZARINPAL_SANDBOX=true
 JWT_SECRET=REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
 ```
 
@@ -57,7 +58,7 @@ Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api
 
 ## بررسی خودکار آدرس‌های Staging
 
-Workflow دستی `.github/workflows/staging-preflight.yml` فقط دو origin را بررسی می‌کند:
+Workflow دستی `.github/workflows/staging-preflight.yml` فقط دو origin را بررسی می‌کند (redirect را دنبال نمی‌کند تا ناخواسته مقصد دیگری از جمله Production را probe نکند):
 - Frontend باید HTTPS و پاسخ HTML با HTTP 200 بدهد.
 - Backend باید marker ریشه برنامه و پاسخ JSON از `/api/products` با HTTP 200 بدهد.
 - originهای `persoona.ir` و تمام زیردامنه‌های آن عمداً رد می‌شوند؛ دو origin باید متفاوت باشند.
