@@ -7,7 +7,7 @@
 - شاخه بسته اصلاحات فعلی: `feature/persoona-completion-pass`
 - شاخه مقصد PR: `feature/store-redesign` (PR #22؛ باز و Draft، ادغام‌نشده)
 - آخرین به‌روزرسانی: 2026-12-23
-- وضعیت کلی: **کد و تست خودکار در شاخه تکمیل تأیید شده‌اند؛ آخرین head برابر `467426b2722a0137f1f49a531190eb1e8e88153d` است و CI کامل آن موفق شده است (Backend: 131/131 تست واحد و 8/8 مجموعه PostgreSQL integration؛ Playwright: 4/4؛ frontend lint/build، Prisma validation/generation، migration روی دیتابیس موقت، syntax و audit وابستگی‌های Production با صفر یافته). پذیرش Staging، آزمون Sandbox، Backup/Restore و Lighthouse واقعی هنوز انجام نشده و موارد وابسته به محیط [~] یا [!] باقی می‌مانند. هیچ Production migration/deploy یا Merge انجام نشده است.**n `50946527419` روی head `8e3b8dcdf30b807b39785a1e014a8349a80c934f`؛ backend/frontend، lint، build، Prisma validation، ۱۰۴ تست بک‌اند و audit وابستگی‌های Production با صفر یافته). وضعیت [~] هر مورد تا تکمیل تست دستی و معیار پذیرش آن حفظ می‌شود. هیچ migration یا deploy تولید اجرا نشده است.**
+- وضعیت کلی: **کد و تست خودکار در شاخه تکمیل تأیید شده‌اند؛ آخرین head برابر `ca9cb99d99b9b27cdc4f373bed9ca0e690d838cf` است و CI کامل آن موفق شده است (Backend: 137/137 تست واحد و 8/8 مجموعه PostgreSQL integration؛ Playwright: 4/4؛ frontend lint/build، Prisma validation/generation، migration روی دیتابیس موقت، syntax و audit وابستگی‌های Production با صفر یافته). پذیرش Staging، آزمون Sandbox، Backup/Restore و Lighthouse واقعی هنوز انجام نشده و موارد وابسته به محیط [~] یا [!] باقی می‌مانند. هیچ Production migration/deploy یا Merge انجام نشده است.**
 - اصل تغییرات دیتابیس: فقط migration افزایشی؛ ممنوعیت `migrate reset` و `db push`.
 - اصل تحویل: کد، migration، تست خودکار، تست دستی و بررسی امنیتی باید همگی مشخص باشند.
 
