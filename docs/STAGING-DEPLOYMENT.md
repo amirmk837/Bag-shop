@@ -1,0 +1,85 @@
+# راه‌اندازی و پذیرش محیط Staging پرسونـا
+
+این راهنما برای ایجاد یک محیط آزمایشی مستقل روی VPS فعلی یا میزبان جداگانه است. Staging نباید از دیتابیس، فایل‌های خصوصی، کلیدهای رمزنگاری، نشست‌ها یا درگاه Production استفاده کند.
+
+## معماری پیشنهادی
+
+| جزء | Production | Staging |
+|---|---|---|
+| Frontend | `https://persoona.ir` | زیردامنه مستقل مانند `https://staging.persoona.ir` |
+| Backend | API فعلی Production | API مستقل مانند `https://staging-api.persoona.ir` |
+| PostgreSQL | دیتابیس Production | دیتابیس و role مستقل، مثلاً `persoona_staging` |
+| فایل‌های خصوصی | مسیر فعلی Production | مسیر جداگانه مانند `/var/lib/persoona-staging/private` |
+| پرداخت | تنظیمات واقعی Production | فقط زرین‌پال Sandbox |
+| سرویس‌های جانبی | سرویس‌های اصلی | Sandbox یا غیرفعال/محدود به مقصد آزمایشی |
+
+نام‌های بالا نمونه‌اند؛ پیش از ساخت DNS یا Nginx باید موجود بودن و وضعیت واقعی میزبان بررسی شود. اجرای Staging روی همان VPS فقط با جداسازی process، user، مسیر فایل، پورت داخلی، تنظیمات Nginx و دیتابیس قابل قبول است.
+
+## اصول جداسازی غیرقابل‌چشم‌پوشی
+
+1. دیتابیس Staging را با role جداگانه بسازید؛ role برنامه Staging نباید روی دیتابیس Production مجوز داشته باشد.
+2. از Production dump حاوی اطلاعات مشتری برای Staging استفاده نکنید. داده‌ها باید مصنوعی و آزمایشی باشند.
+3. فایل‌های آپلود و رسیدهای بانکی Staging در مسیر خصوصی مجزا ذخیره شوند؛ هیچ symlink یا mount مشترک با Production نسازید.
+4. `JWT_SECRET` و تمام credentialها برای Staging مستقل و تصادفی باشند.
+5. `NODE_ENV=production` برای اجرای پایدار Staging قابل استفاده است، اما `ZARINPAL_SANDBOX=true` باید تنظیم شود؛ در کد فعلی فعال‌کردن Sandbox با `NODE_ENV=production` عمداً رد می‌شود. بنابراین سرویس Staging را با `NODE_ENV=staging` اجرا نکنید چون enum فعلی آن را نمی‌پذیرد. برای رفع این تعارض باید پیش از راه‌اندازی در یک تغییر کد جداگانه، محیط `staging` به schema تنظیمات اضافه و سیاست Sandbox صریحاً تعریف شود؛ تا آن زمان از اجرای درگاه Sandbox در این سرویس خودداری کنید.
+6. در حال حاضر با توجه به اعتبارسنجی محیط، `ZARINPAL_SANDBOX=true` فقط در `NODE_ENV=development` یا `test` پذیرفته می‌شود. این محدودیت را دور نزنید و هیچ‌گاه مقدار Sandbox را در Production فعال نکنید.
+7. Callback فقط به دامنه HTTPS Staging اشاره کند. ایمیل، پیامک و وب‌هوک واقعی باید غیرفعال یا به مقصد آزمایشی هدایت شوند.
+8. قبل از هر migration روی Staging، backup همان دیتابیس تهیه و بازیابی آن آزمایش شود. هرگز `migrate reset` یا `db push` اجرا نشود.
+
+## پیکربندی برنامه
+
+نمونه مقادیر غیرمحرمانه برای Backend Staging (مقادیر نهایی باید با دامنه و پورت واقعی هماهنگ شوند):
+
+```dotenv
+NODE_ENV=production
+PORT=5100
+FRONTEND_ORIGINS=https://staging.persoona.ir
+TRUST_PROXY=true
+DATABASE_URL=postgresql://persoona_staging_app:REPLACE_WITH_STAGING_ONLY_PASSWORD@127.0.0.1:5432/persoona_staging
+PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback
+ZARINPAL_SANDBOX=false
+JWT_SECRET=REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
+```
+
+این نمونه عمداً Sandbox را خاموش نگه می‌دارد. در کد فعلی فعال‌سازی Sandbox در حالت production ممنوع است؛ بنابراین تا زمان اصلاح و تست سیاست محیط، تست پرداخت Sandbox را انجام ندهید. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
+
+Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api` build شود. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
+
+## پیش‌نیازهای Nginx و سرویس
+
+- برای frontend و backend دو server block مجزا و TLS معتبر تنظیم شود.
+- Backend فقط روی loopback گوش دهد؛ پورت داخلی آن از اینترنت عمومی باز نشود.
+- مسیر خصوصی رسیدها خارج از document root باشد و permission پوشه/فایل مطابق کنترل‌های برنامه محدود شود.
+- سرویس systemd با کاربر غیر root و EnvironmentFile خارج از مخزن اجرا شود.
+- محدودیت دسترسی شبکه دیتابیس فقط به loopback یا شبکه خصوصی موردنیاز باشد.
+- قبل از هر تغییر Nginx، `nginx -t` و پس از آن reload کنترل‌شده اجرا شود.
+- هیچ‌یک از دستورات این راهنما به معنی مجوز تغییر Production نیست.
+
+## بررسی خودکار آدرس‌های Staging
+
+Workflow دستی `.github/workflows/staging-preflight.yml` فقط دو origin را بررسی می‌کند:
+- Frontend باید HTTPS و پاسخ HTML با HTTP 200 بدهد.
+- Backend باید marker ریشه برنامه و پاسخ JSON از `/api/products` با HTTP 200 بدهد.
+- originهای `persoona.ir` و تمام زیردامنه‌های آن عمداً رد می‌شوند؛ دو origin باید متفاوت باشند.
+- این workflow فقط درخواست GET عمومی ارسال می‌کند و SSH، دیتابیس، Migration، پرداخت یا Deployment انجام نمی‌دهد.
+
+پس از آماده‌شدن DNS، TLS و دو سرویس Staging، از GitHub Actions، workflow با نام **Staging preflight** را دستی اجرا و دو origin آزمایشی را وارد کنید. اجرای موفق فقط دسترس‌پذیری پایه را اثبات می‌کند، نه قبولی خرید یا پرداخت.
+
+## پذیرش دستی پس از آماده‌شدن Staging
+
+1. نسخه و commit دقیق برنامه و وضعیت migration ثبت شود.
+2. backup و restore دیتابیس آزمایشی بررسی شود.
+3. حساب‌های مصنوعی USER، ADMIN و ADMIN_STAFF با مجوزهای متفاوت ساخته شوند.
+4. جریان خرید، رزرو/آزادسازی موجودی، لغو/بازیابی سفارش و رقابت هم‌زمان بررسی شود.
+5. آپلود رسید واقعی آزمایشی، MIME جعلی، اندازه بیش از حد، دسترسی مالک، کاربر دیگر و مجوز مدیر بررسی شود.
+6. درگاه Sandbox فقط پس از اصلاح و تأیید سیاست محیط اجرا شود؛ Callback تکراری، نامعتبر و شناسه پیگیری تکراری بررسی شوند.
+7. Chrome دسکتاپ و موبایل، Console، Network، RTL و Lighthouse بررسی شوند.
+8. همه شواهد در `docs/STAGING-RELEASE-GATE.md` ثبت شوند.
+
+## ممنوعیت‌ها
+
+- اتصال Staging به دیتابیس یا فضای فایل Production.
+- استفاده از اطلاعات واقعی مشتری یا رسید واقعی.
+- فعال‌کردن درگاه واقعی، ارسال پیام واقعی یا تست پرداخت واقعی.
+- اجرای migration روی Production.
+- Merge یا Deploy صرفاً به دلیل موفقیت Preflight یا CI.
