@@ -121,3 +121,21 @@ test("Staging rejects a Production frontend redirect host", () => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Staging FRONTEND_ORIGINS must not include the Production/);
 });
+
+test("Staging rejects the known Production database name", () => {
+  const result = loadConfig({
+    STAGING_ENVIRONMENT: "true",
+    DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/persoona",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Staging DATABASE_URL must not point to the Production persoona database/);
+});
+
+test("Staging requires a payment callback origin", () => {
+  const result = loadConfig({
+    STAGING_ENVIRONMENT: "true",
+    PAYMENT_CALLBACK_URL: "",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /PAYMENT_CALLBACK_URL is required in Staging/);
+});
