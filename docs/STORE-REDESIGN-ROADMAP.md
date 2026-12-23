@@ -7,7 +7,7 @@
 - شاخه بسته اصلاحات فعلی: `feature/persoona-completion-pass`
 - شاخه مقصد PR: `feature/store-redesign` (PR #22؛ باز و Draft، ادغام‌نشده)
 - آخرین به‌روزرسانی: 2026-12-23
-- وضعیت کلی: **آخرین head کد `1dded392acd835b0690800a53984fe8d03eafbf7` است؛ CI push شماره `51339571921` و CI مربوط به PR نیز هر سه job را با موفقیت گذرانده‌اند. اعتبارسنجی شامل تست رمزنگاری تنظیمات پرداخت، RBAC، PostgreSQL integration، Prisma validation/generation، migration روی دیتابیس موقت، backend syntax، frontend lint/build، Playwright 4/4 و dependency audit است. مدیریت تنظیمات زرین‌پال در پنل پیاده‌سازی شده؛ پذیرش واقعی Staging، آزمون Sandbox، Backup/Restore و Lighthouse هنوز انجام نشده‌اند. هیچ Production migration/deploy یا Merge انجام نشده است.**
+- وضعیت کلی: **آخرین head کد `97010dd6f3bb4de2725c113b79c3418a53d8521a` است؛ push CI شماره `51340376842` و PR CI شماره `51340390402` هر سه job را با موفقیت گذرانده‌اند. تست‌های رمزنگاری، RBAC و PostgreSQL integration برای ذخیره/نمایش/افشای ممیزی‌شده/حذف تنظیمات و قفل فعال‌سازی Production نیز PASS شده‌اند؛ Prisma validation/generation، migration روی دیتابیس موقت، backend syntax، frontend lint/build، Playwright 4/4 و dependency audit موفق‌اند. پذیرش واقعی Staging، آزمون Sandbox، Backup/Restore و Lighthouse هنوز انجام نشده‌اند. هیچ Production migration/deploy یا Merge انجام نشده است.**
 - اصل تغییرات دیتابیس: فقط migration افزایشی؛ ممنوعیت `migrate reset` و `db push`.
 - اصل تحویل: کد، migration، تست خودکار، تست دستی و بررسی امنیتی باید همگی مشخص باشند.
 
@@ -524,3 +524,10 @@
 - [ ] اجرای دستی Sandbox واقعی، بررسی Callback و آزمون سناریوهای پرداخت روی Staging.
 - [ ] تعیین وضعیت تأیید IP فقط با سند/پاسخ قابل‌راستی‌آزمایی زرین‌پال؛ هیچ UUID صرفاً بر اساس قالب آن به‌عنوان IP ticket یا Merchant ID قطعی ثبت نمی‌شود.
 - این پیاده‌سازی فیلدهای دلخواه پروتکل را از پنل نمی‌پذیرد؛ قرارداد ثابت درخواست/Verify سمت سرور حفظ شده است.
+
+
+### Regression CI for server-side Production payment gate
+- Integration test now proves that an administrator can save Production Merchant ID/Callback configuration while the live-payment gate is false, but cannot enable payment until the server-side `ZARINPAL_LIVE_PAYMENTS_ALLOWED` gate is explicitly provisioned.
+- Disposable PostgreSQL test confirms the resulting state is `BLOCKED_BY_SERVER_POLICY`, the setting remains disabled, and the failed enable attempt does not create an audit event.
+- Final code head `97010dd6f3bb4de2725c113b79c3418a53d8521a`: push CI [51340376842](https://github.com/amirmk837/Bag-shop/actions/runs/51340376842) and PR CI [51340390402](https://github.com/amirmk837/Bag-shop/actions/runs/51340390402) passed all three jobs.
+- The admin staff permission editor now also labels `MANAGE_PAYMENT_SETTINGS` in Persian; this is included in the validated frontend build.
