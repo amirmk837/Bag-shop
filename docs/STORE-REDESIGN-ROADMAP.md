@@ -501,3 +501,10 @@
 - CIهای push و PR برای همین head هر دو موفق شدند: [51334338504](https://github.com/amirmk837/Bag-shop/actions/runs/51334338504) و [51334331268](https://github.com/amirmk837/Bag-shop/actions/runs/51334331268). Backend: 131/131 unit tests و 8/8 PostgreSQL integration suites؛ Playwright/Chromium: 4/4؛ Frontend lint/build، Prisma validation/generation، migrations روی دیتابیس موقت، backend syntax و production dependency audit با صفر یافته.
 - این CI از PostgreSQL موقت و verifier آزمایشی استفاده می‌کند. خطاهای serialization مشاهده‌شده در لاگ، توسط سناریوهای رقابت و retry کنترل‌شده پوشش داده شده‌اند و تمام تست‌ها موفق شده‌اند.
 - DNS/TLS، جداسازی زیرساخت، Sandbox واقعی، آپلود مرورگری روی Staging، بازیابی Backup و Lighthouse هنوز شواهد عملی ندارند؛ تا انجام آن‌ها وضعیت انتشار کامل نیست.
+
+
+### Staging preflight validator extraction and regression coverage — 2026-12-23
+- منطق بررسی originها از YAML workflow به ماژول مستقل `.github/scripts/staging-preflight.mjs` منتقل شد تا همان کد در Workflow و تست‌های خودکار استفاده شود.
+- تست‌ها HTTPS-only، رد credentials/path/query/fragment، منع دامنه Production و زیردامنه با trailing dot، منع localhost و IPv4/IPv6 loopback، رد origin یکسان پس از canonicalization و پذیرش origin مستقل را پوشش می‌دهند.
+- CI نهایی روی head `7a659b2b75517fd0beebefcc32942eb08f99216d` موفق شد: [51335276542](https://github.com/amirmk837/Bag-shop/actions/runs/51335276542). Backend: 137/137 unit tests و 8/8 PostgreSQL integration؛ Playwright: 4/4؛ frontend lint/build و production dependency audit با صفر یافته؛ Prisma validation/generation، disposable migrations و syntax نیز موفق شدند.
+- این تغییر فقط preflight عمومی و read-only را امن‌تر و قابل‌آزمون‌تر می‌کند؛ هیچ endpoint واقعی Staging هنوز ارائه یا probe نشده است.
