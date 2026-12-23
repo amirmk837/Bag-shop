@@ -34,7 +34,7 @@ jobs:
           const parseOrigin = (value, label) => {
             let url;
             try { url = new URL(value); } catch { throw new Error(`${label} must be an absolute URL`); }
-            const host = url.hostname.toLowerCase();
+            const host = url.hostname.toLowerCase().replace(/\\.$/, "");
             if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
               throw new Error(`${label} must be a clean HTTPS origin without credentials, path, query or fragment`);
             }
