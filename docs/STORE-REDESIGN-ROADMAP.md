@@ -7,7 +7,7 @@
 - شاخه بسته اصلاحات فعلی: `feature/persoona-completion-pass`
 - شاخه مقصد PR: `feature/store-redesign` (PR #22؛ باز و Draft، ادغام‌نشده)
 - آخرین به‌روزرسانی: 2026-12-23
-- وضعیت کلی: **آخرین code-bearing head برابر `ca9cb99d99b9b27cdc4f373bed9ca0e690d838cf` است؛ پس از آن فقط مستندات اصلاح شده‌اند و آخرین head مستنداتی `f02a978d5a613440c3bf333a1e2c991188851540` نیز CI کامل push را با موفقیت گذرانده است. اعتبارسنجی کد: Backend 137/137 تست واحد و 8/8 مجموعه PostgreSQL integration؛ Playwright 4/4؛ frontend lint/build، Prisma validation/generation، migration روی دیتابیس موقت، syntax و audit وابستگی‌های Production با صفر یافته. پذیرش Staging، آزمون Sandbox، Backup/Restore و Lighthouse واقعی هنوز انجام نشده و موارد وابسته به محیط [~] یا [!] باقی می‌مانند. هیچ Production migration/deploy یا Merge انجام نشده است.**
+- وضعیت کلی: **آخرین head کد `1dded392acd835b0690800a53984fe8d03eafbf7` است؛ CI push شماره `51339571921` و CI مربوط به PR نیز هر سه job را با موفقیت گذرانده‌اند. اعتبارسنجی شامل تست رمزنگاری تنظیمات پرداخت، RBAC، PostgreSQL integration، Prisma validation/generation، migration روی دیتابیس موقت، backend syntax، frontend lint/build، Playwright 4/4 و dependency audit است. مدیریت تنظیمات زرین‌پال در پنل پیاده‌سازی شده؛ پذیرش واقعی Staging، آزمون Sandbox، Backup/Restore و Lighthouse هنوز انجام نشده‌اند. هیچ Production migration/deploy یا Merge انجام نشده است.**
 - اصل تغییرات دیتابیس: فقط migration افزایشی؛ ممنوعیت `migrate reset` و `db push`.
 - اصل تحویل: کد، migration، تست خودکار، تست دستی و بررسی امنیتی باید همگی مشخص باشند.
 
@@ -508,3 +508,19 @@
 - تست‌ها HTTPS-only، رد credentials/path/query/fragment، منع دامنه Production و زیردامنه با trailing dot، منع localhost و IPv4/IPv6 loopback، رد origin یکسان پس از canonicalization و پذیرش origin مستقل را پوشش می‌دهند.
 - CI نهایی روی head `7a659b2b75517fd0beebefcc32942eb08f99216d` موفق شد: [51335276542](https://github.com/amirmk837/Bag-shop/actions/runs/51335276542). Backend: 137/137 unit tests و 8/8 PostgreSQL integration؛ Playwright: 4/4؛ frontend lint/build و production dependency audit با صفر یافته؛ Prisma validation/generation، disposable migrations و syntax نیز موفق شدند.
 - این تغییر فقط preflight عمومی و read-only را امن‌تر و قابل‌آزمون‌تر می‌کند؛ هیچ endpoint واقعی Staging هنوز ارائه یا probe نشده است.
+
+
+### مدیریت امن تنظیمات درگاه پرداخت — 2026-12-23
+- [x] پنل ادمین برای مشاهده ماسک‌شده، ویرایش، فعال/غیرفعال‌سازی، انتخاب Sandbox/Production و Callback زرین‌پال.
+- [x] نمایش مقدار کامل Merchant ID فقط از endpoint مجزا، با مجوز `MANAGE_PAYMENT_SETTINGS`، rate limit و Audit؛ API معمولی مقدار کامل را برنمی‌گرداند.
+- [x] رمزنگاری AES-256-GCM برای Merchant IDهای جدید با کلید مستقل سرور `PAYMENT_SETTINGS_ENCRYPTION_KEY`.
+- [x] حذف مستقل Merchant ID و Callback با تأیید صریح؛ تغییر تنظیمات اتصال درگاه را غیرفعال می‌کند.
+- [x] Snapshot محیط درگاه برای هر پرداخت جدید؛ Callback تراکنش قدیمی از محیط زمان شروع پرداخت استفاده می‌کند.
+- [x] سیاست default-deny برای پرداخت Production از طریق `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`؛ پنل نمی‌تواند این محدودیت یا کلید رمزنگاری را تغییر دهد.
+- [x] حفظ ستون legacy و Merchant ID snapshotهای قبلی؛ Migration افزایشی `20261223120000_secure_admin_payment_settings`.
+- [x] تست واحد رمزنگاری، RBAC و PostgreSQL integration برای ذخیره، نمایش ماسک‌شده، افشای ممیزی‌شده، فعال‌سازی، حذف و رد فیلدهای ناشناخته.
+- [x] CI نهایی روی head `1dded392acd835b0690800a53984fe8d03eafbf7` موفق: backend، frontend و browser-smoke همگی PASS.
+- [ ] provision کردن کلید رمزنگاری در Secret Store محیط Staging و اجرای Migration فقط روی Staging.
+- [ ] اجرای دستی Sandbox واقعی، بررسی Callback و آزمون سناریوهای پرداخت روی Staging.
+- [ ] تعیین وضعیت تأیید IP فقط با سند/پاسخ قابل‌راستی‌آزمایی زرین‌پال؛ هیچ UUID صرفاً بر اساس قالب آن به‌عنوان IP ticket یا Merchant ID قطعی ثبت نمی‌شود.
+- این پیاده‌سازی فیلدهای دلخواه پروتکل را از پنل نمی‌پذیرد؛ قرارداد ثابت درخواست/Verify سمت سرور حفظ شده است.

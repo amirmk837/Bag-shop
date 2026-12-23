@@ -152,3 +152,18 @@
 - [x] رد localhost، IPv4 loopback، IPv6 loopback و unspecified IPv4؛ الزام Frontend و Backend origin متمایز پس از canonicalization.
 - [x] CI run [51335276542](https://github.com/amirmk837/Bag-shop/actions/runs/51335276542) موفق: 137/137 unit tests، 8/8 PostgreSQL integration suites و Playwright 4/4.
 - [ ] اجرای Preflight با آدرس‌های واقعی Staging؛ تا زمان ایجاد DNS و TLS این مورد BLOCKED است.
+
+
+### ST-27 — مدیریت امن تنظیمات زرین‌پال
+- [x] API مدیریتی فقط با `MANAGE_PAYMENT_SETTINGS` در دسترس است؛ مشتری و کارمند فاقد مجوز باید رد شوند.
+- [x] Merchant ID در پاسخ معمولی فقط ماسک‌شده است؛ نمایش کامل از endpoint مجزا، rate-limited و audit‌شده انجام می‌شود.
+- [x] Merchant IDهای جدید با AES-256-GCM و کلید ۳۲ بایتی مستقل سرور رمزنگاری می‌شوند؛ کلید در UI/API قابل مشاهده یا تغییر نیست.
+- [x] حذف Merchant ID نیازمند عبارت تأیید صریح است؛ حذف یا تغییر تنظیمات اتصال درگاه را غیرفعال می‌کند.
+- [x] Callback با HTTPS و مسیر ثابت `/api/payments/callback` اعتبارسنجی می‌شود؛ Sandbox/Production روی تراکنش جدید snapshot می‌شود.
+- [x] Production به‌صورت پیش‌فرض توسط `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false` مسدود است و Staging فقط Sandbox را می‌پذیرد.
+- [x] CI run [51339571921](https://github.com/amirmk837/Bag-shop/actions/runs/51339571921) و PR CI برای head `1dded392acd835b0690800a53984fe8d03eafbf7` موفق شدند؛ Prisma، migration موقت، unit، PostgreSQL integration، lint/build و Playwright همگی PASS.
+- [ ] کلید رمزنگاری در Secret Store محیط Staging ثبت و بازیابی/backup امن آن مستند شود.
+- [ ] Migration فقط روی Staging اجرا شود؛ مقدارهای legacy و تراکنش‌های قبلی پس از migration بررسی شوند.
+- [ ] آزمون Sandbox واقعی شامل Request، Redirect، Callback و Verify انجام شود؛ این مورد در CI شبیه‌سازی نشده است.
+- [ ] IP عمومی و وضعیت تأیید IP فقط پس از دریافت منبع قابل‌اعتبارسنجی ثبت شوند؛ ذخیره یک UUID به‌تنهایی اثبات تأیید نیست.
+- [ ] Production gate فقط پس از پذیرش Staging و تأیید صریح مالک، خارج از پنل و در Secret Store سرور تغییر کند.
