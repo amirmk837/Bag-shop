@@ -105,11 +105,9 @@ test("bank-transfer receipt HTTP endpoint enforces authentication and customer o
     const customerAdminResponse = await fetch(adminEndpoint, { headers: { Cookie: `auth_token=${encodeURIComponent(ownerToken)}` } });
     assert.equal(customerAdminResponse.status, 403, "Customers must not access the administrative receipt endpoint.");
 
-    const restrictedAdmin = { id: restrictedAdminId, username: `ci-receipt-no-permission-${suffix}`, role: "ADMIN_STAFF", tokenVersion: 0 };
     const restrictedAdminResponse = await fetch(adminEndpoint, { headers: { Cookie: `auth_token=${encodeURIComponent(createAuthToken(restrictedAdmin))}` } });
     assert.equal(restrictedAdminResponse.status, 403, "Staff without RECONCILE_PAYMENTS must not access receipt files.");
 
-    const permittedAdmin = { id: permittedAdminId, username: `ci-receipt-permitted-${suffix}`, role: "ADMIN_STAFF", tokenVersion: 0 };
     const permittedAdminResponse = await fetch(adminEndpoint, { headers: { Cookie: `auth_token=${encodeURIComponent(createAuthToken(permittedAdmin))}` } });
     assert.equal(permittedAdminResponse.status, 200, "Staff with RECONCILE_PAYMENTS must be able to review receipt files.");
     assert.deepEqual(Buffer.from(await permittedAdminResponse.arrayBuffer()), receiptBytes);
