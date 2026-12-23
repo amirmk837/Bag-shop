@@ -6,8 +6,8 @@
 - شاخه شروع: `feature/store-redesign`
 - شاخه بسته اصلاحات فعلی: `feature/persoona-completion-pass`
 - شاخه مقصد PR: `feature/store-redesign` (PR #22؛ باز و Draft، ادغام‌نشده)
-- آخرین به‌روزرسانی: 2026-12-22
-- وضعیت کلی: **پیاده‌سازی بخش عمده بک‌لاگ ۳۶‌موردی در شاخه تکمیل انجام شده است؛ CI آخرین commit کد موفق است (run `50946527419` روی head `8e3b8dcdf30b807b39785a1e014a8349a80c934f`؛ backend/frontend، lint، build، Prisma validation، ۱۰۴ تست بک‌اند و audit وابستگی‌های Production با صفر یافته). وضعیت [~] هر مورد تا تکمیل تست دستی و معیار پذیرش آن حفظ می‌شود. هیچ migration یا deploy تولید اجرا نشده است.**
+- آخرین به‌روزرسانی: 2026-12-23
+- وضعیت کلی: **کد و تست خودکار در شاخه تکمیل تأیید شده‌اند؛ آخرین head برابر `467426b2722a0137f1f49a531190eb1e8e88153d` است و CI کامل آن موفق شده است (Backend: 131/131 تست واحد و 8/8 مجموعه PostgreSQL integration؛ Playwright: 4/4؛ frontend lint/build، Prisma validation/generation، migration روی دیتابیس موقت، syntax و audit وابستگی‌های Production با صفر یافته). پذیرش Staging، آزمون Sandbox، Backup/Restore و Lighthouse واقعی هنوز انجام نشده و موارد وابسته به محیط [~] یا [!] باقی می‌مانند. هیچ Production migration/deploy یا Merge انجام نشده است.**n `50946527419` روی head `8e3b8dcdf30b807b39785a1e014a8349a80c934f`؛ backend/frontend، lint، build، Prisma validation، ۱۰۴ تست بک‌اند و audit وابستگی‌های Production با صفر یافته). وضعیت [~] هر مورد تا تکمیل تست دستی و معیار پذیرش آن حفظ می‌شود. هیچ migration یا deploy تولید اجرا نشده است.**
 - اصل تغییرات دیتابیس: فقط migration افزایشی؛ ممنوعیت `migrate reset` و `db push`.
 - اصل تحویل: کد، migration، تست خودکار، تست دستی و بررسی امنیتی باید همگی مشخص باشند.
 
@@ -492,3 +492,12 @@
 - Added subprocess tests for both guards. Final-head CI run [51333208476](https://github.com/amirmk837/Bag-shop/actions/runs/51333208476) passed on `0524f0ab962492226294a148409a6e6f709393c8`: all three jobs succeeded; backend unit tests 129/129, PostgreSQL integration suites 8/8, Playwright 4/4; Prisma validation/generation, disposable migrations, backend syntax, frontend lint/build and production dependency audit passed.
 - The CI workflow now also runs on pushes to `feature/persoona-completion-pass`, so branch-head validation is visible independently of the PR event.
 - No Production database, credential, gateway or server was accessed; no deployment, merge or Production migration occurred.
+
+
+### آخرین اصلاح Staging preflight و تأیید CI — 2026-12-23
+- نرمال‌سازی hostname در `.github/workflows/staging-preflight.yml` اصلاح شد تا یک نقطهٔ انتهایی معتبر DNS قبل از مقایسه حذف شود؛ بنابراین دامنه‌های معادل `persoona.ir.` و زیردامنه‌های آن از کنترل منع Production عبور نمی‌کنند.
+- دو تست subprocess به `back-end/tests/environment-config.test.js` اضافه شد تا callback و frontend origin متعلق به دامنه Production با نقطهٔ انتهایی نیز در Staging رد شوند.
+- آخرین head شاخه: `467426b2722a0137f1f49a531190eb1e8e88153d`.
+- CIهای push و PR برای همین head هر دو موفق شدند: [51334338504](https://github.com/amirmk837/Bag-shop/actions/runs/51334338504) و [51334331268](https://github.com/amirmk837/Bag-shop/actions/runs/51334331268). Backend: 131/131 unit tests و 8/8 PostgreSQL integration suites؛ Playwright/Chromium: 4/4؛ Frontend lint/build، Prisma validation/generation، migrations روی دیتابیس موقت، backend syntax و production dependency audit با صفر یافته.
+- این CI از PostgreSQL موقت و verifier آزمایشی استفاده می‌کند. خطاهای serialization مشاهده‌شده در لاگ، توسط سناریوهای رقابت و retry کنترل‌شده پوشش داده شده‌اند و تمام تست‌ها موفق شده‌اند.
+- DNS/TLS، جداسازی زیرساخت، Sandbox واقعی، آپلود مرورگری روی Staging، بازیابی Backup و Lighthouse هنوز شواهد عملی ندارند؛ تا انجام آن‌ها وضعیت انتشار کامل نیست.
