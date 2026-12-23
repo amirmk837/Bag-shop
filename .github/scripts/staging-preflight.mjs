@@ -1,7 +1,15 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export function parseStagingOrigin(value, label = "origin") {
+const STAGING_FRONTEND_HOST = "staging.persoona.ir";
+const STAGING_BACKEND_HOST = "staging-api.persoona.ir";
+const normalizeHost = (hostname) => hostname.toLowerCase().replace(/\\.$/, "");
+const isPersoonaHost = (hostname) => {
+  const host = normalizeHost(hostname);
+  return host === "persoona.ir" || host.endsWith(".persoona.ir");
+};
+
+export function parseStagingOrigin(value, label = "origin", expectedPersoonaHost = null) {
   let url;
   try {
     url = new URL(value);
@@ -9,7 +17,7 @@ export function parseStagingOrigin(value, label = "origin") {
     throw new Error(`${label} must be an absolute URL`);
   }
 
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const host = normalizeHost(url.hostname);
   if (
     url.protocol !== "https:" ||
     url.username ||
@@ -21,8 +29,8 @@ export function parseStagingOrigin(value, label = "origin") {
     throw new Error(`${label} must be a clean HTTPS origin without credentials, path, query or fragment`);
   }
 
-  if (host === "persoona.ir" || host.endsWith(".persoona.ir")) {
-    throw new Error(`${label} resolves to the Production domain; refusing to probe it`);
+  if (isPersoonaHost(host) && host !== expectedPersoonaHost) {
+    throw new Error(`${label} is not an approved dedicated Persoona Staging host`);
   }
 
   if (
@@ -35,17 +43,28 @@ export function parseStagingOrigin(value, label = "origin") {
     throw new Error(`${label} must be a remotely reachable Staging HTTPS origin`);
   }
 
-  // Return a canonical origin so equivalent trailing-dot hostnames compare equally.
   url.hostname = host;
   return url.origin;
 }
 
 export function validateStagingOrigins(frontendValue, backendValue) {
-  const frontend = parseStagingOrigin(frontendValue, "frontend_url");
-  const backend = parseStagingOrigin(backendValue, "backend_url");
+  const frontend = parseStagingOrigin(frontendValue, "frontend_url", STAGING_FRONTEND_HOST);
+  const backend = parseStagingOrigin(backendValue, "backend_url", STAGING_BACKEND_HOST);
   if (frontend === backend) {
     throw new Error("Frontend and backend Staging origins must be separate");
   }
+
+  const frontendUrl = new URL(frontend);
+  const backendUrl = new URL(backend);
+  const usesPersoonaDomain = isPersoonaHost(frontendUrl.hostname) || isPersoonaHost(backendUrl.hostname);
+  if (
+    usesPersoonaDomain &&
+    (normalizeHost(frontendUrl.hostname) !== STAGING_FRONTEND_HOST ||
+      normalizeHost(backendUrl.hostname) !== STAGING_BACKEND_HOST)
+  ) {
+    throw new Error("Persoona Staging must use both dedicated hosts: staging.persoona.ir and staging-api.persoona.ir");
+  }
+
   return { frontend, backend };
 }
 
@@ -53,7 +72,7 @@ const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
 if (invokedPath === fileURLToPath(import.meta.url)) {
   try {
     validateStagingOrigins(process.env.FRONTEND_URL, process.env.BACKEND_URL);
-    console.log("Validated two distinct HTTPS origins; Production persoona.ir is explicitly blocked.");
+    console.log("Validated separate HTTPS Staging origins; only the two dedicated Persoona Staging hosts are permitted under persoona.ir.");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
