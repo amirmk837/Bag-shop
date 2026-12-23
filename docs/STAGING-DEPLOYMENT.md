@@ -6,8 +6,8 @@
 
 | جزء | Production | Staging |
 |---|---|---|
-| Frontend | `https://persoona.ir` | دامنه آزمایشی مستقل مانند `https://staging.persoona-staging.ir` |
-| Backend | API فعلی Production | API مستقل مانند `https://api.persoona-staging.ir` |
+| Frontend | `https://persoona.ir` | دامنه آزمایشی مستقل مانند `https://staging.persoona.ir` |
+| Backend | API فعلی Production | API مستقل مانند `https://staging-api.persoona.ir` |
 | PostgreSQL | دیتابیس Production | دیتابیس و role مستقل، مثلاً `persoona_staging` |
 | فایل‌های خصوصی | مسیر فعلی Production | مسیر جداگانه مانند `/var/lib/persoona-staging/private` |
 | پرداخت | تنظیمات واقعی Production | فقط زرین‌پال Sandbox |
@@ -33,19 +33,19 @@
 ```dotenv
 NODE_ENV=production
 STAGING_ENVIRONMENT=true
-PORT=5100
-FRONTEND_ORIGINS=https://staging.persoona-staging.ir
-FRONTEND_URL=https://staging.persoona-staging.ir
+PORT=5001
+FRONTEND_ORIGINS=https://staging.persoona.ir
+FRONTEND_URL=https://staging.persoona.ir
 TRUST_PROXY=true
 DATABASE_URL=postgresql://persoona_staging_app:REPLACE_WITH_STAGING_ONLY_PASSWORD@127.0.0.1:5432/persoona_staging
-PAYMENT_CALLBACK_URL=https://api.persoona-staging.ir/api/payments/callback
+PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback
 ZARINPAL_SANDBOX=true
 JWT_SECRET=REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
 ```
 
 این نمونه فقط برای سرویس Staging مستقل است. در Production واقعی، `STAGING_ENVIRONMENT` باید خاموش و `ZARINPAL_SANDBOX=false` باشد. قبل از استفاده، اطمینان حاصل کنید DNS، TLS، دیتابیس و فایل‌استوریج جداگانه‌اند. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
 
-Frontend Staging باید با `VITE_API_URL=https://api.persoona-staging.ir/api` build شود. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
+Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api` build شود. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
 
 ## پیش‌نیازهای Nginx و سرویس
 
