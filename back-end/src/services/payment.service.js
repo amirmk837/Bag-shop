@@ -1,5 +1,4 @@
 import prisma from "../config/prisma.js";
-import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { getRuntimePaymentSettings } from "./paymentSettings.service.js";

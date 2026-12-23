@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
+import { decryptPaymentSecret } from "../utils/paymentSettings.crypto.js";
 import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
@@ -38,6 +39,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       amountRial: true,
       refId: true,
       merchantIdSnapshot: true,
+      merchantIdSnapshotEncrypted: true,
       providerEnvironment: true,
       order: {
         select: {
@@ -66,7 +68,9 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
     throw fail(409, "وضعیت تراکنش یا سفارش برای تأیید پرداخت معتبر نیست؛ بررسی دستی لازم است.");
   }
 
-  const merchantId = payment.merchantIdSnapshot;
+  const merchantId = payment.merchantIdSnapshotEncrypted
+    ? decryptPaymentSecret(payment.merchantIdSnapshotEncrypted)
+    : payment.merchantIdSnapshot;
 
   if (typeof merchantId !== "string" || !merchantId.trim()) {
     console.error("PAYMENT MERCHANT SNAPSHOT MISSING:", {

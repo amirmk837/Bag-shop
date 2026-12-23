@@ -389,6 +389,7 @@ model Payment {
   updatedAt  DateTime  @updatedAt
 
   merchantIdSnapshot String?
+  merchantIdSnapshotEncrypted String? @db.Text
   providerEnvironment PaymentGatewayEnvironment?
   bankTransferSubmission BankTransferSubmission?
   bankTransferAccountId Int?

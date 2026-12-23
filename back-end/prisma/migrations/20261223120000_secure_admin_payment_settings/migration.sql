@@ -12,3 +12,6 @@ ALTER TABLE "PaymentSettings"
 
 ALTER TABLE "Payment"
   ADD COLUMN "providerEnvironment" "PaymentGatewayEnvironment";
+
+ALTER TABLE "Payment"
+  ADD COLUMN "merchantIdSnapshotEncrypted" TEXT;
