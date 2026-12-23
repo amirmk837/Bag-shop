@@ -184,11 +184,13 @@ export default function AdminPaymentSettings() {
 
           <div className="md:col-span-2">
             <label className={labelClass} htmlFor="callbackUrl">Callback URL</label>
-            <input id="callbackUrl" dir="ltr" type="url" required className={inputClass}
+            <input id="callbackUrl" dir="ltr" type="url" className={inputClass}
               placeholder="https://api.example.com/api/payments/callback"
               value={settings?.callbackUrl || ""}
               onChange={(e) => setSettings((v) => ({ ...v, callbackUrl: e.target.value, isEnabled: false }))} />
             <p className="mt-2 text-xs leading-6 text-zinc-400">مسیر ثابت پروتکل است؛ فقط origin دامنه قابل تنظیم است. مسیر باید دقیقاً /api/payments/callback باشد.</p>
+            <button type="button" onClick={() => setSettings((v) => ({ ...v, callbackUrl: "", isEnabled: false }))}
+              className="mt-2 rounded-md border border-red-500/40 px-3 py-1.5 text-xs text-red-300">حذف Callback</button>
           </div>
         </div>
 
@@ -209,6 +211,7 @@ export default function AdminPaymentSettings() {
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
       {message && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
 
+      <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-6 text-amber-200">وضعیت تأیید IP: از API فعلی و اطلاعات موجود قابل تأیید نیست؛ بنابراین این پنل آن را Verified نشان نمی‌دهد.</p>
       <section className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
         <h2 className="font-bold">پارامترهای خارج از تنظیمات درگاه</h2>
         <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-7 text-zinc-400">
