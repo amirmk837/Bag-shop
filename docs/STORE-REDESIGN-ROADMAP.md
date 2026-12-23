@@ -7,7 +7,7 @@
 - شاخه بسته اصلاحات فعلی: `feature/persoona-completion-pass`
 - شاخه مقصد PR: `feature/store-redesign` (PR #22؛ باز و Draft، ادغام‌نشده)
 - آخرین به‌روزرسانی: 2026-12-23
-- وضعیت کلی: **آخرین head کد `97010dd6f3bb4de2725c113b79c3418a53d8521a` است؛ push CI شماره `51340376842` و PR CI شماره `51340390402` هر سه job را با موفقیت گذرانده‌اند. تست‌های رمزنگاری، RBAC و PostgreSQL integration برای ذخیره/نمایش/افشای ممیزی‌شده/حذف تنظیمات و قفل فعال‌سازی Production نیز PASS شده‌اند؛ Prisma validation/generation، migration روی دیتابیس موقت، backend syntax، frontend lint/build، Playwright 4/4 و dependency audit موفق‌اند. پذیرش واقعی Staging، آزمون Sandbox، Backup/Restore و Lighthouse هنوز انجام نشده‌اند. هیچ Production migration/deploy یا Merge انجام نشده است.**
+- وضعیت کلی: **آخرین head کد `ae601c4b90a4b6de825d40f452fdbc17b352562d` است؛ push CI شماره `51341532537` و PR CI شماره `51341521381` هر سه job را با موفقیت گذرانده‌اند. تست‌های رمزنگاری، RBAC، مهاجرت خودکار Merchant ID قدیمی و PostgreSQL integration برای ذخیره/نمایش/افشای ممیزی‌شده/حذف تنظیمات، snapshot رمزنگاری‌شده تراکنش و قفل فعال‌سازی Production PASS شده‌اند؛ Prisma validation/generation، migration روی دیتابیس موقت، backend syntax، frontend lint/build، Playwright 4/4 و dependency audit موفق‌اند. پذیرش واقعی Staging، آزمون Sandbox، Backup/Restore و Lighthouse هنوز انجام نشده‌اند. هیچ Production migration/deploy یا Merge انجام نشده است.**
 - اصل تغییرات دیتابیس: فقط migration افزایشی؛ ممنوعیت `migrate reset` و `db push`.
 - اصل تحویل: کد، migration، تست خودکار، تست دستی و بررسی امنیتی باید همگی مشخص باشند.
 
@@ -531,3 +531,12 @@
 - Disposable PostgreSQL test confirms the resulting state is `BLOCKED_BY_SERVER_POLICY`, the setting remains disabled, and the failed enable attempt does not create an audit event.
 - Final code head `97010dd6f3bb4de2725c113b79c3418a53d8521a`: push CI [51340376842](https://github.com/amirmk837/Bag-shop/actions/runs/51340376842) and PR CI [51340390402](https://github.com/amirmk837/Bag-shop/actions/runs/51340390402) passed all three jobs.
 - The admin staff permission editor now also labels `MANAGE_PAYMENT_SETTINGS` in Persian; this is included in the validated frontend build.
+
+
+### Final encrypted Merchant ID migration and transaction snapshot validation
+- [x] با provision شدن `PAYMENT_SETTINGS_ENCRYPTION_KEY`، اولین خواندن تنظیمات Merchant IDهای قدیمی را با update شرطی به AES-256-GCM منتقل می‌کند و مقدار plaintext ستون legacy را پاک می‌کند.
+- [x] تراکنش‌های جدید، Merchant ID snapshot را در `merchantIdSnapshotEncrypted` ذخیره می‌کنند؛ Callback آن را برای Verify باز می‌کند.
+- [x] تراکنش‌های قدیمی با `merchantIdSnapshot` plaintext همچنان برای سازگاری قابل Verify هستند؛ داده تاریخی حذف یا بازنویسی نشده است.
+- [x] تست PostgreSQL integration مسیر snapshot رمزنگاری‌شده، fallback قدیمی و مهاجرت خودکار تنظیمات legacy را پوشش می‌دهد.
+- [x] Final code head `ae601c4b90a4b6de825d40f452fdbc17b352562d` passed push CI [51341532537](https://github.com/amirmk837/Bag-shop/actions/runs/51341532537) and PR CI [51341521381](https://github.com/amirmk837/Bag-shop/actions/runs/51341521381); backend, frontend and browser-smoke all passed.
+- [ ] اجرای Migration فقط روی Staging و تست Sandbox واقعی هنوز لازم است.
