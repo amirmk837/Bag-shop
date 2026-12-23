@@ -64,13 +64,28 @@ test("PostgreSQL payment settings can be saved, masked, revealed with audit, and
     assert.equal(cleared.merchantIdCiphertext, null);
     assert.equal(cleared.isEnabled, false);
 
+    await settingsService.updatePaymentSettings({
+      merchantId: "12345678-1234-1234-1234-123456789abc",
+      callbackUrl: "https://api.persoona.ir/api/payments/callback",
+      environment: "PRODUCTION",
+    }, admin.id);
+    const productionBlocked = await settingsService.getAdminPaymentSettings();
+    assert.equal(productionBlocked.environment, "PRODUCTION");
+    assert.equal(productionBlocked.isEnabled, false);
+    assert.equal(productionBlocked.status, "BLOCKED_BY_SERVER_POLICY");
+    await assert.rejects(
+      settingsService.updatePaymentSettings({ isEnabled: true }, admin.id),
+      (error) => error?.status === 403,
+      "Production may be configured but must not be enabled without the server-side live gate.",
+    );
+
     const auditCount = await prisma.adminAuditLog.count({
       where: {
         adminId: admin.id,
         action: { in: ["PAYMENT_SETTINGS_UPDATED", "PAYMENT_SETTINGS_SECRET_REVEALED"] },
       },
     });
-    assert.equal(auditCount, 4, "Updates and explicit secret reveal must be audited without storing the secret.");
+    assert.equal(auditCount, 5, "Updates and explicit secret reveal must be audited without storing the secret.");
   } finally {
     if (admin) {
       await prisma.adminAuditLog.deleteMany({ where: { adminId: admin.id } });
