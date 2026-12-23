@@ -79,7 +79,7 @@ test("Staging requires the exact API callback hostname", () => {
       PAYMENT_CALLBACK_URL: url,
     });
     assert.notEqual(result.status, 0, url);
-    assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must use staging-api/);
+    assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must be the exact HTTPS callback/);
   }
 });
 
