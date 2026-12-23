@@ -107,7 +107,7 @@ test("Staging requires the dedicated frontend redirect origin", () => {
     FRONTEND_URL: "https://other.persoona.ir",
   });
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Staging FRONTEND_URL must use/);
+  assert.match(result.stderr, /FRONTEND_URL must be included in FRONTEND_ORIGINS/);
 });
 
 test("Staging rejects the known Production database name", () => {
