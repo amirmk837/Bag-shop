@@ -12,10 +12,12 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
   assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname), "Refusing to run integration tests against a remote database.");
   assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
 
-  const [{ default: prisma }, { handleZarinpalCallback }, { reviewBankTransfer }] = await Promise.all([
+  process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64");
+  const [{ default: prisma }, { handleZarinpalCallback }, { reviewBankTransfer }, { encryptPaymentSecret }] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/services/paymentCallback.service.js"),
     import("../src/services/bankTransfer.service.js"),
+    import("../src/utils/paymentSettings.crypto.js"),
   ]);
 
   const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -24,7 +26,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
   const paymentIds = [];
   const submissionIds = [];
 
-  const createOrderAndPayment = async ({ label, provider, paymentStatus, amount = 125000 }) => {
+  const createOrderAndPayment = async ({ label, provider, paymentStatus, amount = 125000, legacySnapshot = false }) => {
     const order = await prisma.order.create({
       data: { status: "PENDING", totalAmount: BigInt(amount), shippingCost: 0n },
       select: { id: true },
@@ -38,7 +40,9 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
         amountRial: amount * 10,
         ...(provider === "ZARINPAL" ? {
           authority: `CI-${label}-${suffix}`,
-          merchantIdSnapshot: "ci-only-merchant-snapshot",
+          ...(legacySnapshot
+            ? { merchantIdSnapshot: "ci-only-merchant-snapshot" }
+            : { merchantIdSnapshotEncrypted: encryptPaymentSecret("ci-only-merchant-snapshot") }),
         } : {
           bankTransferBankNameSnapshot: "CI Bank",
           bankTransferAccountHolderSnapshot: "Persoona CI",
@@ -190,6 +194,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
       label: "UNVERIFIED",
       provider: "ZARINPAL",
       paymentStatus: "REQUESTED",
+      legacySnapshot: true,
     });
     await assert.rejects(
       handleZarinpalCallback({
