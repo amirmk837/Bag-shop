@@ -1,3 +1,4 @@
+import { config } from "./config/env.js";
 import express from "express";
 import cors from "cors";
 import productRoutes from "./src/routes/product.routes.js";
