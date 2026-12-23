@@ -29,7 +29,25 @@ const decryptStoredMerchant = (row) => {
 };
 
 export const getPaymentSettings = async () => {
-  const row = await prisma.paymentSettings.findUnique({ where: { id: SETTINGS_ID } });
+  let row = await prisma.paymentSettings.findUnique({ where: { id: SETTINGS_ID } });
+  if (!row) return null;
+
+  // Encrypt a legacy plaintext Merchant ID once the server key is provisioned.
+  // The conditional update makes concurrent readers safe; only one wins.
+  if (row.merchantId && !row.merchantIdCiphertext && config.PAYMENT_SETTINGS_ENCRYPTION_KEY) {
+    const legacyValue = row.merchantId.trim();
+    const ciphertext = encryptPaymentSecret(legacyValue);
+    const migrated = await prisma.paymentSettings.updateMany({
+      where: { id: SETTINGS_ID, merchantId: row.merchantId, merchantIdCiphertext: null },
+      data: { merchantId: null, merchantIdCiphertext: ciphertext },
+    });
+    if (migrated.count === 1) {
+      row = { ...row, merchantId: null, merchantIdCiphertext: ciphertext };
+    } else {
+      row = await prisma.paymentSettings.findUnique({ where: { id: SETTINGS_ID } });
+    }
+  }
+
   if (!row) return null;
   return { ...row, merchantId: decryptStoredMerchant(row) };
 };

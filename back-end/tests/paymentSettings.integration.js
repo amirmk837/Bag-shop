@@ -26,6 +26,26 @@ test("PostgreSQL payment settings can be saved, masked, revealed with audit, and
       select: { id: true },
     });
 
+    // A legacy plaintext setting is transparently re-encrypted after the server key is provisioned.
+    await prisma.paymentSettings.upsert({
+      where: { id: 1 },
+      create: {
+        id: 1, provider: "ZARINPAL", merchantId: "12345678-1234-1234-1234-123456789abc",
+        environment: "SANDBOX", callbackUrl: "https://staging.example.test/api/payments/callback",
+        isEnabled: false,
+      },
+      update: {
+        provider: "ZARINPAL", merchantId: "12345678-1234-1234-1234-123456789abc",
+        merchantIdCiphertext: null, environment: "SANDBOX",
+        callbackUrl: "https://staging.example.test/api/payments/callback", isEnabled: false,
+      },
+    });
+    const migratedLegacy = await settingsService.getPaymentSettings();
+    assert.equal(migratedLegacy.merchantId, "12345678-1234-1234-1234-123456789abc");
+    const migratedLegacyRow = await prisma.paymentSettings.findUnique({ where: { id: 1 } });
+    assert.equal(migratedLegacyRow.merchantId, null);
+    assert.ok(migratedLegacyRow.merchantIdCiphertext);
+
     await assert.rejects(
       settingsService.updatePaymentSettings({ unsupportedProtocolField: "not-allowed" }, admin.id),
       (error) => error?.status === 400,
