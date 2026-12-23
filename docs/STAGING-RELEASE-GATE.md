@@ -130,3 +130,14 @@
 - [x] مشتری نتواند از Route مدیریتی رسید استفاده کند؛ کارمند مدیر بدون `RECONCILE_PAYMENTS` باید 403 بگیرد و کارمند دارای مجوز بتواند رسید را دریافت کند.
 - [x] آزمون HTTP واقعی با PostgreSQL موقت و دیتابیس محدودشده `persoona_test` در CI run [51330270449](https://github.com/amirmk837/Bag-shop/actions/runs/51330270449) موفق شد.
 - [ ] اجرای مجدد سناریو با حساب‌های واقعی Staging و مرورگر در محیط Staging؛ موفقیت CI جایگزین پذیرش Staging نیست.
+
+
+### ST-25 — Staging environment configuration guard
+- [x] `STAGING_ENVIRONMENT` defaults to false and is accepted only with `NODE_ENV=production`.
+- [x] Zarinpal Sandbox is rejected in ordinary Production and requires explicit Staging opt-in.
+- [x] Staging callback, CORS origins and payment-result frontend redirect cannot target `persoona.ir` or any subdomain.
+- [x] Staging `FRONTEND_URL` is required and must be included in `FRONTEND_ORIGINS`.
+- [x] Staging rejects the known Production database name `persoona` and requires an explicit HTTPS `PAYMENT_CALLBACK_URL`.
+- [x] Configuration subprocess tests passed in CI run [51332587928](https://github.com/amirmk837/Bag-shop/actions/runs/51332587928) for the initial guard set; the final two database/callback assertions await the latest CI run.
+- [ ] Verify on the actual Staging host that the configured DB, role, file-storage directory, credentials and payment merchant are all separate from Production. Config validation cannot prove infrastructure-level isolation.
+- [ ] Verify Sandbox payment request and callback end-to-end using only provider Sandbox credentials after the separate Staging environment exists.
