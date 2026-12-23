@@ -7,20 +7,19 @@ const baseEnv = {
   NODE_ENV: "production",
   JWT_SECRET: "test-only-secret-that-is-long-enough-for-validation",
   DATABASE_URL: "postgresql://test:test@127.0.0.1:5432/persoona_test",
-  FRONTEND_ORIGINS: "https://staging.persoona-staging.ir",
-  FRONTEND_URL: "https://staging.persoona-staging.ir",
+  FRONTEND_ORIGINS: "https://staging.persoona.ir",
+  FRONTEND_URL: "https://staging.persoona.ir",
   TRUST_PROXY: "true",
   ZARINPAL_SANDBOX: "false",
-  PAYMENT_CALLBACK_URL: "https://api.persoona-staging.ir/api/payments/callback",
+  PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
 };
 
 function loadConfig(overrides = {}) {
   const script = `import { config } from ${JSON.stringify(envModule)}; console.log(JSON.stringify({ nodeEnv: config.NODE_ENV, isStaging: config.IS_STAGING, sandbox: config.ZARINPAL_SANDBOX, origins: config.FRONTEND_ORIGINS }));`;
-  const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+  return spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf8",
     env: { ...baseEnv, ...overrides },
   });
-  return result;
 }
 
 test("production keeps Zarinpal sandbox disabled by default", () => {
@@ -30,7 +29,7 @@ test("production keeps Zarinpal sandbox disabled by default", () => {
     nodeEnv: "production",
     isStaging: false,
     sandbox: false,
-    origins: ["https://staging.persoona-staging.ir"],
+    origins: ["https://staging.persoona.ir"],
   });
 });
 
@@ -40,7 +39,7 @@ test("production rejects sandbox unless explicit Staging mode is enabled", () =>
   assert.match(result.stderr, /ZARINPAL_SANDBOX must be disabled in production/);
 });
 
-test("isolated Staging may explicitly enable the payment sandbox", () => {
+test("isolated Staging may explicitly enable the payment sandbox on dedicated Persoona hosts", () => {
   const result = loadConfig({
     STAGING_ENVIRONMENT: "true",
     ZARINPAL_SANDBOX: "true",
@@ -50,7 +49,7 @@ test("isolated Staging may explicitly enable the payment sandbox", () => {
     nodeEnv: "production",
     isStaging: true,
     sandbox: true,
-    origins: ["https://staging.persoona-staging.ir"],
+    origins: ["https://staging.persoona.ir"],
   });
 });
 
@@ -64,62 +63,49 @@ test("Staging cannot run with a non-production NODE_ENV", () => {
   assert.match(result.stderr, /STAGING_ENVIRONMENT may be enabled only with NODE_ENV=production/);
 });
 
-test("Staging rejects a Production callback host", () => {
-  const result = loadConfig({
-    STAGING_ENVIRONMENT: "true",
-    ZARINPAL_SANDBOX: "true",
-    PAYMENT_CALLBACK_URL: "https://persoona.ir/api/payments/callback",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must not target the Production/);
+test("Staging requires the exact API callback hostname", () => {
+  for (const url of [
+    "https://persoona.ir/api/payments/callback",
+    "https://www.persoona.ir/api/payments/callback",
+    "https://admin.persoona.ir/api/payments/callback",
+    "https://staging.persoona.ir/api/payments/callback",
+    "https://other.example.test/api/payments/callback",
+  ]) {
+    const result = loadConfig({
+      STAGING_ENVIRONMENT: "true",
+      ZARINPAL_SANDBOX: "true",
+      PAYMENT_CALLBACK_URL: url,
+    });
+    assert.notEqual(result.status, 0, url);
+    assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must use staging-api/);
+  }
 });
 
-test("Staging rejects a Production frontend origin", () => {
-  const result = loadConfig({
-    STAGING_ENVIRONMENT: "true",
-    ZARINPAL_SANDBOX: "true",
-    FRONTEND_ORIGINS: "https://www.persoona.ir",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Staging FRONTEND_ORIGINS must not include the Production/);
+test("Staging requires the exact frontend origin", () => {
+  for (const origin of [
+    "https://persoona.ir",
+    "https://www.persoona.ir",
+    "https://admin.persoona.ir",
+    "https://staging-api.persoona.ir",
+    "https://other.example.test",
+  ]) {
+    const result = loadConfig({
+      STAGING_ENVIRONMENT: "true",
+      FRONTEND_ORIGINS: origin,
+      FRONTEND_URL: origin,
+    });
+    assert.notEqual(result.status, 0, origin);
+    assert.match(result.stderr, /Staging FRONTEND_ORIGINS must contain only/);
+  }
 });
 
-test("Staging rejects a Production subdomain callback host", () => {
+test("Staging requires the dedicated frontend redirect origin", () => {
   const result = loadConfig({
     STAGING_ENVIRONMENT: "true",
-    ZARINPAL_SANDBOX: "true",
-    PAYMENT_CALLBACK_URL: "https://admin.persoona.ir/api/payments/callback",
+    FRONTEND_URL: "https://other.persoona.ir",
   });
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must not target the Production/);
-});
-
-test("Staging requires a validated frontend redirect origin", () => {
-  const result = loadConfig({
-    STAGING_ENVIRONMENT: "true",
-    FRONTEND_URL: "",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /FRONTEND_URL is required in Staging/);
-});
-
-test("Staging rejects a frontend redirect origin outside the allowlist", () => {
-  const result = loadConfig({
-    STAGING_ENVIRONMENT: "true",
-    FRONTEND_URL: "https://other.persoona-staging.ir",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /FRONTEND_URL must be included in FRONTEND_ORIGINS/);
-});
-
-test("Staging rejects a Production frontend redirect host", () => {
-  const result = loadConfig({
-    STAGING_ENVIRONMENT: "true",
-    FRONTEND_ORIGINS: "https://persoona.ir",
-    FRONTEND_URL: "https://persoona.ir",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Staging FRONTEND_ORIGINS must not include the Production/);
+  assert.match(result.stderr, /Staging FRONTEND_URL must use/);
 });
 
 test("Staging rejects the known Production database name", () => {
@@ -131,7 +117,7 @@ test("Staging rejects the known Production database name", () => {
   assert.match(result.stderr, /Staging DATABASE_URL must not point to the Production persoona database/);
 });
 
-test("Staging requires a payment callback origin", () => {
+test("Staging requires a payment callback URL", () => {
   const result = loadConfig({
     STAGING_ENVIRONMENT: "true",
     PAYMENT_CALLBACK_URL: "",
@@ -140,21 +126,13 @@ test("Staging requires a payment callback origin", () => {
   assert.match(result.stderr, /PAYMENT_CALLBACK_URL is required in Staging/);
 });
 
-test("Staging rejects a Production callback host with a trailing DNS dot", () => {
+test("Staging normalizes a trailing DNS dot for its exact approved hosts", () => {
   const result = loadConfig({
     STAGING_ENVIRONMENT: "true",
-    PAYMENT_CALLBACK_URL: "https://persoona.ir./api/payments/callback",
+    ZARINPAL_SANDBOX: "true",
+    PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir./api/payments/callback",
+    FRONTEND_ORIGINS: "https://staging.persoona.ir.",
+    FRONTEND_URL: "https://staging.persoona.ir.",
   });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Staging PAYMENT_CALLBACK_URL must not target the Production/);
-});
-
-test("Staging rejects a Production frontend origin with a trailing DNS dot", () => {
-  const result = loadConfig({
-    STAGING_ENVIRONMENT: "true",
-    FRONTEND_ORIGINS: "https://www.persoona.ir.",
-    FRONTEND_URL: "https://www.persoona.ir.",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Staging FRONTEND_ORIGINS must not include the Production/);
+  assert.equal(result.status, 0, result.stderr);
 });
