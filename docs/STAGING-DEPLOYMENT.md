@@ -21,8 +21,8 @@
 2. از Production dump حاوی اطلاعات مشتری برای Staging استفاده نکنید. داده‌ها باید مصنوعی و آزمایشی باشند.
 3. فایل‌های آپلود و رسیدهای بانکی Staging در مسیر خصوصی مجزا ذخیره شوند؛ هیچ symlink یا mount مشترک با Production نسازید.
 4. `JWT_SECRET` و تمام credentialها برای Staging مستقل و تصادفی باشند.
-5. `NODE_ENV=production` برای اجرای پایدار Staging قابل استفاده است، اما `ZARINPAL_SANDBOX=true` باید تنظیم شود؛ در کد فعلی فعال‌کردن Sandbox با `NODE_ENV=production` عمداً رد می‌شود. بنابراین سرویس Staging را با `NODE_ENV=staging` اجرا نکنید چون enum فعلی آن را نمی‌پذیرد. برای رفع این تعارض باید پیش از راه‌اندازی در یک تغییر کد جداگانه، محیط `staging` به schema تنظیمات اضافه و سیاست Sandbox صریحاً تعریف شود؛ تا آن زمان از اجرای درگاه Sandbox در این سرویس خودداری کنید.
-6. در حال حاضر با توجه به اعتبارسنجی محیط، `ZARINPAL_SANDBOX=true` فقط در `NODE_ENV=development` یا `test` پذیرفته می‌شود. این محدودیت را دور نزنید و هیچ‌گاه مقدار Sandbox را در Production فعال نکنید.
+5. `NODE_ENV=production` برای Staging حفظ می‌شود تا تنظیمات امنیتی production-like فعال باشند. فعال‌سازی Sandbox فقط با `STAGING_ENVIRONMENT=true` مجاز است؛ این پرچم صرفاً برای سرویس آزمایشی مستقل است و در همان حالت، callback و تمام originهای Frontend باید خارج از `persoona.ir` و همه زیردامنه‌های آن باشند. `NODE_ENV=staging` عمداً پشتیبانی نمی‌شود.
+6. در Production واقعی، `STAGING_ENVIRONMENT` باید `false` یا unset و `ZARINPAL_SANDBOX=false` باشد. هیچ‌گاه این پرچم را برای سرویس Production تنظیم نکنید.
 7. Callback فقط به دامنه HTTPS Staging اشاره کند. ایمیل، پیامک و وب‌هوک واقعی باید غیرفعال یا به مقصد آزمایشی هدایت شوند.
 8. قبل از هر migration روی Staging، backup همان دیتابیس تهیه و بازیابی آن آزمایش شود. هرگز `migrate reset` یا `db push` اجرا نشود.
 
@@ -42,7 +42,7 @@ ZARINPAL_SANDBOX=true
 JWT_SECRET=REPLACE_WITH_A_UNIQUE_RANDOM_SECRET_AT_LEAST_32_CHARACTERS
 ```
 
-این نمونه عمداً Sandbox را خاموش نگه می‌دارد. در کد فعلی فعال‌سازی Sandbox در حالت production ممنوع است؛ بنابراین تا زمان اصلاح و تست سیاست محیط، تست پرداخت Sandbox را انجام ندهید. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
+این نمونه فقط برای سرویس Staging مستقل است. در Production واقعی، `STAGING_ENVIRONMENT` باید خاموش و `ZARINPAL_SANDBOX=false` باشد. قبل از استفاده، اطمینان حاصل کنید DNS، TLS، دیتابیس و فایل‌استوریج جداگانه‌اند. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
 
 Frontend Staging باید با `VITE_API_URL=https://api.persoona-staging.ir/api` build شود. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
 
