@@ -38,6 +38,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       amountRial: true,
       refId: true,
       merchantIdSnapshot: true,
+      providerEnvironment: true,
       order: {
         select: {
           status: true,
@@ -86,6 +87,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       merchantId: merchantId.trim(),
       amountRial: payment.amountRial,
       authority: normalizedAuthority,
+      sandbox: payment.providerEnvironment ? payment.providerEnvironment === "SANDBOX" : undefined,
     });
   } catch (error) {
     console.error("ZARINPAL VERIFY ERROR:", {

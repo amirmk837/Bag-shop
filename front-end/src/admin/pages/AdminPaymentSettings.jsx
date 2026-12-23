@@ -1,212 +1,223 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const inputClass = "w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-3 text-white outline-none transition focus:border-cyan-500";
+const labelClass = "mb-2 block text-sm font-medium text-zinc-200";
 
-function InfoCard({ title, children }) {
-  return (
-    <section className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
-      <h2 className="mb-4 text-lg font-bold text-white">{title}</h2>
-      {children}
-    </section>
-  );
+async function apiRequest(path, options = {}) {
+  const response = await fetch(`${API_URL}/admin/payment-settings${path}`, {
+    ...options,
+    credentials: "include",
+    headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || `درخواست ناموفق بود (${response.status})`);
+  return data;
 }
 
+const statusLabels = {
+  DISABLED: "غیرفعال",
+  INCOMPLETE: "تنظیمات ناقص",
+  BLOCKED_BY_SERVER_POLICY: "مسدود توسط سیاست امنیتی سرور",
+  READY: "آماده استفاده",
+};
+
 export default function AdminPaymentSettings() {
+  const [settings, setSettings] = useState(null);
   const [merchantId, setMerchantId] = useState("");
-  const [configured, setConfigured] = useState(false);
+  const [revealedMerchantId, setRevealedMerchantId] = useState("");
+  const [showMerchantId, setShowMerchantId] = useState(false);
+  const [showNewMerchantId, setShowNewMerchantId] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [revealing, setRevealing] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadSettings() {
-      try {
-        const response = await fetch(`${API_URL}/admin/payment-settings`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.message || "دریافت تنظیمات پرداخت ناموفق بود.");
-        }
-
-        if (!cancelled) {
-          setMerchantId(data.merchantId ?? "");
-          setConfigured(Boolean(data.configured));
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err.message || "ارتباط با سرور برقرار نشد.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiRequest("/");
+      setSettings(data);
+      setMerchantId("");
+      setRevealedMerchantId("");
+      setShowMerchantId(false);
+    } catch (err) {
+      setError(err.message || "دریافت تنظیمات پرداخت ناموفق بود.");
+    } finally {
+      setLoading(false);
     }
-
-    loadSettings();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
+  useEffect(() => { load(); }, [load]);
 
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
     setError("");
     setMessage("");
-    setSaving(true);
-
     try {
-      const response = await fetch(`${API_URL}/admin/payment-settings`, {
-        method: "PUT",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          merchantId: merchantId.trim(),
-        }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || "ذخیره تنظیمات ناموفق بود.");
-      }
-
-      setMerchantId(data.merchantId ?? "");
-      setConfigured(Boolean(data.configured));
-      setMessage(data.message || "تنظیمات ذخیره شد.");
+      const payload = {
+        callbackUrl: settings.callbackUrl,
+        environment: settings.environment,
+        isEnabled: settings.isEnabled,
+      };
+      if (merchantId.trim()) payload.merchantId = merchantId.trim();
+      const result = await apiRequest("/", { method: "PUT", body: JSON.stringify(payload) });
+      setSettings(result.settings);
+      setMerchantId("");
+      setRevealedMerchantId("");
+      setMessage(result.message || "تنظیمات ذخیره شد.");
     } catch (err) {
-      setError(err.message || "ارتباط با سرور برقرار نشد.");
+      setError(err.message || "ذخیره تنظیمات ناموفق بود.");
     } finally {
       setSaving(false);
     }
   }
 
+  async function reveal() {
+    setRevealing(true);
+    setError("");
+    try {
+      const result = await apiRequest("/reveal-merchant-id", { method: "POST" });
+      setRevealedMerchantId(result.merchantId);
+      setShowMerchantId(true);
+    } catch (err) {
+      setError(err.message || "نمایش شناسه پذیرنده ناموفق بود.");
+    } finally {
+      setRevealing(false);
+    }
+  }
+
+  async function removeMerchant() {
+    const confirmation = window.prompt('برای حذف شناسه پذیرنده عبارت DELETE MERCHANT ID را وارد کن.');
+    if (confirmation !== "DELETE MERCHANT ID") return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await apiRequest("/", {
+        method: "PUT",
+        body: JSON.stringify({ clearMerchantId: true, confirmation }),
+      });
+      setSettings(result.settings);
+      setRevealedMerchantId("");
+      setMerchantId("");
+      setMessage("شناسه پذیرنده حذف شد و پرداخت غیرفعال باقی ماند.");
+    } catch (err) {
+      setError(err.message || "حذف شناسه پذیرنده ناموفق بود.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function copyMerchant() {
+    if (!revealedMerchantId) return;
+    try {
+      await navigator.clipboard.writeText(revealedMerchantId);
+      setMessage("شناسه پذیرنده کپی شد.");
+    } catch {
+      setError("مرورگر اجازه کپی خودکار نداد.");
+    }
+  }
+
+  if (loading) return <main dir="rtl" className="p-6 text-zinc-400">در حال دریافت تنظیمات پرداخت...</main>;
+
   return (
     <main dir="rtl" className="space-y-6 text-white">
       <header>
-        <h1 className="text-2xl font-bold">تنظیمات پرداخت آنلاین</h1>
-
-        <p className="mt-2 leading-7 text-zinc-400">
-          شناسه پذیرنده زرین‌پال را از این بخش ثبت و مدیریت کن. پرداخت آنلاین تا
-          تکمیل و آزمایش فرایند پرداخت در سمت سرور غیرفعال باقی می‌ماند.
+        <h1 className="text-2xl font-bold">مدیریت درگاه پرداخت</h1>
+        <p className="mt-2 max-w-3xl text-sm leading-7 text-zinc-400">
+          تنظیمات عملیاتی زرین‌پال از این صفحه مدیریت می‌شود. کلید رمزنگاری و اجازه فعال‌سازی پرداخت Production عمداً در اختیار پنل نیستند و فقط در محیط امن سرور تنظیم می‌شوند.
         </p>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5">
-          <p className="text-sm text-amber-300">وضعیت پرداخت</p>
-
-          <p className="mt-2 text-xl font-bold">غیرفعال</p>
-
-          <p className="mt-2 text-sm leading-6 text-zinc-300">
-            ثبت شناسه پذیرنده به معنی فعال‌شدن پرداخت نیست.
-          </p>
-        </div>
-
+      <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
-          <p className="text-sm text-zinc-400">وضعیت تنظیمات زرین‌پال</p>
-
-          <p className="mt-2 text-xl font-bold">
-            {loading
-              ? "در حال بررسی..."
-              : configured
-                ? "شناسه ثبت شده"
-                : "شناسه ثبت نشده"}
-          </p>
-
-          <p className="mt-2 text-sm leading-6 text-zinc-400">
-            این وضعیت پس از دریافت پاسخ سرور نمایش داده می‌شود.
-          </p>
+          <p className="text-sm text-zinc-400">وضعیت درگاه</p>
+          <p className="mt-2 text-lg font-bold">{statusLabels[settings?.status] || "نامشخص"}</p>
+        </div>
+        <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
+          <p className="text-sm text-zinc-400">وضعیت Merchant ID</p>
+          <p className="mt-2 text-lg font-bold">{settings?.hasMerchantId ? "ثبت شده و رمزنگاری‌شده" : "ثبت نشده"}</p>
+        </div>
+        <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
+          <p className="text-sm text-zinc-400">محیط</p>
+          <p className="mt-2 text-lg font-bold">{settings?.environment === "SANDBOX" ? "آزمایشی (Sandbox)" : "واقعی (Production)"}</p>
         </div>
       </section>
 
-      <InfoCard title="تنظیمات زرین‌پال">
-        {loading ? (
-          <p className="text-zinc-400">در حال دریافت تنظیمات از سرور...</p>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="merchantId"
-                className="mb-2 block text-sm font-medium"
-              >
-                شناسه پذیرنده (Merchant ID)
-              </label>
+      <form onSubmit={save} className="space-y-5 rounded-xl border border-zinc-700 bg-zinc-900 p-5">
+        <h2 className="text-lg font-bold">اطلاعات اتصال زرین‌پال</h2>
 
-              <input
-                id="merchantId"
-                type="text"
-                dir="ltr"
-                value={merchantId}
-                onChange={(event) => setMerchantId(event.target.value)}
-                maxLength={36}
-                autoComplete="off"
-                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-                title="شناسه پذیرنده باید در قالب UUID باشد."
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-800 p-3 text-left text-white outline-none focus:border-cyan-500 sm:w-1/3"
-              />
+        <div className="grid gap-5 md:grid-cols-2">
+          <div>
+            <label className={labelClass} htmlFor="merchantId">Merchant ID / شناسه پذیرنده</label>
+            <div className="flex gap-2">
+              <input id="merchantId" dir="ltr" type={showNewMerchantId ? "text" : "password"} autoComplete="new-password"
+                maxLength={36} placeholder={settings?.merchantIdMasked || "UUID صادرشده در پنل زرین‌پال"}
+                value={merchantId} onChange={(e) => setMerchantId(e.target.value)} className={inputClass} />
+              <button type="button" className="rounded-lg border border-zinc-700 px-3" onClick={() => setShowNewMerchantId((v) => !v)} aria-label="نمایش مقدار ورودی">{showNewMerchantId ? "مخفی" : "نمایش"}</button>
             </div>
-
-            <p className="text-sm leading-7 text-zinc-400">
-              این شناسه را از پنل رسمی زرین‌پال دریافت کن. برای ذخیره تنظیمات،
-              فیلد را خالی بگذار تا شناسه قبلی پاک شود.
-            </p>
-
-            {error && (
-              <p
-                role="alert"
-                className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300"
-              >
-                {error}
-              </p>
+            <p className="mt-2 text-xs leading-6 text-zinc-400">برای حفظ مقدار فعلی، این فیلد را خالی بگذار. مقدار ذخیره‌شده با AES-256-GCM در سرور رمزنگاری می‌شود.</p>
+            {settings?.hasMerchantId && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs text-zinc-400">مقدار ذخیره‌شده: {settings.merchantIdMasked}</span>
+                <button type="button" onClick={reveal} disabled={revealing} className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs">{revealing ? "در حال دریافت..." : "نمایش مقدار کامل"}</button>
+                {revealedMerchantId && <button type="button" onClick={copyMerchant} className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs">کپی</button>}
+                <button type="button" onClick={removeMerchant} disabled={saving} className="rounded-md border border-red-500/40 px-3 py-1.5 text-xs text-red-300">حذف شناسه</button>
+              </div>
             )}
+            {showMerchantId && revealedMerchantId && <p dir="ltr" className="mt-2 break-all rounded-lg bg-zinc-950 p-3 font-mono text-sm">{revealedMerchantId}</p>}
+          </div>
 
-            {message && (
-              <p
-                role="status"
-                className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300"
-              >
-                {message}
-              </p>
-            )}
+          <div>
+            <label className={labelClass} htmlFor="environment">حالت اتصال</label>
+            <select id="environment" className={inputClass} value={settings?.environment || "SANDBOX"}
+              onChange={(e) => setSettings((v) => ({ ...v, environment: e.target.value, isEnabled: false }))}>
+              <option value="SANDBOX">Sandbox — آزمایشی</option>
+              <option value="PRODUCTION">Production — واقعی</option>
+            </select>
+            <p className="mt-2 text-xs leading-6 text-zinc-400">در Staging فقط Sandbox مجاز است. Production فقط با مجوز صریح سرور قابل انتخاب و فعال‌سازی خواهد بود.</p>
+          </div>
 
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-cyan-700 px-5 py-3 font-semibold text-white transition hover:bg-cyan-600 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {saving ? "در حال ذخیره..." : "ذخیره تنظیمات"}
-            </button>
-          </form>
-        )}
-      </InfoCard>
+          <div className="md:col-span-2">
+            <label className={labelClass} htmlFor="callbackUrl">Callback URL</label>
+            <input id="callbackUrl" dir="ltr" type="url" required className={inputClass}
+              placeholder="https://api.example.com/api/payments/callback"
+              value={settings?.callbackUrl || ""}
+              onChange={(e) => setSettings((v) => ({ ...v, callbackUrl: e.target.value, isEnabled: false }))} />
+            <p className="mt-2 text-xs leading-6 text-zinc-400">مسیر ثابت پروتکل است؛ فقط origin دامنه قابل تنظیم است. مسیر باید دقیقاً /api/payments/callback باشد.</p>
+          </div>
+        </div>
 
-      <InfoCard title="نکات امنیتی">
-        <ul className="list-inside list-disc space-y-3 text-sm leading-7 text-zinc-300">
-          <li>این API باید فقط برای مدیر احراز هویت‌شده قابل دسترسی باشد.</li>
-          <li>
-            فعال‌شدن پرداخت باید فقط پس از پیاده‌سازی درخواست پرداخت، تأیید
-            تراکنش از سمت سرور و بررسی نتیجه واقعی درگاه انجام شود.
-          </li>
-          <li>بازگشت کاربر به سایت به‌تنهایی اثبات پرداخت موفق نیست.</li>
-          <li>
-            قبل از فعال‌سازی، باید واحد مبلغ، شناسه سفارش، جلوگیری از تأیید
-            تکراری و وضعیت سفارش پرداخت‌نشده نیز بررسی شوند.
-          </li>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800 pt-4">
+          <label className="flex items-center gap-3 text-sm">
+            <input type="checkbox" checked={Boolean(settings?.isEnabled)}
+              onChange={(e) => setSettings((v) => ({ ...v, isEnabled: e.target.checked }))}
+              className="h-4 w-4 accent-cyan-500" />
+            فعال‌سازی درگاه (مشروط به سیاست سرور)
+          </label>
+          <button type="submit" disabled={saving} className="rounded-lg bg-cyan-700 px-5 py-3 font-semibold transition hover:bg-cyan-600 disabled:opacity-50">
+            {saving ? "در حال ذخیره..." : "ذخیره تنظیمات"}
+          </button>
+        </div>
+        {!settings?.serverPolicyAllows && <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-6 text-amber-200">سیاست امنیتی سرور اجازه فعال‌سازی این حالت را نمی‌دهد. پرداخت واقعی همچنان غیرفعال خواهد ماند.</p>}
+      </form>
+
+      {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
+      {message && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
+
+      <section className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
+        <h2 className="font-bold">پارامترهای خارج از تنظیمات درگاه</h2>
+        <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-7 text-zinc-400">
+          <li>IP عمومی سرور از زیرساخت و شبکه سرور به دست می‌آید؛ این مقدار پارامتر درخواست پرداخت زرین‌پال نیست.</li>
+          <li>وضعیت تأیید IP یا کد پیگیری آن در API پرداخت فعلی قابل اثبات نیست؛ پنل آن را تأییدشده نمایش نمی‌دهد.</li>
+          <li>ساختار فیلدهای درخواست، مبلغ، Authority و Verify در کد سرور ثابت می‌ماند و از پنل قابل تغییر دلخواه نیست.</li>
+          <li>تغییر Merchant ID، Callback یا محیط، درگاه را تا فعال‌سازی مجدد مدیر غیرفعال می‌کند.</li>
         </ul>
-      </InfoCard>
+      </section>
     </main>
   );
 }

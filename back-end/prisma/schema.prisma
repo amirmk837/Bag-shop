@@ -76,6 +76,7 @@ enum UserPermission {
   MANAGE_ORDERS
   MANAGE_USERS
   RECONCILE_PAYMENTS
+  MANAGE_PAYMENT_SETTINGS
   VIEW_CUSTOMERS
   MANAGE_CUSTOMERS
   VIEW_ANALYTICS
@@ -339,13 +340,21 @@ model SocialLink {
   @@index([isActive, sortOrder])
 }
 
+enum PaymentGatewayEnvironment {
+  SANDBOX
+  PRODUCTION
+}
+
 model PaymentSettings {
-  id         Int      @id @default(1)
-  provider   String   @default("ZARINPAL")
-  merchantId String?
-  isEnabled  Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                   Int      @id @default(1)
+  provider             String   @default("ZARINPAL")
+  merchantId           String?
+  merchantIdCiphertext String?  @db.Text
+  environment          PaymentGatewayEnvironment @default(SANDBOX)
+  callbackUrl          String?  @db.VarChar(2048)
+  isEnabled            Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 }
 
 enum PaymentStatus {
@@ -380,6 +389,7 @@ model Payment {
   updatedAt  DateTime  @updatedAt
 
   merchantIdSnapshot String?
+  providerEnvironment PaymentGatewayEnvironment?
   bankTransferSubmission BankTransferSubmission?
   bankTransferAccountId Int?
   bankTransferAccount BankTransferAccount? @relation(fields: [bankTransferAccountId], references: [id], onDelete: SetNull)
@@ -468,6 +478,8 @@ enum AdminAuditAction {
   ORDER_INVENTORY_RETURN_ISSUE_CREATED
   ORDER_INVENTORY_RETURN_ISSUE_RESOLVED
   PAYMENT_RECONCILIATION
+  PAYMENT_SETTINGS_UPDATED
+  PAYMENT_SETTINGS_SECRET_REVEALED
   PAYMENT_EXPIRED_UNSENT
   BANK_TRANSFER_SUBMITTED
   BANK_TRANSFER_EXPIRED_UNSUBMITTED

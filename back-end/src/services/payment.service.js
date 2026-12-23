@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
+import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
 
@@ -47,64 +48,7 @@ const validateRialAmount = (storedTotalAmount) => {
   return amountRial;
 };
 
-const getPaymentSettings = async () => {
-  const settings = await prisma.paymentSettings.findUnique({
-    where: { id: 1 },
-  });
 
-  const merchantId =
-    typeof settings?.merchantId === "string" ? settings.merchantId.trim() : "";
-
-  const isValidMerchantId =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      merchantId,
-    );
-
-  if (settings?.provider !== "ZARINPAL" || !isValidMerchantId) {
-    throw createPaymentError(
-      503,
-      "تنظیمات پذیرنده زرین‌پال معتبر یا کامل نیست.",
-    );
-  }
-
-  if (settings.isEnabled !== true) {
-    throw createPaymentError(503, "پرداخت آنلاین از پنل مدیریت فعال نشده است.");
-  }
-
-  let callbackUrl;
-
-  try {
-    if (!config.PAYMENT_CALLBACK_URL) {
-      throw new Error("Callback URL is missing.");
-    }
-
-    callbackUrl = new URL(config.PAYMENT_CALLBACK_URL);
-  } catch {
-    throw createPaymentError(503, "آدرس بازگشت پرداخت معتبر نیست.");
-  }
-
-  const isLocalhost =
-    callbackUrl.hostname === "localhost" ||
-    callbackUrl.hostname === "127.0.0.1";
-
-  if (
-    callbackUrl.protocol !== "https:" &&
-    !(config.ZARINPAL_SANDBOX &&
-      isLocalhost &&
-      callbackUrl.protocol === "http:")
-  ) {
-    throw createPaymentError(503, "آدرس بازگشت پرداخت باید HTTPS باشد.");
-  }
-
-  if (callbackUrl.username || callbackUrl.password || callbackUrl.hash) {
-    throw createPaymentError(503, "آدرس بازگشت پرداخت معتبر نیست.");
-  }
-
-  return {
-    merchantId,
-    callbackUrl: callbackUrl.toString(),
-  };
-};
 
 // =========================================
 // ATOMIC ORDER + PAYMENT CREATION
@@ -172,6 +116,7 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
               status: "CREATED",
               amountRial,
               merchantIdSnapshot: merchantId,
+              providerEnvironment: environment,
             },
             select: {
               id: true,
@@ -201,7 +146,7 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
   const numericUserId = validateUserId(userId);
   const numericShippingMethodId = validateShippingMethodId(shippingMethodId);
 
-  const { merchantId, callbackUrl } = await getPaymentSettings();
+  const { merchantId, callbackUrl, environment, sandbox } = await getRuntimePaymentSettings();
 
   // سفارش و پرداخت به‌صورت اتمیک ایجاد می‌شوند.
   const { order, payment } = await createOrderAndPayment(
@@ -229,6 +174,7 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       metadata: {
         mobile: order.shippingRecipientPhone,
       },
+      sandbox,
     });
 
     if (

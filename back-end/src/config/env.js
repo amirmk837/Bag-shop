@@ -25,6 +25,8 @@ const schema = z.object({
   TRUST_PROXY: booleanFromEnv.default(false),
   ZARINPAL_SANDBOX: booleanFromEnv.default(false),
   PAYMENT_CALLBACK_URL: z.string().trim().default(""),
+  PAYMENT_SETTINGS_ENCRYPTION_KEY: z.string().trim().default(""),
+  ZARINPAL_LIVE_PAYMENTS_ALLOWED: booleanFromEnv.default(false),
 });
 
 const parsed = schema.safeParse(process.env);
