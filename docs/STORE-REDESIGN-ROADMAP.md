@@ -7,7 +7,7 @@
 - شاخه بسته اصلاحات فعلی: `feature/persoona-completion-pass`
 - شاخه مقصد PR: `feature/store-redesign` (PR #22؛ باز و Draft، ادغام‌نشده)
 - آخرین به‌روزرسانی: 2026-12-23
-- وضعیت کلی: **کد و تست خودکار در شاخه تکمیل تأیید شده‌اند؛ آخرین head برابر `ca9cb99d99b9b27cdc4f373bed9ca0e690d838cf` است و CI کامل آن موفق شده است (Backend: 137/137 تست واحد و 8/8 مجموعه PostgreSQL integration؛ Playwright: 4/4؛ frontend lint/build، Prisma validation/generation، migration روی دیتابیس موقت، syntax و audit وابستگی‌های Production با صفر یافته). پذیرش Staging، آزمون Sandbox، Backup/Restore و Lighthouse واقعی هنوز انجام نشده و موارد وابسته به محیط [~] یا [!] باقی می‌مانند. هیچ Production migration/deploy یا Merge انجام نشده است.**
+- وضعیت کلی: **آخرین code-bearing head برابر `ca9cb99d99b9b27cdc4f373bed9ca0e690d838cf` است؛ پس از آن فقط مستندات اصلاح شده‌اند و آخرین head مستنداتی `f02a978d5a613440c3bf333a1e2c991188851540` نیز CI کامل push را با موفقیت گذرانده است. اعتبارسنجی کد: Backend 137/137 تست واحد و 8/8 مجموعه PostgreSQL integration؛ Playwright 4/4؛ frontend lint/build، Prisma validation/generation، migration روی دیتابیس موقت، syntax و audit وابستگی‌های Production با صفر یافته. پذیرش Staging، آزمون Sandbox، Backup/Restore و Lighthouse واقعی هنوز انجام نشده و موارد وابسته به محیط [~] یا [!] باقی می‌مانند. هیچ Production migration/deploy یا Merge انجام نشده است.**
 - اصل تغییرات دیتابیس: فقط migration افزایشی؛ ممنوعیت `migrate reset` و `db push`.
 - اصل تحویل: کد، migration، تست خودکار، تست دستی و بررسی امنیتی باید همگی مشخص باشند.
 
