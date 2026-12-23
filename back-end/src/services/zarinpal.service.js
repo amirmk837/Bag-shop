@@ -92,7 +92,7 @@ export const requestZarinpalPayment = async ({
 
   if (
     parsedCallbackUrl.protocol !== "https:" &&
-    !(isSandbox() && isLocalhost && parsedCallbackUrl.protocol === "http:")
+    !(isSandbox(sandbox) && isLocalhost && parsedCallbackUrl.protocol === "http:")
   ) {
     throw new Error("آدرس بازگشت پرداخت باید HTTPS باشد.");
   }

@@ -56,7 +56,7 @@ export const getAdminPaymentSettings = async () => {
     isEnabled: row?.isEnabled === true && configured && policyAllows,
     configured,
     serverPolicyAllows: policyAllows,
-    status: !row?.isEnabled ? "DISABLED" : !configured ? "INCOMPLETE" : !policyAllows ? "BLOCKED_BY_SERVER_POLICY" : "READY",
+    status: !configured ? "INCOMPLETE" : !row?.isEnabled ? "DISABLED" : !policyAllows ? "BLOCKED_BY_SERVER_POLICY" : "READY",
     updatedAt: row?.updatedAt ?? null,
   };
 };
@@ -105,7 +105,7 @@ export const updatePaymentSettings = async (input = {}, adminId) => {
   }
 
   const nextCallback = input.callbackUrl === undefined
-    ? current?.callbackUrl ?? null
+    ? current?.callbackUrl || config.PAYMENT_CALLBACK_URL || null
     : normalizeCallback(input.callbackUrl, nextEnvironment);
   const configChanged = input.merchantId !== undefined || input.clearMerchantId === true ||
     input.callbackUrl !== undefined || input.environment !== undefined;

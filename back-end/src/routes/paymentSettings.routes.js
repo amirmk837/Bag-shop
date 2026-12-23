@@ -10,8 +10,9 @@ import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
 
 const router = express.Router();
 const limitReveal = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5 });
+const limitUpdate = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20 });
 router.use(requireAuth, requirePermission("MANAGE_PAYMENT_SETTINGS"));
 router.get("/", getPaymentSettingsController);
-router.put("/", updatePaymentSettingsController);
+router.put("/", limitUpdate, updatePaymentSettingsController);
 router.post("/reveal-merchant-id", limitReveal, revealPaymentMerchantIdController);
 export default router;

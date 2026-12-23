@@ -7,7 +7,7 @@ CREATE TYPE "PaymentGatewayEnvironment" AS ENUM ('SANDBOX', 'PRODUCTION');
 
 ALTER TABLE "PaymentSettings"
   ADD COLUMN "merchantIdCiphertext" TEXT,
-  ADD COLUMN "environment" "PaymentGatewayEnvironment" NOT NULL DEFAULT 'SANDBOX',
+  ADD COLUMN "environment" "PaymentGatewayEnvironment",
   ADD COLUMN "callbackUrl" VARCHAR(2048);
 
 ALTER TABLE "Payment"

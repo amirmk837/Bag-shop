@@ -350,7 +350,7 @@ model PaymentSettings {
   provider             String   @default("ZARINPAL")
   merchantId           String?
   merchantIdCiphertext String?  @db.Text
-  environment          PaymentGatewayEnvironment @default(SANDBOX)
+  environment          PaymentGatewayEnvironment?
   callbackUrl          String?  @db.VarChar(2048)
   isEnabled            Boolean  @default(false)
   createdAt            DateTime @default(now())
