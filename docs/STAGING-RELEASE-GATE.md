@@ -121,3 +121,12 @@
 - [x] Disposable-PostgreSQL HTTP integration: private bank-transfer receipt access requires a valid session; only the payment owner can retrieve the file; response is private/no-store and nosniff; another customer receives 404.
 - [ ] Repeat the acceptance flow on a separately deployed Staging environment, including real customer/admin sessions and browser upload.
 - [ ] Verify Zarinpal Sandbox callback against the provider test environment; no live payment credentials are used by CI.
+
+
+### ST-24 — کنترل دسترسی HTTP به رسید خصوصی
+- [x] درخواست بدون نشست و نشست نامعتبر برای دریافت رسید مشتری باید 401 دریافت کند.
+- [x] فقط صاحب پرداخت بتواند بایت‌های رسید را دریافت کند؛ مشتری دیگر باید پاسخ غیرقابل‌افشای 404 دریافت کند.
+- [x] پاسخ رسید دارای `Cache-Control: no-store` و `X-Content-Type-Options: nosniff` باشد.
+- [x] مشتری نتواند از Route مدیریتی رسید استفاده کند؛ کارمند مدیر بدون `RECONCILE_PAYMENTS` باید 403 بگیرد و کارمند دارای مجوز بتواند رسید را دریافت کند.
+- [x] آزمون HTTP واقعی با PostgreSQL موقت و دیتابیس محدودشده `persoona_test` در CI run [51330270449](https://github.com/amirmk837/Bag-shop/actions/runs/51330270449) موفق شد.
+- [ ] اجرای مجدد سناریو با حساب‌های واقعی Staging و مرورگر در محیط Staging؛ موفقیت CI جایگزین پذیرش Staging نیست.
