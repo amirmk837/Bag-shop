@@ -172,7 +172,7 @@
 ### ST-28 — استفاده امن از زیردامنه‌های اختصاصی Persoona برای Staging
 - [x] Backend configuration accepts only `staging.persoona.ir` as the Staging frontend origin and `staging-api.persoona.ir` as the callback/API host; it rejects the apex, www, admin and all other Persoona subdomains.
 - [x] GitHub Actions preflight enforces the same exact role-specific hostname pair and rejects mixed Persoona/external origins.
-- [x] Authentication cookie remains host-only (no `Domain` attribute), so the Staging API cannot set a parent-domain cookie for Production.
+- [x] Staging uses the `__Host-staging_auth_token` cookie with `Secure`, `Path=/` and no `Domain`; browser prefix enforcement prevents parent-domain cookie injection and Production keeps its existing cookie name.
 - [x] CORS/CSRF continue to use the exact Staging frontend origin; startup guards require the dedicated database name, non-Production port, Sandbox-only mode and valid independent encryption key; operations must provide a unique JWT secret and private storage.
 - [ ] Create DNS A records and issue TLS certificates for both Staging hosts.
 - [ ] Deploy Staging as a separate application directory/service/port and verify no shared Production database, secrets or storage.
