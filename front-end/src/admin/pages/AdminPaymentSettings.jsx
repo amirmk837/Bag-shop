@@ -19,7 +19,7 @@ const statusLabels = {
   DISABLED: "غیرفعال",
   INCOMPLETE: "تنظیمات ناقص",
   BLOCKED_BY_SERVER_POLICY: "مسدود توسط سیاست امنیتی سرور",
-  READY: "آماده استفاده",
+  READY: "تنظیمات فعال؛ اتصال تست نشده",
 };
 
 export default function AdminPaymentSettings() {
