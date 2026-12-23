@@ -13,6 +13,7 @@ const booleanFromEnv = z.preprocess(
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  STAGING_ENVIRONMENT: booleanFromEnv.default(false),
   PORT: z.coerce.number().int().min(1).max(65535).default(5000),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must contain at least 32 characters."),
   DATABASE_URL: z.string().url().refine(
@@ -33,6 +34,15 @@ if (!parsed.success) {
 
 const env = parsed.data;
 
+if (env.STAGING_ENVIRONMENT && env.NODE_ENV !== "production") {
+  throw new Error("STAGING_ENVIRONMENT may be enabled only with NODE_ENV=production.");
+}
+
+const isProductionHost = (hostname) => {
+  const normalized = hostname.toLowerCase().replace(/\.$/, "");
+  return normalized === "persoona.ir" || normalized.endsWith(".persoona.ir");
+};
+
 if (env.PAYMENT_CALLBACK_URL) {
   let callbackUrl;
   try {
@@ -48,6 +58,10 @@ if (env.PAYMENT_CALLBACK_URL) {
   const isAllowedLocalSandbox =
     env.ZARINPAL_SANDBOX && isLocalhost && callbackUrl.protocol === "http:";
 
+  if (env.STAGING_ENVIRONMENT && isProductionHost(callbackUrl.hostname)) {
+    throw new Error("Staging PAYMENT_CALLBACK_URL must not target the Production persoona.ir domain.");
+  }
+
   if (
     callbackUrl.username ||
     callbackUrl.password ||
@@ -58,8 +72,8 @@ if (env.PAYMENT_CALLBACK_URL) {
   }
 }
 
-if (env.NODE_ENV === "production" && env.ZARINPAL_SANDBOX) {
-  throw new Error("ZARINPAL_SANDBOX must be disabled in production.");
+if (env.NODE_ENV === "production" && env.ZARINPAL_SANDBOX && !env.STAGING_ENVIRONMENT) {
+  throw new Error("ZARINPAL_SANDBOX must be disabled in production unless STAGING_ENVIRONMENT=true.");
 }
 
 const origins = env.FRONTEND_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean);
@@ -71,6 +85,10 @@ for (const origin of origins) {
     parsedOrigin = new URL(origin);
   } catch {
     throw new Error("FRONTEND_ORIGINS contains an invalid URL origin.");
+  }
+
+  if (env.STAGING_ENVIRONMENT && isProductionHost(parsedOrigin.hostname)) {
+    throw new Error("Staging FRONTEND_ORIGINS must not include the Production persoona.ir domain.");
   }
 
   if (
@@ -89,5 +107,6 @@ for (const origin of origins) {
 
 export const config = Object.freeze({
   ...env,
+  IS_STAGING: env.STAGING_ENVIRONMENT,
   FRONTEND_ORIGINS: Object.freeze(origins),
 });
