@@ -47,8 +47,27 @@ const normalizeHostname = (hostname) => hostname.toLowerCase().replace(/\.$/, ""
 
 if (env.STAGING_ENVIRONMENT) {
   const databaseName = decodeURIComponent(new URL(env.DATABASE_URL).pathname.slice(1));
-  if (databaseName === "persoona") {
-    throw new Error("Staging DATABASE_URL must not point to the Production persoona database.");
+  if (databaseName !== "persoona_staging") {
+    throw new Error("Staging DATABASE_URL must point to the dedicated persoona_staging database.");
+  }
+  if (env.PORT !== 5001) {
+    throw new Error("Staging PORT must be 5001 and must not share the Production backend port.");
+  }
+  if (!env.TRUST_PROXY) {
+    throw new Error("TRUST_PROXY=true is required for the HTTPS Staging reverse proxy.");
+  }
+  if (!env.ZARINPAL_SANDBOX) {
+    throw new Error("ZARINPAL_SANDBOX=true is required in Staging.");
+  }
+  if (env.ZARINPAL_LIVE_PAYMENTS_ALLOWED) {
+    throw new Error("ZARINPAL_LIVE_PAYMENTS_ALLOWED must remain false in Staging.");
+  }
+  const encryptionKey = Buffer.from(env.PAYMENT_SETTINGS_ENCRYPTION_KEY, "base64");
+  if (
+    encryptionKey.length !== 32 ||
+    encryptionKey.toString("base64") !== env.PAYMENT_SETTINGS_ENCRYPTION_KEY
+  ) {
+    throw new Error("Staging requires its own valid 32-byte base64 PAYMENT_SETTINGS_ENCRYPTION_KEY.");
   }
   if (!env.PAYMENT_CALLBACK_URL) {
     throw new Error("PAYMENT_CALLBACK_URL is required in Staging.");
@@ -72,9 +91,11 @@ if (env.PAYMENT_CALLBACK_URL) {
 
   if (
     env.STAGING_ENVIRONMENT &&
-    normalizeHostname(callbackUrl.hostname) !== STAGING_BACKEND_HOST
+    (normalizeHostname(callbackUrl.hostname) !== STAGING_BACKEND_HOST ||
+      callbackUrl.pathname !== "/api/payments/callback" ||
+      callbackUrl.search)
   ) {
-    throw new Error("Staging PAYMENT_CALLBACK_URL must use staging-api.persoona.ir.");
+    throw new Error("Staging PAYMENT_CALLBACK_URL must be the exact HTTPS callback on staging-api.persoona.ir.");
   }
 
   if (
