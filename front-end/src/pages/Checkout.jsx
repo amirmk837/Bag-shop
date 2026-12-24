@@ -115,7 +115,7 @@ export default function Checkout() {
   const [shippingMethods, setShippingMethods] = useState([]);
   const [shippingMethodId, setShippingMethodId] = useState("");
   const [shippingLoading, setShippingLoading] = useState(true);
-  const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER");
+  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_FLOW_READY ? "ZARINPAL" : "BANK_TRANSFER");
   const [bankAccounts, setBankAccounts] = useState([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
@@ -866,14 +866,14 @@ export default function Checkout() {
             <section className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 sm:p-7">
               <SectionHeading icon={<FiCreditCard size={21} />} title="روش پرداخت" description="روش پرداخت سفارش را انتخاب کنید." />
               <div className="space-y-3">
-                <label className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "BANK_TRANSFER" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"}`}>
-                  <input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === "BANK_TRANSFER"} onChange={() => setPaymentMethod("BANK_TRANSFER")} className="mt-1 accent-cyan-500" />
+                <label className={`flex items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "BANK_TRANSFER" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"} ${bankAccountsLoading || bankAccounts.length === 0 ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                  <input type="radio" name="paymentMethod" value="BANK_TRANSFER" checked={paymentMethod === "BANK_TRANSFER"} onChange={() => setPaymentMethod("BANK_TRANSFER")} disabled={bankAccountsLoading || bankAccounts.length === 0} className="mt-1 accent-cyan-500" />
                   <span className="min-w-0 flex-1"><strong className="block text-sm">کارت‌به‌کارت</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">واریز به حساب فروشگاه و ارسال تصویر رسید برای بررسی مدیر.</span></span>
-                  <span className="text-xs text-zinc-400">{bankAccountsLoading ? "در حال بررسی..." : bankAccounts.length ? "فعال" : "فعلاً غیرفعال"}</span>
+                  <span className="text-xs text-zinc-400">{bankAccountsLoading ? "در حال بررسی..." : bankAccounts.length ? "فعال" : "حساب مقصد ثبت نشده"}</span>
                 </label>
                 <label className={`flex items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "ZARINPAL" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"} ${!PAYMENT_FLOW_READY ? "opacity-60" : "cursor-pointer"}`}>
                   <input type="radio" name="paymentMethod" value="ZARINPAL" checked={paymentMethod === "ZARINPAL"} onChange={() => setPaymentMethod("ZARINPAL")} disabled={!PAYMENT_FLOW_READY} className="mt-1 accent-cyan-500" />
-                  <span className="min-w-0 flex-1"><strong className="block text-sm">پرداخت آنلاین زرین‌پال</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">پرداخت از طریق درگاه بانکی.</span></span>
+                  <span className="min-w-0 flex-1"><strong className="block text-sm">پرداخت آنلاین از طریق زرین‌پال</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">پرداخت از طریق درگاه بانکی.</span></span>
                   <span className="text-xs text-zinc-400">{PAYMENT_FLOW_READY ? "فعال" : "غیرفعال"}</span>
                 </label>
               </div>
