@@ -19,7 +19,6 @@ export default function AdminBankTransfers() {
   const [queuePagination, setQueuePagination] = useState(null);
   const [form, setForm] = useState({ bankName: "", accountHolder: "", cardNumber: "", sortOrder: "0" });
   const [editingId, setEditingId] = useState(null);
-  const [reasons, setReasons] = useState({});
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [savingHours, setSavingHours] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -110,7 +109,7 @@ export default function AdminBankTransfers() {
 
   const openReviewModal = (item, decision) => {
     setError("");
-    setReviewReason(decision === "REJECT" ? (reasons[item.id] || "") : "");
+    setReviewReason("");
     setReviewModal({ item, decision });
   };
 
