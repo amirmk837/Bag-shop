@@ -521,6 +521,10 @@ export default function Checkout() {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
+  if (receiptSubmitted && receiptCountdown <= 0) {
+    return <Navigate to="/account/orders" replace state={{ from: location, orderId: transferSession?.orderId ?? null }} />;
+  }
+
   if (receiptSubmitted) {
     return (
       <main dir="rtl" className="flex min-h-[75vh] items-center justify-center px-4 py-12 text-white">
