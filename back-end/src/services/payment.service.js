@@ -53,7 +53,7 @@ const validateRialAmount = (storedTotalAmount) => {
 // ATOMIC ORDER + PAYMENT CREATION
 // =========================================
 
-const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
+const createOrderAndPayment = async (userId, shippingMethodId, merchantId, environment) => {
   try {
     return await runSerializableTransaction(prisma, async (tx) => {
           // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
@@ -152,6 +152,7 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
     numericUserId,
     numericShippingMethodId,
     merchantId,
+    environment,
   );
 
   const requestStarted = await prisma.payment.updateMany({
