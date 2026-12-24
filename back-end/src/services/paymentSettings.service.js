@@ -17,8 +17,8 @@ const normalizeCallback = (value, environment) => {
       (url.protocol !== "https:" && !(localSandbox && url.protocol === "http:"))) {
     throw fail(400, "Callback باید HTTPS و دقیقاً به مسیر /api/payments/callback ختم شود.");
   }
-  if (config.IS_STAGING && (url.hostname === "persoona.ir" || url.hostname.endsWith(".persoona.ir"))) {
-    throw fail(400, "Callback محیط Staging نباید به دامنه Production اشاره کند.");
+  if (config.IS_STAGING && url.origin !== "https://staging-api.persoona.ir") {
+    throw fail(400, "Callback محیط Staging باید دقیقاً روی https://staging-api.persoona.ir باشد.");
   }
   return url.toString();
 };
@@ -57,7 +57,10 @@ const mask = (value) => !value ? null : value.length <= 8 ? "••••" : `${
 export const getAdminPaymentSettings = async () => {
   const row = await getPaymentSettings();
   const merchantId = row?.merchantId ?? "";
-  const callbackUrl = row?.callbackUrl || config.PAYMENT_CALLBACK_URL || "";
+  // Staging callback is pinned to its dedicated API origin; ignore stale DB values.
+  const callbackUrl = config.IS_STAGING
+    ? config.PAYMENT_CALLBACK_URL
+    : row?.callbackUrl || config.PAYMENT_CALLBACK_URL || "";
   const environment = row?.environment || (config.ZARINPAL_SANDBOX ? "SANDBOX" : "PRODUCTION");
   let callbackValid = false;
   try { callbackValid = Boolean(normalizeCallback(callbackUrl, environment)); } catch { callbackValid = false; }
@@ -70,6 +73,9 @@ export const getAdminPaymentSettings = async () => {
     merchantIdMasked: mask(merchantId),
     hasMerchantId: Boolean(merchantId),
     callbackUrl,
+    callbackLocked: config.IS_STAGING,
+    callbackExpected: config.IS_STAGING ? config.PAYMENT_CALLBACK_URL : null,
+    serverIpVerification: { status: "UNVERIFIED", verified: false, reason: "NOT_SUPPORTED_BY_CURRENT_API" },
     environment,
     isEnabled: row?.isEnabled === true && configured && policyAllows,
     configured,
@@ -83,7 +89,11 @@ export const getRuntimePaymentSettings = async () => {
   const row = await getPaymentSettings();
   const merchantId = row?.merchantId ?? "";
   const environment = row?.environment || (config.ZARINPAL_SANDBOX ? "SANDBOX" : "PRODUCTION");
-  const callbackUrl = normalizeCallback(row?.callbackUrl || config.PAYMENT_CALLBACK_URL, environment);
+  // Never let a stale or edited Production callback escape the Staging boundary.
+  const callbackUrl = normalizeCallback(
+    config.IS_STAGING ? config.PAYMENT_CALLBACK_URL : row?.callbackUrl || config.PAYMENT_CALLBACK_URL,
+    environment,
+  );
   const policyAllows = environment === "SANDBOX"
     ? config.IS_STAGING || config.NODE_ENV !== "production"
     : config.NODE_ENV === "production" && config.ZARINPAL_LIVE_PAYMENTS_ALLOWED;
@@ -119,9 +129,15 @@ export const updatePaymentSettings = async (input = {}, adminId) => {
     throw fail(400, "درخواست حذف شناسه معتبر نیست.");
   }
 
-  const nextCallback = input.callbackUrl === undefined
-    ? current?.callbackUrl || config.PAYMENT_CALLBACK_URL || null
-    : normalizeCallback(input.callbackUrl, nextEnvironment);
+  const nextCallback = config.IS_STAGING
+    ? normalizeCallback(config.PAYMENT_CALLBACK_URL, nextEnvironment)
+    : input.callbackUrl === undefined
+      ? current?.callbackUrl || config.PAYMENT_CALLBACK_URL || null
+      : normalizeCallback(input.callbackUrl, nextEnvironment);
+  if (config.IS_STAGING && input.callbackUrl !== undefined &&
+      normalizeCallback(input.callbackUrl, nextEnvironment) !== nextCallback) {
+    throw fail(400, "Callback محیط Staging قابل تغییر نیست و باید از دامنه اختصاصی Staging استفاده کند.");
+  }
   const configChanged = input.merchantId !== undefined || input.clearMerchantId === true ||
     input.callbackUrl !== undefined || input.environment !== undefined;
   const nextEnabled = input.isEnabled === undefined ? (configChanged ? false : current?.isEnabled ?? false) : input.isEnabled;
