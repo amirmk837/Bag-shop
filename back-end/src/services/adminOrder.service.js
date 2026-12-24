@@ -658,12 +658,12 @@ export const updateAdminOrderShipping = async (
 
     if (!order) throw createOrderError(404, "سفارش پیدا نشد.");
     if (order.archivedAt) throw createOrderError(409, "ابتدا سفارش را از آرشیو خارج کنید.");
-    if (order.status !== "PROCESSING") {
-      throw createOrderError(400, "اطلاعات ارسال فقط برای سفارش در حال پردازش قابل ثبت است.");
+    if (!["CONFIRMED", "PROCESSING"].includes(order.status)) {
+      throw createOrderError(400, "اطلاعات ارسال فقط پس از تأیید سفارش قابل ثبت است.");
     }
 
     const result = await tx.order.updateMany({
-      where: { id, status: "PROCESSING" },
+      where: { id, status: { in: ["CONFIRMED", "PROCESSING"] } },
       data: { shippingMethod: method, trackingCode: tracking },
     });
 
