@@ -8,12 +8,27 @@ import {
 } from "../controllers/bankTransfer.controller.js";
 
 const router = express.Router();
-const limitStart = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5 });
-const limitReceipt = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 5 });
+const userRateLimitKey = (action) => (req) =>
+  req.user?.id ? `user:${req.user.id}:${action}` : `ip:${req.ip || req.socket?.remoteAddress || "unknown"}:${action}`;
+
+const limitStart = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  scope: "bank-transfer-start",
+  keyGenerator: userRateLimitKey("start"),
+});
+const limitReceipt = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  scope: "bank-transfer-receipt",
+  keyGenerator: userRateLimitKey("receipt"),
+});
+
 router.get("/accounts", getActiveBankTransferAccounts);
 router.get("/settings", getBankTransferSettingsController);
-router.post("/start", limitStart, requireAuth, startBankTransferOrderController);
-router.post("/payments/:paymentId/receipt", limitReceipt, requireAuth, receivePrivateBankTransferReceipt, submitBankTransferReceiptController);
+router.post("/start", requireAuth, limitStart, startBankTransferOrderController);
+router.post("/payments/:paymentId/receipt", requireAuth, limitReceipt, receivePrivateBankTransferReceipt, submitBankTransferReceiptController);
 router.get("/payments/:paymentId/status", requireAuth, getCustomerBankTransferStatusController);
 router.get("/payments/:paymentId/receipt", requireAuth, getCustomerBankTransferReceiptController);
+
 export default router;
