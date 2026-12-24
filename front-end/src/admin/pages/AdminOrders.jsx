@@ -898,7 +898,7 @@ const AdminOrders = () => {
                     />
                   </div>
 
-                  {selectedOrder.status === "PROCESSING" && !selectedOrder.archivedAt ? (
+                  {["CONFIRMED", "PROCESSING"].includes(selectedOrder.status) && !selectedOrder.archivedAt ? (
                     <>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
