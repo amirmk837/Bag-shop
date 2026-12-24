@@ -125,6 +125,7 @@ export default function Checkout() {
   const [receiptNote, setReceiptNote] = useState("");
   const [receiptSubmitting, setReceiptSubmitting] = useState(false);
   const [receiptSubmitted, setReceiptSubmitted] = useState(false);
+  const [receiptCountdown, setReceiptCountdown] = useState(10);
 
   const [placingOrder, setPlacingOrder] = useState(false);
   const [error, setError] = useState("");
@@ -486,6 +487,14 @@ export default function Checkout() {
     }
   };
 
+  useEffect(() => {
+    if (!receiptSubmitted || receiptCountdown <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setReceiptCountdown((value) => Math.max(0, value - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [receiptSubmitted, receiptCountdown]);
+
   const handleReceiptSubmit = async (event) => {
     event.preventDefault();
     if (!transferSession || !receiptFile || receiptSubmitting) return;
@@ -495,7 +504,8 @@ export default function Checkout() {
     try {
       await submitBankTransferReceipt(transferSession.paymentId, receiptFile, receiptNote);
       setReceiptSubmitted(true);
-      setSuccess("رسید با موفقیت ثبت شد و پس از بررسی مدیر، نتیجه در وضعیت سفارش نمایش داده می‌شود.");
+      setReceiptCountdown(10);
+      setSuccess("");
     } catch (err) {
       setError(getErrorMessage(err, "ثبت رسید ناموفق بود."));
     } finally {
@@ -509,6 +519,33 @@ export default function Checkout() {
 
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (receiptSubmitted) {
+    return (
+      <main dir="rtl" className="flex min-h-[75vh] items-center justify-center px-4 py-12 text-white">
+        <section className="w-full max-w-xl rounded-3xl border border-emerald-800/50 bg-zinc-900/90 p-7 text-center shadow-2xl shadow-emerald-950/20 sm:p-10">
+          <div className="mx-auto mb-6 flex h-28 w-28 items-center justify-center rounded-full border-4 border-emerald-500/20 bg-emerald-500/10">
+            <div className="flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 border-emerald-400 text-emerald-300">
+              <span className="text-3xl font-black tabular-nums">{receiptCountdown.toLocaleString("fa-IR")}</span>
+              <span className="text-[10px]">ثانیه</span>
+            </div>
+          </div>
+          <div className="mx-auto mb-5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-full rounded-full bg-emerald-400 transition-all duration-1000" style={{ width: `${((10 - receiptCountdown) / 10) * 100}%` }} />
+          </div>
+          <h1 className="text-xl font-extrabold text-emerald-300 sm:text-2xl">رسید پرداخت ثبت شد</h1>
+          <p className="mt-4 text-sm leading-8 text-zinc-200">رسید ثبت شده و در انتظار بررسی مدیر است. تا اعلام نتیجه، از پرداخت مجدد خودداری کنید.</p>
+          <p className="mt-3 text-xs leading-6 text-zinc-400">نتیجه بررسی را می‌توانید در پنل کاربری و بخش سفارش‌های من مشاهده کنید.</p>
+          {transferSession?.orderId && <p className="mt-4 text-xs text-zinc-500">شماره سفارش: {String(transferSession.orderId).toLocaleString("fa-IR")}</p>}
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link to="/account/orders" className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white transition hover:bg-emerald-500">مشاهده وضعیت در پنل کاربری</Link>
+            <Link to="/" className="rounded-xl border border-zinc-700 px-6 py-3 text-sm font-bold text-zinc-200 transition hover:bg-zinc-800">بازگشت به صفحه اصلی</Link>
+          </div>
+          {receiptCountdown > 0 && <p className="mt-5 text-xs text-zinc-500">در حال ثبت نهایی اطلاعات... {receiptCountdown.toLocaleString("fa-IR")}</p>}
+        </section>
+      </main>
+    );
   }
 
   if (cartLoading) {
