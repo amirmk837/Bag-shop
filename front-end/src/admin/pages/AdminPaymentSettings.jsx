@@ -133,7 +133,7 @@ export default function AdminPaymentSettings() {
         </p>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
           <p className="text-sm text-zinc-400">وضعیت درگاه</p>
           <p className="mt-2 text-lg font-bold">{statusLabels[settings?.status] || "نامشخص"}</p>
@@ -145,6 +145,13 @@ export default function AdminPaymentSettings() {
         <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
           <p className="text-sm text-zinc-400">محیط</p>
           <p className="mt-2 text-lg font-bold">{settings?.environment === "SANDBOX" ? "آزمایشی (Sandbox)" : "واقعی (Production)"}</p>
+        </div>
+        <div className="rounded-xl border border-amber-500/30 bg-zinc-900 p-5">
+          <p className="text-sm text-zinc-400">تأیید IP سرور</p>
+          <p className="mt-2 text-lg font-bold text-amber-300">
+            {settings?.serverIpVerification?.verified === true ? "تأییدشده" : "تأییدنشده"}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-zinc-500">API فعلی زرین‌پال وضعیت تأیید IP را ارائه نمی‌کند.</p>
         </div>
       </section>
 
@@ -185,12 +192,19 @@ export default function AdminPaymentSettings() {
           <div className="md:col-span-2">
             <label className={labelClass} htmlFor="callbackUrl">Callback URL</label>
             <input id="callbackUrl" dir="ltr" type="url" className={inputClass}
-              placeholder="https://api.example.com/api/payments/callback"
+              placeholder="https://staging-api.persoona.ir/api/payments/callback"
               value={settings?.callbackUrl || ""}
+              readOnly={Boolean(settings?.callbackLocked)}
               onChange={(e) => setSettings((v) => ({ ...v, callbackUrl: e.target.value, isEnabled: false }))} />
-            <p className="mt-2 text-xs leading-6 text-zinc-400">مسیر ثابت پروتکل است؛ فقط origin دامنه قابل تنظیم است. مسیر باید دقیقاً /api/payments/callback باشد.</p>
-            <button type="button" onClick={() => setSettings((v) => ({ ...v, callbackUrl: "", isEnabled: false }))}
-              className="mt-2 rounded-md border border-red-500/40 px-3 py-1.5 text-xs text-red-300">حذف Callback</button>
+            <p className="mt-2 text-xs leading-6 text-zinc-400">
+              {settings?.callbackLocked
+                ? "در محیط Staging این آدرس به‌صورت اجباری روی دامنه اختصاصی Staging قفل شده و قابل تغییر نیست."
+                : "مسیر باید دقیقاً /api/payments/callback باشد."}
+            </p>
+            {!settings?.callbackLocked && (
+              <button type="button" onClick={() => setSettings((v) => ({ ...v, callbackUrl: "", isEnabled: false }))}
+                className="mt-2 rounded-md border border-red-500/40 px-3 py-1.5 text-xs text-red-300">حذف Callback</button>
+            )}
           </div>
         </div>
 
@@ -211,7 +225,7 @@ export default function AdminPaymentSettings() {
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</p>}
       {message && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-300">{message}</p>}
 
-      <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-6 text-amber-200">وضعیت تأیید IP: از API فعلی و اطلاعات موجود قابل تأیید نیست؛ بنابراین این پنل آن را Verified نشان نمی‌دهد.</p>
+      <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-6 text-amber-200">وضعیت IP عمداً «تأییدنشده» نمایش داده می‌شود؛ تا زمانی که پاسخ قابل اتکا از زرین‌پال دریافت نشود، هیچ نشان Verified صادر نخواهد شد.</p>
       <section className="rounded-xl border border-zinc-700 bg-zinc-900 p-5">
         <h2 className="font-bold">پارامترهای خارج از تنظیمات درگاه</h2>
         <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-7 text-zinc-400">
