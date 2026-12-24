@@ -27,6 +27,8 @@ export default function AdminBankTransfers() {
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [reviewModal, setReviewModal] = useState(null);
+  const [reviewReason, setReviewReason] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,8 +108,22 @@ export default function AdminBankTransfers() {
     } finally { setSavingHours(false); }
   };
 
-  const review = async (item, decision) => {
-    const reason = String(reasons[item.id] || "").trim();
+  const openReviewModal = (item, decision) => {
+    setError("");
+    setReviewReason(decision === "REJECT" ? (reasons[item.id] || "") : "");
+    setReviewModal({ item, decision });
+  };
+
+  const closeReviewModal = () => {
+    if (reviewModal && busyId === reviewModal.item.id) return;
+    setReviewModal(null);
+    setReviewReason("");
+  };
+
+  const review = async () => {
+    if (!reviewModal) return;
+    const { item, decision } = reviewModal;
+    const reason = reviewReason.trim();
     if (decision === "REJECT" && !reason) {
       setError("برای رد رسید، علت رد را وارد کنید.");
       return;
@@ -118,6 +134,8 @@ export default function AdminBankTransfers() {
         method: "POST", body: JSON.stringify({ decision, reason }),
       });
       setMessage(decision === "APPROVE" ? "پرداخت تأیید شد و سفارش به وضعیت پرداخت‌شده رفت." : "رسید رد شد.");
+      setReviewModal(null);
+      setReviewReason("");
       await load();
     } catch (err) { setError(err.message || "بررسی رسید ناموفق بود."); }
     finally { setBusyId(null); }
@@ -171,8 +189,10 @@ export default function AdminBankTransfers() {
           </div>
           {item.customerNote && <p className="mt-3 rounded-lg bg-zinc-900 p-3 text-sm text-zinc-300">توضیح مشتری: {item.customerNote}</p>}
           <div className="mt-4 flex flex-wrap gap-2"><a href={`${API_URL}/admin/bank-transfers/receipts/${item.id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-bold text-cyan-300">مشاهده رسید خصوصی</a></div>
-          <label className="mt-4 block text-xs text-zinc-400">علت رد (در صورت رد الزامی)<textarea rows={2} maxLength={500} value={reasons[item.id] || ""} onChange={(e) => setReasons((current) => ({ ...current, [item.id]: e.target.value }))} className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm text-white" /></label>
-          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busyId === item.id} onClick={() => review(item, "APPROVE")} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busyId === item.id ? "در حال ثبت..." : "تأیید پرداخت"}</button><button type="button" disabled={busyId === item.id} onClick={() => review(item, "REJECT")} className="rounded-lg border border-red-800 px-4 py-2 text-xs font-bold text-red-300 disabled:opacity-50">رد رسید</button></div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "APPROVE")} className="rounded-lg border border-emerald-700/70 bg-emerald-950/40 px-4 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-900/60 disabled:opacity-50">تأیید پرداخت</button>
+            <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "REJECT")} className="rounded-lg border border-red-700/70 bg-red-950/30 px-4 py-2 text-xs font-bold text-red-300 transition hover:bg-red-900/50 disabled:opacity-50">رد رسید</button>
+          </div>
         </article>)}</div> : <p className="text-sm text-zinc-500">رسیدی در انتظار بررسی وجود ندارد.</p>}
         {queuePagination && queuePagination.totalPages > 1 && <div className="mt-5 flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
           <button type="button" disabled={queuePage <= 1 || loading} onClick={() => setQueuePage((page) => Math.max(1, page - 1))} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-40">صفحه قبل</button>
@@ -180,6 +200,27 @@ export default function AdminBankTransfers() {
           <button type="button" disabled={queuePage >= queuePagination.totalPages || loading} onClick={() => setQueuePage((page) => page + 1)} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-40">صفحه بعد</button>
         </div>}
       </section>
+      {reviewModal && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) closeReviewModal(); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="bank-transfer-review-title" className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${reviewModal.decision === "APPROVE" ? "border-emerald-700/70 bg-zinc-950 shadow-emerald-950/30" : "border-red-700/70 bg-zinc-950 shadow-red-950/30"}`}>
+            <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-full text-2xl font-black ${reviewModal.decision === "APPROVE" ? "bg-emerald-950 text-emerald-300" : "bg-red-950 text-red-300"}`}>{reviewModal.decision === "APPROVE" ? "✓" : "!"}</div>
+            <h2 id="bank-transfer-review-title" className={`text-xl font-black ${reviewModal.decision === "APPROVE" ? "text-emerald-300" : "text-red-300"}`}>{reviewModal.decision === "APPROVE" ? "تأیید نهایی رسید پرداخت" : "رد نهایی رسید پرداخت"}</h2>
+            <p className="mt-3 text-sm leading-7 text-zinc-300">سفارش شماره <strong>#{reviewModal.item.payment?.orderId}</strong> به مبلغ <strong>{money(reviewModal.item.payment?.amountRial)}</strong></p>
+            {reviewModal.decision === "APPROVE" ? (
+              <p className="mt-3 rounded-xl border border-emerald-900/70 bg-emerald-950/30 p-3 text-sm leading-7 text-emerald-200">با تأیید، وضعیت پرداخت موفق می‌شود و سفارش به وضعیت «تأییدشده» منتقل خواهد شد. فقط در صورت تطبیق قطعی مبلغ و رسید ادامه بده.</p>
+            ) : (
+              <>
+                <p className="mt-3 rounded-xl border border-red-900/70 bg-red-950/30 p-3 text-sm leading-7 text-red-200">با رد رسید، مشتری باید علت رد را ببیند و رسید اصلاح‌شده ارسال کند.</p>
+                <label className="mt-4 block text-sm text-zinc-300">علت رد <textarea autoFocus required minLength={1} maxLength={500} rows={3} value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} placeholder="علت دقیق رد رسید را بنویس..." className="mt-2 w-full rounded-xl border border-red-900/70 bg-zinc-900 p-3 text-sm text-white outline-none focus:border-red-500" /></label>
+              </>
+            )}
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <button type="button" onClick={closeReviewModal} disabled={busyId === reviewModal.item.id} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm text-zinc-300 hover:bg-zinc-900 disabled:opacity-50">بازگشت</button>
+              <button type="button" onClick={review} disabled={busyId === reviewModal.item.id || (reviewModal.decision === "REJECT" && !reviewReason.trim())} className={`rounded-xl px-5 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${reviewModal.decision === "APPROVE" ? "bg-emerald-700 hover:bg-emerald-600" : "bg-red-700 hover:bg-red-600"}`}>{busyId === reviewModal.item.id ? "در حال ثبت..." : reviewModal.decision === "APPROVE" ? "بله، پرداخت تأیید شود" : "بله، رسید رد شود"}</button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
