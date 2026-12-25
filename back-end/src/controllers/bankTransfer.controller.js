@@ -2,7 +2,7 @@ import fs from "node:fs";
 import {
   createBankTransferAccount, getBankTransferReviewQueue, getBankTransferSettings, getCustomerBankTransferStatus,
   getCustomerPrivateReceiptPath, getPrivateReceiptPath, listActiveBankTransferAccounts, listBankTransferAccounts,
-  reviewBankTransfer, startBankTransferOrder, submitBankTransferReceipt, updateBankTransferAccount, updateBankTransferSettings,
+  deleteBankTransferRequest, reviewBankTransfer, startBankTransferOrder, submitBankTransferReceipt, updateBankTransferAccount, updateBankTransferSettings,
 } from "../services/bankTransfer.service.js";
 
 const sendError = (res, error, fallback) => {
@@ -87,6 +87,15 @@ export const reviewBankTransferController = async (req, res) => {
     const data = await reviewBankTransfer(req.params.submissionId, req.body?.decision, req.body?.reason, req.user.id);
     return res.json({ success: true, message: data.paymentStatus === "PAID" ? "پرداخت تأیید و سفارش پرداخت‌شده شد." : "رسید رد شد.", data });
   } catch (error) { return sendError(res, error, "بررسی رسید ناموفق بود."); }
+};
+
+export const deleteBankTransferRequestController = async (req, res) => {
+  try {
+    const data = await deleteBankTransferRequest(req.params.paymentId, req.user.id);
+    return res.json({ success: true, message: "درخواست کارت‌به‌کارت و اطلاعات وابسته حذف شد.", data });
+  } catch (error) {
+    return sendError(res, error, "حذف کامل درخواست کارت‌به‌کارت ناموفق بود.");
+  }
 };
 
 export const getBankTransferReceiptController = async (req, res) => {
