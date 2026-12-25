@@ -109,9 +109,14 @@ const CategoryProducts = () => {
   }, [pagination?.hasMore, loadMore, loadMoreError]);
   if (loading)
     return (
-      <main dir="rtl" className="min-h-screen px-4 py-10" aria-busy="true">
+      <main dir="rtl" className="min-h-screen px-4 py-8 sm:py-10" aria-busy="true">
         <div className="mx-auto max-w-7xl">
           <div className="mb-5 h-9 w-24 animate-pulse rounded-lg bg-zinc-700/60" />
+          <section className="mb-8 flex flex-col items-center rounded-[2rem] border border-white/10 bg-white/[0.035] px-5 py-7 sm:py-9">
+            <div className="mb-5 h-48 w-48 animate-pulse rounded-[2rem] bg-white/10 sm:h-56 sm:w-56" />
+            <div className="h-7 w-48 animate-pulse rounded-lg bg-white/10" />
+            <div className="mt-3 h-4 w-64 max-w-full animate-pulse rounded-lg bg-white/[0.07]" />
+          </section>
           <ProductGridSkeleton count={8} />
         </div>
       </main>
@@ -138,6 +143,7 @@ const CategoryProducts = () => {
               className="category-products-hero-image mb-4 h-48 w-48 object-contain sm:h-56 sm:w-56 lg:h-64 lg:w-64"
             />
           )}
+          <h1 className="text-2xl font-black sm:text-3xl">{category?.name}</h1>
           {category?.parent && (
             <Link
               to={`/category/${category.parent.slug}`}
