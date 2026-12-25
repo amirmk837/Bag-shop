@@ -46,3 +46,37 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Staggered category entrance and footer contrast polish. */
+.storefront-theme-scope .category-directory-card { animation: category-card-enter 440ms cubic-bezier(.2,.7,.25,1) both; }
+.storefront-theme-scope .category-directory-card:nth-child(2) { animation-delay: 45ms; }
+.storefront-theme-scope .category-directory-card:nth-child(3) { animation-delay: 90ms; }
+.storefront-theme-scope .category-directory-card:nth-child(4) { animation-delay: 135ms; }
+.storefront-theme-scope .category-directory-card:nth-child(5) { animation-delay: 180ms; }
+.storefront-theme-scope .category-directory-card:nth-child(6) { animation-delay: 225ms; }
+@keyframes category-card-enter { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-top,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-section,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-links {
+  background: linear-gradient(145deg, #fffefa 0%, #f2f4ee 55%, #f1edf5 100%) !important;
+  border-color: #d9e1d8 !important;
+  box-shadow: 0 12px 30px rgb(52 68 56 / 7%), inset 0 1px 0 rgb(255 255 255 / 90%) !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .footer-brand-title { color: #243b36 !important; }
+:root[data-theme="light"] .storefront-theme-scope .footer-brand-subtitle,
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-label,
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-muted,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-caption { color: #56665f !important; }
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-link {
+  background: #f7faf6 !important;
+  border-color: #d7e2d8 !important;
+  color: #243b36 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-value { color: #244e48 !important; }
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-icon {
+  background: #e2eee7 !important;
+  color: #286c61 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-section h2,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-links h2 { color: #263b35 !important; }
