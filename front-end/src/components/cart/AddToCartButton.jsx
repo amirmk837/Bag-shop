@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   FiArrowLeft,
@@ -147,7 +148,7 @@ const AddToCartButton = ({
 
       {/* SUCCESS TOAST */}
 
-      {toast && (
+      {toast && createPortal((
         <div
           dir="rtl"
           role="status"
@@ -238,7 +239,7 @@ const AddToCartButton = ({
             </div>
           </div>
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 };
