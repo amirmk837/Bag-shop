@@ -50,6 +50,14 @@ export const SiteSettingsProvider = ({ children }) => {
 
     const ogImage = document.querySelector('meta[property="og:image"]');
     if (ogImage && siteSettings.logoUrl) ogImage.content = faviconUrl;
+
+    let twitterImage = document.querySelector('meta[name="twitter:image"]');
+    if (!twitterImage) {
+      twitterImage = document.createElement("meta");
+      twitterImage.name = "twitter:image";
+      document.head.appendChild(twitterImage);
+    }
+    if (siteSettings.logoUrl) twitterImage.content = faviconUrl;
   }, [siteSettings]);
 
   // تنظیمات عمومی در تمام مسیرها بارگذاری می‌شود تا favicon هم در پنل مدیریت به‌روز باشد.
