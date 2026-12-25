@@ -3,14 +3,12 @@ import {
   useEffect,
   useState,
 } from "react";
-import { useLocation } from "react-router-dom";
 import { getSiteSettings } from "../services/siteSettingsApi";
 import { SiteSettingsContext } from "./siteSettingsContextValue";
 
 const API_URL = (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 
 export const SiteSettingsProvider = ({ children }) => {
-  const location = useLocation();
   const [siteSettings, setSiteSettings] = useState(null);
   const [loading, setLoading] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -54,15 +52,14 @@ export const SiteSettingsProvider = ({ children }) => {
     if (ogImage && siteSettings.logoUrl) ogImage.content = faviconUrl;
   }, [siteSettings]);
 
-  // پنل مدیریت Header فروشگاه را نمایش نمی‌دهد؛ تنظیمات ظاهری آنجا
-  // فقط در صفحه مربوط به خودش دریافت می‌شود.
+  // تنظیمات عمومی در تمام مسیرها بارگذاری می‌شود تا favicon هم در پنل مدیریت به‌روز باشد.
   useEffect(() => {
-    if (location.pathname.startsWith("/admin") || hasLoaded || loading) return;
+    if (hasLoaded || loading) return;
 
     refreshSiteSettings().catch((error) => {
       console.error("Site settings:", error);
     });
-  }, [location.pathname, hasLoaded, loading, refreshSiteSettings]);
+  }, [hasLoaded, loading, refreshSiteSettings]);
 
   return (
     <SiteSettingsContext.Provider
