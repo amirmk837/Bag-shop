@@ -137,7 +137,9 @@ const FooterTop = ({ showContact = true, showSocial = true }) => {
             </a>
           );
         })}
-      </div>
+        {socialLinks.length === 0 && <p className="footer-social-caption rounded-xl border border-white/10 px-4 py-3 text-xs text-zinc-400">لینک شبکه‌های اجتماعی به‌زودی اضافه می‌شود.</p>}
+        </div>
+      </section>
       )}
     </div>
   );
