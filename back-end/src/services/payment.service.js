@@ -78,6 +78,7 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
               order: {
                 userId,
                 status: "PENDING",
+                deletedAt: null,
               },
             },
             select: {
