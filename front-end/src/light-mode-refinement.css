@@ -318,3 +318,49 @@
     transform: none;
   }
 }
+
+/* Category directory — the same mineral/ivory identity as the storefront. */
+:root[data-theme="light"] .storefront-theme-scope .category-directory-hero {
+  background: radial-gradient(ellipse at 8% 0%, rgb(175 211 192 / 58%), transparent 42%), radial-gradient(ellipse at 100% 100%, rgb(210 195 225 / 44%), transparent 42%), linear-gradient(135deg, #f8f6ee, #eaf1e9 55%, #eee8f2) !important;
+  border-color: #cbd9ce !important; color: #243d34 !important; box-shadow: 0 20px 48px rgb(52 68 56 / 10%) !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .category-directory-hero p { color: #586b60 !important; }
+:root[data-theme="light"] .storefront-theme-scope .category-directory-hero > div { background: linear-gradient(145deg, #dcece2, #e9e3f0) !important; color: #286e62 !important; }
+:root[data-theme="light"] .storefront-theme-scope .category-directory-card {
+  background: linear-gradient(145deg, #fffefa, #f0f3eb 65%, #f1edf5) !important; border-color: #d8e0d5 !important; color: #263d34 !important; box-shadow: 0 9px 24px rgb(44 62 49 / 8%) !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .category-directory-card:hover { border-color: #a9cdbb !important; box-shadow: 0 15px 32px rgb(44 62 49 / 13%) !important; }
+:root[data-theme="light"] .storefront-theme-scope .category-directory-card > span:first-child { background: linear-gradient(145deg, #e2eee5, #eee8f3) !important; color: #34766a !important; }
+:root[data-theme="light"] .storefront-theme-scope .category-directory-card > span:nth-child(2) > span:nth-child(2) { color: #68766d !important; }
+
+/* Admin discount management: explicitly translate dark-only surfaces and text roles. */
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-shell { color: #263b34 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-hero {
+  background: radial-gradient(ellipse at 5% 0%, rgb(175 211 192 / 58%), transparent 38%), radial-gradient(ellipse at 100% 100%, rgb(210 195 225 / 46%), transparent 42%), linear-gradient(135deg, #f8f6ee 0%, #eaf1e9 54%, #eee8f2 100%) !important;
+  border-color: #cbd9ce !important; box-shadow: 0 20px 48px rgb(52 68 56 / 11%) !important;
+}
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-eyebrow { background: #e4eee6 !important; border-color: #c7dacf !important; color: #386e5b !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-title,
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-primary-text { color: #243d34 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-description,
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-muted { color: #65756b !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-stat,
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-toolbar,
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table {
+  background: linear-gradient(145deg, #fffefa 0%, #edf2eb 58%, #f0ebf4 100%) !important; border-color: #d7e0d6 !important; box-shadow: 0 10px 28px rgb(52 68 56 / 7%) !important;
+}
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-stat-value { color: #286e62 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-control { background: #fffefa !important; border-color: #cbd9ce !important; color: #263d34 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-control::placeholder { color: #8a948c !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table thead { background: #e5eee6 !important; color: #52665b !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table tbody tr { border-color: #dce4da !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table tbody tr:hover { background: rgb(221 237 225 / 55%) !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-final-price { color: #287354 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table .text-rose-200 { color: #a64e50 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table a,
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table button { color: #365d50 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table button { background: #f7e9e6 !important; border-color: #ead0ca !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-table a { background: #e5eee6 !important; border-color: #d1dfd3 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-shell [role="alert"] { background: #f7e9e6 !important; border-color: #e8c9c4 !important; color: #963f45 !important; }
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-shell .text-zinc-400,
+:root[data-theme="light"] .admin-layout-shell .admin-discounts-shell .text-zinc-500 { color: #65756b !important; }
