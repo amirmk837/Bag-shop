@@ -800,9 +800,27 @@ export const softDeleteAdminOrder = async (orderId, adminId, reason) => {
   if (!id || !aid) throw createOrderError(400, "شناسه سفارش یا مدیر معتبر نیست.");
   if (note.length < 5 || note.length > 500) throw createOrderError(400, "علت حذف باید بین ۵ تا ۵۰۰ نویسه باشد.");
   return runSerializableTransaction(prisma, async (tx) => {
-    const order = await tx.order.findUnique({ where: { id }, select: { id: true, deletedAt: true, status: true } });
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: { items: { orderBy: { id: "asc" }, select: { id: true, productId: true, productCode: true, title: true, color: true, quantity: true } } },
+    });
     if (!order) throw createOrderError(404, "سفارش پیدا نشد.");
     if (order.deletedAt) throw createOrderError(409, "سفارش قبلاً به تاریخچه حذف منتقل شده است.");
+    if (order.status === "PENDING" && !order.stockReleasedAt) {
+      await releaseOrderStockOnce(tx, order);
+      if (order.userId) {
+        const cart = await tx.cart.upsert({ where: { userId: order.userId }, create: { userId: order.userId }, update: {}, select: { id: true } });
+        for (const item of order.items) {
+          const product = await findOrderProduct(tx, item);
+          if (!product) continue;
+          await tx.cartItem.upsert({
+            where: { cartId_productId_color: { cartId: cart.id, productId: product.id, color: item.color || "" } },
+            create: { cartId: cart.id, productId: product.id, color: item.color || "", quantity: item.quantity },
+            update: { quantity: { increment: item.quantity } },
+          });
+        }
+      }
+    }
     const deletedAt = new Date();
     await tx.order.update({ where: { id }, data: { deletedAt, deletedById: aid, deletionReason: note } });
     await tx.adminAuditLog.create({ data: { adminId: aid, action: "ORDER_SOFT_DELETED", targetType: "ORDER", targetId: id, orderId: id, details: { status: order.status, restoreUntil: new Date(deletedAt.getTime() + 7 * 86400000).toISOString(), reason: note } } });
@@ -815,10 +833,21 @@ export const restoreAdminOrderFromTrash = async (orderId, adminId) => {
   const aid = parsePositiveInt(adminId);
   if (!id || !aid) throw createOrderError(400, "شناسه سفارش یا مدیر معتبر نیست.");
   return runSerializableTransaction(prisma, async (tx) => {
-    const order = await tx.order.findUnique({ where: { id }, select: { id: true, deletedAt: true } });
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: { items: { orderBy: { id: "asc" }, select: { id: true, productId: true, productCode: true, title: true, color: true, quantity: true } } },
+    });
     if (!order || !order.deletedAt) throw createOrderError(404, "سفارش حذف‌شده پیدا نشد.");
     if (Date.now() - order.deletedAt.getTime() >= 7 * 86400000) throw createOrderError(410, "مهلت هفت‌روزه بازیابی سفارش تمام شده است.");
-    await tx.order.update({ where: { id }, data: { deletedAt: null, deletedById: null, deletionReason: null } });
+    if (order.status === "PENDING" && order.stockReleasedAt) {
+      for (const item of order.items) {
+        const product = await findOrderProduct(tx, item);
+        if (!product) throw createOrderError(409, "محصول «" + item.title + "» دیگر در فروشگاه موجود نیست؛ سفارش قابل بازیابی نیست.");
+        await reserveStock(tx, { productId: product.id, color: item.color || "", quantity: item.quantity, title: item.title });
+        if (item.productId !== product.id) await tx.orderItem.update({ where: { id: item.id }, data: { productId: product.id } });
+      }
+    }
+    await tx.order.update({ where: { id }, data: { deletedAt: null, deletedById: null, deletionReason: null, ...(order.status === "PENDING" && order.stockReleasedAt ? { stockReleasedAt: null } : {}) } });
     await tx.adminAuditLog.create({ data: { adminId: aid, action: "ORDER_RESTORED_FROM_TRASH", targetType: "ORDER", targetId: id, orderId: id } });
     return tx.order.findUnique({ where: { id }, include: orderInclude });
   }, { maxAttempts: 5 });
