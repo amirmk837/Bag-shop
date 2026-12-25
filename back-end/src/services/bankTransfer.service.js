@@ -378,12 +378,13 @@ export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {
   return {
     items: payments.map((payment) => {
       const submission = payment.bankTransferSubmission;
+      const { receiptStorageKey, receiptSha256, ...safeSubmission } = submission || {};
       return {
-        ...(submission || {}),
+        ...safeSubmission,
         id: submission?.id ?? payment.id,
         paymentId: payment.id,
         status: submission?.status ?? payment.status,
-        receiptAvailable: Boolean(submission?.receiptStorageKey),
+        receiptAvailable: Boolean(receiptStorageKey),
         payment: {
           id: payment.id,
           amountRial: payment.amountRial,
