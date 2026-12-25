@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { FiAlertCircle, FiCheckCircle, FiClock, FiRefreshCw, FiShoppingBag } from "react-icons/fi";
 import { getPaymentStatus } from "../../services/paymentApi";
 
 const formatPrice = (value) => Number(value || 0).toLocaleString("fa-IR");
@@ -7,14 +8,17 @@ const formatPrice = (value) => Number(value || 0).toLocaleString("fa-IR");
 const PaymentResult = () => {
   const [searchParams] = useSearchParams();
   const orderId = Number(searchParams.get("orderId"));
+  const callbackStatus = searchParams.get("status");
 
   const [payment, setPayment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const hasValidOrderId = Number.isSafeInteger(orderId) && orderId > 0;
+
   const loadStatus = useCallback(async () => {
-    if (!Number.isSafeInteger(orderId) || orderId <= 0) {
-      setError("شماره سفارش در آدرس وجود ندارد یا معتبر نیست.");
+    if (!hasValidOrderId) {
+      setError("شماره سفارش در آدرس وجود ندارد یا معتبر نیست. برای پیگیری، از بخش سفارش‌های حساب کاربری اقدام کنید.");
       setLoading(false);
       return;
     }
@@ -22,148 +26,166 @@ const PaymentResult = () => {
     try {
       setLoading(true);
       setError("");
-
       const result = await getPaymentStatus(orderId);
       setPayment(result);
     } catch (requestError) {
-      setError(requestError.message || "دریافت وضعیت پرداخت ناموفق بود.");
+      setError(requestError.message || "دریافت وضعیت پرداخت ناموفق بود. اتصال اینترنت را بررسی و دوباره تلاش کنید.");
     } finally {
       setLoading(false);
     }
-  }, [orderId]);
+  }, [hasValidOrderId, orderId]);
 
   useEffect(() => {
-    void Promise.resolve().then(loadStatus);
+    void loadStatus();
   }, [loadStatus]);
 
   const isPaid =
     payment?.paymentStatus === "PAID" && payment?.orderStatus === "PAID";
 
   const isFailed =
-    payment?.paymentStatus === "FAILED" ||
-    payment?.paymentStatus === "CANCELLED" ||
+    ["FAILED", "CANCELLED", "REJECTED"].includes(payment?.paymentStatus) ||
     payment?.orderStatus === "CANCELLED";
 
+  const paymentStatusLabel = isPaid
+    ? "پرداخت‌شده"
+    : payment?.paymentStatus === "CANCELLED" || payment?.orderStatus === "CANCELLED"
+      ? "لغوشده"
+      : payment?.paymentStatus === "FAILED"
+        ? "ناموفق"
+        : payment?.paymentStatus === "REJECTED"
+          ? "ردشده"
+          : payment?.paymentStatus === "REQUESTING"
+            ? "در حال ارسال به درگاه"
+            : payment?.paymentStatus === "REQUESTED"
+              ? "در انتظار تأیید درگاه"
+              : payment?.paymentStatus === "UNDER_REVIEW"
+                ? "در انتظار بررسی"
+                : "در انتظار تأیید";
+
+  const heading = loading
+    ? "در حال بررسی پرداخت"
+    : error
+      ? "دریافت وضعیت پرداخت انجام نشد"
+      : isPaid
+        ? "پرداخت با موفقیت تأیید شد"
+        : isFailed
+          ? "پرداخت تکمیل نشده است"
+          : "وضعیت پرداخت هنوز نهایی نیست";
+
+  const description = loading
+    ? "در حال دریافت آخرین اطلاعات سفارش از سرور هستیم."
+    : error
+      ? error
+      : isPaid
+        ? "پرداخت شما با موفقیت ثبت شده است. می‌توانید به فروشگاه بازگردید."
+        : isFailed
+          ? "پرداخت تأیید نشده است. اگر مبلغی از حساب شما کسر شده، پیش از پرداخت مجدد وضعیت را دوباره بررسی کنید یا با پشتیبانی تماس بگیرید."
+          : callbackStatus === "error"
+            ? "درگاه نتیجه قطعی ارسال نکرده است. سفارش لغو‌شده فرض نمی‌شود؛ آخرین وضعیت ثبت‌شده را می‌توانید دوباره دریافت کنید."
+            : "تأیید نهایی هنوز از درگاه دریافت نشده است. تا مشخص شدن وضعیت قطعی، از پرداخت مجدد خودداری کنید.";
+
+  const statusTone = loading || (!error && !isPaid && !isFailed)
+    ? "amber"
+    : error || isFailed
+      ? "rose"
+      : "emerald";
+
+  const toneClasses = {
+    amber: {
+      icon: "bg-amber-100 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300",
+      title: "text-amber-700 dark:text-amber-300",
+      panel: "border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20",
+    },
+    rose: {
+      icon: "bg-rose-100 text-rose-700 dark:bg-rose-400/10 dark:text-rose-300",
+      title: "text-rose-700 dark:text-rose-300",
+      panel: "border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/20",
+    },
+    emerald: {
+      icon: "bg-emerald-100 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300",
+      title: "text-emerald-700 dark:text-emerald-300",
+      panel: "border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20",
+    },
+  };
+
+  const tone = toneClasses[statusTone];
+
   return (
-    <main
-      dir="rtl"
-      className="mx-auto min-h-[60vh] max-w-3xl px-4 py-12 text-white"
-    >
-      <section className="rounded-3xl border border-zinc-800 bg-zinc-900 p-6 text-center shadow-xl sm:p-10">
-        {loading ? (
-          <>
-            <h1 className="text-xl font-bold">در حال بررسی پرداخت</h1>
-            <p className="mt-3 text-zinc-400">
-              لطفاً تا دریافت وضعیت معتبر از سرور صبر کنید.
-            </p>
-          </>
-        ) : error ? (
-          <>
-            <h1 className="text-xl font-bold text-red-400">
-              دریافت وضعیت پرداخت ناموفق بود
-            </h1>
-            <p className="mt-3 text-sm leading-7 text-zinc-400">{error}</p>
-          </>
-        ) : isPaid ? (
-          <>
-            <div className="text-5xl text-emerald-400">✓</div>
-            <h1 className="mt-4 text-2xl font-black text-emerald-400">
-              پرداخت با موفقیت تأیید شد
-            </h1>
-            <p className="mt-3 text-zinc-300">
-              سفارش شما با موفقیت پرداخت شده است.
-            </p>
-          </>
-        ) : isFailed ? (
-          <>
-            <h1 className="text-2xl font-black text-red-400">
-              پرداخت تکمیل نشده است
-            </h1>
-            <p className="mt-3 leading-7 text-zinc-400">
-              وضعیت سفارش لغو شده یا پرداخت ناموفق بوده است. وضعیت سفارش را
-              بررسی کنید و در صورت نیاز با پشتیبانی تماس بگیرید.
-            </p>
-          </>
-        ) : (
-          <>
-            <h1 className="text-2xl font-black text-amber-400">
-              پرداخت در حال بررسی است
-            </h1>
-            <p className="mt-3 leading-7 text-zinc-400">
-              هنوز تأیید نهایی پرداخت از سرور دریافت نشده است. این صفحه را
-              دوباره بررسی کنید؛ تا زمان تأیید، پرداخت موفق محسوب نمی‌شود.
-            </p>
-          </>
-        )}
+    <main dir="rtl" className="mx-auto flex min-h-[65vh] max-w-3xl items-center px-4 py-10">
+      <section className="w-full overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-[0_24px_80px_-32px_rgba(15,23,42,0.28)] dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="p-6 text-center sm:p-10">
+          <div className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${tone.icon}`}>
+            {loading ? (
+              <FiRefreshCw className="animate-spin" size={28} />
+            ) : isPaid ? (
+              <FiCheckCircle size={30} />
+            ) : error || isFailed ? (
+              <FiAlertCircle size={30} />
+            ) : (
+              <FiClock size={30} />
+            )}
+          </div>
 
-        {payment && (
-          <div className="mx-auto mt-7 max-w-md space-y-3 rounded-2xl border border-zinc-800 p-4 text-right">
-            <div className="flex justify-between gap-4">
-              <span className="text-zinc-400">شماره سفارش</span>
-              <span className="font-bold">{payment.orderId}</span>
-            </div>
+          <h1 className={`mt-5 text-xl font-black sm:text-2xl ${tone.title}`}>{heading}</h1>
+          <p className="mx-auto mt-3 max-w-xl text-sm leading-8 text-slate-600 dark:text-zinc-300">
+            {description}
+          </p>
 
-            <div className="flex justify-between gap-4">
-              <span className="text-zinc-400">مبلغ سفارش</span>
-              <span className="font-bold">
-                {formatPrice(payment.totalAmount)} تومان
-              </span>
-            </div>
-
-            {payment.refId && (
-              <div className="flex justify-between gap-4">
-                <span className="text-zinc-400">شماره پیگیری</span>
-                <span className="break-all font-bold">{payment.refId}</span>
+          {payment && (
+            <div className="mx-auto mt-8 max-w-lg rounded-2xl border border-slate-200 bg-slate-50 p-4 text-right dark:border-zinc-700 dark:bg-zinc-950/60 sm:p-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Info label="شماره سفارش" value={Number(payment.orderId).toLocaleString("fa-IR")} />
+                <Info label="مبلغ سفارش" value={`${formatPrice(payment.totalAmount)} تومان`} />
+                <Info label="وضعیت پرداخت" value={paymentStatusLabel} />
+                {payment.refId && <Info label="شماره پیگیری" value={payment.refId} />}
               </div>
+            </div>
+          )}
+
+          {!hasValidOrderId && !loading && (
+            <p className="mx-auto mt-6 max-w-lg rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-6 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-200">
+              شناسه سفارش در بازگشت از درگاه دریافت نشده است؛ از بخش سفارش‌های حساب کاربری وضعیت را پیگیری کنید.
+            </p>
+          )}
+
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            {!isPaid && hasValidOrderId && (
+              <button
+                type="button"
+                onClick={loadStatus}
+                disabled={loading}
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-cyan-600 to-blue-600 px-6 py-3 text-sm font-extrabold text-white shadow-lg shadow-cyan-900/15 transition hover:-translate-y-0.5 hover:from-cyan-500 hover:to-blue-500 focus:outline-none focus:ring-4 focus:ring-cyan-500/20 disabled:cursor-wait disabled:opacity-65"
+              >
+                <FiRefreshCw className={loading ? "animate-spin" : ""} size={17} />
+                {loading ? "در حال بررسی..." : error ? "تلاش مجدد برای دریافت وضعیت" : "بررسی دوباره وضعیت"}
+              </button>
             )}
 
-            <div className="flex justify-between gap-4">
-              <span className="text-zinc-400">وضعیت پرداخت</span>
-              <span className="font-bold">
-                {payment.paymentStatus === "PAID"
-                  ? "پرداخت‌شده"
-                  : payment.paymentStatus === "CANCELLED"
-                    ? "لغوشده"
-                    : payment.paymentStatus === "FAILED"
-                      ? "ناموفق"
-                      : "در انتظار تأیید"}
-              </span>
-            </div>
+            <Link
+              to="/"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+            >
+              <FiShoppingBag size={17} />
+              بازگشت به فروشگاه
+            </Link>
           </div>
-        )}
 
-        <div className="mt-7 flex flex-wrap justify-center gap-3">
-          {!loading && !isPaid && !isFailed && (
-            <button
-              type="button"
-              onClick={loadStatus}
-              className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-zinc-950 transition hover:bg-amber-300 disabled:opacity-50"
-              disabled={loading}
-            >
-              بررسی دوباره وضعیت
-            </button>
-          )}
-
-          {error && (
-            <button
-              type="button"
-              onClick={loadStatus}
-              className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-zinc-950"
-            >
-              تلاش مجدد
-            </button>
-          )}
-
-          <Link
-            to="/"
-            className="rounded-xl border border-zinc-700 px-5 py-3 font-bold transition hover:bg-zinc-800"
-          >
-            بازگشت به فروشگاه
-          </Link>
+          <p className="mt-6 text-xs leading-6 text-slate-500 dark:text-zinc-500">
+            وضعیت پرداخت فقط بر اساس پاسخ سرور نمایش داده می‌شود؛ بازگشت از درگاه به‌تنهایی به معنی پرداخت موفق نیست.
+          </p>
         </div>
       </section>
     </main>
   );
 };
+
+function Info({ label, value }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-slate-500 dark:text-zinc-500">{label}</p>
+      <p className="mt-1 break-words text-sm font-bold text-slate-800 dark:text-zinc-100">{value}</p>
+    </div>
+  );
+}
 
 export default PaymentResult;
