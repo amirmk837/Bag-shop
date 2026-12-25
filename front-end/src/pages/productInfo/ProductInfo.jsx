@@ -107,21 +107,21 @@ const ProductInfoes = () => {
 
   return (
     <div
-      className="w-full bg-transparent px-3 py-6 text-white sm:px-6 sm:py-10"
+      className="w-full bg-transparent px-3 py-5 text-white sm:px-5 sm:py-7"
       dir="rtl"
     >
-      <div className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-5xl">
         <div className="mb-4"><BackPage fallback="/" /></div>
         <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl sm:rounded-[32px]">
           <div className="grid md:grid-cols-2">
             {/* گالری تصاویر */}
             <div
               className="
-                theme-media-surface relative flex min-h-[380px] flex-col
+                theme-media-surface relative flex min-h-[320px] flex-col
                 items-center justify-center overflow-hidden
                 bg-gradient-to-br from-zinc-900 via-zinc-800 to-black
-                p-5 sm:min-h-[500px] sm:p-8
-                md:min-h-[550px] md:p-10
+                p-4 sm:min-h-[420px] sm:p-6
+                md:min-h-[460px] md:p-7
               "
             >
               <div className="pointer-events-none absolute h-52 w-52 rounded-full bg-white/5 blur-3xl sm:h-80 sm:w-80" />
