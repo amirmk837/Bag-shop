@@ -544,7 +544,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
           }
 
           // فعال‌سازی مجدد سفارش لغوشده: رزرو مجدد موجودی
-          if (order.status === "CANCELLED" && nextStatus === "PENDING") {
+          if (order.status === "CANCELLED" && nextStatus !== "CANCELLED") {
             for (const item of order.items) {
               const product = await findOrderProduct(tx, item);
 
@@ -576,15 +576,15 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             confirmedAt:
               nextStatus === "CONFIRMED"
                 ? new Date()
-                : order.status === "CANCELLED" && nextStatus === "PENDING"
+                : order.status === "CANCELLED" && nextStatus !== "CANCELLED"
                   ? null
                   : undefined,
             shippedAt: nextStatus === "SHIPPED" ? new Date() : undefined,
             deliveredAt: nextStatus === "DELIVERED" ? new Date() : undefined,
-            stockReleasedAt: order.status === "CANCELLED" && nextStatus === "PENDING" ? null : undefined,
+            stockReleasedAt: order.status === "CANCELLED" && nextStatus !== "CANCELLED" ? null : undefined,
             cancellationReason: nextStatus === "CANCELLED"
               ? cancellationReason
-              : order.status === "CANCELLED" && nextStatus === "PENDING"
+              : order.status === "CANCELLED" && nextStatus !== "CANCELLED"
                 ? null
                 : undefined,
           };
