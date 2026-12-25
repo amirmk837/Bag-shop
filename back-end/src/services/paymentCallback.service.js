@@ -44,6 +44,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       order: {
         select: {
           status: true,
+          deletedAt: true,
         },
       },
     },
@@ -136,6 +137,8 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         throw fail(404, "تراکنش پرداخت پیدا نشد.");
       }
   
+      if (currentPayment.order.deletedAt) throw fail(409, "این سفارش به تاریخچه حذف‌شده‌ها منتقل شده و پرداخت جدید برای آن پذیرفته نمی‌شود.");
+
       if (currentPayment.status === "PAID") {
         return {
           status: "success",
@@ -170,6 +173,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         where: {
           id: currentPayment.orderId,
           status: "PENDING",
+          deletedAt: null,
         },
         data: {
           status: "PAID",
