@@ -327,7 +327,7 @@ const DiscountShowcase = () => {
             </p>
           ) : products.length === 0 ? (
             <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-cyan-900/60 bg-slate-950/65 p-6 text-center text-slate-200">
-              <span className="text-4xl font-black text-cyan-300">٪</span>
+              <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10 text-cyan-300"><FiPercent size={28} /></span>
 
               <p className="mt-2 font-black">
                 فعلاً پیشنهاد تخفیف‌داری نداریم.
