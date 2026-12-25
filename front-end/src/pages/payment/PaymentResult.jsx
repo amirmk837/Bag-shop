@@ -36,7 +36,7 @@ const PaymentResult = () => {
   }, [hasValidOrderId, orderId]);
 
   useEffect(() => {
-    void loadStatus();
+    void Promise.resolve().then(loadStatus);
   }, [loadStatus]);
 
   const isPaid =
