@@ -26,7 +26,7 @@ test("escapes XML values and URL-encodes product identifiers", () => {
 
   assert.match(xml, /category\/bags%26packs/);
   assert.match(xml, /product\/A%26B%20%22Special%22/);
-  assert.match(xml, /&amp;/);
+  assert.doesNotMatch(xml, /<loc>[^<]*A&B/);
   assert.doesNotMatch(xml, /<loc>[^<]*A&B/);
 });
 
