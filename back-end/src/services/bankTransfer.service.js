@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
+import { releaseStock } from "./stock.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
 import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, isBankTransferReviewReady } from "../utils/paymentWorkflow.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
@@ -16,6 +17,7 @@ const positiveId = (value) => {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 const MAX_ORDER_TOMAN = Math.floor(2147483647 / 10);
+const BANK_TRANSFER_RECEIPT_WINDOW_MS = 15 * 60 * 1000;
 const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const PRIVATE_RECEIPT_DIR = path.join(BACKEND_ROOT, "private_uploads", "bank-transfer-receipts");
 
@@ -242,6 +244,14 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
       })) {
         throw fail(409, "برای این پرداخت امکان ثبت یا ارسال مجدد رسید وجود ندارد.");
       }
+      // مهلت ۱۵ دقیقه‌ای فقط برای اولین ارسال رسید است؛ پس از رد رسید،
+      // مشتری می‌تواند بدون محدودیت زمانی رسید اصلاح‌شده را دوباره ارسال کند.
+      if (
+        payment.status === "CREATED" &&
+        payment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS <= Date.now()
+      ) {
+        throw fail(410, "مهلت ۱۵ دقیقه‌ای ارسال رسید به پایان رسیده است؛ سفارش به سبد خرید بازگردانده شده است.");
+      }
       previousReceiptStorageKey = payment.bankTransferSubmission?.receiptStorageKey || null;
       if (!payment.bankTransferBankNameSnapshot || !payment.bankTransferAccountHolderSnapshot || !payment.bankTransferCardNumberSnapshot) {
         throw fail(409, "اطلاعات حساب مقصد برای این پرداخت ثبت نشده است؛ با پشتیبانی تماس بگیرید.");
@@ -276,6 +286,93 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
 };
 
 
+
+export const expireUnsubmittedBankTransfers = async () => {
+  const cutoff = new Date(Date.now() - BANK_TRANSFER_RECEIPT_WINDOW_MS);
+  const candidates = await prisma.payment.findMany({
+    where: {
+      provider: "BANK_TRANSFER",
+      status: "CREATED",
+      createdAt: { lte: cutoff },
+      bankTransferSubmission: null,
+      order: { status: "PENDING", archivedAt: null },
+    },
+    select: { id: true },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: 100,
+  });
+
+  let expiredCount = 0;
+  for (const candidate of candidates) {
+    const expired = await withSerializableRetry(async (tx) => {
+      const payment = await tx.payment.findUnique({
+        where: { id: candidate.id },
+        include: {
+          bankTransferSubmission: { select: { id: true } },
+          order: {
+            include: {
+              items: {
+                orderBy: { id: "asc" },
+                select: { id: true, productId: true, productCode: true, title: true, color: true, quantity: true },
+              },
+            },
+          },
+        },
+      });
+      if (!payment || payment.provider !== "BANK_TRANSFER" || payment.status !== "CREATED" ||
+          payment.bankTransferSubmission ||
+          payment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS > Date.now() ||
+          payment.order.status !== "PENDING" || payment.order.archivedAt) return false;
+
+      const paymentClaim = await tx.payment.updateMany({
+        where: { id: payment.id, provider: "BANK_TRANSFER", status: "CREATED", bankTransferSubmission: null },
+        data: { status: "FAILED" },
+      });
+      if (paymentClaim.count !== 1) return false;
+
+      const orderClaim = await tx.order.updateMany({
+        where: { id: payment.orderId, status: "PENDING", archivedAt: null, stockReleasedAt: null },
+        data: { status: "CANCELLED", cancellationReason: "عدم ارسال رسید کارت‌به‌کارت در مهلت ۱۵ دقیقه‌ای", stockReleasedAt: new Date() },
+      });
+      if (orderClaim.count !== 1) throw fail(409, "وضعیت سفارش هنگام انقضای کارت‌به‌کارت تغییر کرده است.");
+
+      let restoredCartItems = 0;
+      let unavailableItems = 0;
+      if (payment.order.userId) {
+        const cart = await tx.cart.upsert({
+          where: { userId: payment.order.userId },
+          create: { userId: payment.order.userId },
+          update: {},
+          select: { id: true },
+        });
+        for (const item of payment.order.items) {
+          let product = item.productId
+            ? await tx.product.findUnique({ where: { id: item.productId }, select: { id: true } })
+            : null;
+          if (!product && item.productCode) product = await tx.product.findFirst({ where: { productCode: item.productCode }, select: { id: true } });
+          if (!product) { unavailableItems += 1; continue; }
+          await releaseStock(tx, { productId: product.id, color: item.color || "", quantity: item.quantity });
+          await tx.cartItem.upsert({
+            where: { cartId_productId_color: { cartId: cart.id, productId: product.id, color: item.color || "" } },
+            create: { cartId: cart.id, productId: product.id, color: item.color || "", quantity: item.quantity },
+            update: { quantity: { increment: item.quantity } },
+          });
+          restoredCartItems += 1;
+        }
+      } else unavailableItems = payment.order.items.length;
+
+      await tx.adminAuditLog.create({
+        data: {
+          action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED", targetType: "PAYMENT", targetId: payment.id, orderId: payment.orderId,
+          details: { reason: "NO_RECEIPT_AFTER_15_MINUTES", restoredCartItems, unavailableItems },
+        },
+      });
+      return true;
+    });
+    if (expired) expiredCount += 1;
+  }
+  return { expiredCount };
+};
 export const getCustomerBankTransferStatus = async (userId, paymentId) => {
   const uid = positiveId(userId), pid = positiveId(paymentId);
   if (!uid || !pid) throw fail(400, "شناسه پرداخت معتبر نیست.");
