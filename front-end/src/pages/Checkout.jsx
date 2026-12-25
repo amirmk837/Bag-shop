@@ -121,6 +121,7 @@ export default function Checkout() {
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [transferSession, setTransferSession] = useState(null);
+  const [transferNow, setTransferNow] = useState(Date.now());
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptNote, setReceiptNote] = useState("");
   const [receiptSubmitting, setReceiptSubmitting] = useState(false);
@@ -494,6 +495,19 @@ export default function Checkout() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [receiptSubmitted, receiptCountdown]);
+  useEffect(() => {
+    if (!transferSession?.receiptDeadlineAt || receiptSubmitted) return undefined;
+    const timer = window.setInterval(() => setTransferNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [transferSession?.receiptDeadlineAt, receiptSubmitted]);
+
+  const receiptSecondsLeft = transferSession?.receiptDeadlineAt
+    ? Math.max(0, Math.ceil((new Date(transferSession.receiptDeadlineAt).getTime() - transferNow) / 1000))
+    : null;
+  const receiptDeadlineExpired = receiptSecondsLeft === 0;
+  const receiptTimeLabel = receiptSecondsLeft === null ? "" :
+    new Intl.NumberFormat("fa-IR", { minimumIntegerDigits: 2 }).format(Math.floor(receiptSecondsLeft / 60)) + ":" +
+    new Intl.NumberFormat("fa-IR", { minimumIntegerDigits: 2 }).format(receiptSecondsLeft % 60);
 
   const handleReceiptSubmit = async (event) => {
     event.preventDefault();
@@ -935,6 +949,15 @@ export default function Checkout() {
               <section className="rounded-3xl border border-cyan-800/60 bg-zinc-900 p-5 sm:p-7">
                 <SectionHeading icon={<FiCreditCard size={21} />} title="اطلاعات واریز سفارش" description={`شماره سفارش: ${Number(transferSession.orderId).toLocaleString("fa-IR")}`} />
                 <p className="mb-4 text-xs leading-6 text-zinc-400">ثبت سفارش و ارسال رسید در تمام ساعات شبانه‌روز امکان‌پذیر است؛ {reviewHoursText}</p>
+                {receiptSecondsLeft !== null && (
+                  <p className={receiptDeadlineExpired
+                    ? "mb-4 rounded-xl border border-red-800/60 bg-red-950/30 p-3 text-sm font-semibold text-red-300"
+                    : "mb-4 rounded-xl border border-amber-800/60 bg-amber-950/20 p-3 text-sm font-semibold text-amber-200"}>
+                    {receiptDeadlineExpired
+                      ? "مهلت ارسال رسید به پایان رسیده است؛ سفارش در حال لغو و بازگشت اقلام به سبد خرید است."
+                      : "برای ارسال تصویر رسید " + receiptTimeLabel + " فرصت دارید. پس از ارسال رسید، محدودیت زمانی برداشته می‌شود."}
+                  </p>
+                )}
                 <div className="rounded-2xl border border-zinc-700 bg-zinc-950 p-4">
                   <p className="text-xs text-zinc-400">مبلغ قابل واریز</p>
                   <p className="mt-2 text-2xl font-black text-white">{formatPrice(transferSession.amountToman)}</p>
@@ -948,7 +971,7 @@ export default function Checkout() {
                   <form onSubmit={handleReceiptSubmit} className="mt-5 space-y-4">
                     <div><label htmlFor="bank-transfer-receipt" className="mb-2 block text-sm font-semibold">تصویر رسید پرداخت (حداکثر ۵ مگابایت)</label><input id="bank-transfer-receipt" type="file" accept="image/jpeg,image/png,image/webp,image/avif" required onChange={(event) => setReceiptFile(event.target.files?.[0] || null)} className="block w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm file:ml-3 file:rounded-lg file:border-0 file:bg-zinc-700 file:px-3 file:py-2 file:text-white" /></div>
                     <div><label htmlFor="bank-transfer-note" className="mb-2 block text-sm">توضیحات (اختیاری)</label><textarea id="bank-transfer-note" rows={2} maxLength={500} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-sm outline-none focus:border-cyan-600" /></div>
-                    <button type="submit" disabled={!receiptFile || receiptSubmitting} className="w-full rounded-xl bg-cyan-600 px-5 py-3 font-bold text-white disabled:opacity-50">{receiptSubmitting ? "در حال ثبت رسید..." : "ثبت رسید برای بررسی"}</button>
+                    <button type="submit" disabled={!receiptFile || receiptSubmitting || receiptDeadlineExpired} className="w-full rounded-xl bg-cyan-600 px-5 py-3 font-bold text-white disabled:opacity-50">{receiptSubmitting ? "در حال ثبت رسید..." : receiptDeadlineExpired ? "مهلت ارسال رسید تمام شده" : "ثبت رسید برای بررسی"}</button>
                   </form>
                 )}
               </section>
