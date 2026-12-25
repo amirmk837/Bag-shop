@@ -109,6 +109,105 @@
   transition-duration: 180ms;
 }
 
+/* Refined storefront surfaces: layered paper, mineral accents and clear depth. */
+:root[data-theme="light"] .storefront-theme-scope .theme-feature-panel {
+  background:
+    radial-gradient(ellipse at 5% 0%, rgb(183 215 198 / 48%), transparent 34%),
+    radial-gradient(ellipse at 100% 100%, rgb(218 205 230 / 38%), transparent 38%),
+    linear-gradient(145deg, #fffefa 0%, #f5f4ed 52%, #f0f1eb 100%) !important;
+  border-color: #d9e1d7 !important;
+  box-shadow: 0 18px 48px rgb(52 68 56 / 9%), inset 0 1px 0 rgb(255 255 255 / 90%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-feature-chip {
+  background: linear-gradient(120deg, rgb(255 255 252 / 94%), rgb(239 244 237 / 94%), rgb(244 239 247 / 92%)) !important;
+  border-color: #dce3d9 !important;
+  box-shadow: 0 8px 22px rgb(52 68 56 / 6%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-product-card {
+  background: linear-gradient(155deg, #fffefa 0%, #f7f8f2 100%) !important;
+  border-color: #e0e2d8 !important;
+  box-shadow: 0 8px 22px rgb(57 68 55 / 7%), inset 0 1px 0 #fff !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-product-card:hover {
+  border-color: #b7d4c6 !important;
+  box-shadow: 0 16px 34px rgb(48 83 68 / 13%) !important;
+  transform: translateY(-3px);
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-media-surface {
+  background:
+    radial-gradient(ellipse at 50% 25%, #ffffff 0%, #f2f3ec 68%, #e9eee7 100%) !important;
+  border-color: #e6e7de !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .category-card-shell {
+  background: linear-gradient(150deg, #fffefa 0%, #f5f5ee 100%) !important;
+  border-color: #e0e1d8 !important;
+  box-shadow: 0 9px 24px rgb(52 59 48 / 7%), inset 0 1px 0 #fff !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .category-card-shell:hover {
+  border-color: #b8d4c7 !important;
+  box-shadow: 0 15px 32px rgb(52 78 63 / 12%) !important;
+  transform: translateY(-3px);
+}
+
+:root[data-theme="light"] .storefront-theme-scope .category-card-title {
+  color: #263b34 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .category-card-description,
+:root[data-theme="light"] .storefront-theme-scope .category-card-children {
+  color: #68766d !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .category-card-arrow {
+  background: linear-gradient(145deg, #edf4ed, #f1edf5) !important;
+  border-color: #d8e2d8 !important;
+  color: #3d7465 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .category-card-child {
+  background: #f0f3ed !important;
+  border-color: #dfe5da !important;
+  color: #52665b !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .store-benefit-card {
+  background: linear-gradient(135deg, rgb(255 255 252 / 92%), rgb(241 244 237 / 94%)) !important;
+  border-color: #e0e3d9 !important;
+  box-shadow: 0 7px 20px rgb(52 59 48 / 6%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .store-benefit-icon {
+  background: linear-gradient(145deg, #e5f0e8, #eee9f2) !important;
+  border: 1px solid #d6e2d8;
+  color: #34766a !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .storefront-hero-actions a:first-child {
+  background: #fffefa !important;
+  border-color: #dce2d8 !important;
+  color: #38564b !important;
+  box-shadow: 0 5px 14px rgb(52 59 48 / 5%);
+}
+
+:root[data-theme="light"] .storefront-theme-scope .storefront-hero-actions a:first-child:hover {
+  background: #edf4ee !important;
+  border-color: #b9d6c8 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .storefront-section-kicker {
+  color: #568174 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .storefront-section-description {
+  color: #68766d !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="light"] .storefront-theme-scope .theme-product-card:hover,
   :root[data-theme="light"] .storefront-theme-scope .theme-category-card:hover,
