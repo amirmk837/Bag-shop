@@ -116,7 +116,7 @@ const TopBar = () => {
                   {cartCount > 99 ? "99+" : cartCount}
                 </span>
               )}
-              {incomingQuantity > 0 && <span key={lastAddAnimation?.id} aria-hidden="true" className="cart-badge-incoming absolute -left-1 top-5 z-10 rounded-full bg-violet-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950 shadow-lg">+{incomingQuantity.toLocaleString("fa-IR")}</span>}
+              {incomingQuantity > 0 && <span key={lastAddAnimation?.id} aria-hidden="true" className="cart-badge-incoming absolute -left-1 top-5 z-10 rounded-full bg-violet-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950 shadow-lg">{incomingQuantity.toLocaleString("fa-IR")}+</span>}
             </button>
           )}
         </div>
