@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import FeedbackDialog from "../components/ui/FeedbackDialog";
 import {
   FiInstagram,
   FiMessageCircle,
@@ -31,6 +32,7 @@ const AdminSocialLinks = () => {
   const [success, setSuccess] = useState("");
   const [newPlatform, setNewPlatform] = useState(emptyPlatform);
   const [adding, setAdding] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState(null);
 
   const loadLinks = async (signal) => {
     try {
@@ -117,8 +119,9 @@ const AdminSocialLinks = () => {
     }
   };
 
-  const handleDelete = async (item) => {
-    if (!window.confirm(`پلتفرم «${item.label}» حذف شود؟`)) return;
+  const handleDelete = async () => {
+    const item = itemToDelete;
+    if (!item || savingPlatform !== null) return;
     try {
       setSavingPlatform(item.platform);
       setError("");
@@ -129,6 +132,7 @@ const AdminSocialLinks = () => {
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "حذف پلتفرم ناموفق بود.");
       setLinks((current) => current.filter((link) => link.platform !== item.platform));
+      setItemToDelete(null);
       setSuccess("پلتفرم حذف شد.");
     } catch (requestError) {
       setError(requestError.message || "حذف پلتفرم ناموفق بود.");
@@ -221,7 +225,7 @@ const AdminSocialLinks = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs text-zinc-600" dir="ltr">{item.platform}</span>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => handleDelete(item)} disabled={savingPlatform !== null}
+                    <button type="button" onClick={() => setItemToDelete(item)} disabled={savingPlatform !== null}
                       className="inline-flex items-center gap-2 rounded-xl border border-red-900/60 px-4 py-3 text-sm text-red-300 hover:bg-red-950/30 disabled:opacity-50"><FiTrash2 /> حذف پلتفرم</button>
                     <button type="button" onClick={() => handleSave(item)} disabled={savingPlatform !== null}
                       className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-zinc-900 transition hover:bg-zinc-200 disabled:opacity-50"><FiSave />{savingPlatform === item.platform ? "در حال ذخیره..." : "ذخیره تنظیمات"}</button>
@@ -232,6 +236,15 @@ const AdminSocialLinks = () => {
           </div>
         )}
       </section>
+      <FeedbackDialog
+        open={Boolean(itemToDelete)}
+        type="confirm"
+        title="حذف شبکه اجتماعی"
+        message={`پلتفرم «${itemToDelete?.label || ""}» از فهرست شبکه‌های اجتماعی حذف شود؟`}
+        confirmText={savingPlatform !== null ? "در حال حذف..." : "حذف پلتفرم"}
+        onConfirm={handleDelete}
+        onClose={() => savingPlatform === null && setItemToDelete(null)}
+      />
     </div>
   );
 };
