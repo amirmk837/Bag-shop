@@ -433,6 +433,8 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
   if (nextStatus === "CANCELLED" && !cancellationReason) {
     throw createOrderError(400, "علت لغو سفارش باید بین ۵ تا ۵۰۰ نویسه باشد.");
   }
+  const overrideReason = forceOverride ? normalizeRequiredReason(reasonValue) : null;
+  if (forceOverride && !overrideReason) throw createOrderError(400, "برای تغییر اجباری وضعیت، علت معتبر الزامی است.");
 
   return runSerializableTransaction(prisma, async (tx) => {
           const order = await tx.order.findUnique({
@@ -618,6 +620,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
                 to: nextStatus,
                 ...(nextStatus === "CANCELLED" ? { cancellationReason } : {}),
                 forceOverride: Boolean(forceOverride),
+                ...(forceOverride ? { overrideReason } : {}),
               },
             },
           });
