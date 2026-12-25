@@ -258,7 +258,7 @@ export const getCustomerOrders = async (userId) => {
   }
 
   return prisma.order.findMany({
-    where: { userId: numericUserId, archivedAt: null },
+    where: { userId: numericUserId, archivedAt: null, deletedAt: null },
     select: {
       ...orderSelect,
       payments: {
@@ -304,6 +304,7 @@ export const getCustomerOrderPaymentStatus = async (userId, orderId) => {
     where: {
       id: numericOrderId,
       userId: numericUserId,
+      deletedAt: null,
     },
     select: {
       id: true,
