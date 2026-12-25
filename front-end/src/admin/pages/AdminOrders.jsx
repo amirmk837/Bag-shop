@@ -336,6 +336,7 @@ const AdminOrders = () => {
     try {
       setDeletingBankTransferOrderId(order.id);
       setDetailError("");
+      setError("");
       await deleteAdminBankTransferRequest(payment.id);
       setModalOpen(false);
       setSelectedOrder(null);
@@ -343,7 +344,9 @@ const AdminOrders = () => {
       setNotice("درخواست کارت‌به‌کارت و سفارش مرتبط به‌طور کامل حذف شدند.");
       setRefreshKey((current) => current + 1);
     } catch (err) {
-      setDetailError(err.message || "حذف کامل درخواست کارت‌به‌کارت ناموفق بود.");
+      const message = err.message || "حذف کامل درخواست کارت‌به‌کارت ناموفق بود.";
+      setDetailError(message);
+      setError(message);
     } finally {
       setDeletingBankTransferOrderId(null);
     }
@@ -656,6 +659,16 @@ const AdminOrders = () => {
                           >
                             جزئیات
                           </button>
+                          {order.payments?.some((payment) => payment.provider === "BANK_TRANSFER") && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBankTransferOrder(order)}
+                              disabled={deletingBankTransferOrderId === order.id}
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-800/80 bg-red-950/30 px-3 py-2 text-sm text-red-300 transition hover:bg-red-950/60 disabled:opacity-40"
+                            >
+                              {deletingBankTransferOrderId === order.id ? "در حال حذف..." : "حذف کارت‌به‌کارت"}
+                            </button>
+                          )}
                           {isArchived ? (
                             <button type="button" onClick={() => handleRestoreOrder(order)}
                               disabled={restoringOrderId === order.id}
