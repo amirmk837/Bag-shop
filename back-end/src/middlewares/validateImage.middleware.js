@@ -9,8 +9,8 @@ const detectImageType = (buffer) => {
   if (buffer.length >= 6 && ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6))) return "gif";
   if (buffer.length >= 2 && buffer.toString("ascii", 0, 2) === "BM") return "bmp";
   if (buffer.length >= 4 && (buffer.subarray(0, 4).equals(Buffer.from([0x49, 0x49, 0x2a, 0x00])) || buffer.subarray(0, 4).equals(Buffer.from([0x4d, 0x4d, 0x00, 0x2a])))) return "tiff";
-  const text = buffer.toString("utf8").replace(/^\uFEFF/, "").trimStart();
-  if (/^(?:<\?xml[\s\S]*?\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg(?:\s|>)/i.test(text)) return "svg";
+  const text = buffer.toString("utf8").replace(/^\\uFEFF/, "").trimStart();
+  if (/^(?:<\\?xml[\\s\\S]*?\\?>\\s*)?(?:<!--[\\s\\S]*?-->\\s*)*<svg(?:\\s|>)/i.test(text)) return "svg";
   return null;
 };
 
@@ -52,7 +52,7 @@ export const validateUploadedImages = async (req, res, next) => {
         if (/url\\s*\\(|@import|<\\s*(image|use)\\b/i.test(svg)) {
           throw new Error("فایل SVG نباید منبع یا محتوای خارجی داشته باشد.");
         }
-        if (/<\s*(script|foreignObject)\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|data:)|<!DOCTYPE|<!ENTITY/i.test(svg)) {
+        if (/<\\s*(script|foreignObject)\\b|\\bon\\w+\\s*=|(?:href|src)\\s*=\\s*["']\\s*(?:https?:|\\/\\/|data:)|<!DOCTYPE|<!ENTITY/i.test(svg)) {
           throw new Error("فایل SVG شامل محتوای فعال یا منبع خارجی است.");
         }
       }
