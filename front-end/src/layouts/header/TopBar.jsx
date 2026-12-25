@@ -91,7 +91,7 @@ const TopBar = () => {
         </Link>
 
         <nav ref={navigationRef} aria-label="ناوبری اصلی" className="relative hidden items-center gap-1 rounded-2xl border border-white/[0.07] bg-slate-950/35 p-1.5 shadow-inner shadow-black/20 lg:flex">
-          <span aria-hidden="true" className="header-active-glow pointer-events-none absolute bottom-1.5 top-1.5 rounded-xl" style={activeIndicator ? { right: activeIndicator.right, width: activeIndicator.width, opacity: 1 } : { opacity: 0 }} />
+          <span key={location.pathname} aria-hidden="true" className="header-active-glow pointer-events-none absolute bottom-1.5 top-1.5 rounded-xl" style={activeIndicator ? { right: activeIndicator.right, width: activeIndicator.width, opacity: 1 } : { opacity: 0 }} />
           {navigation.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
