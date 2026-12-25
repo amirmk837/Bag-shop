@@ -624,7 +624,13 @@ const AdminOrders = () => {
                     >
                       <td className="whitespace-nowrap px-4 py-4 font-bold">
                         #{order.id}
-                        {trashMode === "trash" && order.deletedAt && <p className="mt-1 text-[11px] font-normal text-amber-300">پاک‌سازی نهایی: {formatDate(new Date(new Date(order.deletedAt).getTime() + 7 * 86400000))}</p>}
+                        {trashMode === "trash" && order.deletedAt && (
+                          <div className="mt-1 max-w-[230px] whitespace-normal text-[11px] font-normal leading-5 text-amber-300">
+                            <p>حذف: {formatDate(order.deletedAt)}</p>
+                            <p>پاک‌سازی نهایی: {formatDate(new Date(new Date(order.deletedAt).getTime() + 7 * 86400000))}</p>
+                            {order.deletionReason && <p className="text-zinc-400">علت: {order.deletionReason}</p>}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-4">
                         <p className="font-medium">
