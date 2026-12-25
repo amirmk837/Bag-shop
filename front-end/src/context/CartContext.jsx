@@ -31,15 +31,10 @@ export const CartProvider = ({ children }) => {
       setLoading(false);
       setInitialized(false);
       setLoadError("");
+      setLastAddAnimation(null);
     }
   }
 
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    refreshCart().catch(() => {});
-  }, [isAuthenticated, refreshCart]);
-
-  // سبد خرید پس از احراز هویت بارگذاری می‌شود تا شمارنده هدر مقدار واقعی داشته باشد.
   const refreshCart = useCallback(async () => {
     if (!isAuthenticated) {
       setCart(emptyCart);
@@ -64,6 +59,11 @@ export const CartProvider = ({ children }) => {
       setInitialized(true);
     }
   }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    refreshCart().catch(() => {});
+  }, [isAuthenticated, refreshCart]);
 
   const addToCart = async (productCode, quantity = 1, color = "") => {
     const { addToCart } = await loadCartApi();
