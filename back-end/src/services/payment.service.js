@@ -68,35 +68,8 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
             throw createPaymentError(404, "کاربر پیدا نشد.");
           }
 
-          // بررسی تراکنش‌های قبلی در همان تراکنش
-          const pendingPayment = await tx.payment.findFirst({
-            where: {
-              provider: "ZARINPAL",
-              status: {
-                in: ["CREATED", "REQUESTING", "REQUESTED"],
-              },
-              order: {
-                userId,
-                status: "PENDING",
-                deletedAt: null,
-              },
-            },
-            select: {
-              id: true,
-              orderId: true,
-              status: true,
-            },
-            orderBy: {
-              createdAt: "desc",
-            },
-          });
-
-          if (pendingPayment) {
-            throw createPaymentError(
-              409,
-              `سفارش شماره ${pendingPayment.orderId} هنوز تعیین تکلیف نشده است. ابتدا وضعیت پرداخت قبلی را بررسی کنید.`,
-            );
-          }
+          // وجود سفارش پرداخت‌نشده مانع ثبت سفارش جدید مشتری نیست.
+          // قفل ردیف کاربر و تراکنش سریال‌پذیر برای جلوگیری از تداخل رزرو موجودی حفظ می‌شود.
 
           // ساخت سفارش و رزرو موجودی در همین تراکنش
           const order = await createCustomerOrderInTransaction(
