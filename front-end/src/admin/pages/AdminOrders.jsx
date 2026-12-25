@@ -484,7 +484,7 @@ const AdminOrders = () => {
         </div>
       )}
 
-      <div className="mb-6 grid gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 md:grid-cols-[minmax(0,1fr)_180px_180px_180px_200px]">
+      <div className="mb-6 grid gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 md:grid-cols-[minmax(0,1fr)_160px_180px_180px_180px_200px]">
         <div className="relative">
           <FiSearch className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
@@ -624,6 +624,7 @@ const AdminOrders = () => {
                     >
                       <td className="whitespace-nowrap px-4 py-4 font-bold">
                         #{order.id}
+                        {trashMode === "trash" && order.deletedAt && <p className="mt-1 text-[11px] font-normal text-amber-300">پاک‌سازی نهایی: {formatDate(new Date(new Date(order.deletedAt).getTime() + 7 * 86400000))}</p>}
                       </td>
                       <td className="px-4 py-4">
                         <p className="font-medium">
@@ -816,7 +817,7 @@ const AdminOrders = () => {
                           setStatusSuccess("");
                         }}
                         disabled={
-                          Boolean(selectedOrder.archivedAt) ||
+                          Boolean(selectedOrder.archivedAt) || Boolean(selectedOrder.deletedAt) ||
                           updatingStatus ||
                           !(ALLOWED_NEXT_STATUSES[selectedOrder.status] || []).length
                         }
@@ -838,7 +839,7 @@ const AdminOrders = () => {
                         type="button"
                         onClick={handleStatusUpdate}
                         disabled={
-                          Boolean(selectedOrder.archivedAt) ||
+                          Boolean(selectedOrder.archivedAt) || Boolean(selectedOrder.deletedAt) ||
                           updatingStatus ||
                           statusDraft === selectedOrder.status ||
                           !(ALLOWED_NEXT_STATUSES[selectedOrder.status] || []).length
