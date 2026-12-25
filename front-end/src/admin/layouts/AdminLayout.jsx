@@ -122,7 +122,7 @@ const AdminLayout = ({ children }) => {
               <img
                 src={site?.logoUrl ? `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "")}${site.logoUrl}` : "/images/brand-logo.svg"}
                 alt={site?.storeName ? `لوگوی ${site.storeName}` : "لوگوی Persoona"}
-                className="h-8 w-8 object-contain"
+                className="h-8 w-8 object-contain sm:h-10 sm:w-10"
               />
             </span>
             <div className="min-w-0">
