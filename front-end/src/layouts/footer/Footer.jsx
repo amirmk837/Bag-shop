@@ -13,7 +13,7 @@ const Footer = () => {
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-l from-transparent via-cyan-300/50 to-transparent" />
       </div>
       <div className="footer-premium-inner relative mx-auto max-w-7xl">
-        <div className="footer-premium-top rounded-[2rem] border p-5 sm:p-8"><FooterTop showContact={site?.showFooterContact !== false} showSocial={site?.showFooterSocialLinks !== false} /></div>
+        <div className="footer-premium-top rounded-[2rem] border p-5 sm:p-8"><FooterTop showContact={site?.showFooterContact !== false} showSocial={true} /></div>
         {site?.showFooterTrustBadges !== false && <section className="footer-premium-section mt-6 rounded-2xl border p-5 sm:p-6"><h2 className="mb-4 text-sm font-black">نمادهای اعتماد</h2><FooterTrustBadges /></section>}
         {site?.showFooterAboutLinks !== false && <section className="footer-premium-links mt-6 flex flex-col gap-3 rounded-2xl border px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7"><h2 className="text-sm font-black">دسترسی سریع</h2><FooterAbout /></section>}
         {site?.showFooterCaption !== false && <div className="footer-premium-caption mt-6 border-t pt-5 text-center"><p className="text-xs sm:text-sm">{site?.footerCaption || `© ${site?.storeName || "Persoona"} — تمامی حقوق محفوظ است.`}</p></div>}
