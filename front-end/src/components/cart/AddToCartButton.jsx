@@ -153,7 +153,7 @@ const AddToCartButton = ({
           dir="rtl"
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed bottom-4 left-4 z-50 w-[calc(100%-2rem)] max-w-sm"
+          className="pointer-events-none fixed bottom-4 left-4 z-[99999] w-[calc(100%-2rem)] max-w-sm"
         >
           <div
             className={`
