@@ -125,6 +125,11 @@ export const restoreAdminOrder = async (orderId) =>
     method: "POST",
   });
 
+export const deleteAdminBankTransferRequest = async (paymentId) =>
+  request(`${API_URL}/admin/bank-transfers/payments/${encodeURIComponent(paymentId)}`, {
+    method: "DELETE",
+  });
+
 export const updateAdminOrderItemInventoryReturn = async (orderId, itemId, payload) =>
   request(
     `${API_URL}/admin/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(itemId)}/inventory-return`,
