@@ -35,9 +35,9 @@ const Content = () => {
 
         <div className="mx-auto mt-5 grid max-w-7xl grid-cols-3 gap-2 px-3 sm:mt-6 sm:gap-3 sm:px-6 lg:px-8">
           {(Array.isArray(siteSettings?.storeBenefits) ? siteSettings.storeBenefits : [
-            { icon: "◈", title: "انتخاب متنوع", detail: "دسته‌بندی‌های کاربردی" },
-            { icon: "٪", title: "پیشنهادهای ویژه", detail: "قیمت‌های تخفیف‌دار" },
-            { icon: "↗", title: "خرید آسان", detail: "دسترسی سریع به محصولات" },
+            { title: "انتخاب متنوع", detail: "دسته‌بندی‌های کاربردی" },
+            { title: "پیشنهادهای ویژه", detail: "قیمت‌های تخفیف‌دار" },
+            { title: "خرید آسان", detail: "دسترسی سریع به محصولات" },
           ]).map((item, index) => (
             <div key={item.title} className="store-benefit-card flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-3 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-4">
               <span className="store-benefit-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-lg sm:h-10 sm:w-10 sm:rounded-xl">{index === 0 ? <FiGrid size={18} /> : index === 1 ? <FiPercent size={18} /> : <FiZap size={18} />}</span>
