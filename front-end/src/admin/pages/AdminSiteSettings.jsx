@@ -62,19 +62,48 @@ export default function AdminSiteSettings() {
     finally { setSaving(false); }
   };
 
-  const imageField = (title, key, urlKey) => (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-      <label className="block text-sm font-semibold text-zinc-200">{title}</label>
-      <p className="mt-1 text-xs text-zinc-500">فرمت‌های رایج تصویر · حداکثر ۳ مگابایت · پیشنهاد ابعاد: لوگوی اصلی ۵۱۲×۵۱۲ و لوگوی فوتر ۶۰۰×۲۵۰ پیکسل</p>
-      {(form[key] || form[urlKey]) && <img src={form[key] ? URL.createObjectURL(form[key]) : form[urlKey]} alt={title} className="my-3 h-20 max-w-48 object-contain" />}
-      <input type="file" accept="image/*" onChange={chooseFile(key)} className="mt-3 block w-full text-sm text-zinc-400" />
-    </div>
-  );
+  const imageField = (title, key, urlKey, description) => {
+    const selected = form[key];
+    const preview = selected ? URL.createObjectURL(selected) : form[urlKey];
+    return (
+      <section className="group relative overflow-hidden rounded-2xl border border-cyan-400/15 bg-gradient-to-br from-slate-900 via-slate-950 to-cyan-950/30 p-5 shadow-[0_16px_50px_rgba(0,0,0,0.22)]">
+        <div className="absolute -left-10 -top-10 h-32 w-32 rounded-full bg-cyan-400/10 blur-3xl transition group-hover:bg-cyan-300/15" />
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-white">{title}</h3>
+            <p className="mt-1 max-w-md text-xs leading-6 text-slate-400">{description}</p>
+          </div>
+          <span className="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-[10px] font-semibold text-cyan-200">تبدیل خودکار به WebP</span>
+        </div>
+        <div className="relative mt-4 flex min-h-40 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-600/80 bg-slate-950/70 p-4">
+          {preview ? (
+            <img src={preview} alt={title} className="max-h-36 max-w-full object-contain drop-shadow-[0_8px_24px_rgba(34,211,238,0.12)]" />
+          ) : (
+            <div className="text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-2xl text-cyan-200">✦</div>
+              <p className="mt-3 text-sm font-semibold text-slate-300">هنوز تصویری انتخاب نشده</p>
+              <p className="mt-1 text-xs text-slate-500">تصویر لوگو را از دستگاه انتخاب کن</p>
+            </div>
+          )}
+        </div>
+        {selected && <p className="mt-3 truncate text-xs text-cyan-200">فایل انتخاب‌شده: {selected.name}</p>}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-cyan-500 to-teal-500 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-950/30 transition hover:brightness-110">
+            <span>↑</span>
+            {selected ? "تغییر تصویر" : "انتخاب تصویر لوگو"}
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,image/tiff,image/svg+xml" onChange={chooseFile(key)} className="sr-only" />
+          </label>
+          {selected && <button type="button" onClick={() => setForm((old) => ({ ...old, [key]: null }))} className="rounded-xl border border-rose-400/20 bg-rose-400/10 px-4 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-400/15">لغو انتخاب</button>}
+          <span className="text-[11px] text-slate-500">حداکثر ۳ مگابایت · {key === "logoFile" ? "پیشنهاد ۵۱۲×۵۱۲" : "پیشنهاد ۶۰۰×۲۵۰"}</span>
+        </div>
+      </section>
+    );
+  };
 
   if (loading) return <p className="p-8 text-zinc-400">در حال دریافت تنظیمات...</p>;
   return <main dir="rtl" className="space-y-5 text-white">
-    <header><h1 className="text-2xl font-bold">تنظیمات ظاهری سایت</h1><p className="mt-2 text-sm leading-7 text-zinc-400">نام فروشگاه، لوگوها و متن‌های ثابت سربرگ و فوتر را از این بخش مدیریت کن.</p></header>
-    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-6">
+    <header className="rounded-2xl border border-cyan-400/15 bg-gradient-to-l from-cyan-950/40 via-slate-900 to-violet-950/20 p-5 sm:p-7"><p className="text-xs font-bold tracking-widest text-cyan-300">PERSOONA / BRAND CONTROL</p><h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">هویت بصری و تنظیمات فروشگاه</h1><p className="mt-2 max-w-2xl text-sm leading-7 text-slate-400">لوگو، اطلاعات تماس، محتوای سربرگ و فوتر و بخش‌های قابل نمایش فروشگاه را از یک محل مدیریت کن.</p></header>
+    <form onSubmit={submit} className="space-y-6 rounded-3xl border border-white/10 bg-gradient-to-br from-[#151c2b] to-[#0d1320] p-4 shadow-2xl shadow-black/20 sm:p-7">
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="نام فروشگاه" name="storeName" value={form.storeName} onChange={change} maxLength={80} />
         <TextField label="شماره تماس فروشگاه" name="phone" value={form.phone} onChange={change} maxLength={30} />
@@ -82,7 +111,7 @@ export default function AdminSiteSettings() {
       </div>
       <TextField label="متن کوتاه کنار لوگو در سربرگ" name="headerText" value={form.headerText} onChange={change} maxLength={180} />
       <fieldset className="grid gap-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4 sm:grid-cols-2"><legend className="px-2 text-sm font-semibold text-zinc-200">نمایش بخش‌های صفحه اصلی</legend><label className="flex items-center gap-3 text-sm text-zinc-300"><input type="checkbox" checked={form.showPopularShowcase !== false} onChange={(event) => setForm((old) => ({ ...old, showPopularShowcase: event.target.checked }))} className="h-4 w-4 accent-cyan-500" />نمایش بهترین محصولات</label><label className="flex items-center gap-3 text-sm text-zinc-300"><input type="checkbox" checked={form.showDiscountShowcase !== false} onChange={(event) => setForm((old) => ({ ...old, showDiscountShowcase: event.target.checked }))} className="h-4 w-4 accent-cyan-500" />نمایش محصولات تخفیف‌دار</label></fieldset>
-      <div className="grid gap-4 lg:grid-cols-2">{imageField("لوگوی اصلی سربرگ", "logoFile", "logoUrl")}{imageField("لوگوی فوتر", "footerLogoFile", "footerLogoUrl")}</div>
+      <div className="grid gap-4 lg:grid-cols-2">{imageField("لوگوی اصلی سایت", "logoFile", "logoUrl", "این تصویر در هدر سایت، آیکون تب مرورگر و متادیتای تصویر سایت استفاده می‌شود.")}{imageField("لوگوی فوتر", "footerLogoFile", "footerLogoUrl", "نسخه مناسب و عریض لوگو برای نمایش در پایین صفحات فروشگاه.")}</div>
       <TextField label="متن معرفی کنار لوگو در فوتر" name="footerAbout" value={form.footerAbout} onChange={change} multiline maxLength={1000} />
       <div className="grid gap-4 sm:grid-cols-2"><TextField label="نشانی فروشگاه" name="storeAddress" value={form.storeAddress} onChange={change} maxLength={500} /><TextField label="لینک نقشه (HTTPS)" name="mapUrl" value={form.mapUrl} onChange={change} maxLength={2048} /></div>
       <fieldset className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
