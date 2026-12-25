@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+// This unit test imports the application config indirectly through the crypto
+// utility, so provide deterministic non-production environment values first.
+process.env.NODE_ENV = "test";
+process.env.STAGING_ENVIRONMENT = "false";
+process.env.PORT = "5000";
+process.env.JWT_SECRET = "test-only-jwt-secret-with-at-least-32-characters";
+process.env.DATABASE_URL = "postgresql://test:test@127.0.0.1:5432/persoona_test";
+process.env.FRONTEND_ORIGINS = "http://localhost:3000";
+process.env.FRONTEND_URL = "";
+process.env.TRUST_PROXY = "false";
+process.env.ZARINPAL_SANDBOX = "false";
+process.env.PAYMENT_CALLBACK_URL = "";
 process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
+process.env.ZARINPAL_LIVE_PAYMENTS_ALLOWED = "false";
+
 const { encryptPaymentSecret, decryptPaymentSecret } = await import("../src/utils/paymentSettings.crypto.js");
 
 test("payment settings secret encryption round-trips with AES-256-GCM", () => {
