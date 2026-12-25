@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { FiMinus, FiPlus, FiTrash2, FiShoppingBag, FiArrowLeft, FiShield, FiTruck, FiRefreshCw } from "react-icons/fi";
 import { useAuth } from "../context/useAuth";
@@ -16,11 +16,6 @@ const Cart = () => {
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
   const cartItems = Array.isArray(items) ? items : [];
-
-  useEffect(() => {
-    if (authLoading || !isAuthenticated || cartInitialized || cartLoading) return;
-    refreshCart().catch((requestError) => setError(requestError.message || "دریافت سبد خرید ناموفق بود."));
-  }, [authLoading, isAuthenticated, cartInitialized, cartLoading, refreshCart]);
 
   const runAction = async (id, action) => {
     if (busyId !== null) return;
