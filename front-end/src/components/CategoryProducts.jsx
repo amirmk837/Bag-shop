@@ -128,14 +128,14 @@ const CategoryProducts = () => {
         <div className="mb-5">
           <BackPage fallback="/" />
         </div>
-        <header className="mb-8 flex flex-col items-center text-center">
+        <header className="category-products-hero mb-8 flex flex-col items-center rounded-[2rem] border border-white/10 bg-white/[0.035] px-5 py-7 text-center shadow-xl sm:py-9">
           {category?.image && (
             <img
               src={category.image}
               alt={category.name}
               loading="eager"
               decoding="async"
-              className="mb-4 h-28 object-contain"
+              className="category-products-hero-image mb-4 h-48 w-48 object-contain sm:h-56 sm:w-56 lg:h-64 lg:w-64"
             />
           )}
           {category?.parent && (
