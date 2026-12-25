@@ -42,6 +42,10 @@ const parsePositiveInt = (
 // =========================================
 
 const orderInclude = {
+  payments: {
+    where: { provider: "BANK_TRANSFER" },
+    select: { id: true, provider: true, status: true },
+  },
   user: {
     select: {
       id: true,
