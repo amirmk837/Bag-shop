@@ -237,7 +237,7 @@ const DiscountShowcase = () => {
       dir="rtl"
       className="mx-auto my-10 w-full max-w-[1600px] px-3 sm:my-14 sm:px-5"
     >
-      <div className="theme-feature-panel relative overflow-hidden rounded-[1.5rem] border border-cyan-800/60 bg-gradient-to-br from-[#0c202b] via-[#081a24] to-[#101b2b] p-3 shadow-[0_18px_55px_rgba(0,0,0,.38),inset_0_1px_0_rgba(255,255,255,.05)] sm:rounded-[1.8rem] sm:p-5 lg:p-6">
+      <div className="theme-feature-panel discount-showcase-panel relative overflow-hidden rounded-[1.5rem] border border-cyan-800/60 bg-gradient-to-br from-[#0c202b] via-[#081a24] to-[#101b2b] p-3 shadow-[0_18px_55px_rgba(0,0,0,.38),inset_0_1px_0_rgba(255,255,255,.05)] sm:rounded-[1.8rem] sm:p-5 lg:p-6">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 opacity-30 [background-image:radial-gradient(circle_at_12%_20%,rgba(34,211,238,.22)_0,transparent_25%),repeating-radial-gradient(circle_at_100%_0%,transparent_0_18px,rgba(103,232,249,.07)_19px_25px,transparent_26px_42px)]"
@@ -256,7 +256,7 @@ const DiscountShowcase = () => {
         )}
 
         <div className="relative">
-          <div className="theme-feature-chip relative mb-5 overflow-hidden rounded-2xl border border-cyan-800/50 bg-slate-950/45 px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,.04)] sm:mb-6 sm:px-6 sm:py-5">
+          <div className="theme-feature-chip discount-showcase-chip relative mb-5 overflow-hidden rounded-2xl border border-cyan-800/50 bg-slate-950/45 px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,.04)] sm:mb-6 sm:px-6 sm:py-5">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-cyan-500/10 blur-3xl"
@@ -270,20 +270,20 @@ const DiscountShowcase = () => {
 
                 <div className="min-w-0">
                   <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <h2 className="text-lg font-black text-white sm:text-2xl">
+                    <h2 className="discount-showcase-title text-lg font-black text-white sm:text-2xl">
                       پیشنهادهای ویژه
                     </h2>
 
-                    <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-bold text-cyan-200 sm:text-xs">
+                    <span className="discount-showcase-pill rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-bold text-cyan-200 sm:text-xs">
                       تخفیف ویژه
                     </span>
                   </div>
 
-                  <p className="text-xs font-bold leading-6 text-cyan-100/90 sm:text-sm">
+                  <p className="discount-showcase-subtitle text-xs font-bold leading-6 text-cyan-100/90 sm:text-sm">
                     محصولات منتخب با تخفیف‌های جذاب
                   </p>
 
-                  <p className="mt-1 text-[11px] leading-5 text-slate-400 sm:text-xs">
+                  <p className="discount-showcase-copy mt-1 text-[11px] leading-5 text-slate-400 sm:text-xs">
                     فرصت خرید با قیمت کمتر را از دست ندهید.
                   </p>
                 </div>
@@ -291,7 +291,7 @@ const DiscountShowcase = () => {
 
               <Link
                 to="/discounts"
-                className="inline-flex w-fit shrink-0 items-center gap-2 rounded-xl border border-cyan-700/60 bg-cyan-950/60 px-4 py-2.5 text-xs font-black text-cyan-100 shadow-sm transition hover:-translate-y-0.5 hover:border-cyan-400 hover:bg-cyan-800/70 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+                className="discount-showcase-link inline-flex w-fit shrink-0 items-center gap-2 rounded-xl border border-cyan-700/60 bg-cyan-950/60 px-4 py-2.5 text-xs font-black text-cyan-100 shadow-sm transition hover:-translate-y-0.5 hover:border-cyan-400 hover:bg-cyan-800/70 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
               >
                 مشاهده همه تخفیف‌ها
                 <span aria-hidden="true">‹</span>
@@ -326,7 +326,7 @@ const DiscountShowcase = () => {
               پیشنهادهای ویژه در حال حاضر بارگذاری نشدند.
             </p>
           ) : products.length === 0 ? (
-            <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl border border-cyan-900/60 bg-slate-950/65 p-6 text-center text-slate-200">
+            <div className="discount-empty-state flex min-h-48 flex-col items-center justify-center rounded-2xl border border-cyan-900/60 bg-slate-950/65 p-6 text-center text-slate-200">
               <span className="inline-flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/10 text-cyan-300"><FiPercent size={28} /></span>
 
               <p className="mt-2 font-black">
