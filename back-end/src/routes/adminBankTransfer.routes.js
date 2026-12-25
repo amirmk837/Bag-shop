@@ -4,7 +4,7 @@ import { requireAdminAccess, requirePermission } from "../middlewares/authorizat
 import {
   createBankTransferAccountController, getBankTransferAccountsAdminController, getBankTransferSettingsController, updateBankTransferSettingsController,
   getBankTransferReceiptController, getBankTransferReviewQueueController,
-  reviewBankTransferController, updateBankTransferAccountController,
+  deleteBankTransferRequestController, reviewBankTransferController, updateBankTransferAccountController,
 } from "../controllers/bankTransfer.controller.js";
 
 const router = express.Router();
@@ -15,6 +15,7 @@ router.patch("/settings", updateBankTransferSettingsController);
 router.post("/accounts", createBankTransferAccountController);
 router.patch("/accounts/:accountId", updateBankTransferAccountController);
 router.get("/review-queue", getBankTransferReviewQueueController);
+router.delete("/payments/:paymentId", deleteBankTransferRequestController);
 router.get("/receipts/:submissionId", getBankTransferReceiptController);
 router.post("/review/:submissionId", reviewBankTransferController);
 export default router;
