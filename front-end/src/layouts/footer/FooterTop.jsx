@@ -118,7 +118,9 @@ const FooterTop = ({ showContact = true, showSocial = true }) => {
       )}
 
       {showSocial && (
-      <div aria-label="شبکه‌های اجتماعی فروشگاه" className="flex flex-wrap items-center justify-center gap-3 sm:col-span-2 lg:col-span-1 lg:justify-end">
+      <section aria-label="شبکه‌های اجتماعی فروشگاه" className="flex min-w-0 flex-col items-center gap-3 sm:col-span-2 lg:col-span-1 lg:items-end">
+        <div className="text-center lg:text-right"><p className="footer-social-title text-sm font-extrabold">همراه ما در شبکه‌های اجتماعی</p><p className="footer-social-caption mt-1 text-xs text-zinc-400">آخرین خبرها و پیشنهادهای پرسونـا</p></div>
+        <div className="flex flex-wrap items-center justify-center gap-3 lg:justify-end">
         {socialLinks.map((item) => {
           const label = item.label || item.platform;
           return (
