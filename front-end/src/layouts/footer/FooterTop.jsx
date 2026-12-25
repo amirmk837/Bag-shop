@@ -71,21 +71,21 @@ const FooterTop = ({ showContact = true, showSocial = true }) => {
       <a
         href="/"
         aria-label={`صفحه اصلی ${site?.storeName || "Persoona"}`}
-        className="group flex items-center justify-center gap-3 sm:justify-start"
+        className="footer-brand-block group flex items-center justify-center gap-3 rounded-2xl sm:justify-start"
       >
         <img
-          src={site?.footerLogoUrl ? `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "")}${site.footerLogoUrl}` : "/images/icon.png"}
+          src={site?.logoUrl ? `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "")}${site.logoUrl}` : site?.footerLogoUrl ? `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "")}${site.footerLogoUrl}` : "/images/brand-logo.svg"}
           alt={`لوگوی ${site?.storeName || "Persoona"}`}
-          className="h-12 w-auto object-contain transition-transform duration-300 group-hover:scale-105 sm:h-14"
+          className="h-12 w-12 rounded-xl object-contain p-1 transition-transform duration-300 group-hover:scale-105 sm:h-14 sm:w-14"
         />
         <div>
-          <p className="text-lg font-black text-white sm:text-xl">{site?.storeName || "Persoona"}</p>
-          <p className="mt-1 text-xs text-zinc-400">{site?.headerText || "همراه انتخاب بهتر شما"}</p>
+          <p className="footer-brand-title text-lg font-black sm:text-xl">{site?.storeName || "Persoona"}</p>
+          <p className="footer-brand-subtitle mt-1 text-xs">{site?.headerText || "همراه انتخاب بهتر شما"}</p>
         </div>
       </a>
 
       {showContact && (
-      <div className="flex flex-col items-center justify-center gap-3">
+      <div className="footer-contact-group flex flex-col items-center justify-center gap-3">
         <div className="relative w-full max-w-xs">
           <a
             href={site?.phone ? `tel:${site.phone.replace(/[^0-9+]/g, "")}` : undefined}
@@ -96,7 +96,7 @@ const FooterTop = ({ showContact = true, showSocial = true }) => {
             <span><span className="footer-contact-label block text-xs text-zinc-400">تماس با ما</span><span dir="ltr" className="footer-contact-value mt-1 block text-base font-bold text-white">{site?.phone || "شماره تماس ثبت نشده"}</span></span>
           </a>
           <button type="button" aria-expanded={showPhone} aria-controls="footer-phone-panel" onClick={() => setShowPhone((value) => !value)} dir="rtl" className="footer-contact-link hidden w-full items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-right transition-all duration-300 hover:border-white/20 hover:bg-white/[0.07] sm:flex">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white"><FiPhone size={21} /></span>
+            <span className="footer-contact-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"><FiPhone size={21} /></span>
             <span><span className="block text-xs text-zinc-400">تماس با ما</span><span className="footer-contact-value mt-1 block text-sm font-bold text-white">{showPhone ? "بستن شماره تماس" : "نمایش شماره تماس"}</span></span>
           </button>
           {showPhone && (
