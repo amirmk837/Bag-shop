@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { FiShoppingCart, FiUser, FiHome, FiTag, FiGrid } from "react-icons/fi";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
@@ -19,15 +19,27 @@ const TopBar = () => {
   const { totalItems, lastAddAnimation } = useCart();
   const [displayedCartCount, setDisplayedCartCount] = useState(Number(totalItems || 0));
   const [incomingQuantity, setIncomingQuantity] = useState(0);
+  const latestTotalItemsRef = useRef(Number(totalItems || 0));
+  const cartAnimationActiveRef = useRef(false);
+
   useLayoutEffect(() => {
-    if (lastAddAnimation?.id) {
-      setDisplayedCartCount(Math.max(0, Number(totalItems || 0) - Number(lastAddAnimation.quantity || 1)));
-      setIncomingQuantity(Number(lastAddAnimation.quantity || 1));
-      const timer = window.setTimeout(() => { setDisplayedCartCount(Number(totalItems || 0)); setIncomingQuantity(0); }, 720);
-      return () => window.clearTimeout(timer);
-    }
-    setDisplayedCartCount(Number(totalItems || 0)); setIncomingQuantity(0);
-  }, [totalItems, lastAddAnimation?.id]);
+    latestTotalItemsRef.current = Number(totalItems || 0);
+    if (!cartAnimationActiveRef.current) setDisplayedCartCount(latestTotalItemsRef.current);
+  }, [totalItems]);
+
+  useLayoutEffect(() => {
+    if (!lastAddAnimation?.id) return;
+    const quantity = Math.max(1, Number(lastAddAnimation.quantity) || 1);
+    cartAnimationActiveRef.current = true;
+    setDisplayedCartCount(Math.max(0, latestTotalItemsRef.current - quantity));
+    setIncomingQuantity(quantity);
+    const timer = window.setTimeout(() => {
+      cartAnimationActiveRef.current = false;
+      setDisplayedCartCount(latestTotalItemsRef.current);
+      setIncomingQuantity(0);
+    }, 720);
+    return () => window.clearTimeout(timer);
+  }, [lastAddAnimation?.id]);
   const { siteSettings: site } = useSiteSettings();
 
   const cartCount = Number(displayedCartCount || 0);
