@@ -513,6 +513,7 @@ export const deleteBankTransferRequest = async (paymentId, adminId) => {
     await tx.bankTransferSubmission.deleteMany({ where: { paymentId: { in: paymentIds } } });
     await tx.payment.deleteMany({ where: { orderId: order.id } });
     await tx.order.delete({ where: { id: order.id } });
+    await tx.adminAuditLog.deleteMany({ where: { orderId: order.id } });
     await tx.adminAuditLog.create({
       data: {
         adminId: aid,
