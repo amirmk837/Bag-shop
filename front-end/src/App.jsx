@@ -4,7 +4,7 @@ import RouteErrorBoundary from "./components/RouteErrorBoundary";
 
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { trackPageView } from "./services/siteAnalyticsApi";
 import { trackAdminPageVisit } from "./services/adminAnalyticsApi";
 import DeferredMount from "./components/DeferredMount";
@@ -459,6 +459,8 @@ const routes = [
 
 const App = () => {
   const location = useLocation();
+
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
 
   useEffect(() => {
     if (location.pathname.startsWith("/admin")) {
