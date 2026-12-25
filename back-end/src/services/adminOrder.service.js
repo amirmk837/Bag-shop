@@ -94,6 +94,7 @@ export const getAdminOrders = async ({
   sortBy = "createdAt",
   sortOrder = "desc",
   archiveMode = "active",
+  trashMode = "active",
 } = {}) => {
   const currentPage = parsePositiveInt(page, 1, 100000);
   const currentPageSize = parsePositiveInt(pageSize, 10, 10);
@@ -104,6 +105,9 @@ export const getAdminOrders = async ({
   }
   if (archiveMode === "active") where.archivedAt = null;
   if (archiveMode === "archived") where.archivedAt = { not: null };
+  if (!["active", "trash", "all"].includes(trashMode)) throw createOrderError(400, "فیلتر موارد حذف‌شده معتبر نیست.");
+  if (trashMode === "active") where.deletedAt = null;
+  if (trashMode === "trash") where.deletedAt = { not: null };
 
   const now = new Date();
   let rangeStart = null;
@@ -176,6 +180,8 @@ export const getAdminOrders = async ({
   const sqlParams = [];
   if (archiveMode === "active") sqlConditions.push('o."archivedAt" IS NULL');
   if (archiveMode === "archived") sqlConditions.push('o."archivedAt" IS NOT NULL');
+  if (trashMode === "active") sqlConditions.push('o."deletedAt" IS NULL');
+  if (trashMode === "trash") sqlConditions.push('o."deletedAt" IS NOT NULL');
 
   if (rangeStart && rangeEnd) {
     sqlParams.push(rangeStart, rangeEnd);
@@ -410,7 +416,7 @@ const releaseOrderStockOnce = async (tx, order) => {
 // UPDATE ORDER STATUS
 // =========================================
 
-export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reasonValue) => {
+export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reasonValue, forceOverride = false) => {
   const id = parsePositiveInt(orderId);
 
   if (!id) {
@@ -441,7 +447,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             throw createOrderError(409, "ابتدا سفارش را از آرشیو خارج کنید.");
           }
 
-          if (!isAllowedOrderTransition(order.status, nextStatus)) {
+          if (!forceOverride && !isAllowedOrderTransition(order.status, nextStatus)) {
             throw createOrderError(
               400,
               `تغییر وضعیت از ${order.status} به ${nextStatus} مجاز نیست.`,
@@ -450,7 +456,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
 
           // سفارش دارای پرداخت موفق تا زمان پیاده‌سازی بازپرداخت نباید لغو شود؛
           // آزادسازی موجودی بدون بازپرداخت می‌تواند باعث زیان مالی و فروش مجدد کالا شود.
-          if (nextStatus === "CANCELLED") {
+          if (nextStatus === "CANCELLED" && !forceOverride) {
             const successfulPayment = await tx.payment.findFirst({
               where: {
                 orderId: order.id,
@@ -469,7 +475,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
 
           // تراکنش در حال انجام را نمی‌توان با لغو سفارش بی‌اثر کرد؛
           // ممکن است پرداخت در درگاه انجام شده باشد و callback هنوز نرسیده باشد.
-          if (order.status === "PENDING" && nextStatus === "CANCELLED") {
+          if (order.status === "PENDING" && nextStatus === "CANCELLED" && !forceOverride) {
             const inFlightPayments = await tx.payment.findMany({
               where: {
                 orderId: order.id,
@@ -596,7 +602,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
           }
 
           // لغو سفارش: ثبت و آزادسازی اتمیک و یک‌باره موجودی
-          if (nextStatus === "CANCELLED") {
+          if (nextStatus === "CANCELLED" && !order.stockReleasedAt) {
             await releaseOrderStockOnce(tx, order);
           }
 
@@ -611,6 +617,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
                 from: order.status,
                 to: nextStatus,
                 ...(nextStatus === "CANCELLED" ? { cancellationReason } : {}),
+                forceOverride: Boolean(forceOverride),
               },
             },
           });
@@ -776,5 +783,38 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     });
 
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
+  }, { maxAttempts: 5 });
+};
+
+
+// Soft-delete orders into a seven-day recovery window.
+export const softDeleteAdminOrder = async (orderId, adminId, reason) => {
+  const id = parsePositiveInt(orderId);
+  const aid = parsePositiveInt(adminId);
+  const note = typeof reason === "string" ? reason.trim() : "";
+  if (!id || !aid) throw createOrderError(400, "شناسه سفارش یا مدیر معتبر نیست.");
+  if (note.length < 5 || note.length > 500) throw createOrderError(400, "علت حذف باید بین ۵ تا ۵۰۰ نویسه باشد.");
+  return runSerializableTransaction(prisma, async (tx) => {
+    const order = await tx.order.findUnique({ where: { id }, select: { id: true, deletedAt: true, status: true } });
+    if (!order) throw createOrderError(404, "سفارش پیدا نشد.");
+    if (order.deletedAt) throw createOrderError(409, "سفارش قبلاً به تاریخچه حذف منتقل شده است.");
+    const deletedAt = new Date();
+    await tx.order.update({ where: { id }, data: { deletedAt, deletedById: aid, deletionReason: note } });
+    await tx.adminAuditLog.create({ data: { adminId: aid, action: "ORDER_SOFT_DELETED", targetType: "ORDER", targetId: id, orderId: id, details: { status: order.status, restoreUntil: new Date(deletedAt.getTime() + 7 * 86400000).toISOString(), reason: note } } });
+    return { id, deletedAt, restoreUntil: new Date(deletedAt.getTime() + 7 * 86400000) };
+  }, { maxAttempts: 5 });
+};
+
+export const restoreAdminOrderFromTrash = async (orderId, adminId) => {
+  const id = parsePositiveInt(orderId);
+  const aid = parsePositiveInt(adminId);
+  if (!id || !aid) throw createOrderError(400, "شناسه سفارش یا مدیر معتبر نیست.");
+  return runSerializableTransaction(prisma, async (tx) => {
+    const order = await tx.order.findUnique({ where: { id }, select: { id: true, deletedAt: true } });
+    if (!order || !order.deletedAt) throw createOrderError(404, "سفارش حذف‌شده پیدا نشد.");
+    if (Date.now() - order.deletedAt.getTime() >= 7 * 86400000) throw createOrderError(410, "مهلت هفت‌روزه بازیابی سفارش تمام شده است.");
+    await tx.order.update({ where: { id }, data: { deletedAt: null, deletedById: null, deletionReason: null } });
+    await tx.adminAuditLog.create({ data: { adminId: aid, action: "ORDER_RESTORED_FROM_TRASH", targetType: "ORDER", targetId: id, orderId: id } });
+    return tx.order.findUnique({ where: { id }, include: orderInclude });
   }, { maxAttempts: 5 });
 };
