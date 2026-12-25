@@ -11,7 +11,8 @@ import {
   getAdminOrderDetail,
   updateAdminOrderStatus,
   updateAdminOrderShipping,
-  deleteAdminBankTransferRequest,
+  softDeleteAdminOrder,
+  restoreAdminOrderFromTrash,
 } from "../../services/adminOrderApi";
 
 const STATUS_LABELS = {
@@ -34,15 +35,7 @@ const STATUS_CLASSES = {
   CANCELLED: "bg-red-950/40 text-red-300",
 };
 
-const ALLOWED_NEXT_STATUSES = {
-  PENDING: ["CANCELLED"],
-  PAID: ["CONFIRMED"],
-  CONFIRMED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["SHIPPED", "CANCELLED"],
-  SHIPPED: ["DELIVERED"],
-  DELIVERED: [],
-  CANCELLED: ["PENDING"],
-};
+const ALLOWED_NEXT_STATUSES = Object.fromEntries(Object.keys(STATUS_LABELS).map((status) => [status, Object.keys(STATUS_LABELS).filter((next) => next !== status)]));
 
 const formatPrice = (value) => Number(value || 0).toLocaleString("fa-IR");
 
@@ -117,6 +110,7 @@ const AdminOrders = () => {
   const [statusSuccess, setStatusSuccess] = useState("");
 
   const [archiveMode, setArchiveMode] = useState("active");
+  const [trashMode, setTrashMode] = useState("active");
   const [archivingOrderId, setArchivingOrderId] = useState(null);
   const [restoringOrderId, setRestoringOrderId] = useState(null);
   const [deletingBankTransferOrderId, setDeletingBankTransferOrderId] = useState(null);
@@ -158,6 +152,7 @@ const AdminOrders = () => {
           sortBy,
           sortOrder: "desc",
           archiveMode,
+          trashMode,
         });
 
         if (ignore) return;
@@ -181,7 +176,7 @@ const AdminOrders = () => {
     return () => {
       ignore = true;
     };
-  }, [pagination.page, pagination.pageSize, search, status, from, to, period, sortBy, archiveMode, refreshKey]);
+  }, [pagination.page, pagination.pageSize, search, status, from, to, period, sortBy, archiveMode, trashMode, refreshKey]);
 
   const openOrder = useCallback(async (orderId) => {
     setModalOpen(true);
@@ -234,27 +229,10 @@ const AdminOrders = () => {
       return;
     }
 
-    let cancellationReason = "";
-    if (statusDraft === "CANCELLED") {
-      if (!window.confirm("مرحله اول تأیید: آیا می‌خواهید فرایند لغو این سفارش را ادامه دهید؟")) return;
-      cancellationReason = window.prompt(
-        "علت لغو سفارش را وارد کنید (حداقل ۵ نویسه):",
-        "",
-      ) || "";
-      if (cancellationReason.trim().length < 5) {
-        setDetailError("برای لغو سفارش، علت معتبر با حداقل ۵ نویسه الزامی است.");
-        return;
-      }
-      if (!window.confirm(
-        "تأیید نهایی لغو سفارش با علت «" + cancellationReason.trim() + "»؛ موجودی طبق منطق بک‌اند آزاد می‌شود.",
-      )) return;
-    }
-
-    if (selectedOrder.status === "CANCELLED" && statusDraft === "PENDING") {
-      if (!window.confirm("سفارش دوباره فعال می‌شود. آیا ادامه می‌دهید؟")) {
-        return;
-      }
-    }
+    if (!window.confirm("مرحله اول تأیید: وضعیت سفارش #" + selectedOrder.id + " از «" + (STATUS_LABELS[selectedOrder.status] || selectedOrder.status) + "» به «" + (STATUS_LABELS[statusDraft] || statusDraft) + "» تغییر کند؟ این عملیات با اختیار ویژه مدیر انجام می‌شود.")) return;
+    const overrideReason = window.prompt("علت تغییر وضعیت را وارد کنید (حداقل ۵ نویسه):", "");
+    if (!overrideReason || overrideReason.trim().length < 5) { setDetailError("برای تغییر وضعیت، علت معتبر با حداقل ۵ نویسه الزامی است."); return; }
+    if (!window.confirm("تأیید نهایی: تغییر وضعیت سفارش #" + selectedOrder.id + " به «" + (STATUS_LABELS[statusDraft] || statusDraft) + "» با ثبت علت «" + overrideReason.trim() + "». این تغییر می‌تواند بر پرداخت و موجودی اثر بگذارد. ادامه می‌دهید؟")) return;
 
     try {
       setUpdatingStatus(true);
@@ -264,7 +242,8 @@ const AdminOrders = () => {
       const result = await updateAdminOrderStatus(
         selectedOrder.id,
         statusDraft,
-        cancellationReason.trim(),
+        overrideReason.trim(),
+        true,
       );
 
       if (!result?.order) {
@@ -324,32 +303,38 @@ const AdminOrders = () => {
     }
   };
 
-  const handleDeleteBankTransferOrder = async (order) => {
-    const payment = order?.payments?.find((entry) => entry.provider === "BANK_TRANSFER");
-    if (!payment || deletingBankTransferOrderId !== null) return;
-    const confirmed = window.confirm(
-      "هشدار: تمام درخواست کارت‌به‌کارت، رسیدها، سوابق پرداخت مرتبط و خود سفارش شماره #" +
-      order.id +
-      " برای همیشه حذف می‌شوند. اگر سفارش پرداخت‌نشده باشد، کالاها به سبد خرید بازمی‌گردند. این عملیات برگشت‌ناپذیر است. ادامه می‌دهید؟",
-    );
-    if (!confirmed) return;
+  const handleSoftDeleteOrder = async (order) => {
+    if (!order || trashMode === "trash" || deletingBankTransferOrderId !== null) return;
+    if (!window.confirm("مرحله اول: سفارش شماره #" + order.id + " به تاریخچه حذف‌شده‌ها منتقل شود؟ تا ۷ روز قابل بازیابی است.")) return;
+    const reason = window.prompt("علت انتقال به تاریخچه حذف‌شده‌ها را وارد کنید (حداقل ۵ نویسه):", "");
+    if (!reason || reason.trim().length < 5) { setError("علت معتبر با حداقل ۵ نویسه الزامی است."); return; }
+    if (!window.confirm("تأیید نهایی: سفارش #" + order.id + " تا ۷ روز از فهرست عادی پنهان می‌شود و پس از پایان مهلت به‌طور خودکار و دائمی پاک می‌شود. ادامه می‌دهید؟")) return;
     try {
       setDeletingBankTransferOrderId(order.id);
-      setDetailError("");
-      setError("");
-      await deleteAdminBankTransferRequest(payment.id);
-      setModalOpen(false);
-      setSelectedOrder(null);
+      setError(""); setDetailError("");
+      const result = await softDeleteAdminOrder(order.id, reason.trim());
+      setModalOpen(false); setSelectedOrder(null);
       if (searchParams.has("orderId")) setSearchParams({}, { replace: true });
-      setNotice("درخواست کارت‌به‌کارت و سفارش مرتبط به‌طور کامل حذف شدند.");
+      setNotice(result.message || "سفارش به تاریخچه حذف‌شده‌ها منتقل شد.");
       setRefreshKey((current) => current + 1);
     } catch (err) {
-      const message = err.message || "حذف کامل درخواست کارت‌به‌کارت ناموفق بود.";
-      setDetailError(message);
-      setError(message);
-    } finally {
-      setDeletingBankTransferOrderId(null);
-    }
+      const message = err.message || "انتقال سفارش به تاریخچه حذف‌شده‌ها ناموفق بود.";
+      setError(message); setDetailError(message);
+    } finally { setDeletingBankTransferOrderId(null); }
+  };
+
+  const handleRestoreFromTrash = async (order) => {
+    if (!order || restoringOrderId !== null) return;
+    if (!window.confirm("سفارش #" + order.id + " از تاریخچه حذف‌شده‌ها بازیابی شود؟")) return;
+    try {
+      setRestoringOrderId(order.id); setError(""); setDetailError("");
+      const result = await restoreAdminOrderFromTrash(order.id);
+      setNotice(result.message || "سفارش بازیابی شد.");
+      setRefreshKey((current) => current + 1);
+    } catch (err) {
+      const message = err.message || "بازیابی سفارش ناموفق بود.";
+      setError(message); setDetailError(message);
+    } finally { setRestoringOrderId(null); }
   };
 
   const handleArchiveOrder = async (order) => {
@@ -544,6 +529,16 @@ const AdminOrders = () => {
         </select>
 
         <select
+          value={trashMode}
+          onChange={(event) => { setTrashMode(event.target.value); setPagination((current) => ({ ...current, page: 1 })); }}
+          aria-label="فیلتر تاریخچه حذف‌شده‌ها"
+          className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none"
+        >
+          <option value="active">سفارش‌های عادی</option>
+          <option value="trash">تاریخچه حذف‌شده‌ها (۷ روز)</option>
+        </select>
+
+        <select
           value={status}
           onChange={(event) => {
             setStatus(event.target.value);
@@ -659,15 +654,10 @@ const AdminOrders = () => {
                           >
                             جزئیات
                           </button>
-                          {order.payments?.some((payment) => payment.provider === "BANK_TRANSFER") && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteBankTransferOrder(order)}
-                              disabled={deletingBankTransferOrderId === order.id}
-                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-800/80 bg-red-950/30 px-3 py-2 text-sm text-red-300 transition hover:bg-red-950/60 disabled:opacity-40"
-                            >
-                              {deletingBankTransferOrderId === order.id ? "در حال حذف..." : "حذف کارت‌به‌کارت"}
-                            </button>
+                          {trashMode === "trash" ? (
+                            <button type="button" onClick={() => handleRestoreFromTrash(order)} disabled={restoringOrderId === order.id} className="whitespace-nowrap rounded-lg border border-emerald-800 px-3 py-2 text-sm text-emerald-300 disabled:opacity-40">{restoringOrderId === order.id ? "در حال بازیابی..." : "بازیابی سفارش"}</button>
+                          ) : (
+                            <button type="button" onClick={() => handleSoftDeleteOrder(order)} disabled={deletingBankTransferOrderId === order.id} className="whitespace-nowrap rounded-lg border border-red-800 bg-red-950/30 px-3 py-2 text-sm text-red-300 disabled:opacity-40">{deletingBankTransferOrderId === order.id ? "در حال انتقال..." : "حذف موقت (۷ روز)"}</button>
                           )}
                           {isArchived ? (
                             <button type="button" onClick={() => handleRestoreOrder(order)}
@@ -1104,15 +1094,10 @@ const AdminOrders = () => {
                 </section>
 
                 <div className="mt-5 flex flex-wrap justify-end gap-3">
-                  {selectedOrder.payments?.some((payment) => payment.provider === "BANK_TRANSFER") && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteBankTransferOrder(selectedOrder)}
-                      disabled={deletingBankTransferOrderId === selectedOrder.id}
-                      className="inline-flex items-center gap-2 rounded-xl border border-red-800/80 bg-red-950/30 px-5 py-3 text-sm text-red-300 transition hover:bg-red-950/60 disabled:opacity-40"
-                    >
-                      {deletingBankTransferOrderId === selectedOrder.id ? "در حال حذف کامل..." : "حذف کامل درخواست کارت‌به‌کارت و سفارش"}
-                    </button>
+                  {trashMode === "trash" ? (
+                    <button type="button" onClick={() => handleRestoreFromTrash(selectedOrder)} disabled={restoringOrderId === selectedOrder.id} className="rounded-xl border border-emerald-800 px-5 py-3 text-sm text-emerald-300 disabled:opacity-40">بازیابی از تاریخچه حذف‌شده‌ها</button>
+                  ) : (
+                    <button type="button" onClick={() => handleSoftDeleteOrder(selectedOrder)} disabled={deletingBankTransferOrderId === selectedOrder.id} className="rounded-xl border border-red-800 bg-red-950/30 px-5 py-3 text-sm text-red-300 disabled:opacity-40">{deletingBankTransferOrderId === selectedOrder.id ? "در حال انتقال..." : "حذف موقت سفارش (۷ روز)"}</button>
                   )}
                   {selectedOrder.archivedAt ? (
                     <button type="button" onClick={() => handleRestoreOrder(selectedOrder)}
