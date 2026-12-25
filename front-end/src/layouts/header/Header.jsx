@@ -18,17 +18,6 @@ const Header = () => {
       </div>
 
       <TopBar />
-
-      <div className="hidden border-t border-white/[0.055] lg:block">
-        <div className="container mx-auto flex items-center justify-between px-8 py-2 text-[11px] text-slate-400">
-          <span className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-cyan-300 shadow-[0_0_9px_rgba(103,232,249,0.8)]" />
-            کیف، کوله‌پشتی و اکسسوری‌های روزمره
-          </span>
-          <span className="text-slate-500">خرید آنلاین از فروشگاه پرسونا</span>
-          <span className="font-medium text-cyan-100/75">ارسال سفارش به سراسر ایران</span>
-        </div>
-      </div>
     </header>
   );
 };
