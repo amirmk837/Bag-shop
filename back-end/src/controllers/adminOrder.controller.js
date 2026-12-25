@@ -62,7 +62,7 @@ export const getAdminOrdersController = async (req, res) => {
       sortBy: req.query.sortBy,
       sortOrder: req.query.sortOrder,
       archiveMode: req.query.archiveMode || "active",
-      trashMode: req.query.trashMode || "active",
+      trashMode: req.path === "/trash" ? "trash" : (req.query.trashMode || "active"),
     });
 
     return res.status(200).json(result);
