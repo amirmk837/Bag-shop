@@ -58,12 +58,12 @@ const STATUS_CLASSES = {
 // =========================================
 
 const Section = ({ title, description, children, to }) => (
-  <section className="h-fit min-w-0 rounded-xl border border-white/[0.07] bg-[#151923] p-2 shadow-sm">
-    <div className="mb-1.5 flex items-center gap-1.5">
-      <span className="h-4 w-1 shrink-0 rounded-full bg-cyan-400" />
+  <section className="h-fit min-w-0 rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#182131] via-[#131b29] to-[#101722] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.18)] transition hover:border-cyan-300/20 sm:p-5">
+    <div className="mb-4 flex items-center gap-3">
+      <span className="h-9 w-1 shrink-0 rounded-full bg-gradient-to-b from-cyan-300 to-violet-400 shadow-[0_0_16px_rgba(34,211,238,0.25)]" />
       <div className="min-w-0">
-        <h3 className="text-xs font-bold text-zinc-100">{title}</h3>
-        {description && <p className="mt-0 text-[9px] leading-3 text-zinc-500">{description}</p>}
+        <h3 className="text-sm font-extrabold text-white sm:text-base">{title}</h3>
+        {description && <p className="mt-2 text-sm leading-7 text-slate-400">{description}</p>}
       </div>
       {to && <Link to={to} className="mr-auto shrink-0 text-[10px] font-semibold text-cyan-300 hover:text-cyan-200">مشاهده همه</Link>}
     </div>
@@ -84,15 +84,15 @@ const OrderStatus = ({ status }) => (
 );
 
 const StatCard = ({ title, value, description, icon: Icon, tone, to }) => (
-  <Link to={to} className="relative block min-w-0 overflow-hidden rounded-xl border border-white/[0.07] bg-[#151923] p-2.5 transition hover:border-white/15">
+  <Link to={to} className="group relative block min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-[#1b2738] to-[#111925] p-4 shadow-lg shadow-black/10 transition duration-300 hover:-translate-y-0.5 hover:border-cyan-300/30 hover:shadow-cyan-950/20 sm:p-5">
     <div className={`absolute inset-x-0 top-0 h-[2px] ${tone.bar}`} />
     <div className="flex items-center justify-between gap-2">
-      <p className="text-xs font-medium text-zinc-400">{title}</p>
-      <div className={`shrink-0 rounded-lg p-1.5 ${tone.icon}`}><Icon size={15} /></div>
+      <p className="text-sm font-semibold text-slate-300">{title}</p>
+      <div className={`shrink-0 rounded-xl p-2.5 ring-1 ring-white/5 ${tone.icon}`}><Icon size={19} /></div>
     </div>
-    <p className="mt-2 break-words text-base font-extrabold leading-6 text-white">{value}</p>
-    <p className="mt-0.5 text-[10px] leading-4 text-zinc-500">{description}</p>
-    <span className="mt-1 block text-[9px] text-cyan-300">مشاهده جزئیات ←</span>
+    <p className="mt-3 break-words text-xl font-black leading-8 text-white sm:text-2xl">{value}</p>
+    <p className="mt-1 text-xs leading-5 text-slate-400">{description}</p>
+    <span className="mt-3 block text-xs font-semibold text-cyan-300">مشاهده جزئیات ←</span>
   </Link>
 );
 
@@ -395,12 +395,12 @@ const AdminDashboard = () => {
   const stock = data?.stock || {};
 
   return (
-    <div dir="rtl" className="space-y-2 text-white">
+    <div dir="rtl" className="space-y-5 text-white sm:space-y-6">
       {/* HEADER */}
 
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-xl font-black tracking-tight text-white">داشبورد مدیریت</h2>
+          <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">داشبورد مدیریت</h2>
 
           <p className="mt-1 text-xs leading-5 text-zinc-400">
             نمای کلی از فروش، سفارش‌ها، مشتریان و موجودی فروشگاه
@@ -439,7 +439,7 @@ const AdminDashboard = () => {
         <>
           {/* SUMMARY CARDS */}
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <StatCard
               title="فروش ماه جاری"
               value={formatPrice(summary.currentMonthSales)}
@@ -488,7 +488,7 @@ const AdminDashboard = () => {
 
           {/* SALES + ORDERS */}
 
-          <div className="grid min-w-0 grid-cols-1 items-start gap-2 lg:grid-cols-12">
+          <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-12">
             <div className="min-w-0 lg:col-span-5">
               <Section
                 title="روند فروش"
@@ -536,7 +536,7 @@ const AdminDashboard = () => {
 
           {/* STOCK OVERVIEW */}
 
-          <div className="grid min-w-0 grid-cols-1 items-start gap-2 lg:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <Section
               title="محصولات ناموجود"
                 to="/admin/products"
