@@ -130,7 +130,7 @@ const SalesChart = ({ months }) => {
 const RecentOrders = ({ orders }) => (
   <div className="space-y-1">
     {orders.length === 0 ? (
-      <p className="py-8 text-center text-sm text-zinc-500">هنوز سفارشی ثبت نشده است.</p>
+      <p className="py-8 text-center text-sm text-zinc-500">هنوز خرید موفقی ثبت نشده است.</p>
     ) : (
       orders.map((order) => {
         const itemCount = (order.items || []).reduce(
@@ -477,9 +477,9 @@ const AdminDashboard = () => {
               />
 
             <StatCard
-              title="کل سفارش‌ها"
+              title="کل خریدهای موفق"
               value={formatNumber(summary.totalOrders)}
-              description="شامل همه وضعیت‌ها، حتی سفارش‌های لغوشده"
+              description="فقط سفارش‌های پرداخت‌شده و معتبر"
               tone={{ bar: "bg-rose-400", icon: "bg-rose-400/10 text-rose-300" }}
               icon={FiAlertTriangle}
             to="/admin/orders?period=all"
@@ -503,7 +503,7 @@ const AdminDashboard = () => {
               <Section
                 title="آخرین سفارش‌ها"
                 to="/admin/orders"
-                description="سه سفارش ثبت‌شده اخیر، با هر وضعیت"
+                description="سه خرید موفق اخیر"
               >
                 <RecentOrders orders={data.recentOrders || []} />
               </Section>
