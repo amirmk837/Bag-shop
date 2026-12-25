@@ -536,3 +536,49 @@ export const deleteBankTransferRequest = async (paymentId, adminId) => {
 };
 
 export const privateReceiptDirectory = PRIVATE_RECEIPT_DIR;
+
+
+// Permanently purge orders whose seven-day recovery window has expired.
+export const purgeExpiredSoftDeletedOrders = async () => {
+  const cutoff = new Date(Date.now() - 7 * 86400000);
+  const candidates = await prisma.order.findMany({
+    where: { deletedAt: { lte: cutoff } },
+    select: { id: true },
+    orderBy: { deletedAt: "asc" },
+    take: 100,
+  });
+  let purged = 0;
+  for (const candidate of candidates) {
+    const result = await withSerializableRetry(async (tx) => {
+      const order = await tx.order.findFirst({
+        where: { id: candidate.id, deletedAt: { lte: cutoff } },
+        include: {
+          items: { orderBy: { id: "asc" }, select: { productId: true, productCode: true, color: true, quantity: true } },
+          payments: { include: { bankTransferSubmission: { select: { receiptStorageKey: true } } } },
+        },
+      });
+      if (!order) return null;
+      if (order.status === "PENDING" && !order.stockReleasedAt) {
+        const cart = order.userId ? await tx.cart.upsert({ where: { userId: order.userId }, create: { userId: order.userId }, update: {}, select: { id: true } }) : null;
+        for (const item of order.items) {
+          let product = item.productId ? await tx.product.findUnique({ where: { id: item.productId }, select: { id: true } }) : null;
+          if (!product && item.productCode) product = await tx.product.findFirst({ where: { productCode: item.productCode }, select: { id: true } });
+          if (!product) continue;
+          await releaseStock(tx, { productId: product.id, color: item.color || "", quantity: item.quantity });
+          if (cart) await tx.cartItem.upsert({ where: { cartId_productId_color: { cartId: cart.id, productId: product.id, color: item.color || "" } }, create: { cartId: cart.id, productId: product.id, color: item.color || "", quantity: item.quantity }, update: { quantity: { increment: item.quantity } } });
+        }
+      }
+      const receiptKeys = order.payments.map((p) => p.bankTransferSubmission?.receiptStorageKey).filter((key) => typeof key === "string" && isValidPrivateReceiptStorageKey(key));
+      await tx.bankTransferSubmission.deleteMany({ where: { paymentId: { in: order.payments.map((p) => p.id) } } });
+      await tx.payment.deleteMany({ where: { orderId: order.id } });
+      await tx.order.delete({ where: { id: order.id } });
+      await tx.adminAuditLog.deleteMany({ where: { orderId: order.id } });
+      await tx.adminAuditLog.create({ data: { adminId: order.deletedById, action: "ORDER_PURGED", targetType: "ORDER", targetId: order.id, details: { purgedAt: new Date().toISOString(), retainedMinimalAudit: true } } });
+      return { receiptKeys };
+    });
+    if (!result) continue;
+    await Promise.all(result.receiptKeys.map((key) => fs.unlink(path.join(PRIVATE_RECEIPT_DIR, path.basename(key))).catch((error) => { if (error?.code !== "ENOENT") throw error; })));
+    purged += 1;
+  }
+  return { purged };
+};
