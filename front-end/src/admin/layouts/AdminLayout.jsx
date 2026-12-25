@@ -118,7 +118,7 @@ const AdminLayout = ({ children }) => {
       <header className="admin-header-shell sticky top-0 z-40 border-b border-white/[0.07] bg-[#111722]/95 shadow-lg shadow-black/10 backdrop-blur">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-3 px-3 py-2 sm:px-5 lg:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-300/20 bg-gradient-to-br from-cyan-300/15 via-sky-400/10 to-violet-400/15 shadow-[0_0_24px_rgba(34,211,238,0.10)]">
+            <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-300/20 bg-gradient-to-br from-cyan-300/15 via-sky-400/10 to-violet-400/15 shadow-[0_0_24px_rgba(34,211,238,0.10)] sm:h-12 sm:w-12">
               <img
                 src={site?.logoUrl ? `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "")}${site.logoUrl}` : "/images/brand-logo.svg"}
                 alt={site?.storeName ? `لوگوی ${site.storeName}` : "لوگوی Persoona"}
