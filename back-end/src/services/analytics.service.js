@@ -112,9 +112,8 @@ export const getPopularProducts = async (requestedDays) => {
 export const getAnalyticsReport = async (requestedDays) => {
   const days = parseDays(requestedDays);
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const periodOrders = { createdAt: { gte: from } };
   const successfulOrders = {
-    ...periodOrders,
+    createdAt: { gte: from },
     status: { in: SALES_STATUSES },
   };
 
@@ -127,7 +126,7 @@ export const getAnalyticsReport = async (requestedDays) => {
     bestSellingGroups,
     siteVisits,
   ] = await Promise.all([
-    prisma.order.count({ where: periodOrders }),
+    prisma.order.count({ where: successfulOrders }),
     prisma.order.aggregate({
       where: successfulOrders,
       _sum: { totalAmount: true, shippingCost: true },
@@ -141,7 +140,7 @@ export const getAnalyticsReport = async (requestedDays) => {
     }),
     prisma.order.groupBy({
       by: ["status"],
-      where: periodOrders,
+      where: successfulOrders,
       _count: { _all: true },
       orderBy: { status: "asc" },
     }),
@@ -178,8 +177,6 @@ export const getAnalyticsReport = async (requestedDays) => {
       averageOrderValue: paidOrders ? Math.round(paidRevenue / paidOrders) : 0,
       newCustomers,
       totalCustomers,
-      pendingOrders: statusCounts.PENDING || 0,
-      cancelledOrders: statusCounts.CANCELLED || 0,
     },
     siteVisits,
     orderStatuses: statusGroups.map((group) => ({
