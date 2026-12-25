@@ -11,6 +11,7 @@ import {
   getAdminOrderDetail,
   updateAdminOrderStatus,
   updateAdminOrderShipping,
+  deleteAdminBankTransferRequest,
 } from "../../services/adminOrderApi";
 
 const STATUS_LABELS = {
@@ -118,6 +119,7 @@ const AdminOrders = () => {
   const [archiveMode, setArchiveMode] = useState("active");
   const [archivingOrderId, setArchivingOrderId] = useState(null);
   const [restoringOrderId, setRestoringOrderId] = useState(null);
+  const [deletingBankTransferOrderId, setDeletingBankTransferOrderId] = useState(null);
   const [inventoryUpdatingId, setInventoryUpdatingId] = useState(null);
   const [resolvingIssueId, setResolvingIssueId] = useState(null);
 
@@ -210,7 +212,7 @@ const AdminOrders = () => {
   }, [searchParams, openOrder]);
 
   const closeModal = () => {
-    if (updatingStatus || updatingShipping || archivingOrderId !== null || restoringOrderId !== null || inventoryUpdatingId !== null || resolvingIssueId !== null) {
+    if (updatingStatus || updatingShipping || archivingOrderId !== null || restoringOrderId !== null || deletingBankTransferOrderId !== null || inventoryUpdatingId !== null || resolvingIssueId !== null) {
       return;
     }
 
@@ -319,6 +321,31 @@ const AdminOrders = () => {
       setDetailError(err.message || "ثبت اطلاعات ارسال ناموفق بود.");
     } finally {
       setUpdatingShipping(false);
+    }
+  };
+
+  const handleDeleteBankTransferOrder = async (order) => {
+    const payment = order?.payments?.find((entry) => entry.provider === "BANK_TRANSFER");
+    if (!payment || deletingBankTransferOrderId !== null) return;
+    const confirmed = window.confirm(
+      "هشدار: تمام درخواست کارت‌به‌کارت، رسیدها، سوابق پرداخت مرتبط و خود سفارش شماره #" +
+      order.id +
+      " برای همیشه حذف می‌شوند. اگر سفارش پرداخت‌نشده باشد، کالاها به سبد خرید بازمی‌گردند. این عملیات برگشت‌ناپذیر است. ادامه می‌دهید؟",
+    );
+    if (!confirmed) return;
+    try {
+      setDeletingBankTransferOrderId(order.id);
+      setDetailError("");
+      await deleteAdminBankTransferRequest(payment.id);
+      setModalOpen(false);
+      setSelectedOrder(null);
+      if (searchParams.has("orderId")) setSearchParams({}, { replace: true });
+      setNotice("درخواست کارت‌به‌کارت و سفارش مرتبط به‌طور کامل حذف شدند.");
+      setRefreshKey((current) => current + 1);
+    } catch (err) {
+      setDetailError(err.message || "حذف کامل درخواست کارت‌به‌کارت ناموفق بود.");
+    } finally {
+      setDeletingBankTransferOrderId(null);
     }
   };
 
@@ -751,7 +778,7 @@ const AdminOrders = () => {
                     disabled={
                       updatingStatus ||
                       updatingShipping ||
-                      archivingOrderId === selectedOrder.id || restoringOrderId === selectedOrder.id || inventoryUpdatingId !== null || resolvingIssueId !== null
+                      archivingOrderId === selectedOrder.id || restoringOrderId === selectedOrder.id || deletingBankTransferOrderId === selectedOrder.id || inventoryUpdatingId !== null || resolvingIssueId !== null
                     }
                     className="rounded-xl border border-zinc-700 px-3 py-2 text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-50"
                   >
@@ -1064,6 +1091,16 @@ const AdminOrders = () => {
                 </section>
 
                 <div className="mt-5 flex flex-wrap justify-end gap-3">
+                  {selectedOrder.payments?.some((payment) => payment.provider === "BANK_TRANSFER") && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBankTransferOrder(selectedOrder)}
+                      disabled={deletingBankTransferOrderId === selectedOrder.id}
+                      className="inline-flex items-center gap-2 rounded-xl border border-red-800/80 bg-red-950/30 px-5 py-3 text-sm text-red-300 transition hover:bg-red-950/60 disabled:opacity-40"
+                    >
+                      {deletingBankTransferOrderId === selectedOrder.id ? "در حال حذف کامل..." : "حذف کامل درخواست کارت‌به‌کارت و سفارش"}
+                    </button>
+                  )}
                   {selectedOrder.archivedAt ? (
                     <button type="button" onClick={() => handleRestoreOrder(selectedOrder)}
                       disabled={restoringOrderId === selectedOrder.id}
