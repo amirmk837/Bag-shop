@@ -142,55 +142,16 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
 
-    const rejectedTransfer = await tx.payment.findFirst({
-      where: { provider: "BANK_TRANSFER", status: "REJECTED", order: { userId: uid, status: "PENDING", archivedAt: null } },
-      select: {
-        id: true, orderId: true, createdAt: true, bankTransferAccountId: true,
-        bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true,
-        bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } },
+    const activeRequestCount = await tx.payment.count({
+      where: {
+        provider: "BANK_TRANSFER",
+        status: { in: ["CREATED", "UNDER_REVIEW", "REJECTED"] },
+        order: { userId: uid, status: "PENDING", archivedAt: null },
       },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    if (rejectedTransfer) {
-      return {
-        paymentId: rejectedTransfer.id, orderId: rejectedTransfer.orderId,
-        amountToman: Number(rejectedTransfer.order.totalAmount),
-        accountId: rejectedTransfer.bankTransferAccountId,
-        bankName: rejectedTransfer.bankTransferBankNameSnapshot,
-        accountHolder: rejectedTransfer.bankTransferAccountHolderSnapshot,
-        cardNumber: rejectedTransfer.bankTransferCardNumberSnapshot,
-        receiptDeadlineAt: null,
-        resubmission: true,
-      };
+    if (activeRequestCount >= 5) {
+      throw fail(409, "حداکثر ۵ درخواست کارت‌به‌کارت هم‌زمان مجاز است. ابتدا یکی از درخواست‌های قبلی را تعیین‌تکلیف کنید.");
     }
-
-    const existingTransfer = await tx.payment.findFirst({
-      where: { provider: "BANK_TRANSFER", status: "CREATED", order: { userId: uid, status: "PENDING", archivedAt: null } },
-      select: {
-        id: true, orderId: true, createdAt: true, bankTransferAccountId: true,
-        bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true,
-        bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } },
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    });
-    if (existingTransfer) {
-      return {
-        paymentId: existingTransfer.id, orderId: existingTransfer.orderId,
-        amountToman: Number(existingTransfer.order.totalAmount),
-        accountId: existingTransfer.bankTransferAccountId,
-        bankName: existingTransfer.bankTransferBankNameSnapshot,
-        accountHolder: existingTransfer.bankTransferAccountHolderSnapshot,
-        cardNumber: existingTransfer.bankTransferCardNumberSnapshot,
-        receiptDeadlineAt: new Date(existingTransfer.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
-        resubmission: true,
-      };
-    }
-
-    const pending = await tx.payment.findFirst({
-      where: { status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] }, order: { userId: uid, status: "PENDING" } },
-      select: { orderId: true },
-    });
-    if (pending) throw fail(409, `سفارش شماره ${pending.orderId} هنوز تعیین‌تکلیف نشده است.`);
 
     const account = await tx.bankTransferAccount.findFirst({
       where: { isActive: true, ...(selectedAccountId ? { id: selectedAccountId } : {}) },
@@ -395,51 +356,44 @@ export const getCustomerBankTransferStatus = async (userId, paymentId) => {
 export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {}) => {
   const p = Math.min(Math.max(Number(page) || 1, 1), 100000);
   const size = Math.min(Math.max(Number(pageSize) || 20, 1), 100);
-  const where = {
-    status: "PENDING",
-    payment: {
-      status: "UNDER_REVIEW",
-      provider: "BANK_TRANSFER",
-      order: { status: "PENDING" },
-    },
-  };
-  const [total, items] = await prisma.$transaction([
-    prisma.bankTransferSubmission.count({ where }),
-    prisma.bankTransferSubmission.findMany({
+  const where = { provider: "BANK_TRANSFER" };
+  const [total, payments] = await prisma.$transaction([
+    prisma.payment.count({ where }),
+    prisma.payment.findMany({
       where,
       include: {
-        payment: {
+        bankTransferSubmission: true,
+        order: {
           select: {
-            id: true,
-            amountRial: true,
-            orderId: true,
-            order: {
-              select: {
-                id: true,
-                totalAmount: true,
-                createdAt: true,
-                user: { select: { id: true, username: true, phone: true } },
-              },
-            },
+            id: true, totalAmount: true, status: true, createdAt: true,
+            user: { select: { id: true, username: true, phone: true } },
           },
         },
       },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (p - 1) * size,
       take: size,
     }),
   ]);
   return {
-    items: items.map(({ receiptStorageKey, receiptSha256, ...item }) => ({
-      ...item,
-      receiptAvailable: Boolean(receiptStorageKey),
-    })),
-    pagination: {
-      page: p,
-      pageSize: size,
-      total,
-      totalPages: Math.ceil(total / size),
-    },
+    items: payments.map((payment) => {
+      const { bankTransferSubmission: submission, ...paymentData } = payment;
+      return {
+        ...(submission || {}),
+        id: submission?.id ?? payment.id,
+        paymentId: payment.id,
+        status: submission?.status ?? payment.status,
+        receiptAvailable: Boolean(submission?.receiptStorageKey),
+        payment: {
+          id: payment.id,
+          amountRial: payment.amountRial,
+          orderId: payment.orderId,
+          status: payment.status,
+          order: payment.order,
+        },
+      };
+    }),
+    pagination: { page: p, pageSize: size, total, totalPages: Math.ceil(total / size) },
   };
 };
 
@@ -500,6 +454,83 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
     return { submissionId: sid, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
   });
+};
+
+export const deleteBankTransferRequest = async (paymentId, adminId) => {
+  const pid = positiveId(paymentId), aid = positiveId(adminId);
+  if (!pid || !aid) throw fail(400, "شناسه درخواست یا مدیر معتبر نیست.");
+  const result = await withSerializableRetry(async (tx) => {
+    const payment = await tx.payment.findFirst({
+      where: { id: pid, provider: "BANK_TRANSFER" },
+      include: {
+        order: {
+          include: {
+            items: {
+              orderBy: { id: "asc" },
+              select: { id: true, productId: true, productCode: true, color: true, quantity: true },
+            },
+            payments: {
+              include: { bankTransferSubmission: { select: { receiptStorageKey: true } } },
+            },
+          },
+        },
+      },
+    });
+    if (!payment) throw fail(404, "درخواست کارت‌به‌کارت پیدا نشد.");
+    const order = payment.order;
+    const paymentIds = order.payments.map((entry) => entry.id);
+    const receiptKeys = order.payments
+      .map((entry) => entry.bankTransferSubmission?.receiptStorageKey)
+      .filter((key) => typeof key === "string" && isValidPrivateReceiptStorageKey(key));
+
+    if (order.status === "PENDING" && !order.stockReleasedAt) {
+      const cart = order.userId ? await tx.cart.upsert({
+        where: { userId: order.userId },
+        create: { userId: order.userId },
+        update: {},
+        select: { id: true },
+      }) : null;
+      for (const item of order.items) {
+        let product = item.productId
+          ? await tx.product.findUnique({ where: { id: item.productId }, select: { id: true } })
+          : null;
+        if (!product && item.productCode) {
+          product = await tx.product.findFirst({ where: { productCode: item.productCode }, select: { id: true } });
+        }
+        if (!product) continue;
+        await releaseStock(tx, { productId: product.id, color: item.color || "", quantity: item.quantity });
+        if (cart) {
+          await tx.cartItem.upsert({
+            where: { cartId_productId_color: { cartId: cart.id, productId: product.id, color: item.color || "" } },
+            create: { cartId: cart.id, productId: product.id, color: item.color || "", quantity: item.quantity },
+            update: { quantity: { increment: item.quantity } },
+          });
+        }
+      }
+    }
+
+    await tx.bankTransferSubmission.deleteMany({ where: { paymentId: { in: paymentIds } } });
+    await tx.payment.deleteMany({ where: { orderId: order.id } });
+    await tx.order.delete({ where: { id: order.id } });
+    await tx.adminAuditLog.create({
+      data: {
+        adminId: aid,
+        action: "ORDER_DELETED",
+        targetType: "BANK_TRANSFER_REQUEST",
+        targetId: pid,
+        orderId: order.id,
+        details: { provider: "BANK_TRANSFER", deletedPaymentCount: paymentIds.length },
+      },
+    });
+    return { orderId: order.id, paymentIds, receiptKeys };
+  });
+
+  await Promise.all(result.receiptKeys.map((key) =>
+    fs.unlink(path.join(PRIVATE_RECEIPT_DIR, path.basename(key))).catch((error) => {
+      if (error?.code !== "ENOENT") throw error;
+    })
+  ));
+  return { orderId: result.orderId, deleted: true };
 };
 
 export const privateReceiptDirectory = PRIVATE_RECEIPT_DIR;
