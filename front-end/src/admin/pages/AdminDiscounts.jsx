@@ -114,7 +114,7 @@ const AdminDiscounts = () => {
             <option value="discountedPrice">بیشترین قیمت پس از تخفیف</option>
           </select>
         </label>
-        <button type="button" onClick={() => { setSortOrder((current) => current === "desc" ? "asc" : "desc"); setPage(1); }} aria-label={sortOrder === "desc" ? "تغییر به ترتیب صعودی" : "تغییر به ترتیب نزولی"} title={sortOrder === "desc" ? "نزولی؛ کلیک برای صعودی" : "صعودی؛ کلیک برای نزولی"} className="inline-flex h-[46px] items-center justify-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.07] px-4 text-sm font-bold text-amber-100 transition hover:border-amber-300/45 hover:bg-amber-300/[0.12]">
+        <button type="button" onClick={() => { setSortOrder((current) => current === "desc" ? "asc" : "desc"); setPage(1); }} aria-label={sortOrder === "desc" ? "تغییر به ترتیب صعودی" : "تغییر به ترتیب نزولی"} title={sortOrder === "desc" ? "نزولی؛ کلیک برای صعودی" : "صعودی؛ کلیک برای نزولی"} className="admin-discounts-sort inline-flex h-[46px] items-center justify-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.07] px-4 text-sm font-bold text-amber-100 transition hover:border-amber-300/45 hover:bg-amber-300/[0.12]">
           <span className="text-xl leading-none">{sortOrder === "desc" ? "↓" : "↑"}</span>
           <span>{sortOrder === "desc" ? "نزولی" : "صعودی"}</span>
         </button>
