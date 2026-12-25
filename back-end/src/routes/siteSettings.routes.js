@@ -50,8 +50,8 @@ const upload = multer({
   limits: {
     fileSize: 3 * 1024 * 1024,
     files: 2,
-    fields: 10,
-    parts: 12,
+    fields: 30,
+    parts: 32,
   },
 });
 
