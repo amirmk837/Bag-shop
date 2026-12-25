@@ -208,6 +208,109 @@
   color: #68766d !important;
 }
 
+
+/* High-contrast light-mode typography and signature storefront surfaces. */
+:root[data-theme="light"] .storefront-theme-scope .discount-showcase-panel {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgb(175 211 192 / 54%), transparent 34%),
+    radial-gradient(ellipse at 100% 100%, rgb(210 195 225 / 42%), transparent 40%),
+    linear-gradient(135deg, #f8f6ee 0%, #e9f0e8 48%, #eee8f2 100%) !important;
+  border-color: #cbd9ce !important;
+  box-shadow: 0 22px 55px rgb(52 68 56 / 13%), inset 0 1px 0 rgb(255 255 255 / 90%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .discount-showcase-chip {
+  background: linear-gradient(120deg, #fffefa 0%, #edf3eb 60%, #f0ebf4 100%) !important;
+  border-color: #d3dfd3 !important;
+  box-shadow: 0 10px 24px rgb(54 72 59 / 8%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .discount-showcase-title {
+  color: #203b33 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .discount-showcase-subtitle {
+  color: #28675c !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .discount-showcase-copy {
+  color: #58685f !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .discount-showcase-pill {
+  background: #dcebe2 !important;
+  border-color: #bfd8c9 !important;
+  color: #285d4e !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .discount-showcase-link {
+  background: linear-gradient(115deg, #286e62, #477f70) !important;
+  border-color: #286e62 !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 18px rgb(40 110 98 / 20%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .discount-empty-state {
+  background: linear-gradient(135deg, #fffefa, #edf2eb 58%, #eee9f2) !important;
+  border-color: #d4dfd4 !important;
+  color: #2b4037 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-link {
+  background: linear-gradient(125deg, #fffefa 0%, #f0f3eb 62%, #f1edf5 100%) !important;
+  border-color: #d8e0d5 !important;
+  color: #263d34 !important;
+  box-shadow: 0 9px 24px rgb(44 62 49 / 8%), inset 0 1px 0 #fff !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-link:hover {
+  border-color: #a9cdbb !important;
+  background: linear-gradient(125deg, #ffffff, #e8f2eb 62%, #eee8f4) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-icon {
+  background: linear-gradient(145deg, #dcece2, #e9e3f0) !important;
+  border: 1px solid #c9dbce;
+  color: #286e62 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-label {
+  color: #65756b !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-value {
+  color: #243d34 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-muted {
+  color: #586b60 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-phone-panel {
+  background: linear-gradient(145deg, #fffefa, #eaf1e9 62%, #eee8f2) !important;
+  border-color: #cbd9ce !important;
+  color: #263d34 !important;
+  box-shadow: 0 20px 45px rgb(35 54 42 / 18%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-phone-panel p {
+  color: #5c6e63 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-phone-panel a {
+  color: #205f55 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .footer-phone-panel a:hover {
+  color: #174a42 !important;
+}
+
+/* Catch opacity-suffixed accent text that utility-token rules cannot match. */
+:root[data-theme="light"] .storefront-theme-scope [class~="text-cyan-100/90"],
+:root[data-theme="light"] .storefront-theme-scope [class~="text-cyan-200/90"] {
+  color: #28675c !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="light"] .storefront-theme-scope .theme-product-card:hover,
   :root[data-theme="light"] .storefront-theme-scope .theme-category-card:hover,
