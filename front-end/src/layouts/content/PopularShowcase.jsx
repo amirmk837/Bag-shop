@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { FiTrendingUp } from "react-icons/fi";
 import { getPopularProducts } from "../../services/api";
 
 const format = (value) => Number(value || 0).toLocaleString("fa-IR");
