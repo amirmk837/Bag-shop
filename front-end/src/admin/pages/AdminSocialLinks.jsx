@@ -180,14 +180,14 @@ const AdminSocialLinks = () => {
   };
 
   return (
-    <div dir="rtl" className="space-y-7 text-white">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div dir="rtl" className="admin-social-page space-y-6 text-white">
+      <header className="admin-social-hero flex flex-col justify-between gap-4 rounded-3xl border border-white/10 bg-gradient-to-l from-cyan-950/60 via-slate-900 to-violet-950/40 p-5 sm:flex-row sm:items-center sm:p-7">
         <div>
-          <h2 className="text-2xl font-black">مدیریت شبکه‌های اجتماعی</h2>
-          <p className="mt-2 text-sm leading-6 text-zinc-400">پلتفرم‌های پیش‌فرض و دلخواه، لینک، نام کانال و ترتیب نمایش را مدیریت کن.</p>
+          <div className="flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200"><FiInstagram size={24} /></span><div><h2 className="text-xl font-black sm:text-2xl">مدیریت شبکه‌های اجتماعی</h2><p className="mt-1 text-xs text-zinc-400">لینک‌ها و نمایش فوتر را از یکجا کنترل کن.</p></div></div>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-zinc-300">کل پلتفرم‌ها: {links.length.toLocaleString("fa-IR")}</span><span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1.5 text-emerald-300">فعال: {links.filter((item) => item.isActive).length.toLocaleString("fa-IR")}</span></div>
         </div>
         <button type="button" onClick={() => { setLoading(true); setError(""); void loadLinks(); }} disabled={loading || savingPlatform !== null}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm transition hover:bg-zinc-800 disabled:opacity-50">
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm transition hover:bg-white/10 disabled:opacity-50">
           <FiRefreshCw /> تازه‌سازی
         </button>
       </header>
@@ -195,9 +195,9 @@ const AdminSocialLinks = () => {
       {error && <div role="alert" className="rounded-xl border border-red-900/50 bg-red-950/30 p-4 text-sm leading-6 text-red-400">{error}</div>}
       {success && <div role="status" className="rounded-xl border border-emerald-900/50 bg-emerald-950/30 p-4 text-sm leading-6 text-emerald-400">{success}</div>}
 
-      <form onSubmit={handleAdd} className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-7">
+      <form onSubmit={handleAdd} className="admin-social-add-card space-y-4 rounded-2xl border border-cyan-400/15 bg-slate-900/80 p-5 shadow-lg shadow-black/10 sm:p-6">
         <div>
-          <h3 className="text-lg font-bold">افزودن پلتفرم جدید</h3>
+          <h3 className="text-base font-extrabold">افزودن شبکه اجتماعی</h3>
           <p className="mt-1 text-xs text-zinc-500">شناسه انگلیسی یکتا وارد کن؛ مانند EITA، LINKEDIN یا CUSTOM_CHAT.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -215,20 +215,20 @@ const AdminSocialLinks = () => {
         </button>
       </form>
 
-      <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-7">
+      <section className="admin-social-list rounded-2xl border border-white/10 bg-slate-900/70 p-4 sm:p-6">
         <div className="mb-6"><h3 className="text-lg font-bold">پلتفرم‌های ثبت‌شده</h3><p className="mt-2 text-sm text-zinc-500">نام کانال پس از ذخیره باید در فوتر و فرم مدیریت باقی بماند.</p></div>
         {loading ? <p className="py-10 text-center text-sm text-zinc-400">در حال دریافت تنظیمات...</p> : links.length === 0 ? <p className="py-10 text-center text-sm text-zinc-400">هنوز پلتفرمی ثبت نشده است.</p> : (
           <div className="space-y-6">
             {links.map((item) => (
-              <div key={item.platform} className="space-y-3 border-b border-zinc-800 pb-6 last:border-0 last:pb-0">
+              <article key={item.platform} className="admin-social-card space-y-4 rounded-2xl border border-white/10 bg-slate-950/55 p-4 transition hover:border-cyan-300/25 sm:p-5">
                 {renderFields(item, (field, value) => updateDraft(item.platform, field, value), savingPlatform !== null)}
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-3">
                   <span className="text-xs text-zinc-600" dir="ltr">{item.platform}</span>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => setItemToDelete(item)} disabled={savingPlatform !== null}
-                      className="inline-flex items-center gap-2 rounded-xl border border-red-900/60 px-4 py-3 text-sm text-red-300 hover:bg-red-950/30 disabled:opacity-50"><FiTrash2 /> حذف پلتفرم</button>
+                      className="inline-flex items-center gap-2 rounded-xl border border-rose-400/20 bg-rose-400/[0.06] px-3 py-2.5 text-xs font-bold text-rose-300 transition hover:bg-rose-400/10 disabled:opacity-50"><FiTrash2 /> حذف پلتفرم</button>
                     <button type="button" onClick={() => handleSave(item)} disabled={savingPlatform !== null}
-                      className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-zinc-900 transition hover:bg-zinc-200 disabled:opacity-50"><FiSave />{savingPlatform === item.platform ? "در حال ذخیره..." : "ذخیره تنظیمات"}</button>
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-l from-cyan-400 to-sky-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-md shadow-cyan-950/20 transition hover:brightness-110 disabled:opacity-50"><FiSave />{savingPlatform === item.platform ? "در حال ذخیره..." : "ذخیره تنظیمات"}</button>
                   </div>
                 </div>
               </div>
