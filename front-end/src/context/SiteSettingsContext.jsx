@@ -37,7 +37,9 @@ export const SiteSettingsProvider = ({ children }) => {
       icon.rel = "icon";
       document.head.appendChild(icon);
     }
-    icon.type = siteSettings.logoUrl ? "image/webp" : "image/png";
+    const logoExtension = siteSettings.logoUrl?.split(".").pop()?.toLowerCase();
+    const iconMimeTypes = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", avif: "image/avif" };
+    icon.type = siteSettings.logoUrl ? (iconMimeTypes[logoExtension] || "image/webp") : "image/png";
     icon.href = faviconUrl;
 
     let appleIcon = document.querySelector('link[rel="apple-touch-icon"]');
