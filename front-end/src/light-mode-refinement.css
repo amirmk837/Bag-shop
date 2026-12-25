@@ -1,0 +1,118 @@
+/* Persoona storefront — intentional light appearance.
+   Loaded after the base stylesheet so light mode has its own visual direction. */
+:root[data-theme="light"] .storefront-theme-scope {
+  --app-canvas: #f3f1eb;
+  --app-surface: #fffefa;
+  --app-surface-raised: #ffffff;
+  --app-surface-muted: #eeece5;
+  --app-surface-strong: #e6e3da;
+  --app-border: #e2ded3;
+  --app-border-strong: #c9c4b8;
+  --app-border-control: #b7b2a6;
+  --app-text: #242d2b;
+  --app-text-secondary: #58635e;
+  --app-text-tertiary: #737b73;
+  --app-accent: #28766f;
+  --app-accent-hover: #205e59;
+  --app-accent-soft: #e4f0eb;
+  --app-accent-border: #c4ddd3;
+  --app-violet: #78638c;
+  --app-violet-soft: #eee9f2;
+  --app-success: #32734e;
+  --app-success-soft: #e8f1e8;
+  --app-warning: #94642b;
+  --app-warning-soft: #f6eddf;
+  --app-danger: #a64e50;
+  --app-danger-soft: #f7e9e6;
+  --app-info: #426d91;
+  --app-info-soft: #e8eff4;
+  --app-shadow-soft: 0 3px 12px rgb(52 59 48 / 5%);
+  --app-shadow-card: 0 8px 24px rgb(52 59 48 / 7%);
+  --app-shadow-hover: 0 14px 30px rgb(52 59 48 / 11%);
+  --app-shadow-overlay: 0 20px 50px rgb(38 46 40 / 16%);
+}
+
+:root[data-theme="light"] body {
+  background:
+    radial-gradient(ellipse at 8% 8%, rgb(201 218 204 / 28%), transparent 34rem),
+    radial-gradient(ellipse at 92% 24%, rgb(222 210 231 / 22%), transparent 32rem),
+    #f3f1eb !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope {
+  background:
+    radial-gradient(ellipse at 12% 2%, rgb(194 218 202 / 26%), transparent 38rem),
+    radial-gradient(ellipse at 88% 30%, rgb(220 207 231 / 18%), transparent 34rem),
+    linear-gradient(180deg, #f7f5ef 0%, #f1efe8 55%, #f7f5ef 100%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .site-header-shell {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgb(191 220 205 / 42%), transparent 32rem),
+    linear-gradient(112deg, #fffefa 0%, #f1f3eb 52%, #f2edf5 100%) !important;
+  border-color: #dfded3 !important;
+  box-shadow: 0 8px 28px rgb(50 63 53 / 8%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .site-header-shell [class*="text-slate-"] {
+  color: #53645d !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-banner-frame {
+  background: linear-gradient(135deg, #fffefa, #e9eee7 55%, #eee8f1) !important;
+  border-color: #dddcd2 !important;
+  box-shadow: 0 14px 34px rgb(53 65 54 / 9%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-product-card,
+:root[data-theme="light"] .storefront-theme-scope .theme-category-card,
+:root[data-theme="light"] .storefront-theme-scope .theme-feature-panel,
+:root[data-theme="light"] .storefront-theme-scope .theme-content-panel,
+:root[data-theme="light"] .storefront-theme-scope .category-card-shell {
+  background: linear-gradient(150deg, #fffefa 0%, #f9f8f2 100%) !important;
+  border-color: #e1ded4 !important;
+  box-shadow: 0 8px 24px rgb(52 59 48 / 7%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-product-card:hover,
+:root[data-theme="light"] .storefront-theme-scope .theme-category-card:hover,
+:root[data-theme="light"] .storefront-theme-scope .category-card-shell:hover {
+  border-color: #b9d6c9 !important;
+  box-shadow: 0 14px 30px rgb(52 59 48 / 11%) !important;
+  transform: translateY(-2px);
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-media-surface,
+:root[data-theme="light"] .storefront-theme-scope .theme-thumbnail-rail {
+  background: radial-gradient(ellipse at 50% 30%, #ffffff 0%, #f0f1e9 72%, #e9ece4 100%) !important;
+  border-color: #e4e2d9 !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .store-primary-cta {
+  background: linear-gradient(110deg, #28766f 0%, #398b79 58%, #648d79 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 7px 18px rgb(40 118 111 / 20%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .store-eyebrow {
+  background: #e6efe8 !important;
+  border-color: #cbded0 !important;
+  color: #386e5b !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope .theme-brand-gradient {
+  background-image: linear-gradient(100deg, #28766f 0%, #527e79 52%, #806b91 100%) !important;
+}
+
+:root[data-theme="light"] .storefront-theme-scope a:hover,
+:root[data-theme="light"] .storefront-theme-scope button:hover {
+  transition-duration: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="light"] .storefront-theme-scope .theme-product-card:hover,
+  :root[data-theme="light"] .storefront-theme-scope .theme-category-card:hover,
+  :root[data-theme="light"] .storefront-theme-scope .category-card-shell:hover {
+    transform: none;
+  }
+}
