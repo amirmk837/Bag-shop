@@ -8,9 +8,9 @@ import ThemeToggle from "../../components/ThemeToggle";
 
 const navigation = [
   { to: "/", label: "خانه", icon: FiHome, end: true },
-  { to: "/discounts", label: "پیشنهادهای ویژه", icon: FiTag },
-  { to: "/about", label: "درباره پرسونا", icon: FiInfo },
-  { to: "/faq", label: "راهنمای خرید", icon: FiHelpCircle },
+  { to: "/discounts", label: "تخفیف‌ها", icon: FiTag },
+  { to: "/about", label: "درباره ما", icon: FiInfo },
+  { to: "/faq", label: "راهنما", icon: FiHelpCircle },
 ];
 
 const TopBar = () => {
