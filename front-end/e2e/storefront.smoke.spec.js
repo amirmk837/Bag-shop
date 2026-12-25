@@ -36,7 +36,7 @@ test("guest cart explains that sign-in is required and offers the login route", 
   });
 
   await page.goto("/cart");
-  await expect(page.getByRole("heading", { name: "برای مشاهده سبد خرید وارد حساب شوید" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "سبد خریدت منتظرته" })).toBeVisible();
   await expect(page.locator('a[href="/login"]').last()).toHaveAttribute("href", "/login");
 });
 
@@ -160,6 +160,10 @@ test("customer can add a product, create a bank-transfer order, and submit a rec
 
   await expect(page.getByRole("heading", { name: "اطلاعات واریز سفارش" })).toBeVisible();
   await expect(page.getByText(/۷۸۹/).first()).toBeVisible();
+  await expect(page.getByText("بانک آزمایشی")).toBeVisible();
+  await expect(page.getByText("Persoona Test")).toBeVisible();
+  await expect(page.getByText("1111-2222-3333-4444")).toBeVisible();
+  await expect(page.getByRole("button", { name: "کپی شماره کارت" })).toBeVisible();
   expect(createdOrderPayload).toEqual({ shippingMethodId: 3, accountId: 7 });
 
   await page.locator("#bank-transfer-receipt").setInputFiles({
