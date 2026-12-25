@@ -13,10 +13,12 @@ export const convertUploadedImagesToWebp = async (req, res, next) => {
   if (!files.length) return next();
 
   const converted = [];
+  const temporaryPaths = [];
   try {
     for (const file of files) {
       const parsed = path.parse(file.path);
       const outputPath = path.join(parsed.dir, `${parsed.name}.optimized.webp`);
+      temporaryPaths.push(outputPath);
       const result = await sharp(file.path, {
         limitInputPixels: MAX_INPUT_PIXELS,
         failOn: "error",
@@ -54,6 +56,7 @@ export const convertUploadedImagesToWebp = async (req, res, next) => {
   } catch (error) {
     await Promise.all(files.map((file) => fs.unlink(file.path).catch(() => {})));
     await Promise.all(converted.map((file) => fs.unlink(file.path).catch(() => {})));
+    await Promise.all(temporaryPaths.map((filePath) => fs.unlink(filePath).catch(() => {})));
     return res.status(400).json({
       success: false,
       message: "پردازش تصویر ناموفق بود. فایل تصویر معتبر و غیرمتحرک ارسال کنید.",
