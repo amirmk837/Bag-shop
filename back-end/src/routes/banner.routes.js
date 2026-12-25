@@ -14,6 +14,7 @@ import {
 
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
+import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
 
 const router = express.Router();
 
@@ -92,7 +93,7 @@ router.use(requireAuth, requirePermission("MANAGE_BANNERS"));
 
 router.get("/", getAdminBannersController);
 
-router.post("/", uploadBannerImages, validateUploadedImages, createBannerController);
+router.post("/", uploadBannerImages, validateUploadedImages, convertUploadedImagesToWebp, createBannerController);
 
 router.patch("/:id", updateBannerController);
 
