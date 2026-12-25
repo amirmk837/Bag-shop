@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FiRefreshCw, FiSearch, FiArchive, FiRotateCcw } from "react-icons/fi";
+import FeedbackDialog from "../components/ui/FeedbackDialog";
 
 import {
   archiveAdminOrder,
@@ -114,6 +115,7 @@ const AdminOrders = () => {
   const [archivingOrderId, setArchivingOrderId] = useState(null);
   const [restoringOrderId, setRestoringOrderId] = useState(null);
   const [deletingBankTransferOrderId, setDeletingBankTransferOrderId] = useState(null);
+  const [deleteOrderCandidate, setDeleteOrderCandidate] = useState(null);
   const [inventoryUpdatingId, setInventoryUpdatingId] = useState(null);
   const [resolvingIssueId, setResolvingIssueId] = useState(null);
 
@@ -303,23 +305,33 @@ const AdminOrders = () => {
     }
   };
 
-  const handleSoftDeleteOrder = async (order) => {
+  const handleSoftDeleteOrder = (order) => {
     if (!order || trashMode === "trash" || deletingBankTransferOrderId !== null) return;
-    if (!window.confirm("مرحله اول: سفارش شماره #" + order.id + " به تاریخچه حذف‌شده‌ها منتقل شود؟ تا ۷ روز قابل بازیابی است.")) return;
+    setDeleteOrderCandidate(order);
+  };
+
+  const confirmSoftDeleteOrder = async () => {
+    const order = deleteOrderCandidate;
+    if (!order || deletingBankTransferOrderId !== null) return false;
     const reason = window.prompt("علت انتقال به تاریخچه حذف‌شده‌ها را وارد کنید (حداقل ۵ نویسه):", "");
-    if (!reason || reason.trim().length < 5) { setError("علت معتبر با حداقل ۵ نویسه الزامی است."); return; }
-    if (!window.confirm("تأیید نهایی: سفارش #" + order.id + " تا ۷ روز از فهرست عادی پنهان می‌شود و پس از پایان مهلت به‌طور خودکار و دائمی پاک می‌شود. ادامه می‌دهید؟")) return;
+    if (!reason || reason.trim().length < 5) {
+      setError("علت معتبر با حداقل ۵ نویسه الزامی است.");
+      return false;
+    }
     try {
       setDeletingBankTransferOrderId(order.id);
       setError(""); setDetailError("");
       const result = await softDeleteAdminOrder(order.id, reason.trim());
+      setDeleteOrderCandidate(null);
       setModalOpen(false); setSelectedOrder(null);
       if (searchParams.has("orderId")) setSearchParams({}, { replace: true });
       setNotice(result.message || "سفارش به تاریخچه حذف‌شده‌ها منتقل شد.");
       setRefreshKey((current) => current + 1);
+      return true;
     } catch (err) {
       const message = err.message || "انتقال سفارش به تاریخچه حذف‌شده‌ها ناموفق بود.";
       setError(message); setDetailError(message);
+      return false;
     } finally { setDeletingBankTransferOrderId(null); }
   };
 
@@ -1140,6 +1152,16 @@ const AdminOrders = () => {
         </div>
       )}
 
+      <FeedbackDialog
+        open={Boolean(deleteOrderCandidate)}
+        type="confirm"
+        title="حذف موقت سفارش"
+        message={deleteOrderCandidate ? `سفارش شماره #${deleteOrderCandidate.id} از فهرست عادی خارج می‌شود؛ تا ۷ روز قابل بازیابی است و پس از پایان مهلت به‌طور خودکار و دائمی حذف خواهد شد. ادامه می‌دهید؟` : ""}
+        confirmText={deletingBankTransferOrderId !== null ? "در حال انتقال..." : "تأیید حذف موقت"}
+        cancelText="انصراف"
+        onConfirm={confirmSoftDeleteOrder}
+        onClose={() => deletingBankTransferOrderId === null && setDeleteOrderCandidate(null)}
+      />
     </div>
   );
 };
