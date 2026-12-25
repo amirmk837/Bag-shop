@@ -495,6 +495,11 @@ export default function Checkout() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [receiptSubmitted, receiptCountdown]);
+
+  useEffect(() => {
+    if (!receiptSubmitted || receiptCountdown > 0) return;
+    window.location.replace("/account/orders");
+  }, [receiptSubmitted, receiptCountdown]);
   useEffect(() => {
     if (!transferSession?.receiptDeadlineAt || receiptSubmitted) return undefined;
     const timer = window.setInterval(() => setTransferNow(Date.now()), 1000);
@@ -536,7 +541,7 @@ export default function Checkout() {
   }
 
   if (receiptSubmitted && receiptCountdown <= 0) {
-    return <Navigate to="/account/orders" replace state={{ from: location, orderId: transferSession?.orderId ?? null }} />;
+    return <PageMessage message="در حال انتقال به سفارش‌های شما..." />;
   }
 
   if (receiptSubmitted) {
