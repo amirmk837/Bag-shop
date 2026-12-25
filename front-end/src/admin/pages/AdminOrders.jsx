@@ -323,7 +323,7 @@ const AdminOrders = () => {
   };
 
   const handleArchiveOrder = async (order) => {
-    if (!order || archivingOrderId !== null) return;
+    if (!order || order.status !== "CANCELLED" || archivingOrderId !== null) return;
     if (!window.confirm("مرحله اول تأیید: سفارش شماره " + order.id + " وارد فرایند آرشیو شود؟ سوابق مالی حذف نمی‌شوند.")) return;
     const reason = window.prompt("علت آرشیو سفارش را وارد کنید (حداقل ۵ نویسه):", "");
     if (!reason || reason.trim().length < 5) {
@@ -636,7 +636,7 @@ const AdminOrders = () => {
                               <FiRotateCcw />
                               {restoringOrderId === order.id ? "در حال بازیابی..." : "بازیابی"}
                             </button>
-                          ) : (
+                          ) : order.status === "CANCELLED" ? (
                             <button type="button" onClick={() => handleArchiveOrder(order)}
                               disabled={archivingOrderId === order.id}
                               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-800/70 px-3 py-2 text-sm text-amber-300 transition hover:bg-amber-950/40 disabled:opacity-40">
@@ -1071,7 +1071,7 @@ const AdminOrders = () => {
                       <FiRotateCcw />
                       {restoringOrderId === selectedOrder.id ? "در حال بازیابی..." : "بازیابی سفارش"}
                     </button>
-                  ) : (
+                  ) : selectedOrder.status === "CANCELLED" ? (
                     <button type="button" onClick={() => handleArchiveOrder(selectedOrder)}
                       disabled={archivingOrderId === selectedOrder.id}
                       className="inline-flex items-center gap-2 rounded-xl border border-amber-800/70 px-5 py-3 text-sm text-amber-300 transition hover:bg-amber-950/40 disabled:opacity-40">
