@@ -40,6 +40,7 @@ const AdminOrders = lazy(() => import("./admin/pages/AdminOrders"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const AdminAdmins = lazy(() => import("./admin/pages/AdminAdmins"));
 const CategoryProducts = lazy(() => import("./components/CategoryProducts"));
+const CategoryDirectory = lazy(() => import("./pages/CategoryDirectory"));
 const CustomerLogin = lazy(() => import("./pages/auth/CustomerLogin"));
 const CustomerRegister = lazy(() => import("./pages/auth/CustomerRegister"));
 const Cart = lazy(() => import("./pages/Cart"));
@@ -75,6 +76,10 @@ const routes = [
   {
     path: "/category/:slug",
     element: <CategoryProducts />,
+  },
+  {
+    path: "/categories",
+    element: <CategoryDirectory />,
   },
   {
     path: "/about",
