@@ -7,7 +7,7 @@ import { useLocation } from "react-router-dom";
 import { getSiteSettings } from "../services/siteSettingsApi";
 import { SiteSettingsContext } from "./siteSettingsContextValue";
 
-const API_URL = (import.meta.env.VITE_API_URL || "/api").replace(/\\/+$/, "");
+const API_URL = (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 
 export const SiteSettingsProvider = ({ children }) => {
   const location = useLocation();
