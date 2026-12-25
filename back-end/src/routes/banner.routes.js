@@ -29,6 +29,10 @@ const extensionByMime = {
   "image/png": ".png",
   "image/webp": ".webp",
   "image/avif": ".avif",
+  "image/gif": ".gif",
+  "image/bmp": ".bmp",
+  "image/tiff": ".tiff",
+  "image/svg+xml": ".svg",
 };
 
 const storage = multer.diskStorage({
@@ -57,7 +61,7 @@ const upload = multer({
   fileFilter: (_req, file, callback) => {
     if (!extensionByMime[file.mimetype]) {
       return callback(
-        new Error("فقط تصاویر JPG، PNG، WEBP و AVIF مجاز هستند."),
+        new Error("فرمت‌های JPG، PNG، WEBP، AVIF، GIF، BMP، TIFF و SVG مجاز هستند."),
       );
     }
 
