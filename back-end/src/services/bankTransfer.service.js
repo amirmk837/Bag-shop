@@ -573,7 +573,7 @@ export const purgeExpiredSoftDeletedOrders = async () => {
       await tx.payment.deleteMany({ where: { orderId: order.id } });
       await tx.order.delete({ where: { id: order.id } });
       await tx.adminAuditLog.deleteMany({ where: { orderId: order.id } });
-      await tx.adminAuditLog.create({ data: { adminId: order.deletedById, action: "ORDER_PURGED", targetType: "ORDER", targetId: order.id, details: { purgedAt: new Date().toISOString(), retainedMinimalAudit: true } } });
+      await tx.adminAuditLog.create({ data: { adminId: null, action: "ORDER_PURGED", targetType: "ORDER", targetId: order.id, details: { purgedAt: new Date().toISOString(), deletedById: order.deletedById, retainedMinimalAudit: true } } });
       return { receiptKeys };
     });
     if (!result) continue;
