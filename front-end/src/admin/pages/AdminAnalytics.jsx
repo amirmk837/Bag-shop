@@ -167,11 +167,9 @@ export default function AdminAnalytics() {
             <Metric title="مبلغ سفارش‌های موفق" value={money(report.summary.paidRevenue)} note="شامل پرداخت‌شده تا تحویل‌شده" />
             <Metric title="تعداد سفارش‌های موفق" value={number(report.summary.paidOrders)} note="سفارش‌های لغوشده و در انتظار پرداخت محاسبه نشده‌اند" />
             <Metric title="میانگین مبلغ هر سفارش" value={money(report.summary.averageOrderValue)} />
-            <Metric title="سفارش‌های ثبت‌شده" value={number(report.summary.totalOrders)} note="با تمام وضعیت‌ها در بازه انتخابی" />
+            <Metric title="کل خریدهای موفق" value={number(report.summary.totalOrders)} note="فقط سفارش‌های پرداخت‌شده و معتبر" />
             <Metric title="مشتریان جدید" value={number(report.summary.newCustomers)} note="ثبت‌نام در بازه انتخابی" />
             <Metric title="کل مشتریان" value={number(report.summary.totalCustomers)} note="حساب‌های مشتری فعال و حذف‌نشده" />
-            <Metric title="در انتظار پرداخت" value={number(report.summary.pendingOrders)} note="نیازمند بررسی وضعیت پرداخت" />
-            <Metric title="سفارش‌های لغوشده" value={number(report.summary.cancelledOrders)} note="در بازه انتخابی" />
             <Metric title="بازدید صفحات" value={number(report.siteVisits?.summary?.pageViews)} note="بازدیدهای ثبت‌شده در بازه انتخابی" />
             <Metric title="بازدیدکنندگان یکتا" value={number(report.siteVisits?.summary?.uniqueVisitors)} note="شناسه‌های ناشناس بازدیدکننده" />
           </div>
@@ -188,7 +186,7 @@ export default function AdminAnalytics() {
             ))}
           </Slider>
 
-          <Slider title="وضعیت سفارش‌ها" description="توزیع سفارش‌های ثبت‌شده در بازه انتخابی" empty="در این بازه سفارشی ثبت نشده است." isEmpty={!report.orderStatuses?.length}>
+          <Slider title="وضعیت سفارش‌ها" description="توزیع خریدهای پرداخت‌شده و معتبر در بازه انتخابی" empty="در این بازه سفارشی ثبت نشده است." isEmpty={!report.orderStatuses?.length}>
             {(report.orderStatuses || []).map((item) => (
               <SlideCard key={item.status} className={STATUS_TONES[item.status] || ""}>
                 <p className="text-sm font-semibold">{STATUS_LABELS[item.status] || item.status}</p>
