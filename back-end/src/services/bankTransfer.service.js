@@ -341,29 +341,34 @@ export const expireUnsubmittedBankTransfers = async () => {
 
       let restoredCartItems = 0;
       let unavailableItems = 0;
-      if (payment.order.userId) {
-        const cart = await tx.cart.upsert({
-          where: { userId: payment.order.userId },
-          create: { userId: payment.order.userId },
-          update: {},
-          select: { id: true },
+      const cart = payment.order.userId ? await tx.cart.upsert({
+        where: { userId: payment.order.userId },
+        create: { userId: payment.order.userId },
+        update: {},
+        select: { id: true },
+      }) : null;
+      for (const item of payment.order.items) {
+        let product = item.productId
+          ? await tx.product.findUnique({ where: { id: item.productId }, select: { id: true } })
+          : null;
+        if (!product && item.productCode) product = await tx.product.findFirst({ where: { productCode: item.productCode }, select: { id: true } });
+        if (!product) { unavailableItems += 1; continue; }
+        await releaseStock(tx, { productId: product.id, color: item.color || "", quantity: item.quantity });
+        if (!cart) { unavailableItems += 1; continue; }
+        await tx.cartItem.upsert({
+          where: { cartId_productId_color: { cartId: cart.id, productId: product.id, color: item.color || "" } },
+          create: { cartId: cart.id, productId: product.id, color: item.color || "", quantity: item.quantity },
+          update: { quantity: { increment: item.quantity } },
         });
-        for (const item of payment.order.items) {
-          let product = item.productId
-            ? await tx.product.findUnique({ where: { id: item.productId }, select: { id: true } })
-            : null;
-          if (!product && item.productCode) product = await tx.product.findFirst({ where: { productCode: item.productCode }, select: { id: true } });
-          if (!product) { unavailableItems += 1; continue; }
-          await releaseStock(tx, { productId: product.id, color: item.color || "", quantity: item.quantity });
-          await tx.cartItem.upsert({
-            where: { cartId_productId_color: { cartId: cart.id, productId: product.id, color: item.color || "" } },
-            create: { cartId: cart.id, productId: product.id, color: item.color || "", quantity: item.quantity },
-            update: { quantity: { increment: item.quantity } },
-          });
-          restoredCartItems += 1;
-        }
-      } else unavailableItems = payment.order.items.length;
+        restoredCartItems += 1;
+      }
 
+      await tx.adminAuditLog.create({
+        data: {
+          action: "ORDER_STATUS_CHANGED", targetType: "ORDER", targetId: payment.orderId, orderId: payment.orderId,
+          details: { from: "PENDING", to: "CANCELLED", reason: "NO_RECEIPT_AFTER_15_MINUTES" },
+        },
+      });
       await tx.adminAuditLog.create({
         data: {
           action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED", targetType: "PAYMENT", targetId: payment.id, orderId: payment.orderId,
