@@ -6,6 +6,8 @@ import { requireAuth, requirePermission } from "../middlewares/auth.middleware.j
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { handleUploadError } from "../middlewares/uploadError.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
+import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
+import { getSiteSettings } from "../services/siteSettings.service.js";
 import {
   getSiteSettingsController,
   updateSiteSettingsController,
@@ -59,6 +61,20 @@ const parseSiteSettingsUpload = (req, res, next) => {
   });
 };
 
+router.get("/favicon", async (_req, res) => {
+  try {
+    const settings = await getSiteSettings();
+    const logoUrl = settings.logoUrl;
+    if (!logoUrl || !logoUrl.startsWith("/uploads/site/")) return res.sendStatus(404);
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.type("image/webp");
+    return res.sendFile(path.resolve("public", logoUrl.slice(1)));
+  } catch (error) {
+    console.error("Site favicon error:", error);
+    return res.sendStatus(500);
+  }
+});
+
 router.get("/", getSiteSettingsController);
 
 router.put(
@@ -69,6 +85,7 @@ router.put(
   parseSiteSettingsUpload,
   handleUploadError,
   validateUploadedImages,
+  convertUploadedImagesToWebp,
   updateSiteSettingsController,
 );
 
