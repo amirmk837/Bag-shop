@@ -128,6 +128,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
           order: {
             select: {
               status: true,
+              deletedAt: true,
             },
           },
         },
