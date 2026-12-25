@@ -29,6 +29,7 @@ import { requireHttpsInProduction } from "./middlewares/https.middleware.js";
 import footerTrustBadgeRoutes from "./routes/footerTrustBadge.routes.js";
 import aboutRoutes from "./routes/about.routes.js";
 import faqRoutes from "./routes/faq.routes.js";
+import seoRoutes from "./routes/seo.routes.js";
 import bankTransferRoutes from "./routes/bankTransfer.routes.js";
 import adminBankTransferRoutes from "./routes/adminBankTransfer.routes.js";
 
@@ -86,6 +87,7 @@ app.use("/api/social-links", socialLinkRoutes);
 app.use("/api/site-settings", siteSettingsRoutes);
 app.use("/api/about", aboutRoutes);
 app.use("/api/faq", faqRoutes);
+app.use("/api/seo", seoRoutes);
 app.use("/api/analytics", siteAnalyticsRoutes);
 app.use("/api/admin/analytics", adminAnalyticsRoutes);
 app.use("/api/admin/analytics", adminPageVisitRoutes);
