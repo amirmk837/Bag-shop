@@ -13,7 +13,7 @@ const userRateLimitKey = (action) => (req) =>
 
 const limitStart = createRateLimiter({
   windowMs: 10 * 60 * 1000,
-  max: 5,
+  max: 10,
   scope: "bank-transfer-start",
   keyGenerator: userRateLimitKey("start"),
 });
