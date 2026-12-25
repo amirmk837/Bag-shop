@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import {
   FiArrowRight,
@@ -121,6 +121,8 @@ export default function Checkout() {
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [transferSession, setTransferSession] = useState(null);
+  const transferDetailsRef = useRef(null);
+  const [copiedCardNumber, setCopiedCardNumber] = useState(false);
   const [transferNow, setTransferNow] = useState(0);
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptNote, setReceiptNote] = useState("");
@@ -500,6 +502,14 @@ export default function Checkout() {
     if (!receiptSubmitted || receiptCountdown > 0) return;
     window.location.replace("/account/orders");
   }, [receiptSubmitted, receiptCountdown]);
+  useEffect(() => {
+    if (!transferSession) return;
+    const frame = window.requestAnimationFrame(() => {
+      transferDetailsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [transferSession]);
+
   useEffect(() => {
     if (!transferSession?.receiptDeadlineAt || receiptSubmitted) return undefined;
     const initialUpdate = window.setTimeout(() => setTransferNow(Date.now()), 0);
@@ -955,7 +965,7 @@ export default function Checkout() {
             </section>
 
             {transferSession && (
-              <section className="rounded-3xl border border-cyan-800/60 bg-zinc-900 p-5 sm:p-7">
+              <section ref={transferDetailsRef} className="scroll-mt-24 rounded-3xl border border-cyan-800/60 bg-zinc-900 p-5 sm:p-7">
                 <SectionHeading icon={<FiCreditCard size={21} />} title="اطلاعات واریز سفارش" description={`شماره سفارش: ${Number(transferSession.orderId).toLocaleString("fa-IR")}`} />
                 <p className="mb-4 text-xs leading-6 text-zinc-400">ثبت سفارش و ارسال رسید در تمام ساعات شبانه‌روز امکان‌پذیر است؛ {reviewHoursText}</p>
                 {receiptSecondsLeft !== null && (
@@ -973,7 +983,7 @@ export default function Checkout() {
                   {transferSession.bankName && <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                     <div><p className="text-xs text-zinc-500">بانک</p><p className="mt-1 font-semibold">{transferSession.bankName}</p></div>
                     <div><p className="text-xs text-zinc-500">صاحب حساب</p><p className="mt-1 font-semibold">{transferSession.accountHolder}</p></div>
-                    <div className="sm:col-span-2"><p className="text-xs text-zinc-500">شماره کارت مقصد</p><p dir="ltr" className="mt-1 text-left text-lg font-bold tracking-wider">{transferSession.cardNumber}</p></div>
+                    <div className="sm:col-span-2"><p className="text-xs text-zinc-500">شماره کارت مقصد</p><div className="mt-2 flex flex-wrap items-center justify-between gap-3"><p dir="ltr" className="text-left text-lg font-bold tracking-wider">{transferSession.cardNumber}</p><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(String(transferSession.cardNumber || "").replace(/\s/g, "")); setCopiedCardNumber(true); window.setTimeout(() => setCopiedCardNumber(false), 1800); } catch { setError("کپی شماره کارت انجام نشد؛ شماره را دستی انتخاب کنید."); } }} className="rounded-lg border border-cyan-700/70 px-3 py-2 text-xs font-bold text-cyan-300 transition hover:bg-cyan-950/60">{copiedCardNumber ? "کپی شد" : "کپی شماره کارت"}</button></div></div>
                   </div>}
                 </div>
                 {receiptSubmitted ? <p className="mt-4 rounded-xl border border-emerald-800/50 bg-emerald-950/30 p-4 text-sm leading-7 text-emerald-300">رسید ثبت شده و در انتظار بررسی مدیر است. تا اعلام نتیجه، از پرداخت مجدد خودداری کنید.</p> : (
