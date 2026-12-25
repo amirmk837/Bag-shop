@@ -5,6 +5,7 @@ import fs from "node:fs";
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { handleUploadError } from "../middlewares/uploadError.middleware.js";
+import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
 
 const router = express.Router();
 
@@ -68,6 +69,7 @@ router.post(
   upload.single("image"),
   handleUploadError,
   validateUploadedImages,
+  convertUploadedImagesToWebp,
   (req, res) => {
     if (!req.file) {
       return res.status(400).json({
