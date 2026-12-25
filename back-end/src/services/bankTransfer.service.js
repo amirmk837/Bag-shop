@@ -325,7 +325,7 @@ export const expireUnsubmittedBankTransfers = async () => {
           payment.order.status !== "PENDING" || payment.order.archivedAt) return false;
 
       const paymentClaim = await tx.payment.updateMany({
-        where: { id: payment.id, provider: "BANK_TRANSFER", status: "CREATED", bankTransferSubmission: null },
+        where: { id: payment.id, provider: "BANK_TRANSFER", status: "CREATED", bankTransferSubmission: { is: null } },
         data: { status: "FAILED" },
       });
       if (paymentClaim.count !== 1) return false;
