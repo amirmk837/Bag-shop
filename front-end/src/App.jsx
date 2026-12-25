@@ -1,4 +1,5 @@
 import Header from "./layouts/header/Header";
+import RouteErrorBoundary from "./components/RouteErrorBoundary";
 
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
@@ -480,6 +481,7 @@ const App = () => {
       {!isAdminArea && <Header />}
 
       <main className="relative z-0 min-w-0 flex-1">
+        <RouteErrorBoundary key={location.pathname}>
         <Suspense
           fallback={
             <div
@@ -512,6 +514,7 @@ const App = () => {
             ))}
           </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </main>
 
       {!isAdminArea && <SupportWidgetLoader />}
