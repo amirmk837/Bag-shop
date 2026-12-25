@@ -8,6 +8,8 @@ import {
   getAdminOrders,
   updateAdminOrderStatus,
   updateAdminOrderShipping,
+  softDeleteAdminOrder,
+  restoreAdminOrderFromTrash,
 } from "../services/adminOrder.service.js";
 import {
   archiveAdminOrder,
@@ -60,6 +62,7 @@ export const getAdminOrdersController = async (req, res) => {
       sortBy: req.query.sortBy,
       sortOrder: req.query.sortOrder,
       archiveMode: req.query.archiveMode || "active",
+      trashMode: req.query.trashMode || "active",
     });
 
     return res.status(200).json(result);
@@ -96,7 +99,7 @@ export const getAdminOrderDetailController = async (req, res) => {
 
 export const updateAdminOrderStatusController = async (req, res) => {
   try {
-    const order = await updateAdminOrderStatus(req.params.id, req.body?.status, req.user.id, req.body?.reason);
+    const order = await updateAdminOrderStatus(req.params.id, req.body?.status, req.user.id, req.body?.reason, req.body?.forceOverride === true);
 
     return res.status(200).json({
       message: "وضعیت سفارش با موفقیت تغییر کرد.",
@@ -251,5 +254,24 @@ export const getAdminAuditLogsController = async (req, res) => {
       success: false,
       message: status >= 500 ? "دریافت سوابق مدیریتی ناموفق بود." : error.message,
     });
+  }
+};
+
+
+export const softDeleteAdminOrderController = async (req, res) => {
+  try {
+    const result = await softDeleteAdminOrder(req.params.id, req.user.id, req.body?.reason);
+    return res.status(200).json({ success: true, message: "سفارش به مدت ۷ روز به تاریخچه حذف‌شده‌ها منتقل شد.", ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "انتقال سفارش به تاریخچه حذف ناموفق بود." });
+  }
+};
+
+export const restoreAdminOrderFromTrashController = async (req, res) => {
+  try {
+    const order = await restoreAdminOrderFromTrash(req.params.id, req.user.id);
+    return res.status(200).json({ success: true, message: "سفارش از تاریخچه حذف‌شده‌ها بازیابی شد.", order });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "بازیابی سفارش ناموفق بود." });
   }
 };
