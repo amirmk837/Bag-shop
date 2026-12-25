@@ -1,5 +1,24 @@
 import prisma from "../config/prisma.js";
 
+const getExcludedOrderIds = async () => {
+  const orders = await prisma.order.findMany({
+    where: { status: { in: ["PENDING", "CANCELLED"] } },
+    select: { id: true },
+  });
+  return orders.map(({ id }) => id);
+};
+
+const excludeUnpaidAndCancelledOrderLogs = (where, excludedOrderIds) => {
+  if (!excludedOrderIds.length) return where;
+  return {
+    ...where,
+    AND: [
+      ...(where.AND || []),
+      { OR: [{ orderId: null }, { orderId: { notIn: excludedOrderIds } }] },
+    ],
+  };
+};
+
 const ALLOWED_ACTIONS = new Set([
   "ORDER_ARCHIVED",
   "ORDER_RESTORED",
@@ -116,10 +135,13 @@ export const getAdminAuditLogs = async ({
     if (toDate) where.createdAt.lte = toDate;
   }
 
+  const excludedOrderIds = await getExcludedOrderIds();
+  const visibleWhere = excludeUnpaidAndCancelledOrderLogs(where, excludedOrderIds);
+
   const [total, items] = await prisma.$transaction([
-    prisma.adminAuditLog.count({ where }),
+    prisma.adminAuditLog.count({ where: visibleWhere }),
     prisma.adminAuditLog.findMany({
-      where,
+      where: visibleWhere,
       select: {
         id: true,
         action: true,
@@ -161,8 +183,11 @@ export const getRecentAdminActivity = async (adminId, requestedLimit = 50) => {
     ? Math.min(parsedLimit, 50)
     : 50;
 
+  const excludedOrderIds = await getExcludedOrderIds();
+  const where = excludeUnpaidAndCancelledOrderLogs({ adminId: normalizedAdminId }, excludedOrderIds);
+
   return prisma.adminAuditLog.findMany({
-    where: { adminId: normalizedAdminId },
+    where,
     select: {
       id: true,
       action: true,
