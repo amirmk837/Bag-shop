@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { deleteProduct, getProductsPage } from "../../services/api";
+import FeedbackDialog from "../components/ui/FeedbackDialog";
 
 const AdminProducts = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [productToDelete, setProductToDelete] = useState(null);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [searchField, setSearchField] = useState("all");
@@ -56,26 +58,19 @@ const AdminProducts = () => {
   // حذف محصول
   // =================================================
 
-  const handleDelete = async (productCode) => {
-    const confirmed = window.confirm(
-      `آیا از حذف محصول ${productCode} مطمئن هستید؟`,
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
+  const handleDelete = async () => {
+    if (!productToDelete) return;
+    const productCode = productToDelete;
     try {
       setDeleting(productCode);
-
       await deleteProduct(productCode);
-
       setProducts((prev) => prev.filter((product) => product.productCode !== productCode));
       setRefreshKey((value) => value + 1);
+      setProductToDelete(null);
     } catch (error) {
       console.error("Delete product error:", error);
-
-      window.alert(error.message || "خطا در حذف محصول");
+      setError(error.message || "خطا در حذف محصول");
+      setProductToDelete(null);
     } finally {
       setDeleting("");
     }
@@ -286,7 +281,7 @@ const AdminProducts = () => {
                       <button
                         type="button"
                         disabled={deleting === product.productCode}
-                        onClick={() => handleDelete(product.productCode)}
+                        onClick={() => setProductToDelete(product.productCode)}
                         className="
                           rounded-lg
                           bg-red-950/50
@@ -320,6 +315,15 @@ const AdminProducts = () => {
           <button type="button" disabled={pagination.page >= pagination.totalPages || loading || pagination.totalPages === 0} onClick={() => setPagination((current) => ({ ...current, page: current.page + 1 }))} className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-white disabled:opacity-40">بعدی</button>
         </div>
       </div>
+    <FeedbackDialog
+      open={Boolean(productToDelete)}
+      type="confirm"
+      title="حذف محصول"
+      message={`آیا از حذف محصول ${productToDelete || ""} مطمئن هستید؟`}
+      confirmText={deleting ? "در حال حذف..." : "حذف محصول"}
+      onConfirm={handleDelete}
+      onClose={() => !deleting && setProductToDelete(null)}
+    />
     </div>
   );
 };
