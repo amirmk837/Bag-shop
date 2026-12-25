@@ -248,7 +248,7 @@ const DiscountShowcase = () => {
             to="/admin/products"
             aria-label="مدیریت محصولات و تخفیف‌ها"
             title="مدیریت محصولات و تخفیف‌ها"
-            className="absolute left-3 top-3 z-30 inline-flex h-9 items-center gap-2 rounded-xl border border-cyan-700/70 bg-slate-950/80 px-3 text-xs font-bold text-cyan-100 shadow-md transition hover:-translate-y-0.5 hover:border-cyan-400 hover:bg-cyan-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 sm:left-5 sm:top-4"
+            className="discount-showcase-admin-link absolute left-3 top-3 z-30 inline-flex h-9 items-center gap-2 rounded-xl border border-cyan-700/70 bg-slate-950/80 px-3 text-xs font-bold text-cyan-100 shadow-md transition hover:-translate-y-0.5 hover:border-cyan-400 hover:bg-cyan-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 sm:left-5 sm:top-4"
           >
             مدیریت تخفیف‌ها
             <FiSettings aria-hidden="true" size={14} />
