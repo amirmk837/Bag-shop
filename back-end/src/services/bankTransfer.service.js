@@ -145,7 +145,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
     const rejectedTransfer = await tx.payment.findFirst({
       where: { provider: "BANK_TRANSFER", status: "REJECTED", order: { userId: uid, status: "PENDING", archivedAt: null } },
       select: {
-        id: true, orderId: true, bankTransferAccountId: true,
+        id: true, orderId: true, createdAt: true, bankTransferAccountId: true,
         bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true,
         bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } },
       },
@@ -159,6 +159,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
         bankName: rejectedTransfer.bankTransferBankNameSnapshot,
         accountHolder: rejectedTransfer.bankTransferAccountHolderSnapshot,
         cardNumber: rejectedTransfer.bankTransferCardNumberSnapshot,
+        receiptDeadlineAt: null,
         resubmission: true,
       };
     }
@@ -166,7 +167,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
     const existingTransfer = await tx.payment.findFirst({
       where: { provider: "BANK_TRANSFER", status: "CREATED", order: { userId: uid, status: "PENDING", archivedAt: null } },
       select: {
-        id: true, orderId: true, bankTransferAccountId: true,
+        id: true, orderId: true, createdAt: true, bankTransferAccountId: true,
         bankTransferBankNameSnapshot: true, bankTransferAccountHolderSnapshot: true,
         bankTransferCardNumberSnapshot: true, order: { select: { totalAmount: true } },
       },
@@ -180,6 +181,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
         bankName: existingTransfer.bankTransferBankNameSnapshot,
         accountHolder: existingTransfer.bankTransferAccountHolderSnapshot,
         cardNumber: existingTransfer.bankTransferCardNumberSnapshot,
+        receiptDeadlineAt: new Date(existingTransfer.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
         resubmission: true,
       };
     }
@@ -212,12 +214,13 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
         bankTransferAccountHolderSnapshot: account.accountHolder,
         bankTransferCardNumberSnapshot: account.cardNumber,
       },
-      select: { id: true, orderId: true, amountRial: true },
+      select: { id: true, orderId: true, amountRial: true, createdAt: true },
     });
     return {
       paymentId: payment.id, orderId: order.id, amountToman: amount,
       accountId: account.id, bankName: account.bankName,
       accountHolder: account.accountHolder, cardNumber: account.cardNumber,
+      receiptDeadlineAt: new Date(payment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
     };
   });
 };
