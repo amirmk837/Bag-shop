@@ -49,6 +49,9 @@ export const validateUploadedImages = async (req, res, next) => {
 
       if (detectedType === "svg") {
         const svg = buffer.toString("utf8");
+        if (/url\\s*\\(|@import|<\\s*(image|use)\\b/i.test(svg)) {
+          throw new Error("فایل SVG نباید منبع یا محتوای خارجی داشته باشد.");
+        }
         if (/<\s*(script|foreignObject)\b|\bon\w+\s*=|(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|data:)|<!DOCTYPE|<!ENTITY/i.test(svg)) {
           throw new Error("فایل SVG شامل محتوای فعال یا منبع خارجی است.");
         }
