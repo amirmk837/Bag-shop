@@ -146,7 +146,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       where: {
         provider: "BANK_TRANSFER",
         status: { in: ["CREATED", "UNDER_REVIEW", "REJECTED"] },
-        order: { userId: uid, status: "PENDING", archivedAt: null },
+        order: { userId: uid, status: "PENDING", archivedAt: null, deletedAt: null },
       },
     });
     if (activeRequestCount >= 5) {
@@ -196,7 +196,7 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
   try {
     const result = await withSerializableRetry(async (tx) => {
       const payment = await tx.payment.findFirst({
-        where: { id: pid, provider: "BANK_TRANSFER", order: { userId: uid, status: "PENDING", archivedAt: null } },
+        where: { id: pid, provider: "BANK_TRANSFER", order: { userId: uid, status: "PENDING", archivedAt: null, deletedAt: null } },
         include: { bankTransferSubmission: true, order: { select: { id: true, totalAmount: true } } },
       });
       if (!payment) throw fail(404, "پرداخت یا سفارش متعلق به این حساب پیدا نشد.");
@@ -259,7 +259,7 @@ export const expireUnsubmittedBankTransfers = async () => {
       status: "CREATED",
       createdAt: { lte: cutoff },
       bankTransferSubmission: { is: null },
-      order: { status: "PENDING", archivedAt: null },
+      order: { status: "PENDING", archivedAt: null, deletedAt: null },
     },
     select: { id: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -432,14 +432,14 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
   const rejectionReason = typeof reason === "string" ? reason.trim() : "";
   if (decision === "REJECT" && (!rejectionReason || rejectionReason.length > 500)) throw fail(400, "برای رد رسید، علت معتبر و حداکثر ۵۰۰ نویسه الزامی است.");
   return withSerializableRetry(async (tx) => {
-    const submission = await tx.bankTransferSubmission.findUnique({ where: { id: sid }, include: { payment: { include: { order: { select: { id: true, status: true, archivedAt: true } } } } } });
+    const submission = await tx.bankTransferSubmission.findUnique({ where: { id: sid }, include: { payment: { include: { order: { select: { id: true, status: true, archivedAt: true, deletedAt: true } } } } } });
     if (!submission) throw fail(404, "رسید پیدا نشد.");
     if (!isBankTransferReviewReady({
       submissionStatus: submission.status,
       paymentStatus: submission.payment.status,
       orderStatus: submission.payment.order.status,
       archivedAt: submission.payment.order.archivedAt,
-    })) throw fail(409, "این رسید قبلاً بررسی شده یا سفارش دیگر در انتظار پرداخت نیست.");
+    }) || submission.payment.order.deletedAt) throw fail(409, "این رسید قبلاً بررسی شده یا سفارش دیگر در انتظار پرداخت نیست.");
     const transition = getBankTransferReviewTransition(decision);
     if (!transition) throw fail(400, "تصمیم بررسی پرداخت معتبر نیست.");
     const now = new Date();
