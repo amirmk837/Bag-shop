@@ -1,4 +1,4 @@
-import { FiShoppingCart, FiUser, FiHome, FiTag, FiInfo, FiHelpCircle } from "react-icons/fi";
+import { FiShoppingCart, FiUser, FiHome, FiTag, FiGrid } from "react-icons/fi";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 import { useCart } from "../../context/useCart";
@@ -9,8 +9,7 @@ import ThemeToggle from "../../components/ThemeToggle";
 const navigation = [
   { to: "/", label: "خانه", icon: FiHome, end: true },
   { to: "/discounts", label: "تخفیف‌ها", icon: FiTag },
-  { to: "/about", label: "درباره ما", icon: FiInfo },
-  { to: "/faq", label: "راهنما", icon: FiHelpCircle },
+  { to: "/categories", label: "دسته‌بندی‌ها", icon: FiGrid },
 ];
 
 const TopBar = () => {
