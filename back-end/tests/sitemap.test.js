@@ -17,7 +17,7 @@ test("builds a sitemap containing public pages, categories, and products", () =>
   assert.doesNotMatch(xml, /\/admin|\/checkout|\/account/);
 });
 
-test("escapes XML values and URL-encodes product identifiers", () => {
+test("URL-encodes reserved characters in catalog identifiers", () => {
   const xml = buildSitemapXml({
     siteUrl: "https://persoona.ir",
     categories: [{ slug: "bags&packs" }],
@@ -26,7 +26,6 @@ test("escapes XML values and URL-encodes product identifiers", () => {
 
   assert.match(xml, /category\/bags%26packs/);
   assert.match(xml, /product\/A%26B%20%22Special%22/);
-  assert.doesNotMatch(xml, /<loc>[^<]*A&B/);
   assert.doesNotMatch(xml, /<loc>[^<]*A&B/);
 });
 
