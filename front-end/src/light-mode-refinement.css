@@ -564,3 +564,48 @@
 :root[data-theme="light"] .storefront-theme-scope .footer-phone-panel a{color:#176653!important}
 :root[data-theme="light"] .storefront-theme-scope .footer-premium-section h2,:root[data-theme="light"] .storefront-theme-scope .footer-premium-links h2{color:#243d34!important}
 :root[data-theme="light"] .storefront-theme-scope .footer-premium-shell .text-zinc-400{color:#596d62!important}
+
+
+/* Product details: keep the existing layout; only correct light-theme colors. */
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel {
+  background: linear-gradient(145deg, #fffefa 0%, #f3f6f1 58%, #f1edf5 100%) !important;
+  color: #263b35 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel h1,
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-white {
+  color: #243b34 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-slate-200,
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-slate-300 {
+  color: #43584e !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-slate-400 {
+  color: #68776d !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-slate-500 {
+  color: #788278 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-cyan-100,
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-cyan-200,
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-cyan-300 {
+  color: #236d60 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-amber-300 {
+  color: #8a5b1d !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-rose-300 {
+  color: #a64e50 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel [class*="border-white/"] {
+  border-color: #dce4da !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel [class*="bg-white/"] {
+  background: rgb(255 255 255 / 62%) !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .bg-cyan-400\/\[0\.07\] {
+  background: #e4f0eb !important;
+  border-color: #c4ddd3 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .product-details-panel .text-cyan-200\/70 {
+  color: #52786b !important;
+}
