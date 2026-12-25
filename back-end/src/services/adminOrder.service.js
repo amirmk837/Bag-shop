@@ -270,7 +270,13 @@ export const getAdminOrderDetail = async (orderId) => {
 
   const order = await prisma.order.findUnique({
     where: { id },
-    include: orderInclude,
+    include: {
+      ...orderInclude,
+      payments: {
+        where: { provider: "BANK_TRANSFER" },
+        select: { id: true, provider: true, status: true },
+      },
+    },
   });
 
   if (!order) {
