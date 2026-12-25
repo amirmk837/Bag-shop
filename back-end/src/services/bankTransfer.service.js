@@ -377,7 +377,7 @@ export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {
   ]);
   return {
     items: payments.map((payment) => {
-      const { bankTransferSubmission: submission, ...paymentData } = payment;
+      const submission = payment.bankTransferSubmission;
       return {
         ...(submission || {}),
         id: submission?.id ?? payment.id,
