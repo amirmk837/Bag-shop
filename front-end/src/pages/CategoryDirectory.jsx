@@ -48,7 +48,7 @@ const CategoryDirectory = () => {
         <section aria-label="در حال بارگذاری دسته‌بندی‌ها" aria-busy="true" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }, (_, index) => (
             <div key={index} className="category-directory-skeleton overflow-hidden rounded-3xl border p-3">
-              <div className="h-44 animate-pulse rounded-2xl bg-white/10 sm:h-52" />
+              <div className="h-56 animate-pulse rounded-2xl bg-white/10 sm:h-64 lg:h-72" />
               <div className="mt-4 h-5 w-2/3 animate-pulse rounded-lg bg-white/10" />
               <div className="mt-3 h-3 w-1/3 animate-pulse rounded-lg bg-white/[0.07]" />
             </div>
@@ -65,9 +65,9 @@ const CategoryDirectory = () => {
         <section className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((category) => (
             <Link key={category.id} to={`/category/${encodeURIComponent(category.slug)}`} className="category-directory-card group overflow-hidden rounded-3xl border p-3 transition duration-300 hover:-translate-y-1.5">
-              <div className="category-directory-image relative flex h-48 items-center justify-center overflow-hidden rounded-[1.35rem] sm:h-56">
+              <div className="category-directory-image relative flex h-56 items-center justify-center overflow-hidden rounded-[1.35rem] sm:h-64 lg:h-72">
                 {category.image ? (
-                  <img src={category.image} alt={category.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-4 transition duration-500 group-hover:scale-105" />
+                  <img src={category.image} alt={category.name} loading="lazy" decoding="async" className="h-full w-full object-contain p-2 transition duration-500 group-hover:scale-105" />
                 ) : <FiGrid size={54} strokeWidth={1.2} />}
                 <span className="absolute bottom-3 left-3 flex h-10 w-10 items-center justify-center rounded-xl bg-black/20 text-white backdrop-blur-md"><FiArrowLeft size={18} /></span>
               </div>
