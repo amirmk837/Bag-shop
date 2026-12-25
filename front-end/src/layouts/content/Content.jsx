@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
+import { FiArrowLeft, FiGrid, FiPercent, FiZap } from "react-icons/fi";
 import Banner from "./Banner";
 import DeferredMount from "../../components/DeferredMount";
 import { useSiteSettings } from "../../context/useSiteSettings";
@@ -20,9 +21,9 @@ const Content = () => {
               برای هر روز، <span className="theme-brand-gradient bg-gradient-to-l from-cyan-200 via-sky-300 to-violet-300 bg-clip-text text-transparent">انتخابی بهتر</span>
             </h1>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="storefront-hero-actions flex shrink-0 items-center gap-2">
             <a href="#store-categories" className="inline-flex h-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] px-4 text-xs font-bold text-zinc-200 transition hover:border-cyan-300/30 hover:bg-cyan-300/[0.07] hover:text-cyan-100 sm:text-sm">دسته‌ها</a>
-            <Link to="/discounts" className="store-primary-cta inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-cyan-300 to-sky-500 px-4 text-xs font-black text-[#061018] shadow-[0_10px_28px_rgba(6,182,212,.18)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(6,182,212,.25)] sm:text-sm">تخفیف‌ها <span aria-hidden="true">←</span></Link>
+            <Link to="/discounts" className="store-primary-cta inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-cyan-300 to-sky-500 px-4 text-xs font-black text-[#061018] shadow-[0_10px_28px_rgba(6,182,212,.18)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(6,182,212,.25)] sm:text-sm"><FiPercent aria-hidden="true" size={16} />تخفیف‌ها <FiArrowLeft aria-hidden="true" size={15} /></Link>
           </div>
         </section>
 
@@ -38,8 +39,8 @@ const Content = () => {
             { icon: "٪", title: "پیشنهادهای ویژه", detail: "قیمت‌های تخفیف‌دار" },
             { icon: "↗", title: "خرید آسان", detail: "دسترسی سریع به محصولات" },
           ]).map((item, index) => (
-            <div key={item.title} className="flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-3 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-4">
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-lg sm:h-10 sm:w-10 sm:rounded-xl ${["text-cyan-200", "text-amber-200", "text-violet-200"][index % 3]}`}>{item.icon}</span>
+            <div key={item.title} className="store-benefit-card flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-3 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-4">
+              <span className="store-benefit-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-lg sm:h-10 sm:w-10 sm:rounded-xl">{index === 0 ? <FiGrid size={18} /> : index === 1 ? <FiPercent size={18} /> : <FiZap size={18} />}</span>
               <span className="min-w-0">
                 <span className="block truncate text-[10px] font-extrabold text-zinc-100 sm:text-sm">{item.title}</span>
                 <span className="mt-1 hidden truncate text-[10px] text-zinc-500 sm:block">{item.detail}</span>
