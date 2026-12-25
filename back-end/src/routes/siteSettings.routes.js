@@ -71,7 +71,7 @@ router.get("/favicon", async (_req, res) => {
     const logoUrl = settings.logoUrl;
     if (!logoUrl || !logoUrl.startsWith("/uploads/site/")) return res.sendStatus(404);
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    res.type("image/webp");
+    res.type(path.extname(logoUrl));
     return res.sendFile(path.resolve("public", logoUrl.slice(1)));
   } catch (error) {
     console.error("Site favicon error:", error);
