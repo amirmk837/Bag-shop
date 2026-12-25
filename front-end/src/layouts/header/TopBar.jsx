@@ -41,13 +41,8 @@ const TopBar = () => {
               className="h-8 w-8 object-contain sm:h-10 sm:w-10"
             />
           </span>
-          <span className="min-w-0 text-right">
-            <span className="block truncate text-sm font-black tracking-wide text-white sm:text-base lg:text-lg">
-              {site?.storeName || "Persoona"}
-            </span>
-            <span className="mt-0.5 hidden max-w-48 truncate text-[10px] text-cyan-100/55 sm:block">
-              {site?.headerText || "انتخابی برای هر روز"}
-            </span>
+          <span className="min-w-0 truncate text-right text-sm font-black tracking-wide text-white sm:text-base lg:text-lg">
+            {site?.storeName || "Persoona"}
           </span>
         </Link>
 
