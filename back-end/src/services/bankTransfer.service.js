@@ -294,7 +294,7 @@ export const expireUnsubmittedBankTransfers = async () => {
       provider: "BANK_TRANSFER",
       status: "CREATED",
       createdAt: { lte: cutoff },
-      bankTransferSubmission: null,
+      bankTransferSubmission: { is: null },
       order: { status: "PENDING", archivedAt: null },
     },
     select: { id: true },
