@@ -140,6 +140,21 @@ export default function AdminBankTransfers() {
     finally { setBusyId(null); }
   };
 
+  const deleteRequest = async (item) => {
+    const orderId = item.payment?.orderId;
+    if (!window.confirm("درخواست کارت‌به‌کارت سفارش شماره #" + orderId + "، تمام سوابق پرداخت مرتبط و فایل رسید برای همیشه حذف می‌شوند. در سفارش پرداخت‌نشده، کالاها به سبد خرید بازمی‌گردند. ادامه می‌دهید؟")) return;
+    if (busyId === item.id) return;
+    setBusyId(item.id); setError(""); setMessage("");
+    try {
+      await request("/admin/bank-transfers/payments/" + item.paymentId, { method: "DELETE" });
+      setMessage("درخواست، رسید و سفارش مرتبط حذف شد.");
+      await load();
+    } catch (err) {
+      setError(err.message || "حذف کامل درخواست ناموفق بود.");
+    } finally {
+      setBusyId(null);
+    }
+  };
   return (
     <main dir="rtl" className="space-y-6 text-white">
       <header>
@@ -176,26 +191,32 @@ export default function AdminBankTransfers() {
       </section>
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">رسیدهای در انتظار بررسی</h2><button type="button" onClick={load} disabled={loading} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">بروزرسانی</button></div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">تمام درخواست‌های کارت‌به‌کارت</h2><button type="button" onClick={load} disabled={loading} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">بروزرسانی</button></div>
         {loading ? <p className="text-sm text-zinc-400">در حال دریافت...</p> : queue.length ? <div className="space-y-4">{queue.map((item) => <article key={item.id} className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
           <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <p><span className="text-zinc-500">سفارش: </span>#{item.payment?.orderId}</p>
             <p><span className="text-zinc-500">مشتری: </span>{item.payment?.order?.user?.username || "—"}</p>
             <p><span className="text-zinc-500">مبلغ: </span><strong>{money(item.payment?.amountRial)}</strong></p>
-            <p><span className="text-zinc-500">بانک مقصد: </span>{item.bankNameSnapshot}</p>
-            <p><span className="text-zinc-500">صاحب حساب: </span>{item.accountHolderSnapshot}</p>
-            <p><span className="text-zinc-500">کارت مقصد: </span><span dir="ltr">{item.cardNumberSnapshot}</span></p>
+            <p><span className="text-zinc-500">وضعیت درخواست: </span>{item.status}</p>
+            <p><span className="text-zinc-500">وضعیت پرداخت: </span>{item.payment?.status}</p>
+            <p><span className="text-zinc-500">وضعیت سفارش: </span>{item.payment?.order?.status}</p>
+            {item.bankNameSnapshot && <p><span className="text-zinc-500">بانک مقصد: </span>{item.bankNameSnapshot}</p>}
+            {item.accountHolderSnapshot && <p><span className="text-zinc-500">صاحب حساب: </span>{item.accountHolderSnapshot}</p>}
+            {item.cardNumberSnapshot && <p><span className="text-zinc-500">کارت مقصد: </span><span dir="ltr">{item.cardNumberSnapshot}</span></p>}
           </div>
           {item.customerNote && <p className="mt-3 rounded-lg bg-zinc-900 p-3 text-sm text-zinc-300">توضیح مشتری: {item.customerNote}</p>}
-          <div className="mt-4 flex flex-wrap gap-2"><a href={`${API_URL}/admin/bank-transfers/receipts/${item.id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-bold text-cyan-300">مشاهده رسید خصوصی</a></div>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "APPROVE")} className="rounded-lg border border-emerald-700/70 bg-emerald-950/40 px-4 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-900/60 disabled:opacity-50">تأیید پرداخت</button>
-            <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "REJECT")} className="rounded-lg border border-red-700/70 bg-red-950/30 px-4 py-2 text-xs font-bold text-red-300 transition hover:bg-red-900/50 disabled:opacity-50">رد رسید</button>
+            {item.receiptAvailable && <a href={`${API_URL}/admin/bank-transfers/receipts/${item.id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-bold text-cyan-300">مشاهده رسید خصوصی</a>}
+            {item.status === "PENDING" && item.payment?.status === "UNDER_REVIEW" && <>
+              <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "APPROVE")} className="rounded-lg border border-emerald-700/70 bg-emerald-950/40 px-4 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-900/60 disabled:opacity-50">تأیید پرداخت</button>
+              <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "REJECT")} className="rounded-lg border border-red-700/70 bg-red-950/30 px-4 py-2 text-xs font-bold text-red-300 transition hover:bg-red-900/50 disabled:opacity-50">رد رسید</button>
+            </>}
+            <button type="button" disabled={busyId === item.id} onClick={() => deleteRequest(item)} className="rounded-lg border border-red-700 bg-red-950/50 px-4 py-2 text-xs font-bold text-red-200 disabled:opacity-50">{busyId === item.id ? "در حال انجام..." : "حذف کامل درخواست و سفارش"}</button>
           </div>
-        </article>)}</div> : <p className="text-sm text-zinc-500">رسیدی در انتظار بررسی وجود ندارد.</p>}
+        </article>)}</div> : <p className="text-sm text-zinc-500">درخواستی برای نمایش وجود ندارد.</p>}
         {queuePagination && queuePagination.totalPages > 1 && <div className="mt-5 flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
           <button type="button" disabled={queuePage <= 1 || loading} onClick={() => setQueuePage((page) => Math.max(1, page - 1))} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-40">صفحه قبل</button>
-          <span className="text-xs text-zinc-500">صفحه {queuePagination.page.toLocaleString("fa-IR")} از {queuePagination.totalPages.toLocaleString("fa-IR")} — {queuePagination.total.toLocaleString("fa-IR")} رسید</span>
+          <span className="text-xs text-zinc-500">صفحه {queuePagination.page.toLocaleString("fa-IR")} از {queuePagination.totalPages.toLocaleString("fa-IR")} — {queuePagination.total.toLocaleString("fa-IR")} درخواست</span>
           <button type="button" disabled={queuePage >= queuePagination.totalPages || loading} onClick={() => setQueuePage((page) => page + 1)} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-40">صفحه بعد</button>
         </div>}
       </section>
