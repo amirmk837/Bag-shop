@@ -41,8 +41,8 @@ export default function AdminSiteSettings() {
   const chooseFile = (key) => (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type)) {
-      setError("فرمت مجاز: JPG، PNG، WEBP و AVIF."); event.target.value = ""; return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/bmp", "image/tiff", "image/svg+xml"].includes(file.type)) {
+      setError("فرمت‌های رایج تصویر؛ تبدیل خودکار به WebP در سرور."); event.target.value = ""; return;
     }
     if (file.size > 3 * 1024 * 1024) {
       setError("حجم هر لوگو حداکثر ۳ مگابایت است."); event.target.value = ""; return;
@@ -65,9 +65,9 @@ export default function AdminSiteSettings() {
   const imageField = (title, key, urlKey) => (
     <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
       <label className="block text-sm font-semibold text-zinc-200">{title}</label>
-      <p className="mt-1 text-xs text-zinc-500">JPG / PNG / WEBP / AVIF · حداکثر ۳ مگابایت · پیشنهاد ابعاد: لوگوی اصلی ۵۱۲×۵۱۲ و لوگوی فوتر ۶۰۰×۲۵۰ پیکسل</p>
+      <p className="mt-1 text-xs text-zinc-500">فرمت‌های رایج تصویر · حداکثر ۳ مگابایت · پیشنهاد ابعاد: لوگوی اصلی ۵۱۲×۵۱۲ و لوگوی فوتر ۶۰۰×۲۵۰ پیکسل</p>
       {(form[key] || form[urlKey]) && <img src={form[key] ? URL.createObjectURL(form[key]) : form[urlKey]} alt={title} className="my-3 h-20 max-w-48 object-contain" />}
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={chooseFile(key)} className="mt-3 block w-full text-sm text-zinc-400" />
+      <input type="file" accept="image/*" onChange={chooseFile(key)} className="mt-3 block w-full text-sm text-zinc-400" />
     </div>
   );
 
