@@ -103,8 +103,8 @@ export const getAdminOrders = async ({
   if (!["active", "archived", "all"].includes(archiveMode)) {
     throw createOrderError(400, "فیلتر آرشیو سفارش‌ها معتبر نیست.");
   }
-  if (archiveMode === "active") where.archivedAt = null;
-  if (archiveMode === "archived") where.archivedAt = { not: null };
+  if (trashMode !== "trash" && archiveMode === "active") where.archivedAt = null;
+  if (trashMode !== "trash" && archiveMode === "archived") where.archivedAt = { not: null };
   if (!["active", "trash", "all"].includes(trashMode)) throw createOrderError(400, "فیلتر موارد حذف‌شده معتبر نیست.");
   if (trashMode === "active") where.deletedAt = null;
   if (trashMode === "trash") where.deletedAt = { not: null };
@@ -178,8 +178,8 @@ export const getAdminOrders = async ({
   // مرتب‌سازی و صفحه‌بندی شناسه‌ها در دیتابیس؛ جزئیات فقط برای همین صفحه خوانده می‌شود.
   const sqlConditions = ["1 = 1"];
   const sqlParams = [];
-  if (archiveMode === "active") sqlConditions.push('o."archivedAt" IS NULL');
-  if (archiveMode === "archived") sqlConditions.push('o."archivedAt" IS NOT NULL');
+  if (trashMode !== "trash" && archiveMode === "active") sqlConditions.push('o."archivedAt" IS NULL');
+  if (trashMode !== "trash" && archiveMode === "archived") sqlConditions.push('o."archivedAt" IS NOT NULL');
   if (trashMode === "active") sqlConditions.push('o."deletedAt" IS NULL');
   if (trashMode === "trash") sqlConditions.push('o."deletedAt" IS NOT NULL');
 
@@ -445,6 +445,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
           if (!order) {
             throw createOrderError(404, "سفارش پیدا نشد.");
           }
+          if (order.deletedAt) throw createOrderError(409, "ابتدا سفارش را از تاریخچه حذف‌شده‌ها بازیابی کنید.");
           if (order.archivedAt) {
             throw createOrderError(409, "ابتدا سفارش را از آرشیو خارج کنید.");
           }
@@ -673,10 +674,11 @@ export const updateAdminOrderShipping = async (
   return runSerializableTransaction(prisma, async (tx) => {
     const order = await tx.order.findUnique({
       where: { id },
-      select: { id: true, status: true, archivedAt: true, shippingMethod: true, trackingCode: true },
+      select: { id: true, status: true, archivedAt: true, deletedAt: true, shippingMethod: true, trackingCode: true },
     });
 
     if (!order) throw createOrderError(404, "سفارش پیدا نشد.");
+    if (order.deletedAt) throw createOrderError(409, "ابتدا سفارش را از تاریخچه حذف‌شده‌ها بازیابی کنید.");
     if (order.archivedAt) throw createOrderError(409, "ابتدا سفارش را از آرشیو خارج کنید.");
     if (!["CONFIRMED", "PROCESSING"].includes(order.status)) {
       throw createOrderError(400, "اطلاعات ارسال فقط پس از تأیید سفارش قابل ثبت است.");
