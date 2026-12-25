@@ -21,7 +21,7 @@ const TopBar = () => {
     <div className="container mx-auto w-full px-3 sm:px-5">
       <div
         dir="rtl"
-        className="relative flex items-center justify-between gap-2 py-3 sm:py-4 md:py-5"
+        className="flex items-center justify-between gap-3 py-3 sm:py-4 md:py-5"
       >
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           <HamburgerMenu />
@@ -73,8 +73,7 @@ const TopBar = () => {
           to="/"
           aria-label={`صفحه اصلی ${site?.storeName || "Persoona"}`}
           className="
-            absolute left-1/2 top-1/2 flex -translate-x-1/2
-            -translate-y-1/2 items-center gap-2 rounded-xl p-1
+            flex min-w-0 shrink-0 items-center gap-2 rounded-xl p-1
             transition-opacity duration-300 hover:opacity-80
             focus-visible:outline-none
             focus-visible:ring-2 focus-visible:ring-white/60
@@ -83,7 +82,7 @@ const TopBar = () => {
           <img
             src={site?.logoUrl ? `${(import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/api\/?$/, "")}${site.logoUrl}` : "/images/brand-logo.svg"}
             alt=""
-            className="h-10 w-10 object-contain sm:h-12 sm:w-12"
+            className="h-9 w-9 shrink-0 object-contain sm:h-12 sm:w-12"
           />
           <span className="hidden min-w-0 text-right sm:block">
             <span className="block whitespace-nowrap text-sm font-bold text-white md:text-base">
