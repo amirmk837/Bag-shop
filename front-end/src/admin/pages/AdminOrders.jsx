@@ -116,6 +116,8 @@ const AdminOrders = () => {
   const [restoringOrderId, setRestoringOrderId] = useState(null);
   const [deletingBankTransferOrderId, setDeletingBankTransferOrderId] = useState(null);
   const [deleteOrderCandidate, setDeleteOrderCandidate] = useState(null);
+  const [deleteOrderReason, setDeleteOrderReason] = useState("");
+  const [restoreTrashCandidate, setRestoreTrashCandidate] = useState(null);
   const [inventoryUpdatingId, setInventoryUpdatingId] = useState(null);
   const [resolvingIssueId, setResolvingIssueId] = useState(null);
 
@@ -307,17 +309,15 @@ const AdminOrders = () => {
 
   const handleSoftDeleteOrder = (order) => {
     if (!order || trashMode === "trash" || deletingBankTransferOrderId !== null) return;
+    setDeleteOrderReason("");
     setDeleteOrderCandidate(order);
   };
 
   const confirmSoftDeleteOrder = async () => {
     const order = deleteOrderCandidate;
     if (!order || deletingBankTransferOrderId !== null) return false;
-    const reason = window.prompt("علت انتقال به تاریخچه حذف‌شده‌ها را وارد کنید (حداقل ۵ نویسه):", "");
-    if (!reason || reason.trim().length < 5) {
-      setError("علت معتبر با حداقل ۵ نویسه الزامی است.");
-      return false;
-    }
+    const reason = deleteOrderReason.trim();
+    if (reason.length < 5) return false;
     try {
       setDeletingBankTransferOrderId(order.id);
       setError(""); setDetailError("");
@@ -335,18 +335,26 @@ const AdminOrders = () => {
     } finally { setDeletingBankTransferOrderId(null); }
   };
 
-  const handleRestoreFromTrash = async (order) => {
+  const handleRestoreFromTrash = (order) => {
     if (!order || restoringOrderId !== null) return;
-    if (!window.confirm("سفارش #" + order.id + " از تاریخچه حذف‌شده‌ها بازیابی شود؟")) return;
+    setRestoreTrashCandidate(order);
+  };
+
+  const confirmRestoreFromTrash = async () => {
+    const order = restoreTrashCandidate;
+    if (!order || restoringOrderId !== null) return false;
     try {
       setRestoringOrderId(order.id); setError(""); setDetailError("");
       const result = await restoreAdminOrderFromTrash(order.id);
       setNotice(result.message || "سفارش بازیابی شد.");
+      setRestoreTrashCandidate(null);
       setRefreshKey((current) => current + 1);
     } catch (err) {
       const message = err.message || "بازیابی سفارش ناموفق بود.";
       setError(message); setDetailError(message);
+      return false;
     } finally { setRestoringOrderId(null); }
+    return true;
   };
 
   const handleArchiveOrder = async (order) => {
@@ -1156,11 +1164,25 @@ const AdminOrders = () => {
         open={Boolean(deleteOrderCandidate)}
         type="confirm"
         title="حذف موقت سفارش"
-        message={deleteOrderCandidate ? `سفارش شماره #${deleteOrderCandidate.id} از فهرست عادی خارج می‌شود؛ تا ۷ روز قابل بازیابی است و پس از پایان مهلت به‌طور خودکار و دائمی حذف خواهد شد. ادامه می‌دهید؟` : ""}
+        message={deleteOrderCandidate ? `سفارش شماره #${deleteOrderCandidate.id} از فهرست عادی خارج می‌شود؛ تا ۷ روز قابل بازیابی است و پس از پایان مهلت به‌طور خودکار و دائمی حذف خواهد شد.` : ""}
+        inputLabel="علت انتقال به تاریخچه حذف‌شده‌ها"
+        inputValue={deleteOrderReason}
+        inputPlaceholder="علت را حداقل در ۵ نویسه بنویسید"
+        inputMinLength={5}
+        onInputChange={setDeleteOrderReason}
         confirmText={deletingBankTransferOrderId !== null ? "در حال انتقال..." : "تأیید حذف موقت"}
         cancelText="انصراف"
         onConfirm={confirmSoftDeleteOrder}
         onClose={() => deletingBankTransferOrderId === null && setDeleteOrderCandidate(null)}
+      />
+      <FeedbackDialog
+        open={Boolean(restoreTrashCandidate)}
+        type="confirm"
+        title="بازیابی سفارش"
+        message={restoreTrashCandidate ? `سفارش شماره #${restoreTrashCandidate.id} از تاریخچه حذف‌شده‌ها بازیابی شود؟` : ""}
+        confirmText={restoringOrderId !== null ? "در حال بازیابی..." : "بازیابی سفارش"}
+        onConfirm={confirmRestoreFromTrash}
+        onClose={() => restoringOrderId === null && setRestoreTrashCandidate(null)}
       />
     </div>
   );
