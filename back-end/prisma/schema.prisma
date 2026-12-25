@@ -238,12 +238,17 @@ model Order {
   archiveReason String?
   archivedBy    User?     @relation("OrderArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
 
+  deletedAt    DateTime?
+  deletedById  Int?
+  deletionReason String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([status, createdAt])
   @@index([archivedAt, createdAt])
+  @@index([deletedAt, createdAt])
 }
 
 model OrderItem {
@@ -492,6 +497,9 @@ enum AdminAuditAction {
   ORDER_STATUS_CHANGED
   ORDER_SHIPPING_UPDATED
   ORDER_DELETED
+  ORDER_SOFT_DELETED
+  ORDER_RESTORED_FROM_TRASH
+  ORDER_PURGED
   ADMIN_LOGIN_FAILED
   ADMIN_LOGIN_SUCCESS
   ADMIN_LOGOUT
