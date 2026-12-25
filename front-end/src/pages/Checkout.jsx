@@ -121,7 +121,7 @@ export default function Checkout() {
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [transferSession, setTransferSession] = useState(null);
-  const [transferNow, setTransferNow] = useState(Date.now());
+  const [transferNow, setTransferNow] = useState(0);
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptNote, setReceiptNote] = useState("");
   const [receiptSubmitting, setReceiptSubmitting] = useState(false);
@@ -502,8 +502,12 @@ export default function Checkout() {
   }, [receiptSubmitted, receiptCountdown]);
   useEffect(() => {
     if (!transferSession?.receiptDeadlineAt || receiptSubmitted) return undefined;
+    const initialUpdate = window.setTimeout(() => setTransferNow(Date.now()), 0);
     const timer = window.setInterval(() => setTransferNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(initialUpdate);
+      window.clearInterval(timer);
+    };
   }, [transferSession?.receiptDeadlineAt, receiptSubmitted]);
 
   const receiptSecondsLeft = transferSession?.receiptDeadlineAt
