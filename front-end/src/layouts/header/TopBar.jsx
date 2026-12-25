@@ -1,3 +1,4 @@
+import { useLayoutEffect, useState } from "react";
 import { FiShoppingCart, FiUser, FiHome, FiTag, FiGrid } from "react-icons/fi";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
@@ -15,10 +16,21 @@ const navigation = [
 const TopBar = () => {
   const navigate = useNavigate();
   const { user, loading } = useAuth();
-  const { totalItems } = useCart();
+  const { totalItems, lastAddAnimation } = useCart();
+  const [displayedCartCount, setDisplayedCartCount] = useState(Number(totalItems || 0));
+  const [incomingQuantity, setIncomingQuantity] = useState(0);
+  useLayoutEffect(() => {
+    if (lastAddAnimation?.id) {
+      setDisplayedCartCount(Math.max(0, Number(totalItems || 0) - Number(lastAddAnimation.quantity || 1)));
+      setIncomingQuantity(Number(lastAddAnimation.quantity || 1));
+      const timer = window.setTimeout(() => { setDisplayedCartCount(Number(totalItems || 0)); setIncomingQuantity(0); }, 720);
+      return () => window.clearTimeout(timer);
+    }
+    setDisplayedCartCount(Number(totalItems || 0)); setIncomingQuantity(0);
+  }, [totalItems, lastAddAnimation?.id]);
   const { siteSettings: site } = useSiteSettings();
 
-  const cartCount = Number(totalItems || 0);
+  const cartCount = Number(displayedCartCount || 0);
   const showCart = !loading && user?.role !== "ADMIN";
   const accountPath = !user ? "/login" : user.role === "ADMIN" ? "/admin" : "/account";
 
@@ -92,6 +104,7 @@ const TopBar = () => {
                   {cartCount > 99 ? "99+" : cartCount}
                 </span>
               )}
+              {incomingQuantity > 0 && <span key={lastAddAnimation?.id} aria-hidden="true" className="cart-badge-incoming absolute -right-1 top-5 z-10 rounded-full bg-violet-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950 shadow-lg">+{incomingQuantity.toLocaleString("fa-IR")}</span>}
             </button>
           )}
         </div>
