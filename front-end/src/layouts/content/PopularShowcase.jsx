@@ -230,7 +230,7 @@ const PopularShowcase = () => {
           <div>
             <div className="mb-2 flex items-center gap-2 text-[10px] font-black tracking-[.18em] text-cyan-200 sm:text-[11px]">
               <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-cyan-200/20 bg-cyan-200/[.08] text-sm">
-                ↗
+                <FiTrendingUp size={15} />
               </span>
               · 30 DAYS
             </div>
