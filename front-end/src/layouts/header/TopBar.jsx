@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { FiShoppingCart, FiUser, FiHome, FiTag, FiGrid } from "react-icons/fi";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 import { useCart } from "../../context/useCart";
 import { useSiteSettings } from "../../context/useSiteSettings";
@@ -15,6 +15,9 @@ const navigation = [
 
 const TopBar = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigationRef = useRef(null);
+  const [activeIndicator, setActiveIndicator] = useState(null);
   const { user, loading } = useAuth();
   const { totalItems, lastAddAnimation } = useCart();
   const [displayedCartCount, setDisplayedCartCount] = useState(Number(totalItems || 0));
@@ -41,6 +44,24 @@ const TopBar = () => {
     return () => window.clearTimeout(timer);
   }, [lastAddAnimation?.id]);
   const { siteSettings: site } = useSiteSettings();
+
+  useLayoutEffect(() => {
+    const nav = navigationRef.current;
+    if (!nav) return undefined;
+    const updateIndicator = () => {
+      const activeLink = nav.querySelector('a[aria-current="page"]');
+      if (!activeLink) { setActiveIndicator(null); return; }
+      const navRect = nav.getBoundingClientRect();
+      const linkRect = activeLink.getBoundingClientRect();
+      setActiveIndicator({ right: navRect.right - linkRect.right, width: linkRect.width });
+    };
+    updateIndicator();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateIndicator) : null;
+    observer?.observe(nav);
+    Array.from(nav.querySelectorAll("a")).forEach((link) => observer?.observe(link));
+    window.addEventListener("resize", updateIndicator);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", updateIndicator); };
+  }, [location.pathname]);
 
   const cartCount = Number(displayedCartCount || 0);
   const showCart = !loading && user?.role !== "ADMIN";
@@ -69,7 +90,8 @@ const TopBar = () => {
           </span>
         </Link>
 
-        <nav aria-label="ناوبری اصلی" className="hidden items-center gap-1 rounded-2xl border border-white/[0.07] bg-slate-950/35 p-1.5 shadow-inner shadow-black/20 lg:flex">
+        <nav ref={navigationRef} aria-label="ناوبری اصلی" className="relative hidden items-center gap-1 rounded-2xl border border-white/[0.07] bg-slate-950/35 p-1.5 shadow-inner shadow-black/20 lg:flex">
+          <span aria-hidden="true" className="header-active-glow pointer-events-none absolute bottom-1.5 top-1.5 rounded-xl" style={activeIndicator ? { right: activeIndicator.right, width: activeIndicator.width, opacity: 1 } : { opacity: 0 }} />
           {navigation.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -77,7 +99,7 @@ const TopBar = () => {
               end={end}
               className={({ isActive }) =>
                 `group relative flex items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition-all duration-200 xl:px-4 ${isActive
-                  ? "bg-gradient-to-l from-cyan-300/15 to-sky-400/10 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(103,232,249,0.16)]"
+                  ? "text-cyan-100"
                   : "text-slate-300 hover:bg-white/[0.07] hover:text-white"
                 }`
               }
