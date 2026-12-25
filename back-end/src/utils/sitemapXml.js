@@ -45,7 +45,7 @@ export const buildSitemapXml = ({
 
   const uniqueEntries = [
     ...new Map(entries.map((entry) => [entry.path, entry])).values(),
-  ];
+  ].slice(0, 50_000);
 
   const urls = uniqueEntries
     .map(({ path, lastModified }) => {
