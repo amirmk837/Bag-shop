@@ -264,8 +264,8 @@ const DiscountShowcase = () => {
 
             <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-start gap-3 sm:items-center">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-400/20 to-blue-500/10 text-2xl font-black text-cyan-300 shadow-[0_0_25px_rgba(34,211,238,.12)] sm:h-14 sm:w-14 sm:text-3xl">
-                  ٪
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/20 bg-gradient-to-br from-cyan-400/20 to-blue-500/10 text-cyan-300 shadow-[0_0_25px_rgba(34,211,238,.12)] sm:h-14 sm:w-14">
+                  <FiPercent size={27} strokeWidth={1.8} />
                 </div>
 
                 <div className="min-w-0">
