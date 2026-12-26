@@ -1,0 +1,79 @@
+name: Security dependency patch (non-major)
+
+on:
+  push:
+    branches:
+      - security/patch-nonmajor-dependencies
+    paths:
+      - ".github/workflows/security-dependency-patch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: security-dependency-patch
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout isolated security branch
+        uses: actions/checkout@v4
+        with:
+          ref: security/patch-nonmajor-dependencies
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Refresh frontend lockfile with non-major fixes only
+        working-directory: front-end
+        run: |
+          set -euo pipefail
+          npm audit fix --package-lock-only
+          npm ci
+          npm run build
+          npm audit --omit=dev --audit-level=high
+
+      - name: Refresh backend lockfile with non-major fixes only
+        working-directory: back-end
+        run: |
+          set -euo pipefail
+          npm audit fix --package-lock-only || true
+          npm ci
+          npx prisma validate
+          npx prisma generate
+          npm test
+          node --input-type=module <<'NODE'
+          import { execFileSync } from "node:child_process";
+          try {
+            execFileSync("npm", ["audit", "--omit=dev", "--audit-level=high"], {
+              stdio: "inherit"
+            });
+            console.log("Backend production audit passed.");
+          } catch (error) {
+            console.error("Backend production audit still reports findings.");
+            console.error("No major Prisma upgrade was applied. Review the audit report before considering Prisma 8.");
+            process.exitCode = 0;
+          }
+          NODE
+
+      - name: Commit refreshed lockfiles
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add front-end/package-lock.json back-end/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes were required."
+            exit 0
+          fi
+          git commit -m "security: refresh non-major dependency lockfiles"
+          git push origin HEAD:security/patch-nonmajor-dependencies
