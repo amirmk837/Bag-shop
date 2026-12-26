@@ -8,6 +8,7 @@ on:
       - "back-end/**"
       - ".github/workflows/prisma8-route-by-route-spike.yml"
       - "docs/prisma8-route-by-route-assessment.md"
+      - "docs/database-capacity-review.md"
 
 concurrency:
   group: prisma8-spike-${{ github.event.pull_request.number || github.ref }}
