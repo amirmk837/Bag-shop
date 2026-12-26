@@ -752,3 +752,184 @@ integrationTest("inventory return review resolves after quality approval and nev
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("admin expires only an old unsent payment and releases reserved stock exactly once", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { expireUnsentPayment } = await import("../src/services/adminOrder.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let adminId;
+  let productId;
+  let orderId;
+  let paymentId;
+
+  try {
+    const admin = await prisma.user.create({
+      data: {
+        username: `it_expire_admin_${randomUUID().slice(0, 10)}`,
+        passwordHash: "integration-test-only",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const product = await prisma.product.create({
+      data: {
+        productCode: `IT-EXPIRE-${randomUUID().slice(0, 8)}`,
+        title: "unsent payment expiry fixture",
+        brand: "Persoona Test",
+        count: 0,
+        price: 64000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productId = product.id;
+
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 64000n,
+        status: "PENDING",
+        items: {
+          create: [{
+            productId,
+            productCode: `IT-EXPIRE-ITEM-${randomUUID().slice(0, 8)}`,
+            title: "unsent payment expiry fixture",
+            unitPrice: 64000n,
+            quantity: 1,
+            subtotal: 64000n,
+          }],
+        },
+      },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const payment = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "CREATED",
+        amountRial: 640000,
+        authority: null,
+        merchantIdSnapshot: "integration-expiry-merchant",
+        createdAt: new Date(Date.now() - 20 * 60 * 1000),
+      },
+      select: { id: true },
+    });
+    paymentId = payment.id;
+
+    const result = await expireUnsentPayment(paymentId, adminId);
+    assert.deepEqual(result, { paymentId, orderId, status: "FAILED" });
+
+    const [storedPayment, storedOrder, storedProduct, auditCount, notificationCount] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: paymentId } }),
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.product.findUnique({ where: { id: productId } }),
+      prisma.adminAuditLog.count({ where: { orderId, action: "PAYMENT_EXPIRED_UNSENT", targetId: paymentId } }),
+      prisma.adminNotification.count({ where: { eventKey: `payment:${paymentId}:expired-unsent` } }),
+    ]);
+
+    assert.equal(storedPayment.status, "FAILED");
+    assert.equal(storedOrder.status, "CANCELLED");
+    assert.ok(storedOrder.stockReleasedAt instanceof Date);
+    assert.equal(storedProduct.count, 1);
+    assert.equal(auditCount, 1);
+    assert.equal(notificationCount, 1);
+
+    await assert.rejects(
+      expireUnsentPayment(paymentId, adminId),
+      (error) => error.status === 409,
+    );
+    assert.equal((await prisma.product.findUnique({ where: { id: productId } })).count, 1);
+    assert.equal(await prisma.adminAuditLog.count({ where: { orderId, action: "PAYMENT_EXPIRED_UNSENT" } }), 1);
+    assert.equal(await prisma.adminNotification.count({ where: { eventKey: `payment:${paymentId}:expired-unsent` } }), 1);
+  } finally {
+    if (paymentId) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: paymentId } }).catch(() => {});
+    }
+    if (orderId) {
+      await prisma.adminAuditLog.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    }
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
+
+
+integrationTest("admin cannot expire a payment after a gateway authority has been issued", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { expireUnsentPayment } = await import("../src/services/adminOrder.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let adminId;
+  let orderId;
+  let paymentId;
+
+  try {
+    const admin = await prisma.user.create({
+      data: {
+        username: `it_authority_admin_${randomUUID().slice(0, 10)}`,
+        passwordHash: "integration-test-only",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const order = await prisma.order.create({
+      data: { totalAmount: 71000n, status: "PENDING" },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const payment = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "CREATED",
+        amountRial: 710000,
+        authority: `issued_${randomUUID()}`,
+        merchantIdSnapshot: "integration-issued-authority-merchant",
+        createdAt: new Date(Date.now() - 30 * 60 * 1000),
+      },
+      select: { id: true },
+    });
+    paymentId = payment.id;
+
+    await assert.rejects(
+      expireUnsentPayment(paymentId, adminId),
+      (error) => error.status === 409,
+    );
+
+    const [storedPayment, storedOrder, auditCount, notificationCount] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: paymentId } }),
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.adminAuditLog.count({ where: { orderId, action: "PAYMENT_EXPIRED_UNSENT" } }),
+      prisma.adminNotification.count({ where: { paymentId, type: "PAYMENT_FAILED" } }),
+    ]);
+
+    assert.equal(storedPayment.status, "CREATED");
+    assert.equal(storedOrder.status, "PENDING");
+    assert.equal(auditCount, 0);
+    assert.equal(notificationCount, 0);
+  } finally {
+    if (paymentId) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: paymentId } }).catch(() => {});
+    }
+    if (orderId) {
+      await prisma.adminAuditLog.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    }
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
