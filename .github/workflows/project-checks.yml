@@ -2,7 +2,7 @@ name: Project checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/admin-notification-center]
   pull_request:
     branches: [main, security/patch-nonmajor-dependencies]
 
