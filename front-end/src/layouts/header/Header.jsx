@@ -11,7 +11,6 @@ const Header = () => {
       "
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute -right-24 -top-28 h-64 w-64 rounded-full bg-cyan-400/[0.10] blur-[90px]" />
         <div className="absolute -left-20 -top-32 h-64 w-64 rounded-full bg-violet-500/[0.10] blur-[100px]" />
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-l from-transparent via-cyan-200/50 to-transparent" />
       </div>
