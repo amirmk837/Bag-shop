@@ -12,20 +12,31 @@ const safeErrorText = (error) => {
   return code ? name + ':' + code : name;
 };
 
-const claimBatch = async (db, workerId, batchSize) => db.$queryRaw`
-  WITH candidates AS (
-    SELECT "id" FROM "AdminNotificationOutbox"
-    WHERE "deliveredAt" IS NULL AND "availableAt" <= NOW()
-      AND ("lockedAt" IS NULL OR "lockedAt" < NOW() - INTERVAL '5 minutes')
+const claimBatch = async (db, workerId, batchSize) => db.$transaction(async (tx) => {
+  const now = new Date();
+  const leaseExpiredBefore = new Date(now.getTime() - 5 * 60 * 1000);
+  const candidates = await tx.$queryRaw`
+    SELECT "id"
+    FROM "AdminNotificationOutbox"
+    WHERE "deliveredAt" IS NULL
+      AND "availableAt" <= ${now}
+      AND ("lockedAt" IS NULL OR "lockedAt" < ${leaseExpiredBefore})
     ORDER BY "createdAt" ASC, "id" ASC
-    LIMIT ${batchSize} FOR UPDATE SKIP LOCKED
-  )
-  UPDATE "AdminNotificationOutbox" AS outbox
-  SET "lockedAt" = NOW(), "lockedBy" = ${workerId},
-      "attempts" = outbox."attempts" + 1, "updatedAt" = NOW()
-  FROM candidates WHERE outbox."id" = candidates."id"
-  RETURNING outbox."id", outbox."eventKey", outbox."eventType", outbox."payload", outbox."attempts"
-`;
+    LIMIT ${batchSize}
+    FOR UPDATE SKIP LOCKED
+  `;
+  if (!candidates.length) return [];
+
+  const ids = candidates.map((row) => row.id);
+  await tx.adminNotificationOutbox.updateMany({
+    where: { id: { in: ids } },
+    data: { lockedAt: now, lockedBy: workerId, attempts: { increment: 1 } },
+  });
+  return tx.adminNotificationOutbox.findMany({
+    where: { id: { in: ids }, lockedBy: workerId, deliveredAt: null },
+    select: { id: true, eventKey: true, eventType: true, payload: true, attempts: true },
+  });
+});
 
 export const dispatchAdminNotificationOutboxBatch = async ({ db = prisma, batchSize = DEFAULT_BATCH_SIZE, workerId = randomUUID() } = {}) => {
   const claimed = await claimBatch(db, workerId, boundedBatchSize(batchSize));
