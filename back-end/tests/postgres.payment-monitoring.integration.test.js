@@ -95,7 +95,7 @@ integrationTest("stale payment scan crosses batch boundaries without skipping re
     orderIds.push(...orders.map((order) => order.id));
     const staleAt = new Date(Date.now() - 45 * 60 * 1000);
     const payments = await prisma.payment.createMany({
-      data: orders.map((order, index) => ({
+      data: orders.map((order) => ({
         orderId: order.id,
         provider: "ZARINPAL",
         status: "CREATED",
