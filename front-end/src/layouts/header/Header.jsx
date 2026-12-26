@@ -7,7 +7,6 @@ const Header = () => {
         site-header-shell sticky top-0 z-50 isolate w-full overflow-visible
         border-b border-cyan-200/10
         bg-[linear-gradient(112deg,rgba(8,15,29,0.98)_0%,rgba(12,25,43,0.98)_48%,rgba(13,17,37,0.98)_100%)]
-        shadow-[0_14px_38px_rgba(0,0,0,0.28)]
         backdrop-blur-2xl
       "
     >
