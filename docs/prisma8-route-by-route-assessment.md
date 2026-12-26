@@ -114,3 +114,16 @@ Schema scan: No `@db.Citext` fields were found, so the documented automatic init
 ## Next implementation task
 
 Validate the disposable database signature and the expanded service-level parity tests. If they pass, package the Prisma 8 runtime/config/contract generation into the backend build and only then wire the read-only `GET /api/site-settings` route behind a default-off feature flag. Keep `PUT` on Prisma 7. No production or staging database operation is permitted in this experiment.
+
+## Contract-signature drift discovered and remediation
+
+The first strict `prisma db sign` against the disposable PostgreSQL 16 database failed after all 58 Prisma 7 migrations had applied successfully. It reported four mismatches: the `AboutPage.title` database default, and native enum contracts for `AdminAuditAction`, `PaymentStatus`, and `UserPermission`.
+
+Root causes identified from migration history:
+
+- `20261222110000_persoona_about_page_defaults` normalized existing AboutPage row values but did not change the PostgreSQL column default. A new additive migration `20261226220000_align_about_page_title_default` now changes only that column default to `درباره Persoona`.
+- PostgreSQL enum values were appended by successive migrations, while the Prisma schema grouped/reordered values. The `UserPermission`, `PaymentStatus`, and `AdminAuditAction` declarations have now been reordered to match the actual append order recorded by the migration history. This is a contract-order correction, not a database enum rewrite.
+
+The next CI run must prove, in order: all 59 migrations apply on a fresh disposable database; `prisma db sign` succeeds; `prisma db verify` succeeds; unit and integration suites pass; and the Prisma 8 service returns the same normalized response as Prisma 7. If any additional drift appears, stop and diagnose it rather than running `db update`.
+
+No existing database has been signed or changed by this experiment. No production or staging credentials are available to this workflow.
