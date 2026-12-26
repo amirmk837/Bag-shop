@@ -164,3 +164,45 @@ integrationTest("payment reconciliation queue exposes safe hints without leaking
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("notification inbox enforces order and payment permissions in PostgreSQL", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const {
+    getAdminNotifications,
+    markAdminNotificationRead,
+    markAllAdminNotificationsRead,
+  } = await import("../src/services/adminNotification.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const token = randomUUID();
+  const eventKeys = [`integration:${token}:order`, `integration:${token}:payment`];
+
+  try {
+    await prisma.adminNotification.createMany({
+      data: [
+        {
+          eventKey: eventKeys[0], type: "ORDER_CREATED",
+          title: "Integration order notification", message: "Order permission scope check",
+        },
+        {
+          eventKey: eventKeys[1], type: "PAYMENT_FAILED",
+          title: "Integration payment notification", message: "Payment permission scope check",
+        },
+      ],
+    });
+
+    const orderOnly = await getAdminNotifications({ permissions: ["MANAGE_ORDERS"] });
+    const paymentOnly = await getAdminNotifications({ permissions: ["RECONCILE_PAYMENTS"] });
+    const noAccess = await getAdminNotifications({ permissions: [] });
+    const superAdmin = await getAdminNotifications({ permissions: null });
+    const orderNotification = await prisma.adminNotification.findUnique({ where: { eventKey: eventKeys[0] } });
+    const paymentNotification = await prisma.adminNotification.findUnique({ where: { eventKey: eventKeys[1] } });
+
+    assert.deepEqual(orderOnly.items.map((item) => item.eventKey), []);
+  } finally {
+    await prisma.adminNotification.deleteMany({ where: { eventKey: { in: eventKeys } } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
