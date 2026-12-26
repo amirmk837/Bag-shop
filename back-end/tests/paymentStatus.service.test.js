@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCustomerPaymentStatusService } from "../src/services/paymentStatus.service.js";
+process.env.NODE_ENV ||= "test";
+process.env.JWT_SECRET ||= "payment-status-unit-test-secret-at-least-32-chars";
+process.env.DATABASE_URL ||= "postgresql://unit_test:unit_test@127.0.0.1:5432/persoona_test";
+process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+
+const { createCustomerPaymentStatusService } = await import("../src/services/paymentStatus.service.js");
 
 const makeService = (findFirst) => {
   const calls = [];
