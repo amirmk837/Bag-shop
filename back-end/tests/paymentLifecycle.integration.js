@@ -235,6 +235,11 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     const approvalSubmissionId = await createSubmission(approval.paymentId, "approval fixture");
     const approved = await reviewBankTransfer(approvalSubmissionId, "APPROVE", "", adminId);
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "BANK_TRANSFER_REVIEWED:" + approvalSubmissionId });
+    const approvalNotifications = await prisma.adminNotification.findMany({
+      where: { recipientAdminId: adminId, eventKey: "BANK_TRANSFER_REVIEWED:" + approvalSubmissionId, type: "PAYMENT_SUCCESS" },
+      select: { id: true },
+    });
+    assert.equal(approvalNotifications.length, 1, "Approving a bank-transfer receipt must notify admins exactly once.");
     assert.equal(approved.paymentStatus, "PAID");
     const [approvedSubmission, approvedPayment, approvedOrder, approvalAuditCount] = await Promise.all([
       prisma.bankTransferSubmission.findUnique({ where: { id: approvalSubmissionId }, select: { status: true, reviewedById: true, reviewedAt: true } }),
@@ -265,6 +270,11 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     const rejectionSubmissionId = await createSubmission(rejection.paymentId, "rejection fixture");
     const rejected = await reviewBankTransfer(rejectionSubmissionId, "REJECT", "رسید ناخوانا است", adminId);
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "BANK_TRANSFER_REVIEWED:" + rejectionSubmissionId });
+    const rejectionNotifications = await prisma.adminNotification.findMany({
+      where: { recipientAdminId: adminId, eventKey: "BANK_TRANSFER_REVIEWED:" + rejectionSubmissionId, type: "PAYMENT_FAILED" },
+      select: { id: true },
+    });
+    assert.equal(rejectionNotifications.length, 1, "Rejecting a bank-transfer receipt must notify admins exactly once.");
     assert.equal(rejected.paymentStatus, "REJECTED");
     const [rejectedSubmission, rejectedPayment, rejectedOrder, rejectionAuditCount] = await Promise.all([
       prisma.bankTransferSubmission.findUnique({ where: { id: rejectionSubmissionId }, select: { status: true, rejectionReason: true, reviewedById: true } }),
