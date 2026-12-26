@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass, ci/validate-persoona-notifications-v4]
   pull_request:
     branches: [main, feature/store-redesign]
   workflow_dispatch:
