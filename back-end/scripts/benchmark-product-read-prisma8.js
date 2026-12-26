@@ -104,7 +104,7 @@ try {
       return {
         productCode: `${prefix}-${n}`,
         title: n % 10 === 0 ? `Needle-${suffix} Benchmark item ${n}` : `Benchmark item ${n} ${suffix}`,
-        brand: n % 2 ? "Persoona Bench Brand" : "Generic Bench Brand",
+        brand: n % 50 === 0 ? "Needle Brand" : (n % 2 ? "Persoona Bench Brand" : "Generic Bench Brand"),
         count: 10,
         price,
         discountedPrice: discount,
@@ -120,7 +120,7 @@ try {
     { name: "discounted_price_sort", filters: { categorySlug: parent.slug, discountedOnly: true, sortBy: "discountedPrice", sortOrder: "desc", page: 1, limit: 24 } },
     { name: "discount_percent_sort", filters: { categorySlug: parent.slug, discountedOnly: true, sortBy: "discountPercent", sortOrder: "desc", page: 1, limit: 24 } },
     { name: "title_search", filters: { categorySlug: parent.slug, search: `Needle-${suffix}`, searchField: "title", page: 1, limit: 24 } },
-    { name: "brand_search", filters: { categorySlug: parent.slug, search: "Persoona Bench", searchField: "brand", page: 1, limit: 24 } },
+    { name: "brand_search", filters: { categorySlug: parent.slug, search: "Needle Brand", searchField: "brand", page: 1, limit: 24 } },
   ];
 
   for (const scenario of scenarios) {
@@ -147,8 +147,8 @@ try {
     });
   }
 
-  const searchTitle = `%${suffix}%`;
-  const searchBrand = "%Persoona Bench%";
+  const searchTitle = `%Needle-${suffix}%`;
+  const searchBrand = "%Needle Brand%";
   const queryPlans = await Promise.all([
     explain("category_page", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) ORDER BY p."id" ASC LIMIT 24`),
     explain("discounted_price_sort", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."discountedPrice" IS NOT NULL ORDER BY p."discountedPrice" DESC, p."id" ASC LIMIT 24`),
