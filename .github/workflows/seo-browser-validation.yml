@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/persoona-product-seo
+      - feature/persoona-seo-prerender
   workflow_dispatch:
 
 permissions:
@@ -64,3 +65,63 @@ jobs:
           PERSOONA_SEO_PRODUCT_CODE: ALX812BLY
           PERSOONA_SEO_CATEGORY_SLUG: sport
         run: node seo-tests/validate-live-seo.cjs
+
+      - name: Generate static HTML from the live sitemap (read-only API)
+        env:
+          PERSOONA_LIVE_API_BASE_URL: https://persoona.ir/api
+          PERSOONA_PRERENDER_MAX_PRODUCTS: "5000"
+          PERSOONA_PRERENDER_MAX_CATEGORIES: "500"
+        run: node seo-tests/prerender-sitemap.cjs
+
+      - name: Install Nginx for production-routing simulation
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes nginx
+
+      - name: Validate prerendered pages through Nginx try_files
+        env:
+          PERSOONA_NGINX_TEST_ORIGIN: http://127.0.0.1:8080
+        run: |
+          NGINX_SITE="/tmp/persoona-nginx-site-$GITHUB_RUN_ID"
+          mkdir -p "$RUNNER_TEMP/nginx/logs" "$NGINX_SITE"
+          cp -a dist/. "$NGINX_SITE/"
+          chmod -R a+rX "$NGINX_SITE"
+          cat > "$RUNNER_TEMP/nginx.conf" <<EOF
+          pid $RUNNER_TEMP/nginx/nginx.pid;
+          error_log $RUNNER_TEMP/nginx/error.log;
+          events {}
+          http {
+            include /etc/nginx/mime.types;
+            access_log off;
+            server {
+              listen 127.0.0.1:8080;
+              server_name localhost;
+              root $NGINX_SITE;
+              index index.html;
+              location / {
+                try_files \$uri \$uri/ /index.html;
+              }
+            }
+          }
+          EOF
+          sudo nginx -t -c "$RUNNER_TEMP/nginx.conf" -p "$RUNNER_TEMP/nginx"
+          sudo nginx -c "$RUNNER_TEMP/nginx.conf" -p "$RUNNER_TEMP/nginx"
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:8080/ > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          node seo-tests/validate-nginx-prerender.cjs || {
+            sudo cat "$RUNNER_TEMP/nginx/error.log"
+            exit 1
+          }
+
+      - name: Upload prerendered frontend for staging validation
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: persoona-seo-prerender-dist
+          path: front-end/dist/
+          if-no-files-found: error
+          retention-days: 7
