@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
 import { createAdminNotification } from "./adminNotification.service.js";
 import { getPaymentVerificationDecision, getRejectedCallbackDecision } from "./paymentCallback.rules.js";
+import { isPaymentVerificationSnapshotValid } from "./paymentVerification.rules.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -184,6 +185,13 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         orderId: currentPayment.orderId,
         referenceId: currentPayment.refId,
       };
+    }
+
+    if (!isPaymentVerificationSnapshotValid(payment, currentPayment)) {
+      throw fail(
+        409,
+        "اطلاعات حساس تراکنش پس از Verify تغییر کرده است؛ بررسی دستی لازم است.",
+      );
     }
 
     if (
