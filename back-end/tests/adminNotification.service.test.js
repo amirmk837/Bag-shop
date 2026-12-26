@@ -109,6 +109,12 @@ test("order managers are scoped to order notifications even without view permiss
   });
 });
 
+test("overlapping order permissions produce one order visibility predicate", () => {
+  assert.deepEqual(getNotificationVisibilityWhere(["VIEW_ORDERS", "MANAGE_ORDERS"]), {
+    OR: [{ type: { startsWith: "ORDER_" } }],
+  });
+});
+
 test("payment-only staff are scoped to payment notifications in the database predicate", () => {
   assert.deepEqual(getNotificationVisibilityWhere(["RECONCILE_PAYMENTS"]), {
     OR: [{ type: { startsWith: "PAYMENT_" } }],
