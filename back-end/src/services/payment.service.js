@@ -4,6 +4,7 @@ import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { createAdminNotification } from "./adminNotification.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toZarinpalAmountRial } from "./paymentAmount.rules.js";
+import { assertNoPendingCustomerPayment } from "./paymentConcurrency.guard.js";
 
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
@@ -117,46 +118,8 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
     try {
       return await prisma.$transaction(
         async (tx) => {
-          // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
-          const lockedUsers = await tx.$queryRaw`
-            SELECT "id"
-            FROM "User"
-            WHERE "id" = ${userId}
-            FOR UPDATE
-          `;
-
-          if (!lockedUsers || lockedUsers.length === 0) {
-            throw createPaymentError(404, "کاربر پیدا نشد.");
-          }
-
-          // بررسی تراکنش‌های قبلی در همان تراکنش
-          const pendingPayment = await tx.payment.findFirst({
-            where: {
-              provider: "ZARINPAL",
-              status: {
-                in: ["CREATED", "REQUESTING", "REQUESTED"],
-              },
-              order: {
-                userId,
-                status: "PENDING",
-              },
-            },
-            select: {
-              id: true,
-              orderId: true,
-              status: true,
-            },
-            orderBy: {
-              createdAt: "desc",
-            },
-          });
-
-          if (pendingPayment) {
-            throw createPaymentError(
-              409,
-              `سفارش شماره ${pendingPayment.orderId} هنوز تعیین تکلیف نشده است. ابتدا وضعیت پرداخت قبلی را بررسی کنید.`,
-            );
-          }
+          // Serialize payment creation per customer and block unresolved payments.
+          await assertNoPendingCustomerPayment(tx, userId);
 
           // ساخت سفارش و رزرو موجودی در همین تراکنش
           const order = await createCustomerOrderInTransaction(
