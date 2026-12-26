@@ -61,7 +61,7 @@ export const scanStalePayments = async ({ now = new Date(), scheduled = false } 
       }
     }
 
-    let offset = 0;
+    let lastPaymentId = 0;
     let scannedCount = 0;
     let staleCount = 0;
     let newlyNotifiedCount = 0;
@@ -69,7 +69,10 @@ export const scanStalePayments = async ({ now = new Date(), scheduled = false } 
 
     while (true) {
       const batch = await tx.payment.findMany({
-        where: stalePaymentWhere(currentTime),
+        where: {
+          ...stalePaymentWhere(currentTime),
+          id: { gt: lastPaymentId },
+        },
         select: {
           id: true,
           orderId: true,
@@ -77,14 +80,14 @@ export const scanStalePayments = async ({ now = new Date(), scheduled = false } 
           updatedAt: true,
           order: { select: { status: true } },
         },
-        orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+        // Keyset pagination avoids increasingly expensive OFFSET scans.
+        orderBy: { id: "asc" },
         take: BATCH_SIZE,
-        skip: offset,
       });
 
       if (batch.length === 0) break;
       scannedCount += batch.length;
-      offset += batch.length;
+      lastPaymentId = batch[batch.length - 1].id;
 
       for (const payment of batch) {
         const stale = classifyStalePayment(payment, currentTime);
@@ -133,8 +136,8 @@ export const scanStalePayments = async ({ now = new Date(), scheduled = false } 
       stateChanged: false,
     };
   }, {
-    // Keep offset pagination stable while concurrent callbacks change payment status.
-    // A repeatable-read snapshot prevents rows disappearing between batch queries.
+    // A repeatable-read snapshot keeps the keyset scan stable while callbacks
+    // concurrently change payment status.
     isolationLevel: "RepeatableRead",
     maxWait: 5000,
     timeout: 30000,
