@@ -122,6 +122,29 @@ export default function Checkout() {
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [transferSession, setTransferSession] = useState(null);
   const transferDetailsRef = useRef(null);
+  const checkoutIdempotencyRef = useRef({ signature: "", key: "" });
+
+  const getCheckoutIdempotencyKey = (provider, accountId = null) => {
+    const signature = JSON.stringify({
+      provider,
+      shippingMethodId: selectedShippingMethod?.id ?? null,
+      accountId,
+      cart: cartItems.map((item) => ({
+        id: item.id ?? null,
+        productId: item.productId ?? item.product?.id ?? item.productCode ?? null,
+        quantity: Number(item.quantity ?? 1),
+        color: item.color ?? "",
+      })),
+      address,
+    });
+    if (checkoutIdempotencyRef.current.signature !== signature) {
+      checkoutIdempotencyRef.current = {
+        signature,
+        key: window.crypto?.randomUUID?.() || `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      };
+    }
+    return checkoutIdempotencyRef.current.key;
+  };
   const [copiedCardNumber, setCopiedCardNumber] = useState(false);
   const [transferNow, setTransferNow] = useState(0);
   const [receiptFile, setReceiptFile] = useState(null);
@@ -412,7 +435,11 @@ export default function Checkout() {
       }
       setPlacingOrder(true);
       try {
-        const result = await startBankTransfer({ shippingMethodId: selectedShippingMethod.id, accountId: selectedBankAccountId });
+        const result = await startBankTransfer({
+          shippingMethodId: selectedShippingMethod.id,
+          accountId: selectedBankAccountId,
+          idempotencyKey: getCheckoutIdempotencyKey("BANK_TRANSFER", selectedBankAccountId),
+        });
         setTransferSession(result);
         setSuccess("سفارش ایجاد شد. مبلغ را به حساب مقصد واریز و تصویر رسید را ثبت کنید.");
       } catch (err) {
@@ -450,6 +477,7 @@ export default function Checkout() {
     try {
       const result = await startPayment({
         shippingMethodId: selectedShippingMethod.id,
+        idempotencyKey: getCheckoutIdempotencyKey("ZARINPAL"),
       });
 
       const payload = result?.data ?? result;
