@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 
 const PRODUCT_CODE = "ALX812BLY";
-const PRODUCT_TITLE = "کوله پشتی لپ تاپ الکسا 16 اینچ";
+const PRODUCT_TITLE = "کوله پشتی لپ تاپ الکسا 16 اینچ </script><script>window.__persoonaSeoXss = true</script>";
 const PRODUCT_DESCRIPTION = "محصول آزمایشی برای اعتبارسنجی اطلاعات ساختاریافته سئو.";
 const PRODUCT_IMAGE = "https://persoona.ir/uploads/seo-test.webp";
 
@@ -118,6 +118,16 @@ async function main() {
       "https://schema.org/InStock",
     );
     assert.deepEqual(productSeo.jsonLd.image, [PRODUCT_IMAGE]);
+
+    const serializedProductHtml = await page.content();
+    assert.ok(
+      serializedProductHtml.includes("\\u003c/script\\u003e"),
+      "JSON-LD must escape script-closing sequences before HTML serialization",
+    );
+    assert.ok(
+      !serializedProductHtml.includes("</script><script>window.__persoonaSeoXss"),
+      "Untrusted product text must not create an executable script boundary",
+    );
 
     console.log("PASS product metadata and Product JSON-LD");
 
