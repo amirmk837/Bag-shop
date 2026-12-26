@@ -295,6 +295,25 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       errorType: error?.name || "Error",
     });
 
+    // The gateway outcome or authority persistence is ambiguous. Persist an
+    // idempotent admin alert without changing payment/order/stock state.
+    try {
+      await prisma.$transaction((tx) => createAdminNotification(tx, {
+        eventKey: `payment:${payment.id}:reconciliation-required`,
+        type: "PAYMENT_RECONCILIATION_REQUIRED",
+        title: "پرداخت نیازمند بررسی دستی است",
+        message: `نتیجه ارسال درخواست پرداخت سفارش ${order.id} قطعی نیست؛ پیش از تلاش مجدد وضعیت درگاه بررسی شود.`,
+        orderId: order.id,
+        paymentId: payment.id,
+        metadata: { phase: "GATEWAY_REQUEST_OR_AUTHORITY_PERSISTENCE" },
+      }));
+    } catch (notificationError) {
+      console.error("PAYMENT_RECONCILIATION_NOTIFICATION_FAILED", {
+        paymentId: payment.id,
+        errorType: notificationError?.name || "Error",
+      });
+    }
+
     throw createPaymentError(
       503,
       "نتیجه شروع پرداخت مشخص نیست. سفارش و موجودی حفظ شده‌اند؛ پیش از تلاش مجدد وضعیت تراکنش را بررسی کنید.",
