@@ -29,7 +29,7 @@ const prefix = `P8BENCH-${suffix}`;
 const iterations = Math.min(50, Math.max(5, Number(process.env.BENCH_ITERATIONS) || 15));
 const warmups = 3;
 const batchSize = 500;
-const totalFixtures = Math.min(120000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
+const totalFixtures = Math.min(200000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
 const categoryIds = [];
 const cleanupCategoryIds = [];
 const timings = [];
@@ -255,7 +255,7 @@ try {
   const loadScenarios = scenarios.filter(({ name }) =>
     ["category_page", "discounted_price_sort", "title_search"].includes(name)
   );
-  for (const concurrency of [1, 4, 8, 16]) {
+  for (const concurrency of [1, 4, 8, 16, 32]) {
     for (const [scenarioIndex, scenario] of loadScenarios.entries()) {
       const engines = [
         ["prisma7", () => legacy.getProducts(scenario.filters)],
@@ -295,7 +295,7 @@ try {
     ["prisma8", (filters) => pilot.getProductsWithPrisma8(filters)],
     ["category_relation", (filters) => categoryRelation.getProductsWithCategoryRelation(filters)],
   ];
-  for (const concurrency of [4, 8]) {
+  for (const concurrency of [4, 8, 16]) {
     for (const scenario of mixedScenarios) {
       const offset = (concurrency + mixedScenarios.indexOf(scenario)) % mixedEngines.length;
       const orderedEngines = mixedEngines.slice(offset).concat(mixedEngines.slice(0, offset));
