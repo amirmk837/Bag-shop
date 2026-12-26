@@ -47,5 +47,6 @@ test("ignores terminal, unknown, and malformed payment records", () => {
   assert.equal(classifyStalePayment({ id: 1, orderId: 2, status: "PAID", updatedAt: now }, now), null);
   assert.equal(classifyStalePayment({ id: 1, orderId: 2, status: "FAILED", updatedAt: now }, now), null);
   assert.equal(classifyStalePayment({ id: 0, orderId: 2, status: "REQUESTED", updatedAt: now }, now), null);
+  assert.equal(classifyStalePayment({ id: 1, orderId: 0, status: "REQUESTED", updatedAt: now }, now), null);
   assert.equal(classifyStalePayment({ id: 1, orderId: 2, status: "REQUESTED", updatedAt: "invalid" }, now), null);
 });
