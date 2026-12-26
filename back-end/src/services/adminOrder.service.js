@@ -427,7 +427,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
                     orderId: order.id,
                     status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
                   },
-                  select: { id: true },
+                  select: { id: true, status: true },
                 })
               : null;
             const blockReason = getOrderCancellationBlockReason({
