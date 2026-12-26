@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createAdminNotification } from "../src/services/adminNotification.service.js";
+
+const createTransaction = () => {
+  const calls = [];
+  return {
+    calls,
+    adminNotification: {
+      async createMany(args) {
+        calls.push(args);
+        return { count: 1 };
+      },
+    },
+  };
+};
+
+const validNotification = {
+  eventKey: "payment:42:paid",
+  type: "PAYMENT_PAID",
+  title: "پرداخت با موفقیت تأیید شد",
+  message: "پرداخت سفارش 42 تأیید شد.",
+  orderId: 42,
+  paymentId: 84,
+  metadata: { referenceId: "123456" },
+};
+
+test("creates an idempotent notification using skipDuplicates", async () => {
+  const tx = createTransaction();
+
+  const result = await createAdminNotification(tx, validNotification);
+
+  assert.deepEqual(result, { count: 1 });
+  assert.equal(tx.calls.length, 1);
+  assert.deepEqual(tx.calls[0], {
+    data: [{
+      eventKey: "payment:42:paid",
+      type: "PAYMENT_PAID",
+      title: "پرداخت با موفقیت تأیید شد",
+      message: "پرداخت سفارش 42 تأیید شد.",
+      orderId: 42,
+      paymentId: 84,
+      metadata: { referenceId: "123456" },
+    }],
+    skipDuplicates: true,
+  });
+});
+
+test("normalizes event keys and optional relation ids", async () => {
+  const tx = createTransaction();
+
+  await createAdminNotification(tx, {
+    ...validNotification,
+    eventKey: "  order:42:created  ",
+    orderId: null,
+    paymentId: undefined,
+    metadata: undefined,
+  });
+
+  assert.deepEqual(tx.calls[0].data[0], {
+    eventKey: "order:42:created",
+    type: "PAYMENT_PAID",
+    title: "پرداخت با موفقیت تأیید شد",
+    message: "پرداخت سفارش 42 تأیید شد.",
+    orderId: null,
+    paymentId: null,
+    metadata: null,
+  });
+});
+
+test("rejects malformed notification fields before database writes", async () => {
+  const invalidCases = [
+    { ...validNotification, eventKey: "" },
+    { ...validNotification, eventKey: "x".repeat(181) },
+    { ...validNotification, type: "payment-paid" },
+    { ...validNotification, title: " " },
+    { ...validNotification, title: "x".repeat(121) },
+    { ...validNotification, message: "x".repeat(501) },
+    { ...validNotification, orderId: 0 },
+    { ...validNotification, paymentId: "not-an-id" },
+  ];
+
+  for (const notification of invalidCases) {
+    const tx = createTransaction();
+    await assert.rejects(createAdminNotification(tx, notification));
+    assert.equal(tx.calls.length, 0);
+  }
+});
+
+test("rejects a missing notification without touching the database", async () => {
+  const tx = createTransaction();
+
+  await assert.rejects(createAdminNotification(tx, null));
+  assert.equal(tx.calls.length, 0);
+});
