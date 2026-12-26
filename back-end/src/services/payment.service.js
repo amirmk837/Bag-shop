@@ -253,9 +253,22 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
     merchantId,
   );
 
-  const requestStarted = await prisma.payment.updateMany({
-    where: { id: payment.id, status: "CREATED" },
-    data: { status: "REQUESTING" },
+  const requestStarted = await prisma.$transaction(async (tx) => {
+    const result = await tx.payment.updateMany({
+      where: { id: payment.id, status: "CREATED" },
+      data: { status: "REQUESTING" },
+    });
+    if (result.count === 1) {
+      await createAdminNotification(tx, {
+        eventKey: `payment:${payment.id}:requesting`,
+        type: "PAYMENT_REQUESTING",
+        title: "درخواست پرداخت در حال ارسال است",
+        message: `درخواست پرداخت سفارش ${order.id} به درگاه ارسال می‌شود.`,
+        orderId: order.id,
+        paymentId: payment.id,
+      });
+    }
+    return result;
   });
 
   if (requestStarted.count !== 1) {
@@ -285,16 +298,29 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
 
     const authority = result.authority.trim();
 
-    const updatedPayment = await prisma.payment.updateMany({
-      where: {
-        id: payment.id,
-        status: "REQUESTING",
-        authority: null,
-      },
-      data: {
-        authority,
-        status: "REQUESTED",
-      },
+    const updatedPayment = await prisma.$transaction(async (tx) => {
+      const result = await tx.payment.updateMany({
+        where: {
+          id: payment.id,
+          status: "REQUESTING",
+          authority: null,
+        },
+        data: {
+          authority,
+          status: "REQUESTED",
+        },
+      });
+      if (result.count === 1) {
+        await createAdminNotification(tx, {
+          eventKey: `payment:${payment.id}:requested`,
+          type: "PAYMENT_REQUESTED",
+          title: "درخواست پرداخت درگاه ثبت شد",
+          message: `شناسه پرداخت سفارش ${order.id} از درگاه دریافت شد.`,
+          orderId: order.id,
+          paymentId: payment.id,
+        });
+      }
+      return result;
     });
 
     if (updatedPayment.count !== 1) {
