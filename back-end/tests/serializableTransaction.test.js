@@ -90,3 +90,76 @@ test("does not retry a non-serialization failure", async () => {
   );
   assert.equal(calls, 1);
 });
+
+
+test("emits retry telemetry without exposing a final failed attempt as a retry", async () => {
+  let calls = 0;
+  const events = [];
+  const fakePrisma = {
+    async $transaction(callback, options) {
+      assert.equal(options.isolationLevel, "Serializable");
+      calls += 1;
+      if (calls <= 2) {
+        throw Object.assign(new Error("TransactionWriteConflict"), { name: "DriverAdapterError" });
+      }
+      return callback({ committed: true });
+    },
+  };
+
+  const result = await runSerializableTransaction(
+    fakePrisma,
+    async (tx) => tx.committed,
+    {
+      maxAttempts: 3,
+      baseDelayMs: 7,
+      onRetry: (event) => events.push({
+        attempt: event.attempt,
+        nextAttempt: event.nextAttempt,
+        maxAttempts: event.maxAttempts,
+        delayMs: event.delayMs,
+        retryable: isRetryableTransactionConflict(event.error),
+      }),
+    },
+  );
+
+  assert.equal(result, true);
+  assert.deepEqual(events, [
+    { attempt: 1, nextAttempt: 2, maxAttempts: 3, delayMs: 7, retryable: true },
+    { attempt: 2, nextAttempt: 3, maxAttempts: 3, delayMs: 14, retryable: true },
+  ]);
+  assert.equal(calls, 3);
+});
+
+test("diagnostic retry hook failures cannot break a successful retry", async () => {
+  let calls = 0;
+  const fakePrisma = {
+    async $transaction(callback) {
+      calls += 1;
+      if (calls === 1) {
+        throw Object.assign(new Error("TransactionWriteConflict"), { name: "DriverAdapterError" });
+      }
+      return callback({ ok: "committed" });
+    },
+  };
+
+  const result = await runSerializableTransaction(
+    fakePrisma,
+    async (tx) => tx.ok,
+    {
+      maxAttempts: 2,
+      baseDelayMs: 0,
+      onRetry: () => { throw new Error("metrics backend unavailable"); },
+    },
+  );
+
+  assert.equal(result, "committed");
+  assert.equal(calls, 2);
+});
+
+test("rejects an invalid retry telemetry callback", async () => {
+  const fakePrisma = { async $transaction() { return null; } };
+  await assert.rejects(
+    runSerializableTransaction(fakePrisma, async () => null, { onRetry: true }),
+    TypeError,
+  );
+});
