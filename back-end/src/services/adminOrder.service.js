@@ -542,7 +542,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
             await releaseOrderStockOnce(tx, order);
           }
 
-          await tx.adminAuditLog.create({
+          const statusAudit = await tx.adminAuditLog.create({
             data: {
               adminId: Number(adminId),
               action: "ORDER_STATUS_CHANGED",
@@ -551,10 +551,11 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
               orderId: id,
               details: { from: order.status, to: nextStatus },
             },
+            select: { id: true },
           });
 
           await createAdminNotification(tx, {
-            eventKey: `order:${id}:status:${nextStatus}:audit:${order.status}`,
+            eventKey: `order:${id}:status:audit:${statusAudit.id}`,
             type: "ORDER_STATUS_CHANGED",
             title: "وضعیت سفارش تغییر کرد",
             message: `وضعیت سفارش ${id} از ${order.status} به ${nextStatus} تغییر کرد.`,
