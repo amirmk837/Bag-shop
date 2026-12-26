@@ -38,7 +38,7 @@ export const isRetryableTransactionConflict = (error) => {
 export const runSerializableTransaction = async (
   prisma,
   operation,
-  { maxAttempts = 5, baseDelayMs = 25 } = {},
+  { maxAttempts = 5, baseDelayMs = 25, onRetry } = {},
 ) => {
   if (!prisma || typeof prisma.$transaction !== "function") {
     throw new TypeError("A Prisma client is required for serializable transactions.");
@@ -52,6 +52,9 @@ export const runSerializableTransaction = async (
   if (!Number.isFinite(baseDelayMs) || baseDelayMs < 0 || baseDelayMs > 1000) {
     throw new RangeError("baseDelayMs must be between 0 and 1000 milliseconds.");
   }
+  if (onRetry !== undefined && typeof onRetry !== "function") {
+    throw new TypeError("onRetry must be a function when provided.");
+  }
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -60,8 +63,16 @@ export const runSerializableTransaction = async (
       if (!isRetryableTransactionConflict(error) || attempt === maxAttempts) {
         throw error;
       }
-      if (baseDelayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, baseDelayMs * attempt));
+      const delayMs = baseDelayMs * attempt;
+      if (onRetry) {
+        try {
+          onRetry({ attempt, nextAttempt: attempt + 1, maxAttempts, delayMs, error });
+        } catch {
+          // Diagnostic hooks must never change transaction correctness.
+        }
+      }
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
     }
   }
