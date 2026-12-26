@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/persoona-product-seo
+      - feature/persoona-seo-prerender
   workflow_dispatch:
 
 permissions:
@@ -64,3 +65,10 @@ jobs:
           PERSOONA_SEO_PRODUCT_CODE: ALX812BLY
           PERSOONA_SEO_CATEGORY_SLUG: sport
         run: node seo-tests/validate-live-seo.cjs
+
+      - name: Generate static HTML from the live sitemap (read-only API)
+        env:
+          PERSOONA_LIVE_API_BASE_URL: https://persoona.ir/api
+          PERSOONA_PRERENDER_MAX_PRODUCTS: "5000"
+          PERSOONA_PRERENDER_MAX_CATEGORIES: "500"
+        run: node seo-tests/prerender-sitemap.cjs
