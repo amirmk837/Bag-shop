@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { Prisma } from "../src/generated/prisma/client.ts";
 
 if (process.env.RUN_PRISMA8_BENCHMARK !== "1") {
   console.error("Refusing to run: set RUN_PRISMA8_BENCHMARK=1 explicitly.");
@@ -59,6 +60,18 @@ const measure = async (fn) => {
     samples.push(performance.now() - start);
   }
   return summarize(samples);
+};
+
+const explain = async (name, query) => {
+  const rows = await prisma.$queryRaw(Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query}`);
+  const root = rows[0]?.["QUERY PLAN"]?.[0];
+  if (!root) throw new Error(`PostgreSQL returned no EXPLAIN plan for ${name}`);
+  return {
+    name,
+    planningTimeMs: root["Planning Time"],
+    executionTimeMs: root["Execution Time"],
+    plan: root.Plan,
+  };
 };
 
 try {
@@ -126,6 +139,22 @@ try {
     });
   }
 
+  const searchTitle = `%${suffix}%`;
+  const searchBrand = "%Persoona Bench%";
+  const queryPlans = await Promise.all([
+    explain("category_page", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) ORDER BY p."id" ASC LIMIT 24`),
+    explain("discounted_price_sort", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."discountedPrice" IS NOT NULL ORDER BY p."discountedPrice" DESC, p."id" ASC LIMIT 24`),
+    explain("discount_percent_sort", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."discountedPrice" IS NOT NULL ORDER BY (p."price" - p."discountedPrice")::numeric / p."price" DESC, p."id" ASC LIMIT 24`),
+    explain("title_search", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."title" ILIKE ${searchTitle} ORDER BY p."id" ASC LIMIT 24`),
+    explain("brand_search", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."brand" ILIKE ${searchBrand} ORDER BY p."id" ASC LIMIT 24`),
+  ]);
+  const indexes = await prisma.$queryRaw`
+    SELECT tablename, indexname, indexdef
+    FROM pg_indexes
+    WHERE schemaname = 'public' AND tablename IN ('Product', 'Category')
+    ORDER BY tablename, indexname
+  `;
+
   console.log(JSON.stringify({
     benchmark: "persoona-prisma7-vs-prisma8-product-read",
     database: "persoona_benchmark",
@@ -134,6 +163,8 @@ try {
     iterations,
     generatedAt: new Date().toISOString(),
     timings,
+    queryPlans,
+    indexes,
     note: "Run on the same host and database settings; compare repeated runs. This is a local benchmark, not a production performance claim.",
   }, null, 2));
 } finally {
