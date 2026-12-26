@@ -32,6 +32,7 @@ export const scanStalePayments = async ({ now = new Date() } = {}) => {
   return prisma.$transaction(async (tx) => {
     const stalePayments = await tx.payment.findMany({
       where: {
+        order: { status: "PENDING" },
         OR: [
           { status: "CREATED", updatedAt: { lte: getCutoff(currentTime, STALE_PAYMENT_THRESHOLDS_MS.CREATED) } },
           { status: "REQUESTING", updatedAt: { lte: getCutoff(currentTime, STALE_PAYMENT_THRESHOLDS_MS.REQUESTING) } },
@@ -44,6 +45,14 @@ export const scanStalePayments = async ({ now = new Date() } = {}) => {
         status: true,
         updatedAt: true,
         order: { select: { status: true } },
+      },
+      where: {
+        order: { status: "PENDING" },
+        OR: [
+          { status: "CREATED", updatedAt: { lte: getCutoff(currentTime, STALE_PAYMENT_THRESHOLDS_MS.CREATED) } },
+          { status: "REQUESTING", updatedAt: { lte: getCutoff(currentTime, STALE_PAYMENT_THRESHOLDS_MS.REQUESTING) } },
+          { status: "REQUESTED", updatedAt: { lte: getCutoff(currentTime, STALE_PAYMENT_THRESHOLDS_MS.REQUESTED) } },
+        ],
       },
       orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
       take: 200,
