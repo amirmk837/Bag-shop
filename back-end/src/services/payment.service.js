@@ -4,7 +4,7 @@ import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification, notifyAdminsSafely } from "./adminNotification.service.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -173,16 +173,23 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
 
     const authority = result.authority.trim();
 
-    const updatedPayment = await prisma.payment.updateMany({
-      where: {
-        id: payment.id,
-        status: "REQUESTING",
-        authority: null,
-      },
-      data: {
-        authority,
-        status: "REQUESTED",
-      },
+    const updatedPayment = await prisma.$transaction(async (tx) => {
+      const updated = await tx.payment.updateMany({
+        where: { id: payment.id, status: "REQUESTING", authority: null },
+        data: { authority, status: "REQUESTED" },
+      });
+      if (updated.count === 1) {
+        await enqueueAdminNotification(tx, {
+          eventKey: "PAYMENT_REQUESTED:" + payment.id,
+          type: "PAYMENT",
+          title: "درخواست پرداخت به درگاه ارسال شد",
+          message: "برای سفارش شماره " + order.id + " درخواست پرداخت به زرین‌پال ارسال شد.",
+          href: "/admin/payment-reconciliation",
+          orderId: order.id,
+          paymentId: payment.id,
+        });
+      }
+      return updated;
     });
 
     if (updatedPayment.count !== 1) {
