@@ -5,7 +5,11 @@ export const STALE_PAYMENT_THRESHOLDS_MS = Object.freeze({
 });
 
 export const classifyStalePayment = (payment, now = Date.now()) => {
-  if (!payment || !Number.isSafeInteger(Number(payment.id)) || Number(payment.id) < 1) return null;
+  if (
+    !payment ||
+    !Number.isSafeInteger(Number(payment.id)) || Number(payment.id) < 1 ||
+    !Number.isSafeInteger(Number(payment.orderId)) || Number(payment.orderId) < 1
+  ) return null;
   const thresholdMs = STALE_PAYMENT_THRESHOLDS_MS[payment.status];
   if (!thresholdMs) return null;
 
