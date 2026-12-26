@@ -94,6 +94,7 @@ const AdminNotificationCenter = () => {
         <div>
           <h1 className="text-xl font-black">مرکز اعلان‌ها</h1>
           <p className="mt-1 text-sm text-zinc-400">رویدادهای سفارش و پرداخت فروشگاه</p>
+          <p className="mt-1 text-xs text-emerald-300/80">پایش خودکار پرداخت‌های معلق هر ۵ دقیقه اجرا می‌شود؛ بررسی دستی نیز در دسترس است.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200">
