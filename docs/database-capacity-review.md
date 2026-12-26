@@ -176,3 +176,10 @@ The matrix uses a dedicated shipping method and uniquely named fixtures in the l
 ## Benchmark artifact format
 
 Each of the three 200k benchmark repetitions is now written directly by Node to a standalone JSON artifact. The workflow parses each artifact immediately and prints a compact integrity summary (fixture count, scenario count, concurrency profile count, and mixed-load profile count). This avoids treating npm/tee console output as JSON and makes subsequent machine comparison reliable.
+
+
+## Extended checkout and benchmark evidence matrix
+
+The disposable PostgreSQL checkout contention matrix now covers cart sizes of 5, 10, and 25 lines against 4, 8, 16, and 32 simultaneous customers (12 scenarios). Each SKU has inventory for exactly half the concurrent customers. Assertions cover complete-or-no-order behavior, product and color stock invariants, and preservation of every failed cart line. Timing is diagnostic only and is not a production SLO.
+
+The Prisma 7/8 benchmark workflow aggregates three independent 200,000-fixture runs into `prisma8-product-benchmark-aggregate.json`. The report includes repeated baseline/indexed latency distributions, category-relation candidate latency, query-plan execution measurements, concurrency and mixed read/write latency/throughput, experimental index footprint, write amplification, and exact WAL counters. Aggregation validates expected scenario/profile counts and request totals before producing the report. Experimental indexes and fixtures remain confined to the disposable CI benchmark database.
