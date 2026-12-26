@@ -40,6 +40,8 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/persoona_test?schema=public
       NODE_ENV: test
+      JWT_SECRET: test-only-jwt-secret-for-ci-must-be-at-least-32-chars
+      FRONTEND_ORIGINS: https://persoona.test
     steps:
       - name: Checkout
         uses: actions/checkout@v4
