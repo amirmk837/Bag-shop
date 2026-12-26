@@ -62,8 +62,8 @@ const ProductInfoes = () => {
       ? [product.url]
       : [];
 
-  const originalPriceForSeo = Number(product.price);
-  const discountedPriceForSeo = Number(product.discountedPrice);
+  const originalPriceForSeo = Number(product?.price);
+  const discountedPriceForSeo = Number(product?.discountedPrice);
   const finalPriceForSeo =
     Number.isSafeInteger(discountedPriceForSeo) &&
     discountedPriceForSeo > 0 &&
