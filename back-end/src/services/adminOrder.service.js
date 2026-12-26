@@ -459,7 +459,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
 
           // سفارش دارای پرداخت موفق تا زمان پیاده‌سازی بازپرداخت نباید لغو شود؛
           // آزادسازی موجودی بدون بازپرداخت می‌تواند باعث زیان مالی و فروش مجدد کالا شود.
-          if (nextStatus === "CANCELLED" && !forceOverride) {
+          if (nextStatus === "CANCELLED") {
             const successfulPayment = await tx.payment.findFirst({
               where: {
                 orderId: order.id,
@@ -478,7 +478,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
 
           // تراکنش در حال انجام را نمی‌توان با لغو سفارش بی‌اثر کرد؛
           // ممکن است پرداخت در درگاه انجام شده باشد و callback هنوز نرسیده باشد.
-          if (order.status === "PENDING" && nextStatus === "CANCELLED" && !forceOverride) {
+          if (order.status === "PENDING" && nextStatus === "CANCELLED") {
             const inFlightPayments = await tx.payment.findMany({
               where: {
                 orderId: order.id,
@@ -806,6 +806,22 @@ export const softDeleteAdminOrder = async (orderId, adminId, reason) => {
     });
     if (!order) throw createOrderError(404, "سفارش پیدا نشد.");
     if (order.deletedAt) throw createOrderError(409, "سفارش قبلاً به تاریخچه حذف منتقل شده است.");
+
+    // Keep orders with successful or unresolved payments intact until gateway state is known.
+    const unresolvedPayment = await tx.payment.findFirst({
+      where: {
+        orderId: order.id,
+        status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW", "PAID"] },
+      },
+      select: { id: true, status: true },
+    });
+    if (unresolvedPayment) {
+      throw createOrderError(
+        409,
+        "این سفارش دارای پرداخت موفق یا تعیین‌تکلیف‌نشده است؛ تا بررسی نهایی پرداخت، حذف سفارش و آزادسازی موجودی مجاز نیست.",
+      );
+    }
+
     if (order.status === "PENDING" && !order.stockReleasedAt) {
       await releaseOrderStockOnce(tx, order);
       if (order.userId) {
