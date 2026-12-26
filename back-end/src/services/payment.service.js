@@ -4,6 +4,7 @@ import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -182,6 +183,16 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
 
       throw new Error("ذخیره شناسه درگاه انجام نشد؛ بررسی دستی لازم است.");
     }
+
+    await createAdminNotification(prisma, {
+      eventKey: "PAYMENT_REQUESTED:" + payment.id,
+      type: "PAYMENT",
+      title: "درخواست پرداخت به درگاه ارسال شد",
+      message: "برای سفارش شماره " + order.id + " درخواست پرداخت به زرین‌پال ارسال شد.",
+      href: "/admin/orders/" + order.id,
+      orderId: order.id,
+      paymentId: payment.id,
+    });
 
     return {
       orderId: order.id,
