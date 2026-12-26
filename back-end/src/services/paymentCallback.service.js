@@ -4,7 +4,7 @@ import { decryptPaymentSecret } from "../utils/paymentSettings.crypto.js";
 import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification, enqueueAdminNotificationSafely } from "./adminNotification.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -30,7 +30,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       select: { id: true, orderId: true },
     });
     if (pendingPayment) {
-      await notifyAdminsSafely({
+      await enqueueAdminNotificationSafely({
         eventKey: "PAYMENT_CALLBACK_NOT_OK:" + pendingPayment.id,
         type: "PAYMENT_ATTENTION",
         title: "بازگشت ناموفق از درگاه پرداخت",
@@ -71,7 +71,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   }
 
   if (payment.status === "PAID") {
-    await notifyAdminsSafely({
+    await enqueueAdminNotificationSafely({
       eventKey: "PAYMENT_PAID:" + payment.id,
       type: "PAYMENT_SUCCESS",
       title: "پرداخت با موفقیت تأیید شد",
@@ -126,7 +126,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       errorType: error?.name || "Error",
     });
 
-    await notifyAdminsSafely({
+    await enqueueAdminNotificationSafely({
       eventKey: "PAYMENT_VERIFY_UNCERTAIN:" + payment.id,
       type: "PAYMENT_ATTENTION",
       title: "تأیید پرداخت نیازمند پیگیری است",
@@ -149,7 +149,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       hasReferenceId: Boolean(referenceId),
     });
 
-    await notifyAdminsSafely({
+    await enqueueAdminNotificationSafely({
       eventKey: "PAYMENT_VERIFY_NOT_CONFIRMED:" + payment.id,
       type: "PAYMENT_ATTENTION",
       title: "پرداخت هنوز تأیید نشده است",
@@ -241,6 +241,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
           verifiedAt: new Date(),
         },
       });
+
+      await enqueueAdminNotification(tx, {
+        eventKey: "PAYMENT_PAID:" + currentPayment.id,
+        type: "PAYMENT_SUCCESS",
+        title: "پرداخت با موفقیت تأیید شد",
+        message: "پرداخت سفارش شماره " + currentPayment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
+        href: "/admin/payment-reconciliation",
+        orderId: currentPayment.orderId,
+        paymentId: currentPayment.id,
+      });
   
       if (auditAdminId !== null) {
         await tx.adminAuditLog.create({
@@ -262,7 +272,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       };
       });
 
-    await notifyAdminsSafely({
+    await enqueueAdminNotificationSafely({
       eventKey: "PAYMENT_PAID:" + payment.id,
       type: "PAYMENT_SUCCESS",
       title: "پرداخت با موفقیت تأیید شد",

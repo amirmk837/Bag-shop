@@ -1,0 +1,93 @@
+name: Admin notification outbox checks
+
+on:
+  pull_request:
+    branches:
+      - feature/persoona-completion-pass
+    paths:
+      - "back-end/**"
+      - ".github/workflows/admin-notification-outbox.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-notification-outbox-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend-outbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: persoona_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d persoona_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: back-end
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/persoona_test?schema=public
+      NODE_ENV: test
+      JWT_SECRET: test-only-jwt-secret-for-ci-must-be-at-least-32-chars
+      FRONTEND_ORIGINS: https://persoona.test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: back-end/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Generate Prisma client
+        run: npx prisma generate
+      - name: Apply all additive migrations to disposable PostgreSQL
+        run: npx prisma migrate deploy
+      - name: Run backend unit tests
+        run: npm test
+      - name: Run PostgreSQL integration and concurrency tests
+        env:
+          RUN_DB_INTEGRATION_TESTS: "1"
+        run: npm run test:integration
+      - name: Verify working tree remains clean
+        run: git -C .. diff --exit-code
+
+  frontend-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: front-end
+    env:
+      VITE_API_URL: /api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint frontend
+        run: npm run lint
+      - name: Build production frontend
+        run: npm run build

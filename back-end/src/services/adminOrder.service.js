@@ -2,7 +2,7 @@ import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -532,6 +532,16 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
                   details: { reason: "NO_RECEIPT_AFTER_15_MINUTES" },
                 },
               });
+
+              await enqueueAdminNotification(tx, {
+                eventKey: "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + payment.id,
+                type: "PAYMENT_FAILED",
+                title: "درخواست کارت‌به‌کارت منقضی شد",
+                message: "به‌دلیل ارسال‌نشدن رسید در مهلت مقرر، پرداخت سفارش شماره " + order.id + " منقضی شد.",
+                href: "/admin/bank-transfers",
+                orderId: order.id,
+                paymentId: payment.id,
+              });
             }
 
             if (blockingPayments.length) {
@@ -635,6 +645,15 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             },
           });
 
+          await enqueueAdminNotification(tx, {
+            eventKey: "ORDER_STATUS_CHANGED:" + audit.id,
+            type: "ORDER",
+            title: "وضعیت سفارش تغییر کرد",
+            message: "وضعیت سفارش شماره " + id + " از " + order.status + " به " + nextStatus + " تغییر کرد.",
+            href: "/admin/orders",
+            orderId: id,
+          });
+
           return {
             order: await tx.order.findUnique({
               where: { id },
@@ -645,14 +664,6 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
           };
   }, { maxAttempts: 5 });
 
-  await notifyAdminsSafely({
-    eventKey: "ORDER_STATUS_CHANGED:" + result.auditId,
-    type: "ORDER",
-    title: "وضعیت سفارش تغییر کرد",
-    message: "وضعیت سفارش شماره " + result.order.id + " از " + result.previousStatus + " به " + nextStatus + " تغییر کرد.",
-    href: "/admin/orders",
-    orderId: result.order.id,
-  });
   return result.order;
 };
 
@@ -732,20 +743,21 @@ export const updateAdminOrderShipping = async (
       },
     });
 
+    await enqueueAdminNotification(tx, {
+      eventKey: "ORDER_SHIPPING_UPDATED:" + audit.id,
+      type: "ORDER",
+      title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
+      message: "روش ارسال و کد رهگیری سفارش شماره " + id + " ثبت یا اصلاح شد.",
+      href: "/admin/orders",
+      orderId: id,
+    });
+
     return {
       order: await tx.order.findUnique({ where: { id }, include: orderInclude }),
       auditId: audit.id,
     };
   }, { maxAttempts: 5 });
 
-  await notifyAdminsSafely({
-    eventKey: "ORDER_SHIPPING_UPDATED:" + result.auditId,
-    type: "ORDER",
-    title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
-    message: "روش ارسال و کد رهگیری سفارش شماره " + result.order.id + " ثبت یا اصلاح شد.",
-    href: "/admin/orders",
-    orderId: result.order.id,
-  });
   return result.order;
 };
 
@@ -823,18 +835,19 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
       },
     });
 
+    await enqueueAdminNotification(tx, {
+      eventKey: "PAYMENT_EXPIRED_UNSENT:" + id,
+      type: "PAYMENT_FAILED",
+      title: "پرداخت ارسال‌نشده بسته شد",
+      message: "پرداخت ارسال‌نشده سفارش شماره " + payment.orderId + " پس از بررسی مدیریت بسته و موجودی آزاد شد.",
+      href: "/admin/payment-reconciliation",
+      orderId: payment.orderId,
+      paymentId: id,
+    });
+
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
   }, { maxAttempts: 5 });
 
-  await notifyAdminsSafely({
-    eventKey: "PAYMENT_EXPIRED_UNSENT:" + result.paymentId,
-    type: "PAYMENT_FAILED",
-    title: "پرداخت ارسال‌نشده بسته شد",
-    message: "پرداخت ارسال‌نشده سفارش شماره " + result.orderId + " پس از بررسی مدیریت بسته و موجودی آزاد شد.",
-    href: "/admin/payment-reconciliation",
-    orderId: result.orderId,
-    paymentId: result.paymentId,
-  });
   return result;
 };
 

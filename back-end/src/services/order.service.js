@@ -1,7 +1,7 @@
 import prisma from "../config/prisma.js";
 import { reserveStock } from "./stock.service.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS & HELPERS
@@ -216,6 +216,15 @@ export const createCustomerOrderInTransaction = async (
     where: { cartId: cart.id },
   });
 
+  await enqueueAdminNotification(tx, {
+    eventKey: "ORDER_CREATED:" + order.id,
+    type: "ORDER",
+    title: "سفارش جدید ثبت شد",
+    message: "سفارش شماره " + order.id + " با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
+    href: "/admin/orders",
+    orderId: order.id,
+  });
+
   return order;
 };
 
@@ -245,15 +254,6 @@ export const createCustomerOrder = async (
     ),
     { maxAttempts: 5 },
   );
-
-  await notifyAdminsSafely({
-    eventKey: "ORDER_CREATED:" + order.id,
-    type: "ORDER",
-    title: "سفارش جدید ثبت شد",
-    message: "سفارش شماره " + order.id + " با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
-    href: "/admin/orders",
-    orderId: order.id,
-  });
 
   return order;
 };
