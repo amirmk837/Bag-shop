@@ -123,10 +123,15 @@ test("emits retry telemetry without exposing a final failed attempt as a retry",
   );
 
   assert.equal(result, true);
-  assert.deepEqual(events, [
-    { attempt: 1, nextAttempt: 2, maxAttempts: 3, delayMs: 7, retryable: true },
-    { attempt: 2, nextAttempt: 3, maxAttempts: 3, delayMs: 14, retryable: true },
+  assert.deepEqual(events.map(({ delayMs, ...event }) => event), [
+    { attempt: 1, nextAttempt: 2, maxAttempts: 3, retryable: true },
+    { attempt: 2, nextAttempt: 3, maxAttempts: 3, retryable: true },
   ]);
+  for (const event of events) {
+    const minimumDelay = 7 * event.attempt;
+    const maximumDelayExclusive = minimumDelay + 7;
+    assert.ok(event.delayMs >= minimumDelay && event.delayMs < maximumDelayExclusive);
+  }
   assert.equal(calls, 3);
 });
 
