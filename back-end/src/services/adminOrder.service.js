@@ -372,7 +372,12 @@ const findOrderProduct = async (tx, item) => {
   if (!item.productCode) return null;
 
   return tx.product.findFirst({
-    where: { productCode: item.// =========================================
+    where: { productCode: item.productCode },
+    select: { id: true },
+  });
+};
+
+// =========================================
 // UPDATE ORDER STATUS
 // =========================================
 
