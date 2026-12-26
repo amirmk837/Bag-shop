@@ -4,6 +4,7 @@ import { decryptPaymentSecret } from "../utils/paymentSettings.crypto.js";
 import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { notifyAdminsSafely } from "./adminNotification.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -24,6 +25,21 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   // Status برگشتی فقط برای تشخیص مسیر callback است؛
   // وضعیت پرداخت صرفاً با Verify معتبر می‌شود.
   if (callbackStatus !== "OK") {
+    const pendingPayment = await prisma.payment.findUnique({
+      where: { authority: normalizedAuthority },
+      select: { id: true, orderId: true },
+    });
+    if (pendingPayment) {
+      await notifyAdminsSafely({
+        eventKey: "PAYMENT_CALLBACK_NOT_OK:" + pendingPayment.id,
+        type: "PAYMENT_ATTENTION",
+        title: "بازگشت ناموفق از درگاه پرداخت",
+        message: "درگاه برای سفارش شماره " + pendingPayment.orderId + " بازگشت موفق اعلام نکرد؛ وضعیت مالی هنوز باید بررسی شود.",
+        href: "/admin/payment-reconciliation",
+        orderId: pendingPayment.orderId,
+        paymentId: pendingPayment.id,
+      });
+    }
     throw fail(
       409,
       "درگاه پرداخت را موفق اعلام نکرده است؛ وضعیت سفارش و موجودی برای بررسی حفظ شده‌اند.",
@@ -55,6 +71,15 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   }
 
   if (payment.status === "PAID") {
+    await notifyAdminsSafely({
+      eventKey: "PAYMENT_PAID:" + payment.id,
+      type: "PAYMENT_SUCCESS",
+      title: "پرداخت با موفقیت تأیید شد",
+      message: "پرداخت سفارش شماره " + payment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
+      href: "/admin/payment-reconciliation",
+      orderId: payment.orderId,
+      paymentId: payment.id,
+    });
     return {
       status: "success",
       orderId: payment.orderId,
@@ -101,6 +126,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       errorType: error?.name || "Error",
     });
 
+    await notifyAdminsSafely({
+      eventKey: "PAYMENT_VERIFY_UNCERTAIN:" + payment.id,
+      type: "PAYMENT_ATTENTION",
+      title: "تأیید پرداخت نیازمند پیگیری است",
+      message: "پاسخ قطعی تأیید زرین‌پال برای سفارش شماره " + payment.orderId + " دریافت نشد؛ سفارش و موجودی حفظ شده‌اند.",
+      href: "/admin/payment-reconciliation",
+      orderId: payment.orderId,
+      paymentId: payment.id,
+    });
+
     throw fail(503, "نتیجه تأیید پرداخت مشخص نیست؛ سفارش لغو نشده است.");
   }
 
@@ -114,6 +149,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       hasReferenceId: Boolean(referenceId),
     });
 
+    await notifyAdminsSafely({
+      eventKey: "PAYMENT_VERIFY_NOT_CONFIRMED:" + payment.id,
+      type: "PAYMENT_ATTENTION",
+      title: "پرداخت هنوز تأیید نشده است",
+      message: "تأیید زرین‌پال برای سفارش شماره " + payment.orderId + " مرجع پرداخت معتبر برنگرداند؛ بررسی لازم است.",
+      href: "/admin/payment-reconciliation",
+      orderId: payment.orderId,
+      paymentId: payment.id,
+    });
+
     throw fail(
       409,
       "پرداخت تأیید قطعی نشده است؛ سفارش لغو نشده و بررسی وضعیت آن لازم است.",
@@ -121,7 +166,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   }
 
   try {
-    return await runSerializablePaymentTransaction(async (tx) => {
+    const callbackResult = await runSerializablePaymentTransaction(async (tx) => {
       const currentPayment = await tx.payment.findUnique({
         where: { id: payment.id },
         include: {
@@ -216,6 +261,17 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         referenceId,
       };
       });
+
+    await notifyAdminsSafely({
+      eventKey: "PAYMENT_PAID:" + payment.id,
+      type: "PAYMENT_SUCCESS",
+      title: "پرداخت با موفقیت تأیید شد",
+      message: "پرداخت سفارش شماره " + payment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
+      href: "/admin/payment-reconciliation",
+      orderId: payment.orderId,
+      paymentId: payment.id,
+    });
+    return callbackResult;
   } catch (error) {
     // A concurrent transaction can win the unique refId constraint after the
     // lookup above. Convert that race into a safe reconciliation conflict.

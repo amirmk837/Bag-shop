@@ -4,6 +4,7 @@ import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { notifyAdminsSafely } from "./adminNotification.service.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -129,6 +130,16 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
     environment,
   );
 
+  await notifyAdminsSafely({
+    eventKey: "ORDER_CREATED:" + order.id,
+    type: "ORDER",
+    title: "سفارش جدید ثبت شد",
+    message: "سفارش شماره " + order.id + " با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
+    href: "/admin/orders",
+    orderId: order.id,
+    paymentId: payment.id,
+  });
+
   const requestStarted = await prisma.payment.updateMany({
     where: { id: payment.id, status: "CREATED" },
     data: { status: "REQUESTING" },
@@ -183,6 +194,16 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       throw new Error("ذخیره شناسه درگاه انجام نشد؛ بررسی دستی لازم است.");
     }
 
+    await notifyAdminsSafely({
+      eventKey: "PAYMENT_REQUESTED:" + payment.id,
+      type: "PAYMENT",
+      title: "درخواست پرداخت به درگاه ارسال شد",
+      message: "برای سفارش شماره " + order.id + " درخواست پرداخت به زرین‌پال ارسال شد.",
+      href: "/admin/payment-reconciliation",
+      orderId: order.id,
+      paymentId: payment.id,
+    });
+
     return {
       orderId: order.id,
       paymentUrl: result.paymentUrl,
@@ -192,6 +213,16 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       orderId: order.id,
       paymentId: payment.id,
       errorType: error?.name || "Error",
+    });
+
+    await notifyAdminsSafely({
+      eventKey: "PAYMENT_REQUEST_UNCERTAIN:" + payment.id,
+      type: "PAYMENT_ATTENTION",
+      title: "وضعیت شروع پرداخت نامشخص است",
+      message: "درخواست پرداخت سفارش شماره " + order.id + " نیازمند بررسی وضعیت درگاه است؛ موجودی سفارش حفظ شده است.",
+      href: "/admin/payment-reconciliation",
+      orderId: order.id,
+      paymentId: payment.id,
     });
 
     throw createPaymentError(

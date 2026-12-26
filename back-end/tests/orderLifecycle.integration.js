@@ -12,9 +12,10 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
   assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname), "Refusing to run integration tests against a remote database.");
   assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
 
-  const [{ default: prisma }, { archiveAdminOrder, restoreAdminOrder }] = await Promise.all([
+  const [{ default: prisma }, { archiveAdminOrder, restoreAdminOrder }, { updateAdminOrderStatus, updateAdminOrderShipping }] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/services/orderLifecycle.service.js"),
+    import("../src/services/adminOrder.service.js"),
   ]);
 
   const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -105,6 +106,24 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
     );
     const finalProduct = await prisma.product.findUnique({ where: { id: productId }, select: { count: true } });
     assert.equal(finalProduct.count, 2, "Repeated restore attempts must not alter stock.");
+
+    await prisma.order.update({ where: { id: orderId }, data: { status: "PAID" } });
+    await updateAdminOrderStatus(orderId, "CONFIRMED", adminId);
+    const statusNotifications = await prisma.adminNotification.findMany({
+      where: { recipientAdminId: adminId, orderId, eventKey: { startsWith: "ORDER_STATUS_CHANGED:" } },
+      select: { id: true },
+    });
+    assert.equal(statusNotifications.length, 1, "An order status transition must notify admins once.");
+
+    await updateAdminOrderShipping(orderId, {
+      shippingMethod: "CI carrier",
+      trackingCode: "CI-TRACK-1234",
+    }, adminId);
+    const shippingNotifications = await prisma.adminNotification.findMany({
+      where: { recipientAdminId: adminId, orderId, eventKey: { startsWith: "ORDER_SHIPPING_UPDATED:" } },
+      select: { id: true },
+    });
+    assert.equal(shippingNotifications.length, 1, "An order shipping update must notify admins once.");
   } finally {
     if (orderId) await prisma.order.deleteMany({ where: { id: orderId } });
     if (productId) await prisma.product.deleteMany({ where: { id: productId } });

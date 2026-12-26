@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { notifyAdminsSafely } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -341,11 +342,19 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   return {
     items: payments.map((payment) => {
       const { authority, ...safePayment } = payment;
-      const isOldEnough =
-        Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
+      const ageMinutes = Math.max(0, Math.floor((Date.now() - payment.createdAt.getTime()) / 60000));
+      const isOldEnough = ageMinutes >= 15;
 
       return {
         ...safePayment,
+        ageMinutes,
+        requiresManualReview: payment.status === "REQUESTING" && ageMinutes >= 2,
+        canVerify: payment.status === "REQUESTED" && Boolean(authority),
+        safeNextStep: payment.status === "REQUESTING"
+          ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY_OR_STOCK_RELEASE"
+          : payment.status === "REQUESTED"
+            ? "VERIFY_WITH_GATEWAY"
+            : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
         reconciliationHint:
           payment.status === "CREATED"
             ? "NOT_SENT_TO_GATEWAY_YET"
@@ -436,7 +445,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
   const overrideReason = forceOverride ? normalizeRequiredReason(reasonValue) : null;
   if (forceOverride && !overrideReason) throw createOrderError(400, "برای تغییر اجباری وضعیت، علت معتبر الزامی است.");
 
-  return runSerializableTransaction(prisma, async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
           const order = await tx.order.findUnique({
             where: { id },
             include: orderInclude,
@@ -609,7 +618,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             await releaseOrderStockOnce(tx, order);
           }
 
-          await tx.adminAuditLog.create({
+          const audit = await tx.adminAuditLog.create({
             data: {
               adminId: Number(adminId),
               action: "ORDER_STATUS_CHANGED",
@@ -626,11 +635,25 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             },
           });
 
-          return tx.order.findUnique({
-            where: { id },
-            include: orderInclude,
-          });
+          return {
+            order: await tx.order.findUnique({
+              where: { id },
+              include: orderInclude,
+            }),
+            auditId: audit.id,
+            previousStatus: order.status,
+          };
   }, { maxAttempts: 5 });
+
+  await notifyAdminsSafely({
+    eventKey: "ORDER_STATUS_CHANGED:" + result.auditId,
+    type: "ORDER",
+    title: "وضعیت سفارش تغییر کرد",
+    message: "وضعیت سفارش شماره " + result.order.id + " از " + result.previousStatus + " به " + nextStatus + " تغییر کرد.",
+    href: "/admin/orders",
+    orderId: result.order.id,
+  });
+  return result.order;
 };
 
 // =========================================
@@ -671,7 +694,7 @@ export const updateAdminOrderShipping = async (
     throw createOrderError(401, "شناسه مدیر معتبر نیست.");
   }
 
-  return runSerializableTransaction(prisma, async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
     const order = await tx.order.findUnique({
       where: { id },
       select: { id: true, status: true, archivedAt: true, deletedAt: true, shippingMethod: true, trackingCode: true },
@@ -693,7 +716,7 @@ export const updateAdminOrderShipping = async (
       throw createOrderError(409, "وضعیت سفارش تغییر کرده است؛ صفحه را تازه‌سازی کنید.");
     }
 
-    await tx.adminAuditLog.create({
+    const audit = await tx.adminAuditLog.create({
       data: {
         adminId: normalizedAdminId,
         action: "ORDER_SHIPPING_UPDATED",
@@ -709,8 +732,21 @@ export const updateAdminOrderShipping = async (
       },
     });
 
-    return tx.order.findUnique({ where: { id }, include: orderInclude });
+    return {
+      order: await tx.order.findUnique({ where: { id }, include: orderInclude }),
+      auditId: audit.id,
+    };
   }, { maxAttempts: 5 });
+
+  await notifyAdminsSafely({
+    eventKey: "ORDER_SHIPPING_UPDATED:" + result.auditId,
+    type: "ORDER",
+    title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
+    message: "روش ارسال و کد رهگیری سفارش شماره " + result.order.id + " ثبت یا اصلاح شد.",
+    href: "/admin/orders",
+    orderId: result.order.id,
+  });
+  return result.order;
 };
 
 
@@ -719,7 +755,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
   const id = parsePositiveInt(paymentId);
   if (!id) throw createOrderError(400, "شناسه تراکنش معتبر نیست.");
 
-  return runSerializableTransaction(prisma, async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
     const payment = await tx.payment.findUnique({
       where: { id },
       include: {
@@ -789,6 +825,17 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
 
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
   }, { maxAttempts: 5 });
+
+  await notifyAdminsSafely({
+    eventKey: "PAYMENT_EXPIRED_UNSENT:" + result.paymentId,
+    type: "PAYMENT_FAILED",
+    title: "پرداخت ارسال‌نشده بسته شد",
+    message: "پرداخت ارسال‌نشده سفارش شماره " + result.orderId + " پس از بررسی مدیریت بسته و موجودی آزاد شد.",
+    href: "/admin/payment-reconciliation",
+    orderId: result.orderId,
+    paymentId: result.paymentId,
+  });
+  return result;
 };
 
 
