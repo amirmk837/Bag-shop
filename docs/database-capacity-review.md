@@ -74,7 +74,7 @@ The index experiment suggests the strongest candidate is the category-scoped dis
 ## Next experiments
 
 1. Repeat the 200k benchmark at least three times and compare median P50/P95, not a single CI run.
-2. Measure write amplification and index size for category-scoped discounted-price and discount-percent expression indexes; retain them only if read wins justify the write/storage cost.
+2. Capture per-index bytes and PostgreSQL usage counters for the five disposable experimental indexes. The benchmark now emits index size, scans, tuples read/fetched, and Product table/index footprint. This quantifies storage, but does not yet measure write amplification; that remains a separate gate before any migration.
 3. Investigate title/brand ILIKE plans separately. Compare selective and broad search terms, trigram selectivity, and category predicate interaction; do not adopt the current single-query relation candidate.
 4. Add explicit client-pool queue instrumentation if needed; pg_stat_activity wait events alone cannot measure requests waiting inside the Prisma client pool.
 5. Benchmark carts with 1, 5, 10 and 25 items under 1/4/8/16 concurrent writers; record Serializable retries, conflict rate, read/write P95, and correctness.
@@ -104,3 +104,8 @@ A dedicated PostgreSQL integration test, `back-end/tests/cartStockContention.int
 - add-to-cart does not mutate inventory, because inventory is reserved only at checkout.
 
 The test is guarded by `RUN_DB_INTEGRATION_TESTS=1`, requires `NODE_ENV=test`, and refuses any database other than loopback `persoona_test`. It is included automatically by the existing integration-test glob. CI validation is pending for the commit that introduced it.
+
+
+### Experimental index footprint telemetry
+
+The disposable benchmark now records each experimental Product index's byte size and PostgreSQL usage counters (`idx_scan`, `idx_tup_read`, and `idx_tup_fetch`), plus the Product heap and aggregate index footprint. These measurements are emitted in each repetition artifact after the indexes are built and analyzed. They are descriptive storage/usage evidence only: they do not measure write amplification, WAL volume, or production storage. A separate controlled write benchmark is still required before proposing any index migration.
