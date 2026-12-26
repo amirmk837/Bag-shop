@@ -4,7 +4,7 @@ import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { createAdminNotification } from "./adminNotification.service.js";
+import { createAdminNotification, notifyAdminsSafely } from "./adminNotification.service.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -56,7 +56,7 @@ const validateRialAmount = (storedTotalAmount) => {
 
 const createOrderAndPayment = async (userId, shippingMethodId, merchantId, environment) => {
   try {
-    return await runSerializableTransaction(prisma, async (tx) => {
+    const result = await runSerializableTransaction(prisma, async (tx) => {
           // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
           const lockedUsers = await tx.$queryRaw`
             SELECT "id"
@@ -104,6 +104,18 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
             payment,
           };
     }, { maxAttempts: 5, baseDelayMs: 40 });
+
+    await notifyAdminsSafely({
+      eventKey: "ORDER_CREATED:" + result.order.id,
+      type: "ORDER",
+      title: "سفارش جدید ثبت شد",
+      message: "سفارش شماره " + result.order.id + " با مبلغ " + Number(result.order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
+      href: "/admin/orders/" + result.order.id,
+      orderId: result.order.id,
+      paymentId: result.payment.id,
+    });
+
+    return result;
   } catch (error) {
     if (isRetryableTransactionConflict(error)) {
       throw createPaymentError(409, "شروع پرداخت به‌دلیل تداخل هم‌زمان تکمیل نشد؛ وضعیت سفارش را بررسی و دوباره تلاش کنید.");
