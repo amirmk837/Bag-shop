@@ -138,8 +138,11 @@ try {
   }, null, 2));
 } finally {
   await prisma.product.deleteMany({ where: { productCode: { startsWith: prefix } } });
-  if (categoryIds.length) {
-    await prisma.category.deleteMany({ where: { id: { in: categoryIds } } });
+  if (categoryIds[1]) {
+    await prisma.category.deleteMany({ where: { id: categoryIds[1] } });
+  }
+  if (categoryIds[0]) {
+    await prisma.category.deleteMany({ where: { id: categoryIds[0] } });
   }
   await Promise.all([db.close(), prisma.$disconnect()]);
 }
