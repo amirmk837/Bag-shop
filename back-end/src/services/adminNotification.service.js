@@ -1,0 +1,49 @@
+import prisma from "../config/prisma.js";
+
+const normalizeLimit = (value) => {
+  const number = Number(value);
+  return Number.isInteger(number) ? Math.min(Math.max(number, 1), 50) : 20;
+};
+
+const normalizeId = (value) => {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+};
+
+export const getAdminNotifications = async (limitValue) => {
+  const take = normalizeLimit(limitValue);
+  const [items, unreadCount] = await prisma.$transaction([
+    prisma.adminNotification.findMany({
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take,
+      select: {
+        id: true, type: true, title: true, message: true, href: true,
+        orderId: true, paymentId: true, readAt: true, createdAt: true,
+      },
+    }),
+    prisma.adminNotification.count({ where: { readAt: null } }),
+  ]);
+  return { items, unreadCount };
+};
+
+export const markAdminNotificationRead = async (notificationId) => {
+  const id = normalizeId(notificationId);
+  if (!id) {
+    const error = new Error("شناسه اعلان معتبر نیست.");
+    error.status = 400;
+    throw error;
+  }
+  const result = await prisma.adminNotification.updateMany({
+    where: { id, readAt: null },
+    data: { readAt: new Date() },
+  });
+  return { updated: result.count === 1 };
+};
+
+export const markAllAdminNotificationsRead = async () => {
+  const result = await prisma.adminNotification.updateMany({
+    where: { readAt: null },
+    data: { readAt: new Date() },
+  });
+  return { updatedCount: result.count };
+};
