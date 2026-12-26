@@ -12,12 +12,18 @@ const safeDatabase = process.env.NODE_ENV === "test" &&
 
 test("outbox transaction rollback and concurrent dispatch are safe", { skip: !safeDatabase, timeout: 30000 }, async (t) => {
   const eventKey = "OUTBOX_INTEGRATION:" + (await import("node:crypto")).randomUUID();
+  const username = "outbox-test-" + (await import("node:crypto")).randomUUID();
+  let admin;
   const payload = {
     eventKey, type: "ORDER", title: "Outbox integration test",
     message: "Transactional event delivery test", href: "/admin/orders",
   };
 
   try {
+    admin = await prisma.user.create({
+      data: { username, passwordHash: "integration-test-only", role: "ADMIN" },
+      select: { id: true },
+    });
     await assert.rejects(() => prisma.$transaction(async (tx) => {
       await enqueueAdminNotification(tx, payload);
       throw new Error("force transaction rollback");
@@ -39,7 +45,8 @@ test("outbox transaction rollback and concurrent dispatch are safe", { skip: !sa
 
     // Simulate a crash after fan-out but before the outbox delivered marker:
     // replaying the same event must not create duplicate recipient rows.
-    const notificationCountBefore = await prisma.adminNotification.count({ where: { eventKey } });
+    const notificationCountBefore = await prisma.adminNotification.count({ where: { eventKey, recipientAdminId: admin.id } });
+    assert.equal(notificationCountBefore, 1);
     await prisma.adminNotificationOutbox.update({
       where: { eventKey },
       data: { deliveredAt: null, lockedAt: new Date(Date.now() - 6 * 60 * 1000), lockedBy: "crashed-worker" },
@@ -47,11 +54,12 @@ test("outbox transaction rollback and concurrent dispatch are safe", { skip: !sa
     const replay = await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-recovery-worker" });
     assert.equal(replay.claimed, 1);
     assert.equal(replay.delivered, 1);
-    const notificationCountAfter = await prisma.adminNotification.count({ where: { eventKey } });
+    const notificationCountAfter = await prisma.adminNotification.count({ where: { eventKey, recipientAdminId: admin.id } });
     assert.equal(notificationCountAfter, notificationCountBefore);
   } finally {
     await prisma.adminNotification.deleteMany({ where: { eventKey } });
     await prisma.adminNotificationOutbox.deleteMany({ where: { eventKey } });
+    if (admin?.id) await prisma.user.deleteMany({ where: { id: admin.id } });
     await prisma.$disconnect();
   }
 });
