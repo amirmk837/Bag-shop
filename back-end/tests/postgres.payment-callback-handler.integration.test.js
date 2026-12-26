@@ -319,7 +319,7 @@ integrationTest("unverified gateway response and gateway timeout never mutate pa
       ]);
       assert.equal(payment.status, "REQUESTED");
       assert.equal(order.status, "PENDING");
-      assert.equal(notificationCount, 0);
+      assert.equal(notificationCount, 1, "gateway timeout must create a reconciliation alert");
     });
   } finally {
     for (const fixture of fixtures) await cleanup(prisma, fixture);
