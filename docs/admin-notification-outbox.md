@@ -11,6 +11,7 @@ Admin order and payment notifications must not depend on the HTTP request proces
 - **Dispatch:** the backend worker polls every 2 seconds and claims at most 25 events per batch by default. Batch size is bounded to 1–100.
 - **Concurrency:** PostgreSQL `FOR UPDATE SKIP LOCKED` prevents two workers from claiming the same unlocked row. A five-minute lease allows abandoned claims to be recovered after a process crash.
 - **Fan-out:** each event is inserted for active `ADMIN` and `ADMIN_STAFF` users. The unique (`eventKey`, `recipientAdminId`) constraint makes replay idempotent.
+- **Permission scope:** `ADMIN` can see all events. Staff with `VIEW_ORDERS` see `ORDER`; `RECONCILE_PAYMENTS` sees payment event types; `MANAGE_SUPPORT` sees only `SUPPORT`. Listing, unread counts, single-read, and mark-all operations use the same scope so one staff group cannot read or clear another domain's notifications.
 - **Retry:** failures release the lease and schedule exponential retry (1 second, 2 seconds, 4 seconds, etc.), capped at one hour. Failed rows remain in the outbox; there is no silent poison-message deletion.
 - **Diagnostics:** batch counts are logged without customer payloads. Persisted errors contain only a bounded error name/code, not arbitrary provider or database messages.
 
