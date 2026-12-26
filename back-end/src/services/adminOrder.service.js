@@ -434,7 +434,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
               orderStatus: order.status,
               nextStatus,
               hasSuccessfulPayment: Boolean(successfulPayment),
-              hasInFlightPayment: Boolean(inFlightPayment),
+              inFlightPaymentStatus: inFlightPayment?.status ?? null,
             });
 
             if (blockReason === "PAID_PAYMENT") {
