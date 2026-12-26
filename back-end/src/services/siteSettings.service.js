@@ -31,10 +31,7 @@ const DEFAULTS = {
   showFooterCaption: true,
 };
 
-export const getSiteSettings = async () => {
-  const settings = await prisma.siteSettings.findUnique({
-    where: { id: SETTINGS_ID },
-  });
+export const normalizeSiteSettings = (settings) => {
   if (!settings) return DEFAULTS;
   return {
     ...DEFAULTS,
@@ -42,6 +39,13 @@ export const getSiteSettings = async () => {
     legalContent: settings.legalContent ?? DEFAULTS.legalContent,
     storeBenefits: Array.isArray(settings.storeBenefits) ? settings.storeBenefits : DEFAULTS.storeBenefits,
   };
+};
+
+export const getSiteSettings = async () => {
+  const settings = await prisma.siteSettings.findUnique({
+    where: { id: SETTINGS_ID },
+  });
+  return normalizeSiteSettings(settings);
 };
 
 export const updateSiteSettings = async (data) =>

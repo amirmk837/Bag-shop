@@ -1,0 +1,156 @@
+name: Prisma 8 route-by-route spike
+
+on:
+  pull_request:
+    branches:
+      - feature/persoona-completion-pass
+    paths:
+      - "back-end/**"
+      - ".github/workflows/prisma8-route-by-route-spike.yml"
+      - "docs/prisma8-route-by-route-assessment.md"
+      - "docs/database-capacity-review.md"
+
+concurrency:
+  group: prisma8-spike-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dual-version-compatibility:
+    name: Prisma 7 runtime compatibility and Prisma 8 contract scaffold
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: persoona_test
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d persoona_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/persoona_test
+      JWT_SECRET: ci-only-secret-never-used-outside-tests
+      FRONTEND_ORIGINS: http://localhost:5173
+      ZARINPAL_SANDBOX: "false"
+      PAYMENT_CALLBACK_URL: https://example.invalid/payment/callback
+      RUN_DB_INTEGRATION_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          repository: ${{ github.event.pull_request.head.repo.full_name }}
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: back-end/package-lock.json
+
+      - name: Install current Prisma 7 application
+        working-directory: back-end
+        run: npm ci
+
+      - name: Verify persisted Prisma 7 and Prisma 8 runtime after clean install
+        working-directory: back-end
+        shell: bash
+        run: |
+          PRISMA7_VERSION="$(npx prisma7 --version)"
+          printf '%s\\n' "$PRISMA7_VERSION"
+          grep -Eq 'prisma7[[:space:]]*:[[:space:]]*7[.]' <<< "$PRISMA7_VERSION"
+          PRISMA8_VERSION="$(npx prisma --version)"
+          printf '%s\\n' "$PRISMA8_VERSION"
+          grep -Eq '^8[.]' <<< "$PRISMA8_VERSION"
+          npx prisma7 generate
+          npx prisma contract emit
+          git diff --exit-code -- src/prisma/contract.json src/prisma/contract.d.ts src/prisma/db.ts
+          test -s prisma7.config.ts
+          test -s prisma.config.ts
+          test -s src/prisma/contract.json
+          test -s src/prisma/contract.d.ts
+
+      - name: Apply existing migrations only to disposable CI database
+        working-directory: back-end
+        run: |
+          npx prisma7 migrate deploy
+          npx prisma7 migrate status
+
+      - name: Sign and verify only the disposable Prisma 8 CI database
+        working-directory: back-end
+        run: |
+          npx prisma db sign
+          npx prisma db verify
+
+      - name: Provision isolated benchmark database and apply migrations
+        working-directory: back-end
+        shell: bash
+        run: |
+          PGPASSWORD=ci createdb -h localhost -U ci persoona_benchmark
+          DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate deploy
+          DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate status
+          DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma db sign
+          DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma db verify
+
+      # 200k fixtures; selective predicates; interleaved comparisons, concurrent read load through 32 readers, and mixed read/write contention through 16 readers.
+      - name: Benchmark Prisma 7 versus Prisma 8 product reads
+        working-directory: back-end
+        shell: bash
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/persoona_benchmark
+          RUN_PRISMA8_BENCHMARK: "1"
+          BENCH_FIXTURES: "200000"
+          BENCH_ITERATIONS: "20"
+        run: |
+          set -o pipefail
+          for repetition in 1 2 3; do
+            echo "Starting isolated 200k benchmark repetition ${repetition}/3"
+            node scripts/benchmark-product-read-prisma8.js > "prisma8-product-benchmark-run-${repetition}.json"
+            REPETITION="$repetition" node -e 'const fs=require("node:fs"); const repetition=Number(process.env.REPETITION); const p="prisma8-product-benchmark-run-"+repetition+".json"; const data=JSON.parse(fs.readFileSync(p,"utf8")); console.log(JSON.stringify({repetition,fixtures:data.fixtures,scenarios:data.timings?.length,concurrencyProfiles:data.concurrencyResults?.length,mixedProfiles:data.mixedReadWriteResults?.length},null,2));'
+          done
+
+      - name: Aggregate and validate three independent benchmark repetitions
+        working-directory: back-end
+        env:
+          BENCH_REPETITIONS: "3"
+        run: node scripts/aggregate-prisma8-benchmark.js
+
+      - name: Run existing backend unit tests
+        working-directory: back-end
+        run: npm test
+
+      - name: Run PostgreSQL integration and concurrency tests
+        working-directory: back-end
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run test:integration 2>&1 | tee integration-test.log
+
+      - name: Check legacy runtime and generated config syntax
+        working-directory: back-end
+        shell: bash
+        run: |
+          node --check server.js
+          while IFS= read -r -d '' file; do node --check "$file"; done < <(find src tests scripts -type f -name '*.js' -print0)
+
+      - name: Upload dual-client proof for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prisma8-dual-client-spike
+          path: |
+            back-end/package.json
+            back-end/package-lock.json
+            back-end/prisma.config.ts
+            back-end/prisma7.config.ts
+            back-end/src/prisma/
+            back-end/src/generated/prisma/
+            back-end/integration-test.log
+            back-end/prisma8-product-benchmark-run-*.json
+            back-end/prisma8-product-benchmark-aggregate.json
+          if-no-files-found: warn
+          retention-days: 7
