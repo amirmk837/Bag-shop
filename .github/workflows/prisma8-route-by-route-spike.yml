@@ -130,10 +130,19 @@ jobs:
             echo "Prisma 8 runtime scaffold is already persisted."
           else
             git commit -m "experiment: persist Prisma 8 dual-client runtime scaffold"
-            # The branch may advance while CI is running. Rebase the generated
-            # scaffold commit onto the latest remote head; never force-push.
+            # Prisma's initializer can leave unrelated tracked/untracked
+            # workspace changes behind. Preserve them while rebasing the
+            # committed scaffold onto the latest branch head.
+            STASHED=0
+            if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
+              git stash push --include-untracked -m "prisma8-spike-generated-workspace"
+              STASHED=1
+            fi
             git fetch --no-tags origin "${GITHUB_HEAD_REF}"
             git rebase "origin/${GITHUB_HEAD_REF}"
+            if [ "$STASHED" -eq 1 ]; then
+              git stash pop
+            fi
             git push origin "HEAD:${GITHUB_HEAD_REF}"
           fi
 
