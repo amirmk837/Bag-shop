@@ -21,7 +21,7 @@ export const getNotificationVisibilityWhere = (permissions) => {
     .map(([, prefix]) => prefix);
   const uniquePrefixes = [...new Set(prefixes)];
   if (uniquePrefixes.length === 0) return { id: -1 };
-  if (uniquePrefixes.length === 2) return {};
+  if (uniquePrefixes.length === new Set(Object.values(NOTIFICATION_PERMISSION_PREFIXES)).size) return {};
   return { OR: uniquePrefixes.map((prefix) => ({ type: { startsWith: prefix } })) };
 };
 
