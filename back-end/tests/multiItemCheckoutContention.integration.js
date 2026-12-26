@@ -25,31 +25,32 @@ test("PostgreSQL concurrent multi-item checkouts reserve every SKU atomically wi
   let shippingMethodId;
 
   try {
-    const products = await Promise.all([
-      prisma.product.create({
-        data: {
-          productCode: `CI-MULTI-CHECKOUT-A-${suffix}`,
-          title: "CI multi-item checkout product A",
-          brand: "Persoona CI",
-          count: availableUnitsPerSku,
-          price: 125000n,
-          images: [],
-        },
-        select: { id: true },
-      }),
-      prisma.product.create({
-        data: {
-          productCode: `CI-MULTI-CHECKOUT-B-${suffix}`,
-          title: "CI multi-item checkout product B",
-          brand: "Persoona CI",
-          count: availableUnitsPerSku,
-          price: 175000n,
-          images: [],
-        },
-        select: { id: true },
-      }),
-    ]);
-    productIds.push(...products.map(({ id }) => id));
+    const firstProduct = await prisma.product.create({
+      data: {
+        productCode: `CI-MULTI-CHECKOUT-A-${suffix}`,
+        title: "CI multi-item checkout product A",
+        brand: "Persoona CI",
+        count: availableUnitsPerSku,
+        price: 125000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productIds.push(firstProduct.id);
+
+    const secondProduct = await prisma.product.create({
+      data: {
+        productCode: `CI-MULTI-CHECKOUT-B-${suffix}`,
+        title: "CI multi-item checkout product B",
+        brand: "Persoona CI",
+        count: availableUnitsPerSku,
+        price: 175000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productIds.push(secondProduct.id);
+    const products = [firstProduct, secondProduct];
 
     const shippingMethod = await prisma.shippingMethod.create({
       data: { name: `CI multi-item shipping ${suffix}`, price: 25000, isActive: true },
