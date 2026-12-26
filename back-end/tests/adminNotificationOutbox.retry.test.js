@@ -19,19 +19,28 @@ test("outbox dispatch retries failed delivery with bounded metadata and releases
     },
     attempts: 1,
   };
+  let transactionCount = 0;
   const db = {
-    $transaction: async (callback) => callback({
-      $queryRaw: async () => [{ id: event.id }],
-      adminNotificationOutbox: {
-        updateMany: async (args) => {
-          updates.push(args);
-          return { count: 1 };
+    $transaction: async (callback) => {
+      transactionCount += 1;
+      if (transactionCount === 1) return callback({
+        $queryRaw: async () => [{ id: event.id }],
+        adminNotificationOutbox: {
+          updateMany: async (args) => {
+            updates.push(args);
+            return { count: 1 };
+          },
+          findMany: async () => [event],
         },
-        findMany: async () => [event],
-      },
-    }),
-    $executeRaw: async () => {
-      throw Object.assign(new Error("sensitive database detail must not persist"), { code: "TEST_FAILURE" });
+      });
+      return callback({
+        $queryRaw: async () => [{ id: 700 }],
+        adminNotification: {
+          createMany: async () => {
+            throw Object.assign(new Error("sensitive database detail must not persist"), { code: "TEST_FAILURE" });
+          },
+        },
+      });
     },
     adminNotificationOutbox: {
       updateMany: async (args) => {
