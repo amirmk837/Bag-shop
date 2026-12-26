@@ -315,7 +315,7 @@ integrationTest("uncertain gateway verification preserves requested payment for 
     ]);
     assert.equal(storedPayment.status, "REQUESTED");
     assert.equal(storedOrder.status, "PENDING");
-    assert.equal(notificationCount, 0);
+    assert.equal(notificationCount, 1, "unconfirmed gateway verification must notify admins");
   } finally {
     if (paymentId) {
       await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
