@@ -93,6 +93,7 @@ jobs:
           DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate deploy
           DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate status
 
+      # Includes selective title/brand predicates and bounded concurrent read-load profiles.
       - name: Benchmark Prisma 7 versus Prisma 8 product reads
         working-directory: back-end
         shell: bash
