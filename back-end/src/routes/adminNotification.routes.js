@@ -5,11 +5,18 @@ import {
   markAllAdminNotificationsReadController,
 } from "../controllers/adminNotification.controller.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
-import { requireAdminAccess, requirePermission } from "../middlewares/authorization.middleware.js";
+import { requireAdminAccess, requireAnyPermission } from "../middlewares/authorization.middleware.js";
 
 const router = express.Router();
-router.use(requireAuth, requireAdminAccess, requirePermission("VIEW_ORDERS"));
+
+// The shared inbox contains both order and payment lifecycle alerts.
+router.use(
+  requireAuth,
+  requireAdminAccess,
+  requireAnyPermission(["VIEW_ORDERS", "RECONCILE_PAYMENTS"]),
+);
 router.get("/", getAdminNotificationsController);
 router.post("/read-all", markAllAdminNotificationsReadController);
 router.patch("/:id/read", markAdminNotificationReadController);
+
 export default router;
