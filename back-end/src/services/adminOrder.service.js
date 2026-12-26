@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition } from "./orderLifecycle.rules.js";
 import { createAdminNotification } from "./adminNotification.service.js";
+import { getUnsentPaymentExpiryEligibility } from "./paymentReconciliation.rules.js";
 
 // =========================================
 // CONSTANTS
@@ -324,8 +325,12 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   return {
     items: payments.map((payment) => {
       const { authority, ...safePayment } = payment;
-      const isOldEnough =
-        Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
+      const expiryEligibility = getUnsentPaymentExpiryEligibility({
+        status: payment.status,
+        authority,
+        orderStatus: payment.order.status,
+        createdAt: payment.createdAt,
+      });
 
       return {
         ...safePayment,
@@ -337,7 +342,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
               : "AWAITING_CALLBACK_OR_VERIFICATION",
         hasAuthority: Boolean(authority),
         canExpireUnsent:
-          payment.status === "CREATED" && !authority && isOldEnough,
+          expiryEligibility.eligible,
       };
     }),
     pagination: {
@@ -679,22 +684,22 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
 
     if (!payment) throw createOrderError(404, "تراکنش پرداخت پیدا نشد.");
 
-    if (
-      payment.status !== "CREATED" ||
-      payment.authority ||
-      payment.order.status !== "PENDING"
-    ) {
+    const expiryEligibility = getUnsentPaymentExpiryEligibility({
+      status: payment.status,
+      authority: payment.authority,
+      orderStatus: payment.order.status,
+      createdAt: payment.createdAt,
+    });
+    if (!expiryEligibility.eligible) {
+      const messages = {
+        ORDER_NOT_PENDING: "فقط سفارش در انتظار پرداخت قابل بررسی است.",
+        TOO_YOUNG: "برای جلوگیری از تداخل با شروع پرداخت، باید حداقل ۱۵ دقیقه از ایجاد تراکنش گذشته باشد.",
+        INVALID_CREATED_AT: "زمان ایجاد تراکنش معتبر نیست.",
+        NOT_UNSENT: "فقط پرداخت CREATED بدون شناسه درگاه قابل بستن است.",
+      };
       throw createOrderError(
         409,
-        "فقط پرداخت CREATED بدون شناسه درگاه و سفارش PENDING قابل بستن است.",
-      );
-    }
-
-    const minimumAgeMs = 15 * 60 * 1000;
-    if (Date.now() - payment.createdAt.getTime() < minimumAgeMs) {
-      throw createOrderError(
-        409,
-        "برای جلوگیری از تداخل با شروع پرداخت، باید حداقل ۱۵ دقیقه از ایجاد تراکنش گذشته باشد.",
+        messages[expiryEligibility.reason] || "این تراکنش شرایط بستن امن را ندارد.",
       );
     }
 
