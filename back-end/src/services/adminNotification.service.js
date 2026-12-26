@@ -3,17 +3,23 @@ import prisma from "../config/prisma.js";
 export const createAdminNotification = async (tx, notification) => {
   const { eventKey, type, title, message, href = null, orderId = null, paymentId = null } = notification || {};
   if (!eventKey || !type || !title || !message) return;
-  const recipients = await tx.user.findMany({
-    where: { role: { in: ["ADMIN", "ADMIN_STAFF"] }, isActive: true, deletedAt: null },
-    select: { id: true },
-  });
-  if (!recipients.length) return;
-  await tx.adminNotification.createMany({
-    data: recipients.map(({ id }) => ({
-      eventKey, recipientAdminId: id, type, title, message, href, orderId, paymentId,
-    })),
-    skipDuplicates: true,
-  });
+
+  // Select recipients and insert notifications in one statement. This avoids
+  // a delete/deactivation race between reading admins and inserting rows.
+  await tx.$executeRaw`
+    INSERT INTO "AdminNotification" (
+      "eventKey", "recipientAdminId", "type", "title", "message",
+      "href", "orderId", "paymentId"
+    )
+    SELECT
+      ${eventKey}, "id", ${type}, ${title}, ${message},
+      ${href}, ${orderId}, ${paymentId}
+    FROM "User"
+    WHERE "role" IN ('ADMIN', 'ADMIN_STAFF')
+      AND "isActive" = TRUE
+      AND "deletedAt" IS NULL
+    ON CONFLICT ("eventKey", "recipientAdminId") DO NOTHING
+  `;
 };
 
 export const notifyAdminsSafely = async (notification) => {
