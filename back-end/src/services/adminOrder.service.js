@@ -445,7 +445,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
   const overrideReason = forceOverride ? normalizeRequiredReason(reasonValue) : null;
   if (forceOverride && !overrideReason) throw createOrderError(400, "برای تغییر اجباری وضعیت، علت معتبر الزامی است.");
 
-  return runSerializableTransaction(prisma, async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
           const order = await tx.order.findUnique({
             where: { id },
             include: orderInclude,
@@ -522,7 +522,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
               if (expired.count !== 1) {
                 throw createOrderError(409, "وضعیت پرداخت کارت‌به‌کارت هم‌زمان تغییر کرده است.");
               }
-              await tx.adminAuditLog.create({
+              const audit = await tx.adminAuditLog.create({
                 data: {
                   adminId: Number(adminId),
                   action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
@@ -635,11 +635,25 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             },
           });
 
-          return tx.order.findUnique({
-            where: { id },
-            include: orderInclude,
-          });
+          return {
+            order: await tx.order.findUnique({
+              where: { id },
+              include: orderInclude,
+            }),
+            auditId: audit.id,
+            previousStatus: order.status,
+          };
   }, { maxAttempts: 5 });
+
+  await notifyAdminsSafely({
+    eventKey: "ORDER_STATUS_CHANGED:" + result.auditId,
+    type: "ORDER",
+    title: "وضعیت سفارش تغییر کرد",
+    message: "وضعیت سفارش شماره " + result.order.id + " از " + result.previousStatus + " به " + nextStatus + " تغییر کرد.",
+    href: "/admin/orders",
+    orderId: result.order.id,
+  });
+  return result.order;
 };
 
 // =========================================
@@ -680,7 +694,7 @@ export const updateAdminOrderShipping = async (
     throw createOrderError(401, "شناسه مدیر معتبر نیست.");
   }
 
-  return runSerializableTransaction(prisma, async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
     const order = await tx.order.findUnique({
       where: { id },
       select: { id: true, status: true, archivedAt: true, deletedAt: true, shippingMethod: true, trackingCode: true },
@@ -702,7 +716,7 @@ export const updateAdminOrderShipping = async (
       throw createOrderError(409, "وضعیت سفارش تغییر کرده است؛ صفحه را تازه‌سازی کنید.");
     }
 
-    await tx.adminAuditLog.create({
+    const audit = await tx.adminAuditLog.create({
       data: {
         adminId: normalizedAdminId,
         action: "ORDER_SHIPPING_UPDATED",
@@ -718,8 +732,21 @@ export const updateAdminOrderShipping = async (
       },
     });
 
-    return tx.order.findUnique({ where: { id }, include: orderInclude });
+    return {
+      order: await tx.order.findUnique({ where: { id }, include: orderInclude }),
+      auditId: audit.id,
+    };
   }, { maxAttempts: 5 });
+
+  await notifyAdminsSafely({
+    eventKey: "ORDER_SHIPPING_UPDATED:" + result.auditId,
+    type: "ORDER",
+    title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
+    message: "روش ارسال و کد رهگیری سفارش شماره " + result.order.id + " ثبت یا اصلاح شد.",
+    href: "/admin/orders",
+    orderId: result.order.id,
+  });
+  return result.order;
 };
 
 
