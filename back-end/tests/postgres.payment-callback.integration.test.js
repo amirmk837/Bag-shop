@@ -363,7 +363,7 @@ integrationTest("admin cancellation cannot release inventory while a verified pa
         productCode: `IT-RACE-${randomUUID().slice(0, 8)}`,
         title: "callback cancellation race fixture",
         brand: "Persoona Test",
-        count: 2,
+        count: 1,
         price: 45000n,
         images: [],
       },
@@ -441,7 +441,7 @@ integrationTest("admin cancellation cannot release inventory while a verified pa
     assert.equal(storedOrder.stockReleasedAt, null);
     assert.equal(storedPayment.status, "PAID");
     assert.equal(storedPayment.refId, referenceId);
-    assert.equal(storedProduct.count, 2);
+    assert.equal(storedProduct.count, 1);
     assert.equal(notificationCount, 1);
   } finally {
     releaseVerification?.();
