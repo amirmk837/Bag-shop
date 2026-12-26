@@ -86,7 +86,7 @@ The service query definitions were inspected on `feature/persoona-completion-pas
 - The Prisma 8 runtime scaffold and lockfile must be committed reproducibly by CI.
 - The CI workflow must demonstrate a clean checkout, npm ci, Prisma 7 generation, Prisma 8 contract generation, existing migrations on disposable PostgreSQL, db sign/db verify, unit/integration tests, and successful scaffold persistence.
 - The single SiteSettings pilot is not sufficient evidence to migrate the other services yet.
-- The most recent completed CI run passed all schema, migration, contract, unit and integration checks; its final scaffold-push step failed because the experiment branch advanced concurrently. The generated scaffold was still uploaded as a workflow artifact. A later workflow revision now rebases the generated commit onto the latest remote branch before a normal, non-force push; that revision still needs its own green run.
+- The latest completed CI run passed all schema, migration, contract, unit and integration checks (11 integration tests, 0 failures). The scaffold commit was created, but the persistence step failed because the Prisma initializer left unstaged workspace changes; Git refused to rebase with a dirty worktree. The generated scaffold was uploaded as a workflow artifact. The workflow now stashes only remaining tracked/untracked workspace changes, rebases the committed scaffold onto the latest remote branch, restores the workspace, and performs a normal non-force push. This correction still needs a fresh green run.
 
 ## Explicitly excluded
 
