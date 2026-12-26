@@ -153,3 +153,8 @@ The probe emits per-size elapsed milliseconds as diagnostic telemetry. It intent
 The integration suite now includes `back-end/tests/checkoutCartContentionMatrix.integration.js`, which runs four simultaneous customers against shared stock for carts containing 5, 10, and 25 distinct product/color lines. Each SKU starts with stock for exactly two complete orders. For every cart size, the test expects exactly two complete orders and two rejected checkouts, verifies every product and color stock reaches zero without oversell, and confirms every rejected customer retains all original cart lines.
 
 The test reports elapsed time and order-line throughput as diagnostic CI telemetry, not production performance claims. Fixtures are isolated to loopback `persoona_test` under `NODE_ENV=test`; cleanup discovers any committed orders by test user IDs so partial failures are also cleaned.
+
+
+## Atomic rollback when a later cart line is unavailable
+
+A separate integration test, `back-end/tests/checkoutAtomicRollback.integration.js`, covers the failure mode where the first cart line can be reserved but a later line has no inventory. It asserts that the serializable checkout transaction restores the earlier product and color reservation, creates no order, and preserves every cart line. This complements the successful contention matrix: together they cover both competing reservations and mid-transaction business failure. The test is diagnostic and runs only against the loopback disposable `persoona_test` database.
