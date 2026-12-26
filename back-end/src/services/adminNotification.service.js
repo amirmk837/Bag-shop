@@ -1,5 +1,14 @@
 import prisma from "../config/prisma.js";
 
+export const createAdminNotification = async (tx, notification) => {
+  const { eventKey, type, title, message, href = null, orderId = null, paymentId = null } = notification || {};
+  if (!eventKey || !type || !title || !message) return;
+  await tx.adminNotification.createMany({
+    data: [{ eventKey, type, title, message, href, orderId, paymentId }],
+    skipDuplicates: true,
+  });
+};
+
 const normalizeLimit = (value) => {
   const number = Number(value);
   return Number.isInteger(number) ? Math.min(Math.max(number, 1), 50) : 20;
