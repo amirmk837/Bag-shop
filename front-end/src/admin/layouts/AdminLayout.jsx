@@ -14,6 +14,7 @@ const navItems = [
   { label: "بنرها", to: "/admin/banners" },
   { label: "سفارش‌ها", to: "/admin/orders" },
   { label: "مرکز اعلان‌ها", to: "/admin/notifications", badgeKey: "unreadNotifications" },
+  { label: "تعیین‌تکلیف پرداخت‌ها", to: "/admin/payment-reconciliation" },
   {
     label: "نظرات و پرسش‌ها",
     to: "/admin/product-comments",
@@ -44,6 +45,7 @@ const NAV_PERMISSION_BY_PATH = {
   "/admin/banners": "MANAGE_BANNERS",
   "/admin/orders": "VIEW_ORDERS",
   "/admin/notifications": "VIEW_ORDERS",
+  "/admin/payment-reconciliation": "RECONCILE_PAYMENTS",
   "/admin/product-comments": "MODERATE_COMMENTS",
   "/admin/support": "MANAGE_SUPPORT",
   "/admin/categories": "MANAGE_CATEGORIES",
