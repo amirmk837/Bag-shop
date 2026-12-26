@@ -8,6 +8,7 @@ const PREVIEW_ORIGIN = process.env.PERSOONA_PREVIEW_ORIGIN || "http://127.0.0.1:
 const DIST_DIR = path.resolve(process.env.PERSOONA_DIST_DIR || "dist");
 const MAX_PRODUCTS = Number(process.env.PERSOONA_PRERENDER_MAX_PRODUCTS || 5000);
 const MAX_CATEGORIES = Number(process.env.PERSOONA_PRERENDER_MAX_CATEGORIES || 500);
+const PRERENDER_CONCURRENCY = Math.max(1, Math.min(8, Number.parseInt(process.env.PERSOONA_PRERENDER_CONCURRENCY || "4", 10) || 4));
 
 function safeSegment(value) {
   return /^[\p{L}\p{M}\p{N}._~-]+$/u.test(value) && value !== "." && value !== "..";
@@ -45,9 +46,17 @@ async function main() {
     "Sitemap has " + categoryUrls.length + " categories; configured limit is " + MAX_CATEGORIES);
 
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  const targets = [...categoryUrls, ...productUrls].map((url) => ({
+    url,
+    destination: outputPathFor(url),
+  })).filter((target) => target.destination);
 
-  try {
+  let nextIndex = 0;
+  let generated = 0;
+
+  const worker = async () => {
+    const page = await browser.newPage();
+
     await page.route("**/api/**", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       const requestUrl = new URL(route.request().url());
@@ -56,6 +65,7 @@ async function main() {
       try {
         const response = await fetch(remoteUrl, {
           headers: { Accept: route.request().headers()["accept"] || "application/json" },
+          signal: AbortSignal.timeout(30000),
         });
         return route.fulfill({
           status: response.status,
@@ -68,74 +78,88 @@ async function main() {
       }
     });
 
-    let generated = 0;
-    for (const url of [...categoryUrls, ...productUrls]) {
-      const destination = outputPathFor(url);
-      if (!destination) continue;
+    try {
+      while (true) {
+        const index = nextIndex++;
+        if (index >= targets.length) break;
 
-      const response = await page.goto(PREVIEW_ORIGIN + url.pathname, {
-        waitUntil: "domcontentloaded",
-        timeout: 45000,
-      });
-      assert.ok(response && response.ok(), "Preview route failed: " + url.pathname);
+        const { url, destination } = targets[index];
+        const response = await page.goto(PREVIEW_ORIGIN + url.pathname, {
+          waitUntil: "domcontentloaded",
+          timeout: 45000,
+        });
+        assert.ok(response && response.ok(), "Preview route failed: " + url.pathname);
 
-      await page.waitForFunction(() => {
-        const node = document.querySelector(
-          'script[type="application/ld+json"][data-persoona-seo="true"]',
-        );
-        if (!node) return false;
-        try {
-          const data = JSON.parse(node.textContent || "null");
-          return data && ["Product", "CollectionPage"].includes(data["@type"]);
-        } catch {
-          return false;
+        await page.waitForFunction(() => {
+          const node = document.querySelector(
+            'script[type="application/ld+json"][data-persoona-seo="true"]',
+          );
+          if (!node) return false;
+          try {
+            const data = JSON.parse(node.textContent || "null");
+            return data && ["Product", "CollectionPage"].includes(data["@type"]);
+          } catch {
+            return false;
+          }
+        }, { timeout: 30000 });
+
+        const snapshot = await page.evaluate(() => {
+          const canonical = document.querySelector('link[rel="canonical"]')?.href;
+          const description = document.querySelector('meta[name="description"]')?.content;
+          const jsonLdNode = document.querySelector(
+            'script[type="application/ld+json"][data-persoona-seo="true"]',
+          );
+          const jsonLd = JSON.parse(jsonLdNode.textContent);
+          return { title: document.title, canonical, description, jsonLd };
+        });
+
+        assert.ok(snapshot.title && snapshot.title !== "Persoona | فروشگاه کیف و کوله‌پشتی",
+          "Dynamic title missing for " + url.pathname);
+        assert.equal(snapshot.canonical, url.href, "Canonical mismatch for " + url.pathname);
+        assert.ok(snapshot.description, "Meta description missing for " + url.pathname);
+        if (url.pathname.startsWith("/product/")) {
+          assert.equal(snapshot.jsonLd["@type"], "Product");
+          assert.ok(snapshot.jsonLd.sku, "Product SKU missing for " + url.pathname);
+        } else {
+          assert.equal(snapshot.jsonLd["@type"], "CollectionPage");
+          assert.ok(snapshot.jsonLd.breadcrumb, "Breadcrumb schema missing for " + url.pathname);
         }
-      }, { timeout: 30000 });
 
-      const snapshot = await page.evaluate(() => {
-        const canonical = document.querySelector('link[rel="canonical"]')?.href;
-        const description = document.querySelector('meta[name="description"]')?.content;
-        const jsonLdNode = document.querySelector(
-          'script[type="application/ld+json"][data-persoona-seo="true"]',
-        );
-        const jsonLd = JSON.parse(jsonLdNode.textContent);
-        return { title: document.title, canonical, description, jsonLd };
-      });
+        const html = await page.content();
+        assert.match(html, /data-persoona-seo="true"/, "SEO metadata not serialized for " + url.pathname);
+        await fs.mkdir(path.dirname(destination), { recursive: true });
+        const temporaryPath = destination + ".tmp";
+        await fs.writeFile(temporaryPath, html, "utf8");
+        await fs.rename(temporaryPath, destination);
 
-      assert.ok(snapshot.title && snapshot.title !== "Persoona | فروشگاه کیف و کوله‌پشتی",
-        "Dynamic title missing for " + url.pathname);
-      assert.equal(snapshot.canonical, url.href, "Canonical mismatch for " + url.pathname);
-      assert.ok(snapshot.description, "Meta description missing for " + url.pathname);
-      if (url.pathname.startsWith("/product/")) {
-        assert.equal(snapshot.jsonLd["@type"], "Product");
-        assert.ok(snapshot.jsonLd.sku, "Product SKU missing for " + url.pathname);
-      } else {
-        assert.equal(snapshot.jsonLd["@type"], "CollectionPage");
-        assert.ok(snapshot.jsonLd.breadcrumb, "Breadcrumb schema missing for " + url.pathname);
+        const servedResponse = await fetch(PREVIEW_ORIGIN + url.pathname + "/");
+        assert.ok(servedResponse.ok, "Static prerender file was not served for " + url.pathname);
+        const servedHtml = await servedResponse.text();
+        assert.match(servedHtml, /data-persoona-seo="true"/,
+          "Served HTML is missing SEO metadata for " + url.pathname);
+        assert.ok(servedHtml.includes(snapshot.canonical),
+          "Served HTML is missing canonical URL for " + url.pathname);
+
+        generated += 1;
+        console.log("PRERENDERED " + url.pathname + " -> " + path.relative(process.cwd(), destination));
       }
-
-      const html = await page.content();
-      assert.match(html, /data-persoona-seo="true"/, "SEO metadata not serialized for " + url.pathname);
-      await fs.mkdir(path.dirname(destination), { recursive: true });
-      const temporaryPath = destination + ".tmp";
-      await fs.writeFile(temporaryPath, html, "utf8");
-      await fs.rename(temporaryPath, destination);
-
-      const servedResponse = await fetch(PREVIEW_ORIGIN + url.pathname + "/");
-      assert.ok(servedResponse.ok, "Static prerender file was not served for " + url.pathname);
-      const servedHtml = await servedResponse.text();
-      assert.match(servedHtml, /data-persoona-seo="true"/,
-        "Served HTML is missing SEO metadata for " + url.pathname);
-      assert.ok(servedHtml.includes(snapshot.canonical),
-        "Served HTML is missing canonical URL for " + url.pathname);
-
-      generated += 1;
-      console.log("PRERENDERED " + url.pathname + " -> " + path.relative(process.cwd(), destination));
+    } finally {
+      await page.close();
     }
+  };
+
+  try {
+    const workers = Array.from(
+      { length: Math.min(PRERENDER_CONCURRENCY, targets.length) },
+      () => worker(),
+    );
+    const results = await Promise.allSettled(workers);
+    const failedWorker = results.find((result) => result.status === "rejected");
+    if (failedWorker) throw failedWorker.reason;
 
     assert.equal(generated, categoryUrls.length + productUrls.length,
       "Not all sitemap product/category URLs were prerendered");
-    console.log("PASS prerender: " + categoryUrls.length + " categories + " + productUrls.length + " products (" + generated + " HTML files)");
+    console.log("PASS prerender: " + categoryUrls.length + " categories + " + productUrls.length + " products (" + generated + " HTML files; concurrency " + Math.min(PRERENDER_CONCURRENCY, targets.length) + ")");
   } finally {
     await browser.close();
   }
