@@ -25,28 +25,27 @@ test("PostgreSQL concurrent add-to-cart never exceeds product stock or duplicate
   const productCode = `CI-CART-CONTENTION-${suffix}`;
 
   try {
-    const [user, product] = await Promise.all([
-      prisma.user.create({
-        data: {
-          username: `ci-cart-contention-${suffix}`,
-          passwordHash: "ci-only-not-a-real-password",
-          role: "USER",
-        },
-        select: { id: true },
-      }),
-      prisma.product.create({
-        data: {
-          productCode,
-          title: "CI concurrent cart product",
-          brand: "Persoona CI",
-          count: stock,
-          price: 99000n,
-          images: [],
-        },
-        select: { id: true },
-      }),
-    ]);
+    const user = await prisma.user.create({
+      data: {
+        username: `ci-cart-contention-${suffix}`,
+        passwordHash: "ci-only-not-a-real-password",
+        role: "USER",
+      },
+      select: { id: true },
+    });
     userId = user.id;
+
+    const product = await prisma.product.create({
+      data: {
+        productCode,
+        title: "CI concurrent cart product",
+        brand: "Persoona CI",
+        count: stock,
+        price: 99000n,
+        images: [],
+      },
+      select: { id: true },
+    });
     productId = product.id;
 
     const results = await Promise.allSettled(
