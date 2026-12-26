@@ -79,6 +79,38 @@ test("superadmin-only middleware rejects restricted admins", () => {
   assert.equal(staff.response.statusCode, 403);
 });
 
+test("payment reconciliation permission is independent from order viewing", () => {
+  const reconciler = run(requirePermission("RECONCILE_PAYMENTS"), {
+    role: "ADMIN_STAFF",
+    permissions: ["RECONCILE_PAYMENTS"],
+  });
+  const orderViewer = run(requirePermission("RECONCILE_PAYMENTS"), {
+    role: "ADMIN_STAFF",
+    permissions: ["VIEW_ORDERS"],
+  });
+  assert.equal(reconciler.nextCalled, true);
+  assert.equal(orderViewer.nextCalled, false);
+  assert.equal(orderViewer.response.statusCode, 403);
+});
+
+test("viewing orders does not grant payment reconciliation capability", () => {
+  const result = run(requirePermission("VIEW_ORDERS"), {
+    role: "ADMIN_STAFF",
+    permissions: ["RECONCILE_PAYMENTS"],
+  });
+  assert.equal(result.nextCalled, false);
+  assert.equal(result.response.statusCode, 403);
+});
+
+test("customer-supplied payment permissions never grant reconciliation access", () => {
+  const result = run(requirePermission("RECONCILE_PAYMENTS"), {
+    role: "USER",
+    permissions: ["RECONCILE_PAYMENTS"],
+  });
+  assert.equal(result.nextCalled, false);
+  assert.equal(result.response.statusCode, 403);
+});
+
 test("unknown permissions are rejected at middleware registration", () => {
   assert.throws(() => requirePermission("NOT_A_REAL_PERMISSION"), /Unknown admin permission/);
 });
