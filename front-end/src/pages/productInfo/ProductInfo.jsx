@@ -8,6 +8,14 @@ import BackPage from "../../components/BackPage";
 import ProductComments from "../../components/ProductComments";
 import SeoHead from "../../components/SeoHead";
 
+const toAbsoluteSeoImageUrl = (value) => {
+  try {
+    return value ? new URL(value, "https://persoona.ir").href : null;
+  } catch {
+    return null;
+  }
+};
+
 const ProductInfoes = () => {
   const { id } = useParams();
 
@@ -70,6 +78,8 @@ const ProductInfoes = () => {
     discountedPriceForSeo < originalPriceForSeo
       ? discountedPriceForSeo
       : originalPriceForSeo;
+  const seoImages = images.map(toAbsoluteSeoImageUrl).filter(Boolean);
+  const hasValidSeoPrice = Number.isSafeInteger(finalPriceForSeo) && finalPriceForSeo > 0;
 
   const nextImage = () => {
     if (images.length <= 1) return;
@@ -133,15 +143,17 @@ const ProductInfoes = () => {
           description: (product.description || `خرید ${product.title || product.productCode} از فروشگاه Persoona.`).replace(/\s+/g, " ").trim().slice(0, 500),
           sku: product.productCode,
           ...(product.brand ? { brand: { "@type": "Brand", name: product.brand } } : {}),
-          ...(images.length ? { image: images.map((image) => new URL(image, "https://persoona.ir").href) } : {}),
-          offers: {
-            "@type": "Offer",
-            url: `https://persoona.ir/product/${encodeURIComponent(product.productCode)}`,
-            priceCurrency: "IRR",
-            price: String(Math.round(finalPriceForSeo * 10)),
-            availability: Number(product.count) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-            itemCondition: "https://schema.org/NewCondition"
-          }
+          ...(seoImages.length ? { image: seoImages } : {}),
+          ...(hasValidSeoPrice ? {
+            offers: {
+              "@type": "Offer",
+              url: `https://persoona.ir/product/${encodeURIComponent(product.productCode)}`,
+              priceCurrency: "IRR",
+              price: String(Math.round(finalPriceForSeo * 10)),
+              availability: Number(product.count) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+              itemCondition: "https://schema.org/NewCondition"
+            }
+          } : {})
         }}
       />
       <div className="mx-auto max-w-5xl">
