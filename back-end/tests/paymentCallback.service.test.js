@@ -135,15 +135,17 @@ test("does not retry non-serialization transaction errors", async () => {
         return payment;
       },
     },
-    async $transaction() {
+    async $transaction(callback) {
       transactionCalls += 1;
-      throw expectedError;
+      if (transactionCalls === 1) throw expectedError;
+      return callback({});
     },
   };
 
   const service = createPaymentCallbackService({
     prismaClient,
     verifyPayment: async () => ({ code: 100, refId: "retry-reference-42" }),
+    notificationCreator: async () => {},
     sleep: async () => {},
   });
 
@@ -154,7 +156,7 @@ test("does not retry non-serialization transaction errors", async () => {
     }),
     (error) => error === expectedError,
   );
-  assert.equal(transactionCalls, 1);
+  assert.equal(transactionCalls, 2, "one failed persistence transaction and one best-effort alert transaction");
 });
 
 
