@@ -101,11 +101,15 @@ const getSiteVisitReport = async (from) => {
 };
 
 // گزارش مدیریتی بر اساس داده‌های واقعی فروش، سفارش، مشتری و بازدید
+const getPopularProductsForRange = async (from) => {
+  const { query, params } = createPopularProductsQuery(from, 8);
+  return prisma.$queryRawUnsafe(query, ...params);
+};
+
 export const getPopularProducts = async (requestedDays) => {
   const days = parseDays(requestedDays);
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const { query, params } = createPopularProductsQuery(from, 8);
-  const products = await prisma.$queryRawUnsafe(query, ...params);
+  const products = await getPopularProductsForRange(from);
   return { rangeDays: days, products };
 };
 
@@ -124,6 +128,7 @@ export const getAnalyticsReport = async (requestedDays) => {
     totalCustomers,
     statusGroups,
     bestSellingGroups,
+    mostViewedProducts,
     siteVisits,
   ] = await Promise.all([
     prisma.order.count({ where: successfulOrders }),
@@ -156,6 +161,7 @@ export const getAnalyticsReport = async (requestedDays) => {
       orderBy: [{ _sum: { quantity: "desc" } }, { productCode: "asc" }],
       take: 8,
     }),
+    getPopularProductsForRange(from),
     getSiteVisitReport(from),
   ]);
 
@@ -179,6 +185,7 @@ export const getAnalyticsReport = async (requestedDays) => {
       totalCustomers,
     },
     siteVisits,
+    mostViewedProducts,
     orderStatuses: statusGroups.map((group) => ({
       status: group.status,
       count: group._count._all,
