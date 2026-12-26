@@ -132,5 +132,11 @@ export const scanStalePayments = async ({ now = new Date(), scheduled = false } 
       checkedAt: currentTime.toISOString(),
       stateChanged: false,
     };
-  }, { maxWait: 5000, timeout: 30000 });
+  }, {
+    // Keep offset pagination stable while concurrent callbacks change payment status.
+    // A repeatable-read snapshot prevents rows disappearing between batch queries.
+    isolationLevel: "RepeatableRead",
+    maxWait: 5000,
+    timeout: 30000,
+  });
 };
