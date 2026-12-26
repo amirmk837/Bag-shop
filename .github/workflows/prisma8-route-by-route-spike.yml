@@ -1,12 +1,6 @@
 name: Prisma 8 route-by-route spike
 
 on:
-  push:
-    branches:
-      - experiment/prisma8-route-by-route
-    paths:
-      - "back-end/**"
-      - ".github/workflows/prisma8-route-by-route-spike.yml"
   pull_request:
     branches:
       - feature/persoona-completion-pass
@@ -16,7 +10,7 @@ on:
       - "docs/prisma8-route-by-route-assessment.md"
 
 concurrency:
-  group: prisma8-spike-${{ github.ref }}
+  group: prisma8-spike-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
