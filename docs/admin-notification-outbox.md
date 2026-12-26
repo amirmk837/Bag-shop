@@ -22,6 +22,7 @@ The delivery guarantee is **at-least-once processing with idempotent recipient f
 - Zarinpal payment request transitions: `REQUESTING`, `REQUESTED`, ambiguous request outcomes, callback-not-OK, verification exceptions/unconfirmed responses, and verified `PAID`.
 - Bank-transfer receipt submission, approval, rejection, and no-receipt expiry.
 - Admin order status changes, shipping updates, and safe expiry of an unsent payment.
+- New customer support tickets and follow-up customer messages. Notification payloads intentionally omit customer message bodies.
 
 ## Operations
 
