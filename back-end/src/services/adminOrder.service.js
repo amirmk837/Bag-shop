@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -533,7 +534,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
             await releaseOrderStockOnce(tx, order);
           }
 
-          await tx.adminAuditLog.create({
+          const auditEntry = await tx.adminAuditLog.create({
             data: {
               adminId: Number(adminId),
               action: "ORDER_STATUS_CHANGED",
@@ -542,6 +543,16 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
               orderId: id,
               details: { from: order.status, to: nextStatus },
             },
+            select: { id: true },
+          });
+
+          await createAdminNotification(tx, {
+            eventKey: `order:${id}:audit:${auditEntry.id}`,
+            type: "ORDER_STATUS_CHANGED",
+            title: "وضعیت سفارش تغییر کرد",
+            message: `وضعیت سفارش ${id} از ${order.status} به ${nextStatus} تغییر کرد.`,
+            orderId: id,
+            metadata: { from: order.status, to: nextStatus },
           });
 
           return tx.order.findUnique({
