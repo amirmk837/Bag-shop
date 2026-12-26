@@ -113,6 +113,7 @@ test("concurrent multi-line checkout matrix never partially reserves cart invent
       const elapsedMs = performance.now() - startedAt;
       const successes = attempts.filter((result) => result.status === "fulfilled");
       const failures = attempts.filter((result) => result.status === "rejected");
+      const successfulUserIds = scenario.userIds.filter((_, index) => attempts[index].status === "fulfilled");
       assert.equal(successes.length, availableOrdersPerSize,
         `Exactly ${availableOrdersPerSize} of ${customersPerSize} carts of size ${scenario.cartSize} may reserve stock.`);
       assert.equal(failures.length, customersPerSize - availableOrdersPerSize);
@@ -133,8 +134,7 @@ test("concurrent multi-line checkout matrix never partially reserves cart invent
       assert.ok(productStock.every(({ count }) => count === 0), "All product stock must be consumed exactly once per successful order.");
       assert.ok(colorStock.every(({ count }) => count === 0), "All color stock must be consumed exactly once per successful order.");
 
-      const failedUserIds = scenario.userIds.filter((userId) =>
-        !successfulOrders.some((order) => order.userId === userId));
+      const failedUserIds = scenario.userIds.filter((userId) => !successfulUserIds.includes(userId));
       const retainedCartItems = await prisma.cartItem.findMany({
         where: { cart: { userId: { in: failedUserIds } } },
         select: { id: true },
