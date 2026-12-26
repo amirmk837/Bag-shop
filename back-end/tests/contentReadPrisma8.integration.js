@@ -87,12 +87,17 @@ test("Prisma ORM 8 content read pilots match Prisma 7 across FAQ, banners, socia
       assert.deepEqual(json(await prisma8Read()), json(await prisma7Read()), `Prisma 8 ${label} must preserve the Prisma 7 result, projection and ordering.`);
     }
   } finally {
+    if (created.categories[1]) {
+      await prisma.category.deleteMany({ where: { id: created.categories[1] } });
+    }
+    if (created.categories[0]) {
+      await prisma.category.deleteMany({ where: { id: created.categories[0] } });
+    }
     await Promise.all([
       prisma.faqItem.deleteMany({ where: { id: { in: created.faq } } }),
       prisma.banner.deleteMany({ where: { id: { in: created.banners } } }),
       prisma.socialLink.deleteMany({ where: { platform: { in: created.social } } }),
       prisma.footerTrustBadge.deleteMany({ where: { id: { in: created.badges } } }),
-      prisma.category.deleteMany({ where: { id: { in: created.categories } } }),
     ]);
     await Promise.all([db.close(), prisma.$disconnect()]);
   }
