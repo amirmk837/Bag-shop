@@ -1,8 +1,4 @@
-import prisma from "../config/prisma.js";
-import { verifyZarinpalPayment } from "./zarinpal.service.js";
-import { createAdminNotification } from "./adminNotification.service.js";
 import { getPaymentVerificationDecision, getRejectedCallbackDecision } from "./paymentCallback.rules.js";
-import { commitVerifiedPayment } from "./paymentCallback.persistence.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -12,22 +8,21 @@ const fail = (status, message) => {
 
 const MAX_ATTEMPTS = 3;
 
-// Dependency-injected service boundary: production uses the defaults below;
-// integration tests can exercise the complete callback decision flow against
-// PostgreSQL without calling the real gateway.
 export const createPaymentCallbackService = ({
-  prismaClient = prisma,
-  verifyPayment = verifyZarinpalPayment,
-  notificationCreator = createAdminNotification,
-  persistVerifiedPayment = commitVerifiedPayment,
+  prismaClient = null,
+  verifyPayment = null,
+  notificationCreator = null,
+  persistVerifiedPayment = null,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) => {
+  const getDatabase = async () =>
+    prismaClient ?? (await import("../config/prisma.js")).default;
+
   const runSerializableTransaction = async (callback) => {
+    const db = await getDatabase();
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
-        return await prismaClient.$transaction(callback, {
-          isolationLevel: "Serializable",
-        });
+        return await db.$transaction(callback, { isolationLevel: "Serializable" });
       } catch (error) {
         if (error?.code !== "P2034" || attempt === MAX_ATTEMPTS) throw error;
         await sleep(50 * attempt);
@@ -42,10 +37,10 @@ export const createPaymentCallbackService = ({
     }
 
     const normalizedAuthority = authority.trim();
+    const db = await getDatabase();
 
-    // Callback Status only selects the rejection path; Verify is authoritative.
     if (callbackStatus !== "OK") {
-      const rejectedPayment = await prismaClient.payment.findUnique({
+      const rejectedPayment = await db.payment.findUnique({
         where: { authority: normalizedAuthority },
         select: { id: true, orderId: true, status: true, refId: true },
       });
@@ -61,8 +56,10 @@ export const createPaymentCallbackService = ({
         const normalizedStatus = String(callbackStatus || "UNKNOWN")
           .slice(0, 20)
           .replace(/[^A-Z0-9_-]/gi, "_");
-        await prismaClient.$transaction((tx) =>
-          notificationCreator(tx, {
+        const notify = notificationCreator ??
+          (await import("./adminNotification.service.js")).createAdminNotification;
+        await db.$transaction((tx) =>
+          notify(tx, {
             eventKey: `payment:${rejectedPayment.id}:callback-rejected:${normalizedStatus}`,
             type: "PAYMENT_CALLBACK_REJECTED",
             title: "بازگشت ناموفق از درگاه پرداخت",
@@ -79,7 +76,7 @@ export const createPaymentCallbackService = ({
       );
     }
 
-    const payment = await prismaClient.payment.findUnique({
+    const payment = await db.payment.findUnique({
       where: { authority: normalizedAuthority },
       select: {
         id: true,
@@ -94,19 +91,12 @@ export const createPaymentCallbackService = ({
     });
 
     if (!payment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
-
     if (payment.status === "PAID") {
-      return {
-        status: "success",
-        orderId: payment.orderId,
-        referenceId: payment.refId,
-      };
+      return { status: "success", orderId: payment.orderId, referenceId: payment.refId };
     }
-
     if (payment.status !== "REQUESTED") {
       throw fail(409, "وضعیت تراکنش برای تأیید معتبر نیست؛ بررسی دستی لازم است.");
     }
-
     if (payment.order.status !== "PENDING") {
       throw fail(409, "وضعیت سفارش با تراکنش پرداخت سازگار نیست؛ بررسی دستی لازم است.");
     }
@@ -122,7 +112,9 @@ export const createPaymentCallbackService = ({
 
     let verification;
     try {
-      verification = await verifyPayment({
+      const verify = verifyPayment ??
+        (await import("./zarinpal.service.js")).verifyZarinpalPayment;
+      verification = await verify({
         merchantId: merchantId.trim(),
         amountRial: payment.amountRial,
         authority: normalizedAuthority,
@@ -138,7 +130,6 @@ export const createPaymentCallbackService = ({
 
     const { verified, verificationCode, referenceId } =
       getPaymentVerificationDecision(verification);
-
     if (!verified) {
       console.error("ZARINPAL PAYMENT NEEDS REVIEW:", {
         paymentId: payment.id,
@@ -156,7 +147,9 @@ export const createPaymentCallbackService = ({
       });
       if (!currentPayment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
 
-      return persistVerifiedPayment(tx, {
+      const persist = persistVerifiedPayment ??
+        (await import("./paymentCallback.persistence.js")).commitVerifiedPayment;
+      return persist(tx, {
         initialPayment: payment,
         currentPayment,
         referenceId,
@@ -172,11 +165,11 @@ const productionCallbackService = createPaymentCallbackService();
 export const handleZarinpalCallback = (args) =>
   productionCallbackService.handleZarinpalCallback(args);
 
-// Manual reconciliation remains restricted to REQUESTED payments with an authority.
 export const reconcileRequestedPaymentById = async (paymentId, adminId) => {
   const id = Number(paymentId);
   if (!Number.isSafeInteger(id) || id < 1) throw fail(400, "شناسه تراکنش معتبر نیست.");
 
+  const prisma = (await import("../config/prisma.js")).default;
   const payment = await prisma.payment.findUnique({
     where: { id },
     select: { id: true, authority: true, status: true },
