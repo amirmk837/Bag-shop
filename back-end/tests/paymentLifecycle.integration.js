@@ -112,6 +112,11 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(duplicateCallback.status, "success");
     assert.equal(duplicateCallback.referenceId, "CI-ZARINPAL-REFERENCE-001");
     assert.equal(verificationCalls, 1, "A duplicate callback must not re-verify an already paid transaction.");
+    const paidNotifications = await prisma.adminNotification.findMany({
+      where: { recipientAdminId: adminId, eventKey: `PAYMENT_PAID:${online.paymentId}` },
+      select: { id: true },
+    });
+    assert.equal(paidNotifications.length, 1, "A successful payment must create one notification per admin, including after duplicate callbacks.");
 
     const [paidOnlinePayment, paidOnlineOrder] = await Promise.all([
       prisma.payment.findUnique({ where: { id: online.paymentId }, select: { status: true, refId: true, verifiedAt: true } }),
@@ -161,6 +166,11 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(concurrentPayment.status, "PAID");
     assert.equal(concurrentPayment.refId, "CI-ZARINPAL-REFERENCE-CONCURRENT");
     assert.equal(concurrentOrder.status, "PAID");
+    const concurrentNotifications = await prisma.adminNotification.findMany({
+      where: { recipientAdminId: adminId, eventKey: `PAYMENT_PAID:${concurrent.paymentId}` },
+      select: { id: true },
+    });
+    assert.equal(concurrentNotifications.length, 1, "Concurrent successful callbacks must not duplicate admin notifications.");
 
     // A gateway reference already owned by another payment must never pay a
     // second order, even when Verify itself reports success.
