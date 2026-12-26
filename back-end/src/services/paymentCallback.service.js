@@ -25,6 +25,21 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   // Status برگشتی فقط برای تشخیص مسیر callback است؛
   // وضعیت پرداخت صرفاً با Verify معتبر می‌شود.
   if (callbackStatus !== "OK") {
+    const pendingPayment = await prisma.payment.findUnique({
+      where: { authority: normalizedAuthority },
+      select: { id: true, orderId: true },
+    });
+    if (pendingPayment) {
+      await createAdminNotification(prisma, {
+        eventKey: "PAYMENT_CALLBACK_NOT_OK:" + pendingPayment.id,
+        type: "PAYMENT_ATTENTION",
+        title: "بازگشت ناموفق از درگاه پرداخت",
+        message: "درگاه برای سفارش شماره " + pendingPayment.orderId + " بازگشت موفق اعلام نکرد؛ وضعیت مالی هنوز باید بررسی شود.",
+        href: "/admin/orders/" + pendingPayment.orderId,
+        orderId: pendingPayment.orderId,
+        paymentId: pendingPayment.id,
+      });
+    }
     throw fail(
       409,
       "درگاه پرداخت را موفق اعلام نکرده است؛ وضعیت سفارش و موجودی برای بررسی حفظ شده‌اند.",
@@ -100,6 +115,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       paymentId: payment.id,
       orderId: payment.orderId,
       errorType: error?.name || "Error",
+    });
+
+    await createAdminNotification(prisma, {
+      eventKey: "PAYMENT_VERIFY_UNCERTAIN:" + payment.id,
+      type: "PAYMENT_ATTENTION",
+      title: "تأیید پرداخت نیازمند پیگیری است",
+      message: "پاسخ قطعی تأیید زرین‌پال برای سفارش شماره " + payment.orderId + " دریافت نشد؛ سفارش و موجودی حفظ شده‌اند.",
+      href: "/admin/orders/" + payment.orderId,
+      orderId: payment.orderId,
+      paymentId: payment.id,
     });
 
     throw fail(503, "نتیجه تأیید پرداخت مشخص نیست؛ سفارش لغو نشده است.");
