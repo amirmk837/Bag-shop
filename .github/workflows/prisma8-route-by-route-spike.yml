@@ -99,8 +99,8 @@ jobs:
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/persoona_benchmark
           RUN_PRISMA8_BENCHMARK: "1"
-          BENCH_FIXTURES: "20000"
-          BENCH_ITERATIONS: "15"
+          BENCH_FIXTURES: "50000"
+          BENCH_ITERATIONS: "20"
         run: |
           set -o pipefail
           npm run benchmark:products:prisma8 2>&1 | tee prisma8-product-benchmark.json
