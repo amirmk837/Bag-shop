@@ -5,6 +5,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { commitVerifiedPayment } from "../src/services/paymentCallback.persistence.js";
 import { createPaymentCallbackService } from "../src/services/paymentCallback.service.js";
+import { updateAdminOrderStatus } from "../src/services/adminOrder.service.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integrationTest = connectionString ? test : test.skip;
@@ -322,6 +323,139 @@ integrationTest("uncertain gateway verification preserves requested payment for 
       await prisma.payment.deleteMany({ where: { id: paymentId } }).catch(() => {});
     }
     if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
+
+
+integrationTest("admin cancellation cannot release inventory while a verified payment callback is in flight", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const authority = `race_${randomUUID()}`;
+  const referenceId = `race_ref_${randomUUID()}`;
+  let orderId;
+  let paymentId;
+  let productId;
+  let adminId;
+  let releaseVerification;
+  let callbackPromise;
+
+  const verificationGate = new Promise((resolve) => {
+    releaseVerification = resolve;
+  });
+  let markVerificationStarted;
+  const verificationStarted = new Promise((resolve) => {
+    markVerificationStarted = resolve;
+  });
+
+  try {
+    const admin = await prisma.user.create({
+      data: {
+        username: `it_admin_${randomUUID().slice(0, 12)}`,
+        passwordHash: "integration-test-only",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const product = await prisma.product.create({
+      data: {
+        productCode: `IT-RACE-${randomUUID().slice(0, 8)}`,
+        title: "callback cancellation race fixture",
+        brand: "Persoona Test",
+        count: 2,
+        price: 45000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productId = product.id;
+
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 45000n,
+        status: "PENDING",
+        items: {
+          create: [{
+            productId,
+            productCode: `IT-RACE-ITEM-${randomUUID().slice(0, 8)}`,
+            title: "callback cancellation race fixture",
+            unitPrice: 45000n,
+            quantity: 1,
+            subtotal: 45000n,
+          }],
+        },
+      },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const payment = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "REQUESTED",
+        amountRial: 450000,
+        authority,
+        merchantIdSnapshot: "integration-race-merchant",
+      },
+      select: { id: true },
+    });
+    paymentId = payment.id;
+
+    const callback = createPaymentCallbackService({
+      prismaClient: prisma,
+      verifyPayment: async () => {
+        markVerificationStarted();
+        await verificationGate;
+        return { code: 100, refId: referenceId };
+      },
+    });
+
+    callbackPromise = callback.handleZarinpalCallback({
+      authority,
+      callbackStatus: "OK",
+    });
+    await verificationStarted;
+
+    await assert.rejects(
+      updateAdminOrderStatus(orderId, "CANCELLED", adminId),
+      (error) => error.status === 409,
+    );
+
+    releaseVerification();
+    const callbackResult = await callbackPromise;
+    assert.equal(callbackResult.status, "success");
+
+    const [storedOrder, storedPayment, storedProduct, notificationCount] =
+      await Promise.all([
+        prisma.order.findUnique({ where: { id: orderId } }),
+        prisma.payment.findUnique({ where: { id: paymentId } }),
+        prisma.product.findUnique({ where: { id: productId } }),
+        prisma.adminNotification.count({
+          where: { eventKey: `payment:${paymentId}:paid` },
+        }),
+      ]);
+
+    assert.equal(storedOrder.status, "PAID");
+    assert.equal(storedOrder.stockReleasedAt, null);
+    assert.equal(storedPayment.status, "PAID");
+    assert.equal(storedPayment.refId, referenceId);
+    assert.equal(storedProduct.count, 2);
+    assert.equal(notificationCount, 1);
+  } finally {
+    releaseVerification?.();
+    if (callbackPromise) await callbackPromise.catch(() => {});
+    if (paymentId) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: paymentId } }).catch(() => {});
+    }
+    if (orderId) {
+      await prisma.adminAuditLog.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    }
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
     await prisma.$disconnect();
   }
 });
