@@ -29,7 +29,7 @@ This is a development-branch code/schema review plus repeatable benchmarks on di
 - This correctness-first pattern can create sequential round trips and extend transaction duration for larger carts. Any batching proposal must preserve conditional decrements, serializable retry handling, and all-or-nothing rollback.
 - Customer order history currently returns all matching orders and nested order items, plus the latest payment. Pagination is a potential scalability improvement, but requires frontend/admin/customer API compatibility review.
 
-## 200k product benchmark — CI run 77
+## 200k product benchmark — previous CI run 77
 
 Run: https://github.com/amirmk837/Bag-shop/actions/runs/51983616668
 
@@ -37,6 +37,7 @@ Run: https://github.com/amirmk837/Bag-shop/actions/runs/51983616668
 - Prisma 7 and Prisma 8 results were compared in interleaved rotating order.
 - All five read scenarios passed exact response parity.
 - The benchmark ran only on a disposable PostgreSQL 16 database; its latency values are not production SLOs.
+- This is a historical single-run result. The latest workflow is configured to perform three independent 200k repetitions and capture paired write-cost/WAL measurements; do not treat those results as verified until that workflow completes.
 
 ### Baseline comparison (no experimental indexes)
 
@@ -60,7 +61,7 @@ These indexes existed only in the benchmark database and were dropped during cle
 | Title search | 42.30 ms | 44.51 ms | Prisma 8 ~5% slower |
 | Brand search | 10.65 ms | 12.36 ms | Prisma 8 ~16% slower |
 
-The index experiment suggests the strongest candidate is the category-scoped discounted-price ordering index. The discount-percent expression index also improved the isolated sort workload. Neither index is approved for the application schema yet: measure insert/update overhead, index storage, representative selectivity, and repeated P95 before proposing additive migrations.
+The index experiment suggests the strongest candidate is the category-scoped discounted-price ordering index. The discount-percent expression index also improved the isolated sort workload. Neither index is approved for the application schema yet: compare repeated read P95, insert/update/delete latency, WAL volume, index storage, representative selectivity, and the query plans before proposing additive migrations.
 
 ### Concurrent and mixed-load findings
 
@@ -71,10 +72,23 @@ The index experiment suggests the strongest candidate is the category-scoped dis
 - PostgreSQL connection telemetry reported session counts and database wait events, not client-side Prisma pool queue time. In this CI run the PostgreSQL max_connections setting was 100; this synthetic profile is not a basis for increasing production pool limits.
 - A separate integration test ran eight simultaneous customer checkouts against four available units. It passed with exactly four successful reservations and four rejected checkouts, preserving failed carts and avoiding oversell.
 
+## Current repeated-benchmark protocol
+
+The workflow now runs three independent repetitions of the 200k benchmark against the same disposable CI database. Each repetition:
+- re-creates uniquely prefixed fixtures and removes them in a finally cleanup path;
+- measures the five read scenarios with interleaved rotating engine order;
+- records EXPLAIN (ANALYZE, BUFFERS) plans before and after temporary candidate indexes;
+- measures read concurrency at 1/4/8/16/32 workers and mixed read/write contention at 4/8/16 readers;
+- captures PostgreSQL session/wait telemetry while explicitly distinguishing it from client-side Prisma pool queueing;
+- measures 500-row insert/update/delete throughput and latency before and after the five experimental indexes;
+- records paired pg_stat_wal byte deltas, per-index storage and usage counters, and Product heap/index footprint.
+
+WAL is a cluster-wide counter. It is interpretable only in this isolated CI database and as the paired before/after comparison within each repetition. The 500-row write test is synthetic and should not be extrapolated to production volume.
+
 ## Next experiments
 
-1. Repeat the 200k benchmark at least three times and compare median P50/P95, not a single CI run.
-2. Capture per-index bytes and PostgreSQL usage counters for the five disposable experimental indexes. The benchmark now emits index size, scans, tuples read/fetched, and Product table/index footprint. This quantifies storage, but does not yet measure write amplification; that remains a separate gate before any migration.
+1. Aggregate all three repetitions by scenario and engine; compare median P50/P95 and throughput, and flag high run-to-run variance before making a decision.
+2. Reject any candidate index that produces only marginal read gains while materially increasing write latency, WAL bytes, or index footprint. Keep any accepted index proposal as a separate additive migration with an explicit rollback plan.
 3. Investigate title/brand ILIKE plans separately. Compare selective and broad search terms, trigram selectivity, and category predicate interaction; do not adopt the current single-query relation candidate.
 4. Add explicit client-pool queue instrumentation if needed; pg_stat_activity wait events alone cannot measure requests waiting inside the Prisma client pool.
 5. Benchmark carts with 1, 5, 10 and 25 items under 1/4/8/16 concurrent writers; record Serializable retries, conflict rate, read/write P95, and correctness.
@@ -91,29 +105,26 @@ The index experiment suggests the strongest candidate is the category-scoped dis
 
 ## Current decision
 
-Keep Prisma 8 isolated. The 200k benchmark shows targeted wins in selected read scenarios but no consistent high-concurrency advantage. Do not merge the Prisma 8 migration or add production indexes based on one synthetic run. The next decision should be driven by repeated benchmarks and index write-cost measurements.
+Keep Prisma 8 isolated. Historical 200k measurements show targeted wins in selected read scenarios but no consistent high-concurrency advantage. Do not merge the Prisma 8 migration or add production indexes based on a single synthetic run. The next decision must use the three-run comparison, write amplification, WAL and storage evidence together.
 
+## Cart write contention — integration coverage
 
-## Cart write contention — added integration coverage
-
-A dedicated PostgreSQL integration test, `back-end/tests/cartStockContention.integration.js`, now exercises 16 simultaneous add-to-cart requests for one customer and one product with stock 8. It verifies:
+A dedicated PostgreSQL integration test, `back-end/tests/cartStockContention.integration.js`, exercises 16 simultaneous add-to-cart requests for one customer and one product with stock 8. It verifies:
 
 - persisted cart quantity never exceeds product stock;
 - only one cart line exists for the unique (cart, product, color) key;
 - persisted quantity equals the number of successful requests;
 - add-to-cart does not mutate inventory, because inventory is reserved only at checkout.
 
-The test is guarded by `RUN_DB_INTEGRATION_TESTS=1`, requires `NODE_ENV=test`, and refuses any database other than loopback `persoona_test`. It is included automatically by the existing integration-test glob. CI validation is pending for the commit that introduced it.
+The test is guarded by `RUN_DB_INTEGRATION_TESTS=1`, requires `NODE_ENV=test`, and refuses any database other than loopback `persoona_test`.
 
+## Checkout stock contention — integration coverage
 
-### Experimental index footprint telemetry
+A dedicated PostgreSQL integration test, `back-end/tests/checkoutStockContention.integration.js`, exercises eight simultaneous customer checkouts against four available units of one SKU/color. It verifies exactly four successful orders, four rejected checkouts, zero remaining product/color stock, and that only failed customers retain their cart items. It is guarded by `RUN_DB_INTEGRATION_TESTS=1`, requires `NODE_ENV=test`, and refuses any database other than loopback `persoona_test`.
 
-The disposable benchmark now records each experimental Product index's byte size and PostgreSQL usage counters (`idx_scan`, `idx_tup_read`, and `idx_tup_fetch`), plus the Product heap and aggregate index footprint. These measurements are emitted in each repetition artifact after the indexes are built and analyzed. They are descriptive storage/usage evidence only: they do not measure write amplification, WAL volume, or production storage. A separate controlled write benchmark is still required before proposing any index migration.
+## Experimental index footprint and write amplification
 
-
-### Experimental index write amplification and WAL measurement
-
-The disposable 200k benchmark now runs a paired write workload both before and after creating the five experimental indexes. Each phase inserts 500 benchmark-owned products, updates all 500 across indexed search/sort fields, and deletes all 500. It records insert/update/delete latency and throughput plus the `pg_stat_wal.wal_bytes` delta. Each of the three independent 200k repetitions emits its own paired result.
+The disposable benchmark records each experimental Product index's byte size and PostgreSQL usage counters (`idx_scan`, `idx_tup_read`, and `idx_tup_fetch`), plus the Product heap and aggregate index footprint. It also runs a paired write workload before and after creating the five experimental indexes. Each phase inserts 500 benchmark-owned products, updates all 500 across indexed search/sort fields, and deletes all 500. It records insert/update/delete latency and throughput plus the `pg_stat_wal.wal_bytes` delta. Each independent repetition emits its own paired result.
 
 Interpretation constraints:
 - WAL bytes are cluster-wide PostgreSQL counters, so they are meaningful only in this isolated CI database and as a paired before/after comparison in the same run.
