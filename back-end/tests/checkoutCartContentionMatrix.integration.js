@@ -6,7 +6,7 @@ const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
 
 test("checkout contention matrix preserves inventory invariants across cart sizes and concurrency levels", {
   skip: !enabled,
-  timeout: 240000,
+  timeout: 360000,
 }, async () => {
   assert.equal(process.env.NODE_ENV, "test", "Integration tests require NODE_ENV=test.");
   const databaseUrl = new URL(process.env.DATABASE_URL || "");
@@ -20,7 +20,7 @@ test("checkout contention matrix preserves inventory invariants across cart size
 
   const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const cartSizes = [5, 10, 25];
-  const concurrencyLevels = [4, 8, 16];
+  const concurrencyLevels = [4, 8, 16, 32];
   const productIds = [];
   const userIds = [];
   const orderIds = [];
@@ -155,6 +155,7 @@ test("checkout contention matrix preserves inventory invariants across cart size
     console.log("CHECKOUT_CART_CONTENTION_MATRIX", JSON.stringify({
       environment: "disposable-postgresql-ci",
       scenarios: measurements.length,
+      concurrencyLevels,
       measurements,
       guarantees: ["no oversell", "no partial order", "failed carts preserved"],
       note: "Latency is diagnostic; shared CI timing is not a production SLO.",
