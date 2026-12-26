@@ -4,7 +4,7 @@ import { decryptPaymentSecret } from "../utils/paymentSettings.crypto.js";
 import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { createAdminNotification } from "./adminNotification.service.js";
+import { notifyAdminsSafely } from "./adminNotification.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -15,17 +15,6 @@ const fail = (status, message) => {
 const runSerializablePaymentTransaction = (callback) =>
   runSerializableTransaction(prisma, callback, { maxAttempts: 5, baseDelayMs: 40 });
 
-
-const notifyAdminSafely = async (notification) => {
-  try {
-    await createAdminNotification(prisma, notification);
-  } catch (error) {
-    console.error("ADMIN_NOTIFICATION_CREATE_FAILED", {
-      eventKey: notification?.eventKey,
-      errorType: error?.name || "Error",
-    });
-  }
-};
 
 export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
@@ -42,7 +31,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       select: { id: true, orderId: true },
     });
     if (pendingPayment) {
-      await notifyAdminSafely({
+      await notifyAdminsSafely({
         eventKey: "PAYMENT_CALLBACK_NOT_OK:" + pendingPayment.id,
         type: "PAYMENT_ATTENTION",
         title: "بازگشت ناموفق از درگاه پرداخت",
@@ -129,7 +118,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       errorType: error?.name || "Error",
     });
 
-    await notifyAdminSafely({
+    await notifyAdminsSafely({
       eventKey: "PAYMENT_VERIFY_UNCERTAIN:" + payment.id,
       type: "PAYMENT_ATTENTION",
       title: "تأیید پرداخت نیازمند پیگیری است",
@@ -159,7 +148,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   }
 
   try {
-    return await runSerializablePaymentTransaction(async (tx) => {
+    const callbackResult = await runSerializablePaymentTransaction(async (tx) => {
       const currentPayment = await tx.payment.findUnique({
         where: { id: payment.id },
         include: {
@@ -235,24 +224,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         },
       });
 
-      try {
-        await createAdminNotification(tx, {
-          eventKey: "PAYMENT_PAID:" + currentPayment.id,
-          type: "PAYMENT_SUCCESS",
-          title: "پرداخت با موفقیت تأیید شد",
-          message: "پرداخت سفارش شماره " + currentPayment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
-          href: "/admin/orders/" + currentPayment.orderId,
-          orderId: currentPayment.orderId,
-          paymentId: currentPayment.id,
-        });
-      } catch (notificationError) {
-        console.error("ADMIN_NOTIFICATION_CREATE_FAILED", {
-          paymentId: currentPayment.id,
-          errorType: notificationError?.name || "Error",
-        });
-      }
-  
-      if (auditAdminId !== null) {
+     if (auditAdminId !== null) {
         await tx.adminAuditLog.create({
           data: {
             adminId: Number(auditAdminId),
@@ -271,6 +243,18 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         referenceId,
       };
       });
+
+    await notifyAdminsSafely({
+      eventKey: "PAYMENT_PAID:" + payment.id,
+      type: "PAYMENT_SUCCESS",
+      title: "پرداخت با موفقیت تأیید شد",
+      message: "پرداخت سفارش شماره " + payment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
+      href: "/admin/orders/" + payment.orderId,
+      orderId: payment.orderId,
+      paymentId: payment.id,
+    });
+
+    return callbackResult;
   } catch (error) {
     // A concurrent transaction can win the unique refId constraint after the
     // lookup above. Convert that race into a safe reconciliation conflict.
