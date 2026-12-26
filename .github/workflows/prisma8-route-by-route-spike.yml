@@ -80,6 +80,12 @@ jobs:
           npx prisma7 migrate deploy
           npx prisma7 migrate status
 
+      - name: Sign and verify only the disposable Prisma 8 CI database
+        working-directory: back-end
+        run: |
+          npx prisma db sign
+          npx prisma db verify
+
       - name: Run existing backend unit tests
         working-directory: back-end
         run: npm test
