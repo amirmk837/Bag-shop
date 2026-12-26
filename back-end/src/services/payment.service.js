@@ -99,6 +99,21 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
             },
           });
 
+          await tx.adminNotificationOutbox.update({
+            where: { eventKey: "ORDER_CREATED:" + order.id },
+            data: {
+              payload: {
+                eventKey: "ORDER_CREATED:" + order.id,
+                type: "ORDER",
+                title: "سفارش جدید ثبت شد",
+                message: "سفارش شماره " + order.id + " با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
+                href: "/admin/orders",
+                orderId: order.id,
+                paymentId: payment.id,
+              },
+            },
+          });
+
           return {
             order,
             payment,
