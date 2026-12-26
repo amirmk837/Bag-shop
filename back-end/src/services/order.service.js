@@ -243,7 +243,20 @@ export const createCustomerOrder = async (
       numericShippingMethodId,
       maxTotalAmount,
     ),
-    { maxAttempts: 5 },
+    {
+      maxAttempts: 5,
+      onRetry: ({ attempt, nextAttempt, maxAttempts, delayMs, error }) => {
+        const conflictCode = error?.code || error?.cause?.code || "adapter_conflict";
+        console.warn("[DB_TX_RETRY]", JSON.stringify({
+          operation: "customer_checkout",
+          attempt,
+          nextAttempt,
+          maxAttempts,
+          delayMs,
+          conflictCode,
+        }));
+      },
+    },
   );
 
   await notifyAdminsSafely({
