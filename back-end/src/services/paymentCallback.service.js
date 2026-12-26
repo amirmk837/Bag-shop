@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -37,6 +38,26 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   // Status برگشتی فقط برای تشخیص مسیر callback است؛
   // وضعیت پرداخت صرفاً با Verify معتبر می‌شود.
   if (callbackStatus !== "OK") {
+    const rejectedPayment = await prisma.payment.findUnique({
+      where: { authority: normalizedAuthority },
+      select: { id: true, orderId: true },
+    });
+    if (rejectedPayment) {
+      const normalizedStatus = String(callbackStatus || "UNKNOWN")
+        .slice(0, 20)
+        .replace(/[^A-Z0-9_-]/gi, "_");
+      await prisma.$transaction((tx) =>
+        createAdminNotification(tx, {
+          eventKey: `payment:${rejectedPayment.id}:callback-rejected:${normalizedStatus}`,
+          type: "PAYMENT_CALLBACK_REJECTED",
+          title: "بازگشت ناموفق از درگاه پرداخت",
+          message: `درگاه برای سفارش ${rejectedPayment.orderId} وضعیت موفق برنگرداند؛ بررسی دستی لازم است.`,
+          orderId: rejectedPayment.orderId,
+          paymentId: rejectedPayment.id,
+          metadata: { callbackStatus: normalizedStatus },
+        }),
+      );
+    }
     throw fail(
       409,
       "درگاه پرداخت را موفق اعلام نکرده است؛ وضعیت سفارش و موجودی برای بررسی حفظ شده‌اند.",
@@ -191,6 +212,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         refId: referenceId,
         verifiedAt: new Date(),
       },
+    });
+
+    await createAdminNotification(tx, {
+      eventKey: `payment:${currentPayment.id}:paid`,
+      type: "PAYMENT_PAID",
+      title: "پرداخت با موفقیت تأیید شد",
+      message: `پرداخت سفارش ${currentPayment.orderId} با موفقیت تأیید شد.`,
+      orderId: currentPayment.orderId,
+      paymentId: currentPayment.id,
+      metadata: { referenceId },
     });
 
     if (auditAdminId !== null) {
