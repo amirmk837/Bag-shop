@@ -14,7 +14,7 @@ const product = {
   discountedPrice: 1800000,
   count: 4,
   description: PRODUCT_DESCRIPTION,
-  url: [PRODUCT_IMAGE],
+  images: [PRODUCT_IMAGE],
   specifications: [],
 };
 
