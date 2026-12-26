@@ -7,7 +7,7 @@ const productCollection = async (filters = {}) => {
 
   if (filters.categorySlug) {
     // Match the legacy behavior: selected category plus its direct children.
-    const category = await db.orm.public.Category.whereUnique({ slug: filters.categorySlug })
+    const category = await db.orm.public.Category.where({ slug: filters.categorySlug })
       .include("children", (children) => children.select("id"))
       .first();
 
