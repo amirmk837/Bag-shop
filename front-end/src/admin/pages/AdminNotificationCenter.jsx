@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { FiBell, FiCheck, FiRefreshCw, FiAlertTriangle } from "react-icons/fi";
 import {
@@ -24,23 +24,35 @@ const AdminNotificationCenter = () => {
   const [monitoring, setMonitoring] = useState(false);
   const [monitorResult, setMonitorResult] = useState(null);
   const [error, setError] = useState("");
+  const loadInFlight = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (loadInFlight.current) return;
+    loadInFlight.current = true;
     try {
-      setLoading(true);
-      setError("");
+      if (!silent) {
+        setLoading(true);
+        setError("");
+      }
       const result = await getAdminNotifications({ page, pageSize: 20, unreadOnly });
       setItems(result.items || []);
       setUnreadCount(Number(result.unreadCount) || 0);
       setPagination(result.pagination || { totalPages: 0, total: 0 });
     } catch (err) {
-      setError(err.message || "دریافت اعلان‌ها ناموفق بود.");
+      if (!silent) setError(err.message || "دریافت اعلان‌ها ناموفق بود.");
     } finally {
-      setLoading(false);
+      loadInFlight.current = false;
+      if (!silent) setLoading(false);
     }
   }, [page, unreadOnly]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load({ silent: true });
+    }, 30_000);
+    return () => window.clearInterval(intervalId);
+  }, [load]);
 
   const runPaymentMonitor = async () => {
     if (monitoring || busyId !== null) return;
