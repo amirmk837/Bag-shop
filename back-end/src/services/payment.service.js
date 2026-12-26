@@ -184,15 +184,19 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       throw new Error("ذخیره شناسه درگاه انجام نشد؛ بررسی دستی لازم است.");
     }
 
-    await createAdminNotification(prisma, {
-      eventKey: "PAYMENT_REQUESTED:" + payment.id,
-      type: "PAYMENT",
-      title: "درخواست پرداخت به درگاه ارسال شد",
-      message: "برای سفارش شماره " + order.id + " درخواست پرداخت به زرین‌پال ارسال شد.",
-      href: "/admin/orders/" + order.id,
-      orderId: order.id,
-      paymentId: payment.id,
-    });
+    try {
+      await createAdminNotification(prisma, {
+        eventKey: "PAYMENT_REQUESTED:" + payment.id,
+        type: "PAYMENT",
+        title: "درخواست پرداخت به درگاه ارسال شد",
+        message: "برای سفارش شماره " + order.id + " درخواست پرداخت به زرین‌پال ارسال شد.",
+        href: "/admin/orders/" + order.id,
+        orderId: order.id,
+        paymentId: payment.id,
+      });
+    } catch (notificationError) {
+      console.error("ADMIN_NOTIFICATION_CREATE_FAILED", { paymentId: payment.id, errorType: notificationError?.name || "Error" });
+    }
 
     return {
       orderId: order.id,
@@ -205,15 +209,19 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       errorType: error?.name || "Error",
     });
 
-    await createAdminNotification(prisma, {
-      eventKey: "PAYMENT_REQUEST_UNCERTAIN:" + payment.id,
-      type: "PAYMENT_ATTENTION",
-      title: "وضعیت شروع پرداخت نامشخص است",
-      message: "درخواست پرداخت سفارش شماره " + order.id + " نیازمند بررسی وضعیت درگاه است؛ موجودی سفارش حفظ شده است.",
-      href: "/admin/orders/" + order.id,
-      orderId: order.id,
-      paymentId: payment.id,
-    });
+    try {
+      await createAdminNotification(prisma, {
+        eventKey: "PAYMENT_REQUEST_UNCERTAIN:" + payment.id,
+        type: "PAYMENT_ATTENTION",
+        title: "وضعیت شروع پرداخت نامشخص است",
+        message: "درخواست پرداخت سفارش شماره " + order.id + " نیازمند بررسی وضعیت درگاه است؛ موجودی سفارش حفظ شده است.",
+        href: "/admin/orders/" + order.id,
+        orderId: order.id,
+        paymentId: payment.id,
+      });
+    } catch (notificationError) {
+      console.error("ADMIN_NOTIFICATION_CREATE_FAILED", { paymentId: payment.id, errorType: notificationError?.name || "Error" });
+    }
 
     throw createPaymentError(
       503,
