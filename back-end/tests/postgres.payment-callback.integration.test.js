@@ -462,3 +462,86 @@ integrationTest("admin cancellation cannot release inventory while a verified pa
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("admin archive and restore atomically release and re-reserve inventory with audit history", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { archiveAdminOrder, restoreAdminOrder } = await import("../src/services/orderLifecycle.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let adminId;
+  let productId;
+  let orderId;
+
+  try {
+    const admin = await prisma.user.create({
+      data: {
+        username: `it_archive_admin_${randomUUID().slice(0, 10)}`,
+        passwordHash: "integration-test-only",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const product = await prisma.product.create({
+      data: {
+        productCode: `IT-ARCHIVE-${randomUUID().slice(0, 8)}`,
+        title: "archive restore stock fixture",
+        brand: "Persoona Test",
+        count: 0,
+        price: 25000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productId = product.id;
+
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 25000n,
+        status: "PENDING",
+        items: {
+          create: [{
+            productId,
+            productCode: `IT-ARCHIVE-ITEM-${randomUUID().slice(0, 8)}`,
+            title: "archive restore stock fixture",
+            unitPrice: 25000n,
+            quantity: 1,
+            subtotal: 25000n,
+          }],
+        },
+      },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const archived = await archiveAdminOrder(
+      orderId,
+      { reason: "integration archive lifecycle test", returnStock: true },
+      adminId,
+    );
+    assert.ok(archived.archivedAt instanceof Date);
+    assert.ok(archived.stockReleasedAt instanceof Date);
+    assert.equal((await prisma.product.findUnique({ where: { id: productId } })).count, 1);
+
+    const restored = await restoreAdminOrder(orderId, adminId);
+    assert.equal(restored.archivedAt, null);
+    assert.equal(restored.stockReleasedAt, null);
+    assert.equal((await prisma.product.findUnique({ where: { id: productId } })).count, 0);
+
+    const auditCount = await prisma.adminAuditLog.count({
+      where: { orderId, action: { in: ["ORDER_ARCHIVED", "ORDER_RESTORED"] } },
+    });
+    assert.equal(auditCount, 2);
+  } finally {
+    if (orderId) {
+      await prisma.adminAuditLog.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    }
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
