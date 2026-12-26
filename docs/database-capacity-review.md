@@ -146,3 +146,10 @@ The test proves atomic multi-SKU behavior under contention; it does not yet meas
 The integration suite now includes `back-end/tests/checkoutCartSizeBenchmark.integration.js`. On the disposable PostgreSQL CI database it measures complete checkout execution for carts containing 1, 5, 10, and 25 distinct product/color lines. Each fixture has one unit of product and color stock, and the test verifies the resulting order contains every line and every unit is reserved exactly once.
 
 The probe emits per-size elapsed milliseconds as diagnostic telemetry. It intentionally has no hard latency threshold: shared CI timing is noisy, and these samples are useful for identifying scaling shape, not making production SLO claims. It is guarded by `NODE_ENV=test`, loopback host, and the dedicated `persoona_test` database, and removes all created orders, notifications, users, cart rows, stock rows, products, and shipping method in cleanup.
+
+
+## Concurrent checkout cart-size matrix
+
+The integration suite now includes `back-end/tests/checkoutCartContentionMatrix.integration.js`, which runs four simultaneous customers against shared stock for carts containing 5, 10, and 25 distinct product/color lines. Each SKU starts with stock for exactly two complete orders. For every cart size, the test expects exactly two complete orders and two rejected checkouts, verifies every product and color stock reaches zero without oversell, and confirms every rejected customer retains all original cart lines.
+
+The test reports elapsed time and order-line throughput as diagnostic CI telemetry, not production performance claims. Fixtures are isolated to loopback `persoona_test` under `NODE_ENV=test`; cleanup discovers any committed orders by test user IDs so partial failures are also cleaned.
