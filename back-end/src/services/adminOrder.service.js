@@ -1,7 +1,7 @@
 import prisma from "../config/prisma.js";
 import { reserveStock } from "./stock.service.js";
 import { releaseOrderStockOnce } from "./orderStock.service.js";
-import { isAllowedOrderTransition } from "./orderLifecycle.rules.js";
+import { isAllowedOrderTransition, getOrderCancellationBlockReason } from "./orderLifecycle.rules.js";
 import { createAdminNotification } from "./adminNotification.service.js";
 import { getUnsentPaymentExpiryEligibility } from "./paymentReconciliation.rules.js";
 
@@ -415,37 +415,35 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
             );
           }
 
-          // سفارش دارای پرداخت موفق تا زمان پیاده‌سازی بازپرداخت نباید لغو شود؛
-          // آزادسازی موجودی بدون بازپرداخت می‌تواند باعث زیان مالی و فروش مجدد کالا شود.
+          // لغو فقط وقتی مجاز است که پرداخت موفق یا تراکنش تعیین‌تکلیف‌نشده وجود نداشته باشد.
           if (nextStatus === "CANCELLED") {
             const successfulPayment = await tx.payment.findFirst({
-              where: {
-                orderId: order.id,
-                status: "PAID",
-              },
+              where: { orderId: order.id, status: "PAID" },
               select: { id: true },
             });
+            const inFlightPayment = order.status === "PENDING"
+              ? await tx.payment.findFirst({
+                  where: {
+                    orderId: order.id,
+                    status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
+                  },
+                  select: { id: true },
+                })
+              : null;
+            const blockReason = getOrderCancellationBlockReason({
+              orderStatus: order.status,
+              nextStatus,
+              hasSuccessfulPayment: Boolean(successfulPayment),
+              hasInFlightPayment: Boolean(inFlightPayment),
+            });
 
-            if (successfulPayment) {
+            if (blockReason === "PAID_PAYMENT") {
               throw createOrderError(
                 409,
                 "این سفارش پرداخت موفق دارد؛ تا زمان ثبت و تأیید بازپرداخت، لغو سفارش و آزادسازی موجودی مجاز نیست.",
               );
             }
-          }
-
-          // تراکنش در حال انجام را نمی‌توان با لغو سفارش بی‌اثر کرد؛
-          // ممکن است پرداخت در درگاه انجام شده باشد و callback هنوز نرسیده باشد.
-          if (order.status === "PENDING" && nextStatus === "CANCELLED") {
-            const inFlightPayment = await tx.payment.findFirst({
-              where: {
-                orderId: order.id,
-                status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
-              },
-              select: { id: true },
-            });
-
-            if (inFlightPayment) {
+            if (blockReason === "PAYMENT_IN_FLIGHT") {
               throw createOrderError(
                 409,
                 "برای این سفارش تراکنش پرداخت تعیین‌تکلیف‌نشده وجود دارد؛ تا بررسی قطعی وضعیت درگاه، لغو سفارش و آزادسازی موجودی مجاز نیست.",
