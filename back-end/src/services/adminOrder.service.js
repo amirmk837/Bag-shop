@@ -639,7 +639,7 @@ export const updateAdminOrderShipping = async (
       throw createOrderError(409, "وضعیت سفارش تغییر کرده است؛ صفحه را تازه‌سازی کنید.");
     }
 
-    await tx.adminAuditLog.create({
+    const shippingAudit = await tx.adminAuditLog.create({
       data: {
         adminId: normalizedAdminId,
         action: "ORDER_SHIPPING_UPDATED",
@@ -652,6 +652,20 @@ export const updateAdminOrderShipping = async (
           trackingCodeChanged: order.trackingCode !== tracking,
           trackingCodeLast4: tracking.slice(-4),
         },
+      },
+      select: { id: true },
+    });
+
+    await createAdminNotification(tx, {
+      eventKey: `order:${id}:shipping:audit:${shippingAudit.id}`,
+      type: "ORDER_SHIPPING_UPDATED",
+      title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
+      message: `روش ارسال یا کد رهگیری سفارش ${id} توسط مدیر به‌روزرسانی شد.`,
+      orderId: id,
+      metadata: {
+        shippingMethod: method,
+        trackingCodeLast4: tracking.slice(-4),
+        adminId: normalizedAdminId,
       },
     });
 
