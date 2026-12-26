@@ -109,3 +109,13 @@ The test is guarded by `RUN_DB_INTEGRATION_TESTS=1`, requires `NODE_ENV=test`, a
 ### Experimental index footprint telemetry
 
 The disposable benchmark now records each experimental Product index's byte size and PostgreSQL usage counters (`idx_scan`, `idx_tup_read`, and `idx_tup_fetch`), plus the Product heap and aggregate index footprint. These measurements are emitted in each repetition artifact after the indexes are built and analyzed. They are descriptive storage/usage evidence only: they do not measure write amplification, WAL volume, or production storage. A separate controlled write benchmark is still required before proposing any index migration.
+
+
+### Experimental index write amplification and WAL measurement
+
+The disposable 200k benchmark now runs a paired write workload both before and after creating the five experimental indexes. Each phase inserts 500 benchmark-owned products, updates all 500 across indexed search/sort fields, and deletes all 500. It records insert/update/delete latency and throughput plus the `pg_stat_wal.wal_bytes` delta. Each of the three independent 200k repetitions emits its own paired result.
+
+Interpretation constraints:
+- WAL bytes are cluster-wide PostgreSQL counters, so they are meaningful only in this isolated CI database and as a paired before/after comparison in the same run.
+- The write workload is intentionally small and synthetic; it does not represent production write volume or guarantee the same index selectivity.
+- No production index migration should be proposed from this alone. Compare all three repetitions, storage footprint, read P95, and write latency together; reject indexes that trade a marginal read improvement for disproportionate write/WAL/storage cost.
