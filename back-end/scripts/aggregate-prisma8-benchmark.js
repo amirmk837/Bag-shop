@@ -12,7 +12,13 @@ const runs = await Promise.all(files.map(async (file) => {
   assert.equal(parsed.indexedTimings?.length, 5, `${file}: expected five indexed scenarios`);
   assert.equal(parsed.concurrencyResults?.length, 45, `${file}: expected 45 concurrency profiles`);
   assert.equal(parsed.mixedReadWriteResults?.length, 18, `${file}: expected 18 mixed-load profiles`);
+  assert.equal(parsed.categoryRelationTimings?.length, 3, `${file}: expected three category relation candidates`);
+  assert.equal(parsed.queryPlans?.length, 5, `${file}: expected five baseline query plans`);
+  assert.equal(parsed.indexedQueryPlans?.length, 5, `${file}: expected five indexed query plans`);
+  assert.equal(parsed.experimentalIndexStorage?.length, 5, `${file}: expected five experimental index storage records`);
   assert.ok(parsed.timings.every((row) => row.parity === "exact"), `${file}: response parity failed`);
+  assert.ok(parsed.concurrencyResults.every((row) => row.requests === row.concurrency * 8), `${file}: concurrency request count mismatch`);
+  assert.ok(parsed.mixedReadWriteResults.every((row) => row.writeRequests === 12), `${file}: mixed write request count mismatch`);
   return parsed;
 }));
 
@@ -63,6 +69,22 @@ const indexed = flatten("indexedTimings").flatMap((row) => [
 ]);
 const concurrency = flatten("concurrencyResults");
 const mixed = flatten("mixedReadWriteResults");
+const categoryRelation = flatten("categoryRelationTimings").flatMap((row) => [
+  { scenario: row.scenario, engine: "prisma7", p50Ms: row.legacy.p50Ms, p95Ms: row.legacy.p95Ms, repetition: row.repetition },
+  { scenario: row.scenario, engine: "singleQueryCandidate", p50Ms: row.singleQueryCandidate.p50Ms, p95Ms: row.singleQueryCandidate.p95Ms, repetition: row.repetition },
+]);
+const plans = runs.flatMap((run, repetition) => [
+  ...run.queryPlans.map((row) => ({ ...row, phase: "baseline", repetition: repetition + 1 })),
+  ...run.indexedQueryPlans.map((row) => ({ ...row, phase: "with_experimental_indexes", repetition: repetition + 1 })),
+]);
+const indexStorage = runs.flatMap((run, repetition) => run.experimentalIndexStorage.map((row) => ({
+  ...row,
+  repetition: repetition + 1,
+  sizeBytes: Number(row.size_bytes),
+  scans: Number(row.idx_scan),
+  tuplesRead: Number(row.idx_tup_read),
+  tuplesFetched: Number(row.idx_tup_fetch),
+})));
 const writes = runs.flatMap((run, repetition) => [
   { phase: "without_experimental_indexes", repetition: repetition + 1, ...run.writeAmplification.withoutExperimentalIndexes },
   { phase: "with_experimental_indexes", repetition: repetition + 1, ...run.writeAmplification.withExperimentalIndexes },
@@ -76,9 +98,13 @@ const report = {
   responseParity: "exact in all baseline scenarios and repetitions",
   baselineReadLatency: aggregate(baseline, ["scenario", "engine"], ["p50Ms", "p95Ms"]),
   indexedReadLatency: aggregate(indexed, ["scenario", "engine"], ["p50Ms", "p95Ms"]),
+  categoryRelationCandidateLatency: aggregate(categoryRelation, ["scenario", "engine"], ["p50Ms", "p95Ms"]),
+  queryPlanExecution: aggregate(plans, ["phase", "name"], ["planningTimeMs", "executionTimeMs"]),
+  experimentalIndexFootprint: aggregate(indexStorage, ["index_name"], ["sizeBytes", "scans", "tuplesRead", "tuplesFetched"]),
   readConcurrency: aggregate(concurrency, ["scenario", "engine", "concurrency"], ["latency.p50Ms", "latency.p95Ms", "throughputPerSecond", "connectionTelemetry.totalSessions.peak", "connectionTelemetry.databaseWaitSessions.peak", "connectionTelemetry.lockWaitSessions.peak"]),
   mixedReadWrite: aggregate(mixed, ["scenario", "engine", "readConcurrency"], ["readLatency.p50Ms", "readLatency.p95Ms", "writeLatency.p50Ms", "writeLatency.p95Ms", "totalThroughputPerSecond"]),
   writeAmplification: aggregate(writes, ["phase"], ["insertMs", "updateMs", "deleteMs", "walBytesPerChangedRow"]),
+  productRelationStorage: runs.map((run, repetition) => ({ repetition: repetition + 1, ...run.benchmarkRelationStorage[0] })),
   walBytesByRepetition: writes.map(({ phase, repetition, walBytes }) => ({ phase, repetition, walBytes: String(walBytes) })),
   interpretation: [
     "Each value is the median across independent full benchmark repetitions; min/max and spread are shown to expose run-to-run variance.",
@@ -93,6 +119,8 @@ console.log(JSON.stringify({
   repetitions: report.repetitions,
   baselineRows: report.baselineReadLatency.length,
   indexedRows: report.indexedReadLatency.length,
+  queryPlanRows: report.queryPlanExecution.length,
+  indexFootprintRows: report.experimentalIndexFootprint.length,
   concurrencyRows: report.readConcurrency.length,
   mixedRows: report.mixedReadWrite.length,
   writeRows: report.writeAmplification.length,
