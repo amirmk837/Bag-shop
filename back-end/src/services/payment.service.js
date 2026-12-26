@@ -134,6 +134,29 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
           };
     }, { maxAttempts: 5, baseDelayMs: 40 });
   } catch (error) {
+    if (error?.code === "P2002") {
+      const existingPayment = await prisma.payment.findUnique({
+        where: { idempotencyKey },
+        include: { order: true },
+      });
+      if (existingPayment) {
+        if (existingPayment.requestFingerprint !== requestFingerprint) {
+          throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش دیگری استفاده شده است.");
+        }
+        return {
+          order: existingPayment.order,
+          payment: {
+            id: existingPayment.id,
+            orderId: existingPayment.orderId,
+            amountRial: existingPayment.amountRial,
+            authority: existingPayment.authority,
+            status: existingPayment.status,
+            providerEnvironment: existingPayment.providerEnvironment,
+          },
+          replayed: true,
+        };
+      }
+    }
     if (isRetryableTransactionConflict(error)) {
       throw createPaymentError(409, "شروع پرداخت به‌دلیل تداخل هم‌زمان تکمیل نشد؛ وضعیت سفارش را بررسی و دوباره تلاش کنید.");
     }
