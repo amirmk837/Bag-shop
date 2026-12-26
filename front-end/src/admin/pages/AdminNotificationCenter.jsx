@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiBell, FiCheck, FiRefreshCw } from "react-icons/fi";
+import { FiBell, FiCheck, FiRefreshCw, FiAlertTriangle } from "react-icons/fi";
 import {
   getAdminNotifications,
   markAdminNotificationRead,
   markAllAdminNotificationsRead,
+  monitorStalePayments,
 } from "../../services/adminNotificationApi";
 
 const formatDate = (value) => {
@@ -20,6 +21,8 @@ const AdminNotificationCenter = () => {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [monitoring, setMonitoring] = useState(false);
+  const [monitorResult, setMonitorResult] = useState(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -38,6 +41,22 @@ const AdminNotificationCenter = () => {
   }, [page, unreadOnly]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const runPaymentMonitor = async () => {
+    if (monitoring || busyId !== null) return;
+    setMonitoring(true);
+    setMonitorResult(null);
+    setError("");
+    try {
+      const result = await monitorStalePayments();
+      setMonitorResult(result);
+      await load();
+    } catch (err) {
+      setError(err.message || "پایش تراکنش‌های معلق ناموفق بود.");
+    } finally {
+      setMonitoring(false);
+    }
+  };
 
   const markRead = async (id) => {
     if (busyId !== null) return;
@@ -80,7 +99,10 @@ const AdminNotificationCenter = () => {
           <span className="rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-3 py-2 text-xs text-cyan-200">
             {unreadCount.toLocaleString("fa-IR")} اعلان خوانده‌نشده
           </span>
-          <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50">
+          <button type="button" onClick={() => void runPaymentMonitor()} disabled={monitoring || busyId !== null} className="inline-flex items-center gap-2 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-xs text-amber-200 hover:bg-amber-400/15 disabled:opacity-50">
+            <FiAlertTriangle className={monitoring ? "animate-pulse" : ""} /> {monitoring ? "در حال پایش پرداخت‌ها…" : "بررسی پرداخت‌های معلق"}
+          </button>
+          <button type="button" onClick={() => void load()} disabled={loading || monitoring} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50">
             <FiRefreshCw className={loading ? "animate-spin" : ""} /> تازه‌سازی
           </button>
           <button type="button" onClick={() => void markAllRead()} disabled={!unreadCount || busyId !== null} className="inline-flex items-center gap-2 rounded-lg bg-cyan-400/10 px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-400/20 disabled:opacity-40">
@@ -94,6 +116,7 @@ const AdminNotificationCenter = () => {
         <button type="button" onClick={() => { setPage(1); setUnreadOnly(true); }} className={`rounded-lg px-3 py-2 text-xs ${unreadOnly ? "bg-cyan-400/15 text-cyan-200" : "bg-white/5 text-zinc-400"}`}>خوانده‌نشده‌ها</button>
       </div>
 
+      {monitorResult && <p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-sm text-amber-100">پایش انجام شد: {Number(monitorResult.scannedCount || 0).toLocaleString("fa-IR")} تراکنش بررسی شد، {Number(monitorResult.staleCount || 0).toLocaleString("fa-IR")} مورد معلق شناسایی شد و {Number(monitorResult.newlyNotifiedCount || 0).toLocaleString("fa-IR")} اعلان جدید ثبت شد. هیچ وضعیت سفارش، پرداخت یا موجودی تغییر نکرد.</p>}
       {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error}</p>}
       <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#151923]">
         {loading ? <p className="p-8 text-center text-sm text-zinc-400">در حال دریافت اعلان‌ها…</p>
