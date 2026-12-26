@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   requireAdminAccess,
+  requireAnyPermission,
   requirePermission,
   requireSuperAdmin,
 } from "../src/middlewares/authorization.middleware.js";
@@ -113,4 +114,34 @@ test("customer-supplied payment permissions never grant reconciliation access", 
 
 test("unknown permissions are rejected at middleware registration", () => {
   assert.throws(() => requirePermission("NOT_A_REAL_PERMISSION"), /Unknown admin permission/);
+});
+
+test("shared admin inbox allows either order viewers or payment reconcilers", () => {
+  const inbox = requireAnyPermission(["VIEW_ORDERS", "RECONCILE_PAYMENTS"]);
+  assert.equal(run(inbox, { role: "ADMIN", permissions: [] }).nextCalled, true);
+  assert.equal(run(inbox, {
+    role: "ADMIN_STAFF",
+    permissions: ["VIEW_ORDERS"],
+  }).nextCalled, true);
+  assert.equal(run(inbox, {
+    role: "ADMIN_STAFF",
+    permissions: ["RECONCILE_PAYMENTS"],
+  }).nextCalled, true);
+  const unrelatedStaff = run(inbox, {
+    role: "ADMIN_STAFF",
+    permissions: ["MANAGE_PRODUCTS"],
+  });
+  assert.equal(unrelatedStaff.nextCalled, false);
+  assert.equal(unrelatedStaff.response.statusCode, 403);
+  const customer = run(inbox, {
+    role: "USER",
+    permissions: ["RECONCILE_PAYMENTS"],
+  });
+  assert.equal(customer.nextCalled, false);
+  assert.equal(customer.response.statusCode, 403);
+});
+
+test("any-permission middleware rejects empty or unknown permission lists", () => {
+  assert.throws(() => requireAnyPermission([]), /Unknown or empty/);
+  assert.throws(() => requireAnyPermission(["VIEW_ORDERS", "INVALID"]), /Unknown or empty/);
 });
