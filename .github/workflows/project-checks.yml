@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/store-redesign, integration/admin-notifications-bigint]
   pull_request:
-    branches: [main]
+    branches: [main, fix/bigint-product-prices]
 
 jobs:
   frontend:
