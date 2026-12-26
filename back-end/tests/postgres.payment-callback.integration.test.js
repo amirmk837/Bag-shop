@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { commitVerifiedPayment } from "../src/services/paymentCallback.persistence.js";
+import { createPaymentCallbackService } from "../src/services/paymentCallback.service.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integrationTest = connectionString ? test : test.skip;
@@ -140,6 +141,74 @@ integrationTest("verification snapshot mismatch leaves payment and order untouch
     assert.equal(storedPayment.status, "REQUESTED");
     assert.equal(storedOrder.status, "PENDING");
     assert.equal(notificationCount, 0);
+  } finally {
+    if (paymentId) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: paymentId } }).catch(() => {});
+    }
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
+
+
+integrationTest("real callback handler verifies with gateway adapter and commits payment exactly once", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const authority = `handler_${randomUUID()}`;
+  const referenceId = `handler_ref_${randomUUID()}`;
+  let orderId;
+  let paymentId;
+  let verifyCalls = 0;
+
+  try {
+    const order = await prisma.order.create({
+      data: { totalAmount: 45000n, status: "PENDING" },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const payment = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "REQUESTED",
+        amountRial: 450000,
+        authority,
+        merchantIdSnapshot: "integration-handler-merchant",
+      },
+      select: { id: true },
+    });
+    paymentId = payment.id;
+
+    const callback = createPaymentCallbackService({
+      prismaClient: prisma,
+      verifyPayment: async ({ merchantId, amountRial, authority: verifiedAuthority }) => {
+        verifyCalls += 1;
+        assert.equal(merchantId, "integration-handler-merchant");
+        assert.equal(amountRial, 450000);
+        assert.equal(verifiedAuthority, authority);
+        return { code: 100, refId: referenceId };
+      },
+    });
+
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        callback.handleZarinpalCallback({ authority, callbackStatus: "OK" }),
+      ),
+    );
+
+    const [storedPayment, storedOrder, notificationCount] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: paymentId } }),
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.adminNotification.count({ where: { eventKey: `payment:${paymentId}:paid` } }),
+    ]);
+
+    assert.equal(verifyCalls, 4);
+    assert.ok(results.every((result) => result.status === "success"));
+    assert.equal(storedPayment.status, "PAID");
+    assert.equal(storedPayment.refId, referenceId);
+    assert.equal(storedOrder.status, "PAID");
+    assert.equal(notificationCount, 1);
   } finally {
     if (paymentId) {
       await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
