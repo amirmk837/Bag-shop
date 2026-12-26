@@ -12,13 +12,14 @@ const absoluteUrl = (value) => {
   }
 };
 
-const SeoHead = ({ title, description, path, image, structuredData }) => {
+const SeoHead = ({ title, description, path, image, type = "website", structuredData }) => {
   const structuredDataJson = structuredData ? JSON.stringify(structuredData) : "";
 
   useEffect(() => {
     const previousTitle = document.title;
     const canonical = document.querySelector('link[rel="canonical"]');
     const previousCanonical = canonical?.getAttribute("href") ?? null;
+    canonical?.remove();
     const managed = [];
 
     const addMeta = (attribute, key, content) => {
@@ -44,7 +45,7 @@ const SeoHead = ({ title, description, path, image, structuredData }) => {
     }
 
     addMeta("name", "description", description);
-    addMeta("property", "og:type", "product");
+    addMeta("property", "og:type", type);
     addMeta("property", "og:site_name", SITE_NAME);
     addMeta("property", "og:title", title);
     addMeta("property", "og:description", description);
@@ -74,7 +75,7 @@ const SeoHead = ({ title, description, path, image, structuredData }) => {
         document.head.appendChild(restored);
       }
     };
-  }, [title, description, path, image, structuredDataJson]);
+  }, [title, description, path, image, type, structuredDataJson]);
 
   return null;
 };
