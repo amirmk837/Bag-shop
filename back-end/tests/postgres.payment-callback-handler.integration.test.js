@@ -82,6 +82,67 @@ integrationTest("callback handler verifies, commits once, and treats duplicate c
   }
 });
 
+
+integrationTest("concurrent successful callbacks converge to one paid order and one notification", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let fixture;
+  let verifyCalls = 0;
+  let releaseVerifications;
+  const verificationBarrier = new Promise((resolve) => {
+    releaseVerifications = resolve;
+  });
+  let bothVerificationsStarted;
+  const bothStarted = new Promise((resolve) => {
+    bothVerificationsStarted = resolve;
+  });
+
+  try {
+    fixture = await createFixture(prisma, "handler_concurrent");
+    const service = createPaymentCallbackService({
+      prismaClient: prisma,
+      verifyPayment: async () => {
+        verifyCalls += 1;
+        if (verifyCalls === 2) bothVerificationsStarted();
+        await verificationBarrier;
+        return { code: 100, refId: "concurrent-reference-2002" };
+      },
+    });
+
+    const first = service.handleZarinpalCallback({
+      authority: fixture.authority,
+      callbackStatus: "OK",
+    });
+    const second = service.handleZarinpalCallback({
+      authority: fixture.authority,
+      callbackStatus: "OK",
+    });
+
+    await bothStarted;
+    releaseVerifications();
+    const results = await Promise.all([first, second]);
+
+    const [payment, order, notificationCount] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: fixture.paymentId } }),
+      prisma.order.findUnique({ where: { id: fixture.orderId } }),
+      prisma.adminNotification.count({
+        where: { eventKey: `payment:${fixture.paymentId}:paid` },
+      }),
+    ]);
+
+    assert.equal(verifyCalls, 2, "both in-flight callbacks reached gateway verification");
+    assert.equal(results.length, 2);
+    assert.ok(results.every((result) => result.status === "success"));
+    assert.equal(payment.status, "PAID");
+    assert.equal(payment.refId, "concurrent-reference-2002");
+    assert.equal(order.status, "PAID");
+    assert.equal(notificationCount, 1, "concurrent callbacks must emit one event");
+  } finally {
+    releaseVerifications?.();
+    await cleanup(prisma, fixture);
+    await prisma.$disconnect();
+  }
+});
+
 integrationTest("unverified gateway response and gateway timeout never mutate payment or order", async (t) => {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const fixtures = [];
