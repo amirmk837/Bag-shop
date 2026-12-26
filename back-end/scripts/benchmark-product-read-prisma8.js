@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
+import { Client } from "pg";
 import { Prisma } from "../src/generated/prisma/client.ts";
 
 if (process.env.RUN_PRISMA8_BENCHMARK !== "1") {
@@ -31,6 +32,7 @@ const warmups = 3;
 const batchSize = 500;
 const totalFixtures = Math.min(200000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
 const categoryIds = [];
+const telemetryClient = new Client({ connectionString: process.env.DATABASE_URL, application_name: "persoona-prisma8-benchmark-monitor" });
 const cleanupCategoryIds = [];
 const timings = [];
 
@@ -85,6 +87,28 @@ const measureCompared = async (entries) => {
   return Object.fromEntries(entries.map(([name]) => [name, summarize(samples[name])]));
 };
 
+const captureConnectionTelemetry = async (task) => {
+  const samples = [];
+  let sampling = false;
+  const sample = async () => {
+    if (sampling) return;
+    sampling = true;
+    try {
+      const result = await telemetryClient.query("SELECT count(*)::int AS total, count(*) FILTER (WHERE state = 'active')::int AS active, count(*) FILTER (WHERE state = 'idle')::int AS idle, count(*) FILTER (WHERE wait_event_type IS NOT NULL)::int AS waiting, count(*) FILTER (WHERE wait_event_type = 'Lock')::int AS lock_waiting, current_setting('max_connections')::int AS max_connections FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND application_name <> 'persoona-prisma8-benchmark-monitor'");
+      samples.push(result.rows[0]);
+    } finally { sampling = false; }
+  };
+  await sample();
+  const interval = setInterval(() => { void sample().catch((error) => console.error("Connection telemetry sample failed:", error.message)); }, 50);
+  let result;
+  let taskError;
+  try { result = await task(); } catch (error) { taskError = error; }
+  finally { clearInterval(interval); await sample(); }
+  if (taskError) throw taskError;
+  const values = (key) => samples.map((row) => Number(row[key]));
+  const average = (items) => items.length ? Number((items.reduce((sum, value) => sum + value, 0) / items.length).toFixed(2)) : 0;
+  return { sampleIntervalMs: 50, sampleCount: samples.length, maxConnections: Number(samples[0]?.max_connections || 0), totalSessions: { peak: Math.max(0, ...values("total")), average: average(values("total")) }, activeSessions: { peak: Math.max(0, ...values("active")), average: average(values("active")) }, idleSessions: { peak: Math.max(0, ...values("idle")), average: average(values("idle")) }, databaseWaitSessions: { peak: Math.max(0, ...values("waiting")), average: average(values("waiting")) }, lockWaitSessions: { peak: Math.max(0, ...values("lock_waiting")), average: average(values("lock_waiting")) }, note: "Database wait events are not the same as client-side pool queueing." };
+};
 const explain = async (name, query) => {
   const rows = await prisma.$queryRaw(Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query}`);
   const root = rows[0]?.["QUERY PLAN"]?.[0];
@@ -98,6 +122,7 @@ const explain = async (name, query) => {
 };
 
 try {
+  await telemetryClient.connect();
   const parent = await prisma.category.create({
     data: { name: `Prisma8 benchmark ${suffix}`, slug: `p8-bench-parent-${suffix}`, sortOrder: 1 },
     select: { id: true, slug: true },
@@ -267,13 +292,15 @@ try {
       for (const [engine, query] of orderedEngines) {
         const samples = [];
         const startedAt = performance.now();
-        await Promise.all(Array.from({ length: concurrency }, async () => {
-          for (let request = 0; request < 8; request += 1) {
-            const start = performance.now();
-            await query();
-            samples.push(performance.now() - start);
-          }
-        }));
+        const connectionTelemetry = await captureConnectionTelemetry(async () => {
+          await Promise.all(Array.from({ length: concurrency }, async () => {
+            for (let request = 0; request < 8; request += 1) {
+              const start = performance.now();
+              await query();
+              samples.push(performance.now() - start);
+            }
+          }));
+        });
         const elapsedMs = performance.now() - startedAt;
         concurrencyResults.push({
           scenario: scenario.name,
@@ -282,6 +309,7 @@ try {
           requests: samples.length,
           throughputPerSecond: Number((samples.length / (elapsedMs / 1000)).toFixed(2)),
           latency: summarize(samples),
+          connectionTelemetry,
         });
       }
     }
@@ -304,26 +332,28 @@ try {
         const writeSamples = [];
         let writeSequence = 0;
         const startedAt = performance.now();
-        await Promise.all([
-          ...Array.from({ length: concurrency }, async () => {
-            for (let request = 0; request < 12; request += 1) {
-              const start = performance.now();
-              await read(scenario.filters);
-              readSamples.push(performance.now() - start);
-            }
-          }),
-          (async () => {
-            for (let write = 0; write < 12; write += 1) {
-              const start = performance.now();
-              await prisma.product.update({
-                where: { productCode: `${prefix}-0` },
-                data: { description: `mixed-load-${writeSequence += 1}` },
-                select: { id: true },
-              });
-              writeSamples.push(performance.now() - start);
-            }
-          })(),
-        ]);
+        const connectionTelemetry = await captureConnectionTelemetry(async () => {
+          await Promise.all([
+            ...Array.from({ length: concurrency }, async () => {
+              for (let request = 0; request < 12; request += 1) {
+                const start = performance.now();
+                await read(scenario.filters);
+                readSamples.push(performance.now() - start);
+              }
+            }),
+            (async () => {
+              for (let write = 0; write < 12; write += 1) {
+                const start = performance.now();
+                await prisma.product.update({
+                  where: { productCode: `${prefix}-0` },
+                  data: { description: `mixed-load-${writeSequence += 1}` },
+                  select: { id: true },
+                });
+                writeSamples.push(performance.now() - start);
+              }
+            })(),
+          ]);
+        });
         const elapsedMs = performance.now() - startedAt;
         mixedReadWriteResults.push({
           scenario: scenario.name,
@@ -336,6 +366,7 @@ try {
           readLatency: summarize(readSamples),
           writeLatency: summarize(writeSamples),
           writeRatio: "1 writer / 12 writes per run",
+          connectionTelemetry,
         });
       }
     }
@@ -367,5 +398,5 @@ try {
   for (const categoryId of cleanupCategoryIds.reverse()) {
     await prisma.category.deleteMany({ where: { id: categoryId } });
   }
-  await Promise.all([db.close(), prisma.$disconnect()]);
+  await Promise.all([db.close(), prisma.$disconnect(), telemetryClient.end().catch(() => {})]);
 }
