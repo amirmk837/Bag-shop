@@ -12,8 +12,11 @@ test("converts Toman BigInt order totals to Rial exactly", () => {
   assert.equal(toZarinpalAmountRial(125000), 1250000);
 });
 
-test("accepts the largest amount representable by Payment.amountRial", () => {
-  assert.equal(toZarinpalAmountRial(BigInt(MAX_ORDER_AMOUNT_TOMAN)), MAX_DATABASE_INT);
+test("accepts the largest whole-Toman amount within Payment.amountRial", () => {
+  const maxReachableRial = MAX_ORDER_AMOUNT_TOMAN * 10;
+  assert.equal(toZarinpalAmountRial(BigInt(MAX_ORDER_AMOUNT_TOMAN)), maxReachableRial);
+  assert.ok(maxReachableRial <= MAX_DATABASE_INT);
+  assert.equal(MAX_DATABASE_INT - maxReachableRial, 7);
 });
 
 test("rejects amounts outside the database integer boundary", () => {
