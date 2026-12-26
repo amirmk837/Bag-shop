@@ -235,15 +235,22 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         },
       });
 
-      await createAdminNotification(tx, {
-        eventKey: "PAYMENT_PAID:" + currentPayment.id,
-        type: "PAYMENT_SUCCESS",
-        title: "پرداخت با موفقیت تأیید شد",
-        message: "پرداخت سفارش شماره " + currentPayment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
-        href: "/admin/orders/" + currentPayment.orderId,
-        orderId: currentPayment.orderId,
-        paymentId: currentPayment.id,
-      });
+      try {
+        await createAdminNotification(tx, {
+          eventKey: "PAYMENT_PAID:" + currentPayment.id,
+          type: "PAYMENT_SUCCESS",
+          title: "پرداخت با موفقیت تأیید شد",
+          message: "پرداخت سفارش شماره " + currentPayment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
+          href: "/admin/orders/" + currentPayment.orderId,
+          orderId: currentPayment.orderId,
+          paymentId: currentPayment.id,
+        });
+      } catch (notificationError) {
+        console.error("ADMIN_NOTIFICATION_CREATE_FAILED", {
+          paymentId: currentPayment.id,
+          errorType: notificationError?.name || "Error",
+        });
+      }
   
       if (auditAdminId !== null) {
         await tx.adminAuditLog.create({
