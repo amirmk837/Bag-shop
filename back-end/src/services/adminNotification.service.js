@@ -26,10 +26,13 @@ const normalizeId = (value) => {
   return Number.isSafeInteger(number) && number > 0 ? number : null;
 };
 
-export const getAdminNotifications = async (limitValue) => {
+export const getAdminNotifications = async (adminId, limitValue) => {
+  const recipientAdminId = normalizeId(adminId);
+  if (!recipientAdminId) throw Object.assign(new Error("شناسه مدیر معتبر نیست."), { status: 401 });
   const take = normalizeLimit(limitValue);
   const [items, unreadCount] = await prisma.$transaction([
     prisma.adminNotification.findMany({
+      where: { recipientAdminId },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take,
       select: {
@@ -37,12 +40,14 @@ export const getAdminNotifications = async (limitValue) => {
         orderId: true, paymentId: true, readAt: true, createdAt: true,
       },
     }),
-    prisma.adminNotification.count({ where: { readAt: null } }),
+    prisma.adminNotification.count({ where: { recipientAdminId, readAt: null } }),
   ]);
   return { items, unreadCount };
 };
 
-export const markAdminNotificationRead = async (notificationId) => {
+export const markAdminNotificationRead = async (adminId, notificationId) => {
+  const recipientAdminId = normalizeId(adminId);
+  if (!recipientAdminId) throw Object.assign(new Error("شناسه مدیر معتبر نیست."), { status: 401 });
   const id = normalizeId(notificationId);
   if (!id) {
     const error = new Error("شناسه اعلان معتبر نیست.");
@@ -50,15 +55,17 @@ export const markAdminNotificationRead = async (notificationId) => {
     throw error;
   }
   const result = await prisma.adminNotification.updateMany({
-    where: { id, readAt: null },
+    where: { id, recipientAdminId, readAt: null },
     data: { readAt: new Date() },
   });
   return { updated: result.count === 1 };
 };
 
-export const markAllAdminNotificationsRead = async () => {
+export const markAllAdminNotificationsRead = async (adminId) => {
+  const recipientAdminId = normalizeId(adminId);
+  if (!recipientAdminId) throw Object.assign(new Error("شناسه مدیر معتبر نیست."), { status: 401 });
   const result = await prisma.adminNotification.updateMany({
-    where: { readAt: null },
+    where: { recipientAdminId, readAt: null },
     data: { readAt: new Date() },
   });
   return { updatedCount: result.count };
