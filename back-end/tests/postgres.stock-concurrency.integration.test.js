@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { reserveStock } from "../src/services/stock.service.js";
+import { releaseOrderStockOnce } from "../src/services/orderStock.service.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integrationTest = connectionString ? test : test.skip;
@@ -161,6 +162,127 @@ integrationTest("concurrent order stock release restores inventory exactly once"
     assert.ok(storedOrder.stockReleasedAt instanceof Date);
     assert.equal(storedProduct.count, 2);
     assert.equal(storedColor.count, 2);
+  } finally {
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
+
+
+integrationTest("cancelled order inventory can be safely reserved again on reactivation", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let productId;
+  let orderId;
+
+  try {
+    const product = await createProduct(prisma, 5, "reactivate");
+    productId = product.id;
+
+    await withSerializableRetry(prisma, (tx) =>
+      reserveStock(tx, { productId, quantity: 2, title: "reactivation fixture" }),
+    );
+
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 2000n,
+        status: "PENDING",
+        items: {
+          create: [{
+            productId,
+            productCode: `IT-REACTIVATE-${randomUUID().slice(0, 8)}`,
+            title: "reactivation fixture",
+            unitPrice: 1000n,
+            quantity: 2,
+            subtotal: 2000n,
+          }],
+        },
+      },
+      include: { items: true },
+    });
+    orderId = order.id;
+
+    await withSerializableRetry(prisma, async (tx) => {
+      await releaseOrderStockOnce(tx, order);
+      await tx.order.update({
+        where: { id: orderId },
+        data: { status: "CANCELLED" },
+      });
+    });
+
+    const cancelled = await prisma.order.findUnique({ where: { id: orderId } });
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.ok(cancelled.stockReleasedAt instanceof Date);
+
+    await withSerializableRetry(prisma, async (tx) => {
+      await reserveStock(tx, {
+        productId,
+        quantity: 2,
+        title: "reactivation fixture",
+      });
+      await tx.order.update({
+        where: { id: orderId },
+        data: { status: "PENDING", stockReleasedAt: null },
+      });
+    });
+
+    const [reactivated, storedProduct] = await Promise.all([
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.product.findUnique({ where: { id: productId } }),
+    ]);
+    assert.equal(reactivated.status, "PENDING");
+    assert.equal(reactivated.stockReleasedAt, null);
+    assert.equal(storedProduct.count, 3);
+  } finally {
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
+
+integrationTest("failed partial inventory release rolls back its one-time claim", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let productId;
+  let orderId;
+
+  try {
+    const product = await createProduct(prisma, 0, "release-rollback");
+    productId = product.id;
+    await prisma.productColorStock.create({
+      data: { productId, color: "blue", count: 0 },
+    });
+
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 1000n,
+        status: "PENDING",
+        items: {
+          create: [{
+            productId,
+            productCode: `IT-ROLLBACK-${randomUUID().slice(0, 8)}`,
+            title: "missing color fixture",
+            color: "black",
+            unitPrice: 1000n,
+            quantity: 1,
+            subtotal: 1000n,
+          }],
+        },
+      },
+      include: { items: true },
+    });
+    orderId = order.id;
+
+    await assert.rejects(
+      withSerializableRetry(prisma, (tx) => releaseOrderStockOnce(tx, order)),
+      (error) => error.status === 409,
+    );
+
+    const [storedOrder, storedProduct] = await Promise.all([
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.product.findUnique({ where: { id: productId } }),
+    ]);
+    assert.equal(storedOrder.stockReleasedAt, null);
+    assert.equal(storedProduct.count, 0);
   } finally {
     if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
     if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
