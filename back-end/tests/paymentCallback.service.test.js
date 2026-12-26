@@ -156,3 +156,84 @@ test("does not retry non-serialization transaction errors", async () => {
   );
   assert.equal(transactionCalls, 1);
 });
+
+
+test("alerts admins with an idempotent event when gateway Verify is unavailable", async () => {
+  const notifications = [];
+  const prismaClient = {
+    payment: { async findUnique() { return payment; } },
+    async $transaction(callback) {
+      return callback({ adminNotification: {} });
+    },
+  };
+  const service = createPaymentCallbackService({
+    prismaClient,
+    verifyPayment: async () => { throw new Error("gateway timeout"); },
+    notificationCreator: async (_tx, notification) => { notifications.push(notification); },
+  });
+
+  await assert.rejects(
+    service.handleZarinpalCallback({ authority: payment.authority, callbackStatus: "OK" }),
+    (error) => error.status === 503,
+  );
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].type, "PAYMENT_RECONCILIATION_REQUIRED");
+  assert.equal(notifications[0].eventKey, "payment:41:reconciliation-required:GATEWAY_VERIFY_UNAVAILABLE");
+  assert.equal(notifications[0].paymentId, payment.id);
+});
+
+test("alerts admins when gateway Verify does not confirm the payment", async () => {
+  const notifications = [];
+  const prismaClient = {
+    payment: { async findUnique() { return payment; } },
+    async $transaction(callback) {
+      return callback({});
+    },
+  };
+  const service = createPaymentCallbackService({
+    prismaClient,
+    verifyPayment: async () => ({ code: 0, refId: null }),
+    notificationCreator: async (_tx, notification) => { notifications.push(notification); },
+  });
+
+  await assert.rejects(
+    service.handleZarinpalCallback({ authority: payment.authority, callbackStatus: "OK" }),
+    (error) => error.status === 409,
+  );
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].eventKey, "payment:41:reconciliation-required:GATEWAY_VERIFY_NOT_CONFIRMED");
+});
+
+test("alerts admins when a gateway-verified payment cannot be persisted", async () => {
+  const notifications = [];
+  let transactionCalls = 0;
+  const prismaClient = {
+    payment: { async findUnique() { return payment; } },
+    async $transaction(callback) {
+      transactionCalls += 1;
+      if (transactionCalls === 1) {
+        return callback({
+          payment: {
+            async findUnique() { return { ...payment, order: { status: "PENDING" } }; },
+          },
+        });
+      }
+      return callback({});
+    },
+  };
+  const service = createPaymentCallbackService({
+    prismaClient,
+    verifyPayment: async () => ({ code: 100, refId: "gateway-reference-41" }),
+    persistVerifiedPayment: async () => { throw new Error("database write failed"); },
+    notificationCreator: async (_tx, notification) => { notifications.push(notification); },
+    sleep: async () => {},
+  });
+
+  await assert.rejects(
+    service.handleZarinpalCallback({ authority: payment.authority, callbackStatus: "OK" }),
+    /database write failed/,
+  );
+  assert.equal(transactionCalls, 2);
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].eventKey, "payment:41:reconciliation-required:VERIFIED_PAYMENT_PERSISTENCE_FAILED");
+});
