@@ -4,9 +4,9 @@ import { performance } from "node:perf_hooks";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
 
-test("concurrent multi-line checkout matrix never partially reserves cart inventory", {
+test("checkout contention matrix preserves inventory invariants across cart sizes and concurrency levels", {
   skip: !enabled,
-  timeout: 120000,
+  timeout: 240000,
 }, async () => {
   assert.equal(process.env.NODE_ENV, "test", "Integration tests require NODE_ENV=test.");
   const databaseUrl = new URL(process.env.DATABASE_URL || "");
@@ -20,8 +20,7 @@ test("concurrent multi-line checkout matrix never partially reserves cart invent
 
   const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const cartSizes = [5, 10, 25];
-  const customersPerSize = 4;
-  const availableOrdersPerSize = 2;
+  const concurrencyLevels = [4, 8, 16];
   const productIds = [];
   const userIds = [];
   const orderIds = [];
@@ -34,126 +33,128 @@ test("concurrent multi-line checkout matrix never partially reserves cart invent
     });
     shippingMethodId = shipping.id;
 
-    const matrix = [];
+    const measurements = [];
     for (const cartSize of cartSizes) {
-      const prefix = `CI-CART-MATRIX-${suffix}-${cartSize}-`;
-      const created = await prisma.product.createMany({
-        data: Array.from({ length: cartSize }, (_, index) => ({
-          productCode: `${prefix}${index}`,
-          title: `CI contention ${cartSize} line ${index}`,
-          brand: "Persoona CI",
-          count: availableOrdersPerSize,
-          price: BigInt(100000 + index),
-          images: [],
-        })),
-      });
-      assert.equal(created.count, cartSize);
+      for (const concurrentCustomers of concurrencyLevels) {
+        const availableOrders = Math.floor(concurrentCustomers / 2);
+        const prefix = `CI-CART-MATRIX-${suffix}-${cartSize}-${concurrentCustomers}-`;
+        const created = await prisma.product.createMany({
+          data: Array.from({ length: cartSize }, (_, index) => ({
+            productCode: `${prefix}${index}`,
+            title: `CI contention ${cartSize} line ${index}`,
+            brand: "Persoona CI",
+            count: availableOrders,
+            price: BigInt(100000 + index),
+            images: [],
+          })),
+        });
+        assert.equal(created.count, cartSize);
 
-      const products = await prisma.product.findMany({
-        where: { productCode: { startsWith: prefix } },
-        select: { id: true, productCode: true },
-        orderBy: { productCode: "asc" },
-      });
-      assert.equal(products.length, cartSize);
-      productIds.push(...products.map(({ id }) => id));
+        const products = await prisma.product.findMany({
+          where: { productCode: { startsWith: prefix } },
+          select: { id: true, productCode: true },
+          orderBy: { productCode: "asc" },
+        });
+        assert.equal(products.length, cartSize);
+        productIds.push(...products.map(({ id }) => id));
 
-      await prisma.productColorStock.createMany({
-        data: products.map(({ id }, index) => ({
-          productId: id,
-          color: `CI-Matrix-Color-${index}`,
-          count: availableOrdersPerSize,
-        })),
-      });
+        await prisma.productColorStock.createMany({
+          data: products.map(({ id }, index) => ({
+            productId: id,
+            color: `CI-Matrix-Color-${index}`,
+            count: availableOrders,
+          })),
+        });
 
-      const scenarioUsers = [];
-      for (let customerIndex = 0; customerIndex < customersPerSize; customerIndex += 1) {
-        const user = await prisma.user.create({
-          data: {
-            username: `ci-cart-matrix-${suffix}-${cartSize}-${customerIndex}`,
-            passwordHash: "ci-only-not-a-real-password",
-            role: "USER",
-            address: {
-              create: {
-                recipientName: `CI Matrix ${cartSize}-${customerIndex}`,
-                recipientPhone: "09120000000",
-                province: "تهران",
-                city: "تهران",
-                addressLine: `CI disposable matrix address ${cartSize}-${customerIndex}`,
-                postalCode: "1111111111",
-                plateNumber: "1",
-                unitNumber: "2",
+        const scenarioUsers = [];
+        for (let customerIndex = 0; customerIndex < concurrentCustomers; customerIndex += 1) {
+          const user = await prisma.user.create({
+            data: {
+              username: `ci-cart-matrix-${suffix}-${cartSize}-${concurrentCustomers}-${customerIndex}`,
+              passwordHash: "ci-only-not-a-real-password",
+              role: "USER",
+              address: {
+                create: {
+                  recipientName: `CI Matrix ${cartSize}-${concurrentCustomers}-${customerIndex}`,
+                  recipientPhone: "09120000000",
+                  province: "تهران",
+                  city: "تهران",
+                  addressLine: `CI disposable matrix address ${cartSize}-${concurrentCustomers}-${customerIndex}`,
+                  postalCode: "1111111111",
+                  plateNumber: "1",
+                  unitNumber: "2",
+                },
               },
-            },
-            cart: {
-              create: {
-                items: {
-                  create: products.map(({ id }, index) => ({
-                    productId: id,
-                    quantity: 1,
-                    color: `CI-Matrix-Color-${index}`,
-                  })),
+              cart: {
+                create: {
+                  items: {
+                    create: products.map(({ id }, index) => ({
+                      productId: id,
+                      quantity: 1,
+                      color: `CI-Matrix-Color-${index}`,
+                    })),
+                  },
                 },
               },
             },
-          },
+            select: { id: true },
+          });
+          userIds.push(user.id);
+          scenarioUsers.push(user.id);
+        }
+
+        const startedAt = performance.now();
+        const attempts = await Promise.allSettled(
+          scenarioUsers.map((userId) => createCustomerOrder(userId, shippingMethodId)),
+        );
+        const elapsedMs = performance.now() - startedAt;
+        const successes = attempts.filter((result) => result.status === "fulfilled");
+        const failures = attempts.filter((result) => result.status === "rejected");
+        const successfulUserIds = scenarioUsers.filter((_, index) => attempts[index].status === "fulfilled");
+
+        assert.equal(successes.length, availableOrders,
+          `Exactly ${availableOrders} of ${concurrentCustomers} carts of size ${cartSize} may reserve stock.`);
+        assert.equal(failures.length, concurrentCustomers - availableOrders);
+
+        const successfulOrders = successes.map((result) => result.value);
+        orderIds.push(...successfulOrders.map(({ id }) => id));
+        assert.ok(successfulOrders.every((order) => order.items.length === cartSize),
+          "Every successful order must contain all cart lines.");
+
+        const productStock = await prisma.product.findMany({
+          where: { id: { in: products.map(({ id }) => id) } },
+          select: { count: true },
+        });
+        const colorStock = await prisma.productColorStock.findMany({
+          where: { productId: { in: products.map(({ id }) => id) } },
+          select: { count: true },
+        });
+        assert.ok(productStock.every(({ count }) => count === 0), "All product stock must be consumed exactly once per successful order.");
+        assert.ok(colorStock.every(({ count }) => count === 0), "All color stock must be consumed exactly once per successful order.");
+
+        const failedUserIds = scenarioUsers.filter((userId) => !successfulUserIds.includes(userId));
+        const retainedCartItems = await prisma.cartItem.findMany({
+          where: { cart: { userId: { in: failedUserIds } } },
           select: { id: true },
         });
-        userIds.push(user.id);
-        scenarioUsers.push(user.id);
+        assert.equal(retainedCartItems.length, failedUserIds.length * cartSize,
+          "Failed carts must retain every original line.");
+
+        measurements.push({
+          cartLines: cartSize,
+          concurrentCustomers,
+          availableOrders,
+          successfulOrders: successes.length,
+          rejectedOrders: failures.length,
+          elapsedMs: Number(elapsedMs.toFixed(2)),
+          successfulOrderLines: successfulOrders.reduce((sum, order) => sum + order.items.length, 0),
+        });
       }
-      matrix.push({ cartSize, products, userIds: scenarioUsers });
-    }
-
-    const measurements = [];
-    for (const scenario of matrix) {
-      const startedAt = performance.now();
-      const attempts = await Promise.allSettled(
-        scenario.userIds.map((userId) => createCustomerOrder(userId, shippingMethodId)),
-      );
-      const elapsedMs = performance.now() - startedAt;
-      const successes = attempts.filter((result) => result.status === "fulfilled");
-      const failures = attempts.filter((result) => result.status === "rejected");
-      const successfulUserIds = scenario.userIds.filter((_, index) => attempts[index].status === "fulfilled");
-      assert.equal(successes.length, availableOrdersPerSize,
-        `Exactly ${availableOrdersPerSize} of ${customersPerSize} carts of size ${scenario.cartSize} may reserve stock.`);
-      assert.equal(failures.length, customersPerSize - availableOrdersPerSize);
-
-      const successfulOrders = successes.map((result) => result.value);
-      orderIds.push(...successfulOrders.map(({ id }) => id));
-      assert.ok(successfulOrders.every((order) => order.items.length === scenario.cartSize),
-        "Every successful order must contain all cart lines.");
-
-      const productStock = await prisma.product.findMany({
-        where: { id: { in: scenario.products.map(({ id }) => id) } },
-        select: { count: true },
-      });
-      const colorStock = await prisma.productColorStock.findMany({
-        where: { productId: { in: scenario.products.map(({ id }) => id) } },
-        select: { count: true },
-      });
-      assert.ok(productStock.every(({ count }) => count === 0), "All product stock must be consumed exactly once per successful order.");
-      assert.ok(colorStock.every(({ count }) => count === 0), "All color stock must be consumed exactly once per successful order.");
-
-      const failedUserIds = scenario.userIds.filter((userId) => !successfulUserIds.includes(userId));
-      const retainedCartItems = await prisma.cartItem.findMany({
-        where: { cart: { userId: { in: failedUserIds } } },
-        select: { id: true },
-      });
-      assert.equal(retainedCartItems.length, failedUserIds.length * scenario.cartSize,
-        "Failed carts must retain every original line.");
-
-      measurements.push({
-        cartLines: scenario.cartSize,
-        concurrentCustomers: customersPerSize,
-        successfulOrders: successes.length,
-        rejectedOrders: failures.length,
-        elapsedMs: Number(elapsedMs.toFixed(2)),
-        successfulOrderLines: successfulOrders.reduce((sum, order) => sum + order.items.length, 0),
-      });
     }
 
     console.log("CHECKOUT_CART_CONTENTION_MATRIX", JSON.stringify({
       environment: "disposable-postgresql-ci",
+      scenarios: measurements.length,
       measurements,
       guarantees: ["no oversell", "no partial order", "failed carts preserved"],
       note: "Latency is diagnostic; shared CI timing is not a production SLO.",
