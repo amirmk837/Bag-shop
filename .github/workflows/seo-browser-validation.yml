@@ -73,6 +73,44 @@ jobs:
           PERSOONA_PRERENDER_MAX_CATEGORIES: "500"
         run: node seo-tests/prerender-sitemap.cjs
 
+      - name: Install Nginx for production-routing simulation
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes nginx
+
+      - name: Validate prerendered pages through Nginx try_files
+        env:
+          PERSOONA_NGINX_TEST_ORIGIN: http://127.0.0.1:8080
+        run: |
+          mkdir -p "$RUNNER_TEMP/nginx/logs"
+          cat > "$RUNNER_TEMP/nginx.conf" <<EOF
+          pid $RUNNER_TEMP/nginx/nginx.pid;
+          error_log $RUNNER_TEMP/nginx/error.log;
+          events {}
+          http {
+            include /etc/nginx/mime.types;
+            access_log off;
+            server {
+              listen 127.0.0.1:8080;
+              server_name localhost;
+              root $GITHUB_WORKSPACE/front-end/dist;
+              index index.html;
+              location / {
+                try_files \$uri \$uri/ /index.html;
+              }
+            }
+          }
+          EOF
+          sudo nginx -t -c "$RUNNER_TEMP/nginx.conf" -p "$RUNNER_TEMP/nginx"
+          sudo nginx -c "$RUNNER_TEMP/nginx.conf" -p "$RUNNER_TEMP/nginx"
+          for attempt in $(seq 1 20); do
+            if curl --silent --fail http://127.0.0.1:8080/ > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          node seo-tests/validate-nginx-prerender.cjs
+
       - name: Upload prerendered frontend for staging validation
         if: success()
         uses: actions/upload-artifact@v4
