@@ -26,6 +26,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
+      - name: Test strict Staging origin allowlist
+        working-directory: .
+        run: node --test .github/scripts/staging-preflight.test.mjs
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
