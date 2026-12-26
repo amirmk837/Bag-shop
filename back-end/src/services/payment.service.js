@@ -158,7 +158,7 @@ export const startCustomerPayment = async (userId, shippingMethodId, rawIdempote
   const { merchantId, callbackUrl, environment, sandbox } = await getRuntimePaymentSettings();
 
   // سفارش و پرداخت به‌صورت اتمیک ایجاد می‌شوند.
-  const { order, payment } = await createOrderAndPayment(
+  const { order, payment, replayed } = await createOrderAndPayment(
     numericUserId,
     numericShippingMethodId,
     merchantId,
