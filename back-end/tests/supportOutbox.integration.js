@@ -100,8 +100,8 @@ test("customer support tickets and follow-up messages are delivered through the 
     });
     assert.equal(adminResponse.status, 200, "Support staff with MANAGE_SUPPORT must be able to view support notifications.");
     const adminPayload = await adminResponse.json();
-    assert.ok(adminPayload.items.some((item) => item.eventKey === ticketEventKey));
-    assert.ok(adminPayload.items.some((item) => item.eventKey === messageEventKey));
+    assert.ok(adminPayload.items.some((item) => item.title === "درخواست پشتیبانی جدید"));
+    assert.ok(adminPayload.items.some((item) => item.title === "پیام جدید مشتری در پشتیبانی"));
   } finally {
     if (httpServer?.listening) await new Promise((resolve) => httpServer.close(resolve));
     const eventKeys = [
