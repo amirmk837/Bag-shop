@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
-import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification, notifyAdminsSafely } from "./adminNotification.service.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { releaseStock } from "./stock.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
@@ -485,6 +485,18 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
       if (order.count !== 1) throw fail(409, "وضعیت سفارش هم‌زمان تغییر کرده است.");
     }
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
+    const event = {
+      eventKey: "BANK_TRANSFER_REVIEWED:" + sid,
+      type: decision === "APPROVE" ? "PAYMENT_SUCCESS" : "PAYMENT_FAILED",
+      title: decision === "APPROVE" ? "پرداخت کارت‌به‌کارت تأیید شد" : "رسید کارت‌به‌کارت رد شد",
+      message: decision === "APPROVE"
+        ? "پرداخت سفارش شماره " + submission.payment.order.id + " توسط مدیریت تأیید شد."
+        : "رسید پرداخت سفارش شماره " + submission.payment.order.id + " رد شد و نیازمند پیگیری مشتری است.",
+      href: "/admin/bank-transfers",
+      orderId: submission.payment.order.id,
+      paymentId: submission.paymentId,
+    };
+    await enqueueAdminNotification(tx, event);
     return { submissionId: sid, paymentId: submission.paymentId, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
   });
 
