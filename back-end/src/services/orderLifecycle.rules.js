@@ -26,10 +26,15 @@ export const getOrderCancellationBlockReason = ({
   orderStatus,
   nextStatus,
   hasSuccessfulPayment = false,
-  hasInFlightPayment = false,
+  inFlightPaymentStatus = null,
 } = {}) => {
   if (nextStatus !== "CANCELLED") return null;
   if (hasSuccessfulPayment) return "PAID_PAYMENT";
-  if (orderStatus === "PENDING" && hasInFlightPayment) return "PAYMENT_IN_FLIGHT";
+  if (
+    orderStatus === "PENDING" &&
+    ["CREATED", "REQUESTING", "REQUESTED"].includes(inFlightPaymentStatus)
+  ) {
+    return "PAYMENT_IN_FLIGHT";
+  }
   return null;
 };
