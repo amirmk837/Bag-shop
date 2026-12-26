@@ -142,7 +142,8 @@ app.use((error, req, res, next) => {
   console.error("Unhandled API error:", {
     method: req.method,
     path: req.path,
-    message: error?.message,
+    errorType: error?.name || "Error",
+    statusCode: Number.isInteger(error?.statusCode) ? error.statusCode : undefined,
   });
 
   const candidateStatus = error?.statusCode ?? error?.status;
