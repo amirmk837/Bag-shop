@@ -72,6 +72,60 @@ test("retries PostgreSQL serialization conflicts wrapped by the Prisma driver ad
   assert.deepEqual(delays, [50, 100]);
 });
 
+
+test("audits admin reconciliation when payment was already paid before Verify starts", async () => {
+  let paymentReads = 0;
+  let auditCreates = 0;
+  let verifyCalls = 0;
+  const prismaClient = {
+    payment: {
+      async findUnique() {
+        paymentReads += 1;
+        if (paymentReads === 1) {
+          return { id: 41, authority: payment.authority, status: "REQUESTED" };
+        }
+        return {
+          ...payment,
+          status: "PAID",
+          refId: "already-paid-reference",
+          order: { status: "PAID" },
+        };
+      },
+    },
+    async $transaction(callback) {
+      return callback({
+        adminAuditLog: {
+          async create({ data }) {
+            auditCreates += 1;
+            assert.equal(data.adminId, 9001);
+            assert.equal(data.action, "PAYMENT_RECONCILIATION");
+            assert.equal(data.details.result, "already_paid_before_verification");
+          },
+        },
+      });
+    },
+  };
+
+  const service = createPaymentCallbackService({
+    prismaClient,
+    verifyPayment: async () => {
+      verifyCalls += 1;
+      return { code: 100, refId: "unexpected" };
+    },
+  });
+
+  const result = await service.reconcileRequestedPaymentById(41, 9001);
+
+  assert.deepEqual(result, {
+    status: "success",
+    orderId: payment.orderId,
+    referenceId: "already-paid-reference",
+  });
+  assert.equal(paymentReads, 2);
+  assert.equal(auditCreates, 1);
+  assert.equal(verifyCalls, 0, "an already-paid payment must not be sent to gateway Verify again");
+});
+
 test("does not retry non-serialization transaction errors", async () => {
   let transactionCalls = 0;
   const expectedError = new Error("database unavailable");
