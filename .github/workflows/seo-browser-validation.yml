@@ -1,0 +1,66 @@
+name: SEO browser validation
+
+on:
+  push:
+    branches:
+      - feature/persoona-product-seo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  seo-browser-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: front-end
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+
+      - name: Install application dependencies
+        run: npm ci
+
+      - name: Install Playwright
+        run: npm install --no-save --package-lock=false playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build frontend
+        env:
+          VITE_API_URL: /api
+        run: npm run build
+
+      - name: Start preview server
+        run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/persoona-vite-preview.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then
+              echo "Preview server is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/persoona-vite-preview.log
+          exit 1
+
+      - name: Validate product and category SEO with fixtures
+        run: node seo-tests/validate-seo.cjs
+
+      - name: Validate SEO against public production API (read-only)
+        env:
+          PERSOONA_LIVE_API_BASE_URL: https://persoona.ir/api
+          PERSOONA_SEO_PRODUCT_CODE: ALX812BLY
+          PERSOONA_SEO_CATEGORY_SLUG: sport
+        run: node seo-tests/validate-live-seo.cjs
