@@ -63,8 +63,9 @@ jobs:
         run: |
           npx --yes prisma@latest orm init --from-prisma7-schema prisma/schema.prisma --confirm back-end
 
-      - name: Confirm both CLI versions and generated clients
+      - name: Confirm Prisma 7 CLI, Prisma 8 CLI and contract scaffold
         working-directory: back-end
+        shell: bash
         run: |
           npx prisma7 --version
           npx prisma --version
@@ -72,8 +73,9 @@ jobs:
           npx prisma contract emit
           test -s prisma7.config.ts
           test -s prisma.config.ts
-          test -s generated/prisma8/contract.json
-          test -s generated/prisma8/contract.d.ts
+          test -s src/prisma/contract.json
+          test -s src/prisma/contract.d.ts
+          grep -q '"version": "7.10.1"' package.json || grep -q '"prisma7"' package.json
 
       - name: Apply existing migrations only to disposable CI database
         working-directory: back-end
