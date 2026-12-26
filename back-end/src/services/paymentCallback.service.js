@@ -35,6 +35,29 @@ export const createPaymentCallbackService = ({
   const getDatabase = async () =>
     prismaClient ?? (await import("../config/prisma.js")).default;
 
+  const notifyReconciliationRequired = async (db, paymentContext, reason, message) => {
+    if (!paymentContext?.id) return;
+    try {
+      const notify = notificationCreator ??
+        (await import("./adminNotification.service.js")).createAdminNotification;
+      await db.$transaction((tx) => notify(tx, {
+        eventKey: `payment:${paymentContext.id}:reconciliation-required:${reason}`,
+        type: "PAYMENT_RECONCILIATION_REQUIRED",
+        title: "پرداخت نیازمند بررسی دستی است",
+        message,
+        orderId: paymentContext.orderId,
+        paymentId: paymentContext.id,
+        metadata: { phase: "CALLBACK_VERIFICATION", reason },
+      }));
+    } catch (notificationError) {
+      console.error("PAYMENT_RECONCILIATION_NOTIFICATION_FAILED", {
+        paymentId: paymentContext.id,
+        reason,
+        errorType: notificationError?.name || "Error",
+      });
+    }
+  };
+
   const runSerializableTransaction = async (callback) => {
     const db = await getDatabase();
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -138,6 +161,10 @@ export const createPaymentCallbackService = ({
         paymentId: payment.id,
         orderId: payment.orderId,
       });
+      await notifyReconciliationRequired(
+        db, payment, "MERCHANT_SNAPSHOT_MISSING",
+        `شناسه پذیرنده پرداخت سفارش ${payment.orderId} موجود نیست؛ بررسی دستی لازم است.`,
+      );
       throw fail(503, "شناسه پذیرنده این تراکنش موجود نیست؛ بررسی دستی لازم است.");
     }
 
@@ -156,6 +183,10 @@ export const createPaymentCallbackService = ({
         orderId: payment.orderId,
         errorType: error?.name || "Error",
       });
+      await notifyReconciliationRequired(
+        db, payment, "GATEWAY_VERIFY_UNAVAILABLE",
+        `پاسخ قطعی از درگاه برای سفارش ${payment.orderId} دریافت نشد؛ وضعیت تراکنش باید بررسی شود.`,
+      );
       throw fail(503, "نتیجه تأیید پرداخت مشخص نیست؛ سفارش لغو نشده است.");
     }
 
@@ -168,25 +199,39 @@ export const createPaymentCallbackService = ({
         verificationCode,
         hasReferenceId: Boolean(referenceId),
       });
+      await notifyReconciliationRequired(
+        db, payment, "GATEWAY_VERIFY_NOT_CONFIRMED",
+        `درگاه پرداخت سفارش ${payment.orderId} را تأیید قطعی نکرد؛ وضعیت سفارش و تراکنش بررسی شود.`,
+      );
       throw fail(409, "پرداخت تأیید قطعی نشده است؛ سفارش لغو نشده و بررسی وضعیت آن لازم است.");
     }
 
-    return runSerializableTransaction(async (tx) => {
-      const currentPayment = await tx.payment.findUnique({
-        where: { id: payment.id },
-        include: { order: { select: { status: true } } },
-      });
-      if (!currentPayment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
+    try {
+      return await runSerializableTransaction(async (tx) => {
+        const currentPayment = await tx.payment.findUnique({
+          where: { id: payment.id },
+          include: { order: { select: { status: true } } },
+        });
+        if (!currentPayment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
 
-      const persist = persistVerifiedPayment ??
-        (await import("./paymentCallback.persistence.js")).commitVerifiedPayment;
-      return persist(tx, {
-        initialPayment: payment,
-        currentPayment,
-        referenceId,
-        auditAdminId,
+        const persist = persistVerifiedPayment ??
+          (await import("./paymentCallback.persistence.js")).commitVerifiedPayment;
+        return persist(tx, {
+          initialPayment: payment,
+          currentPayment,
+          referenceId,
+          auditAdminId,
+        });
       });
-    });
+    } catch (error) {
+      if (error?.status !== 404) {
+        await notifyReconciliationRequired(
+          db, payment, "VERIFIED_PAYMENT_PERSISTENCE_FAILED",
+          `درگاه پرداخت سفارش ${payment.orderId} را تأیید کرده، اما ثبت نتیجه در فروشگاه کامل نشد؛ بررسی دستی ضروری است.`,
+        );
+      }
+      throw error;
+    }
   };
 
   const reconcileRequestedPaymentById = async (paymentId, adminId) => {
