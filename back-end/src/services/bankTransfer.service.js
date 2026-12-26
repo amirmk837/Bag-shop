@@ -263,6 +263,15 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
       await tx.adminAuditLog.create({
         data: { action: "BANK_TRANSFER_SUBMITTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: submission.id, orderId: payment.order.id, details: { paymentId: pid, userId: uid, amountRial: payment.amountRial } },
       });
+      await enqueueAdminNotification(tx, {
+        eventKey: "BANK_TRANSFER_RECEIPT:" + submission.id,
+        type: "PAYMENT_REVIEW",
+        title: "رسید کارت‌به‌کارت جدید ثبت شد",
+        message: "رسید پرداخت سفارش شماره " + payment.order.id + " برای بررسی مدیریت ارسال شد.",
+        href: "/admin/bank-transfers",
+        orderId: payment.order.id,
+        paymentId: pid,
+      });
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
     });
     if (previousReceiptStorageKey && previousReceiptStorageKey !== file.filename) {
