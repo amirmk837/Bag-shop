@@ -746,3 +746,21 @@ model AdminNotification {
   @@index([recipientAdminId, readAt, createdAt])
   @@index([createdAt])
 }
+
+// Durable event queue: written in the same transaction as the business change.
+model AdminNotificationOutbox {
+  id          BigInt    @id @default(autoincrement())
+  eventKey    String    @unique @db.VarChar(180)
+  eventType   String    @db.VarChar(80)
+  payload     Json
+  availableAt DateTime  @default(now())
+  attempts    Int       @default(0)
+  lockedAt    DateTime?
+  lockedBy    String?   @db.VarChar(100)
+  deliveredAt DateTime?
+  lastError   String?   @db.VarChar(1000)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([deliveredAt, availableAt, lockedAt, createdAt])
+}
