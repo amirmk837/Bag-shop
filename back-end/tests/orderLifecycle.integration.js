@@ -163,7 +163,12 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
     });
     expiredTransferPaymentId = expiredTransferPayment.id;
 
-    await updateAdminOrderStatus(expiredTransferOrderId, "CANCELLED", adminId);
+    await updateAdminOrderStatus(
+      expiredTransferOrderId,
+      "CANCELLED",
+      adminId,
+      "سفارش به دلیل عدم ارسال رسید کارت‌به‌کارت لغو شد",
+    );
     const [expiredPayment, expiryAudit] = await Promise.all([
       prisma.payment.findUnique({ where: { id: expiredTransferPaymentId }, select: { status: true } }),
       prisma.adminAuditLog.findFirst({
