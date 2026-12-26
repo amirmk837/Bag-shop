@@ -122,7 +122,7 @@ export default function AdminPaymentReconciliation() {
               )}
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Link to={`/admin/orders?search=${encodeURIComponent(String(item.orderId))}`} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-zinc-200 hover:bg-white/5">مشاهده سفارش</Link>
+                <Link to="/admin/orders" className="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-zinc-200 hover:bg-white/5">رفتن به فهرست سفارش‌ها</Link>
                 {item.canVerify && (
                   <button type="button" onClick={() => verify(item)} disabled={busyId === item.id} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 disabled:opacity-50">{busyId === item.id ? "در حال بررسی…" : "بررسی مجدد از زرین‌پال"}</button>
                 )}
