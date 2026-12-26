@@ -365,10 +365,10 @@ model SiteVisitEvent {
 
 model AdminNotification {
   id        Int      @id @default(autoincrement())
-  eventKey  String   @unique
-  type      String
-  title     String
-  message   String
+  eventKey  String   @unique @db.VarChar(180)
+  type      String   @db.VarChar(40)
+  title     String   @db.VarChar(120)
+  message   String   @db.VarChar(500)
   orderId   Int?
   paymentId Int?
   metadata  Json?
