@@ -91,3 +91,17 @@ The service query definitions were inspected on `feature/persoona-completion-pas
 ## Explicitly excluded
 
 Orders, payments, stock reservation, cart, bank transfers, reconciliation, notifications, admin mutations, and any route that writes data or depends on interactive transactions. These require separate risk assessments and are not part of this read-route batch.
+
+
+## Next CI gate: clean reproducibility and service parity
+
+The next workflow run must prove both the compatibility spike and the persistence mechanism. Required gates:
+
+1. Existing Prisma 7 application installs from the committed lockfile with `npm ci`.
+2. The official initializer creates the Prisma 8 toolchain and contract from the checked-in Prisma 7 schema.
+3. All 59 existing migrations apply only to disposable PostgreSQL 16; contract signing and verification succeed there.
+4. Unit and PostgreSQL integration/concurrency tests pass.
+5. The generated dual-client scaffold is committed to this experiment branch using a normal fast-forward push; no force push is permitted.
+6. A subsequent run starts from that committed scaffold and proves it is reproducible rather than relying on ephemeral generated files.
+
+Only after gates 1–6 pass should the parity harness be expanded to FAQ, banners, social links and footer trust badges. Keep those service migrations out of the public request path until a clean-checkout run validates the committed runtime.
