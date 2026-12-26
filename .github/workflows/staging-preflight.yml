@@ -1,0 +1,164 @@
+name: Staging preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      frontend_url:
+        description: "Staging frontend origin"
+        required: true
+        type: string
+        default: "https://staging.persoona.ir"
+      backend_url:
+        description: "Staging backend origin"
+        required: true
+        type: string
+        default: "https://staging-api.persoona.ir"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify isolated Staging environment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate target URLs and reject Production
+        env:
+          FRONTEND_URL: ${{ inputs.frontend_url }}
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/staging-preflight.mjs
+
+      - name: Check frontend availability
+        env:
+          FRONTEND_URL: ${{ inputs.frontend_url }}
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$FRONTEND_URL/")"
+          if [ "$status" != "200" ]; then
+            echo "Frontend returned HTTP $status"
+            exit 1
+          fi
+          grep -Eiq '<!doctype html|<html' "$body" || {
+            echo "Frontend did not return HTML"
+            exit 1
+          }
+          echo "PASS: Staging frontend returned HTTP 200."
+
+      - name: Check backend and products API
+        env:
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          set -euo pipefail
+          root_body="$(mktemp)"
+          api_body="$(mktemp)"
+          trap 'rm -f "$root_body" "$api_body"' EXIT
+          root_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$root_body" --write-out '%{http_code}' "$BACKEND_URL/")"
+          if [ "$root_status" != "200" ]; then
+            echo "Backend root returned HTTP $root_status"
+            exit 1
+          fi
+          grep -q 'Backend is working!' "$root_body" || {
+            echo "Backend application marker was not found"
+            exit 1
+          }
+          api_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$api_body" --write-out '%{http_code}' "$BACKEND_URL/api/products")"
+          if [ "$api_status" != "200" ]; then
+            echo "Products API returned HTTP $api_status"
+            cat "$api_body"
+            exit 1
+          fi
+          node --input-type=module - "$api_body" <<'NODE'
+          import fs from "node:fs";
+          const body = fs.readFileSync(process.argv[2], "utf8");
+          try {
+            JSON.parse(body);
+          } catch {
+            throw new Error("Products API returned invalid JSON");
+          }
+          console.log("PASS: Backend and products API.");
+          NODE
+
+      - name: Validate Staging sitemap
+        env:
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          set -euo pipefail
+          sitemap="$(mktemp)"
+          trap 'rm -f "$sitemap"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$sitemap" --write-out '%{http_code}' "$BACKEND_URL/api/seo/sitemap.xml")"
+          if [ "$status" != "200" ]; then
+            echo "Sitemap returned HTTP $status"
+            exit 1
+          fi
+          grep -q '<urlset' "$sitemap" || {
+            echo "Invalid sitemap XML"
+            exit 1
+          }
+          echo "PASS: Staging sitemap returned HTTP 200."
+
+      - name: Validate prerendered product and category pages
+        env:
+          FRONTEND_URL: ${{ inputs.frontend_url }}
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          set -euo pipefail
+          sitemap="$(mktemp)"
+          trap 'rm -f "$sitemap"' EXIT
+          curl --silent --show-error --fail --connect-timeout 10 --max-time 30 "$BACKEND_URL/api/seo/sitemap.xml" --output "$sitemap"
+          node --input-type=module - "$sitemap" "$FRONTEND_URL" <<'NODE'
+          import fs from "node:fs";
+          const xml = fs.readFileSync(process.argv[2], "utf8");
+          const frontend = process.argv[3].replace(/\/+$/, "");
+          const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1].trim());
+          const product = urls.find((value) => new URL(value).pathname.startsWith("/product/"));
+          const category = urls.find((value) => new URL(value).pathname.startsWith("/category/"));
+          if (!product || !category) {
+            throw new Error("Sitemap must contain at least one product and one category");
+          }
+          function getAttribute(tag, name) {
+            const escaped = name.replace(/[.*+?^\u0024{}()|[\]\\]/g, "\\$&");
+            const match = tag.match(new RegExp(`\\b${escaped}\\s*=\\s*(["'])(.*?)\\1`, "i"));
+            return match?.[2] ?? null;
+          }
+          for (const target of [product, category]) {
+            const targetUrl = new URL(target);
+            const route = targetUrl.pathname;
+            if (targetUrl.origin !== new URL(frontend).origin) {
+              throw new Error(`Sitemap URL origin does not match Staging frontend: ${target}`);
+            }
+            const response = await fetch(frontend + route, {
+              redirect: "follow",
+              signal: AbortSignal.timeout(30000)
+            });
+            if (!response.ok) throw new Error(`${route} returned HTTP ${response.status}`);
+            const html = await response.text();
+            if (!html.includes('data-persoona-seo="true"')) throw new Error(`${route} is not prerendered`);
+            if (!/<title>[^<]+<\/title>/i.test(html)) throw new Error(`${route} is missing a title`);
+            const canonicalTag = html.match(/<link\b[^>]*>/gi)?.find((tag) => getAttribute(tag, "rel")?.toLowerCase() === "canonical");
+            if (!canonicalTag) throw new Error(`${route} is missing canonical`);
+            const canonical = getAttribute(canonicalTag, "href");
+            if (canonical !== target) throw new Error(`${route} canonical mismatch: ${canonical}`);
+            console.log(`PASS: ${route}`);
+          }
+          console.log("All prerender checks passed.");
+          NODE
+
+      - name: Report validation scope
+        if: always()
+        run: |
+          echo "Staging preflight validation completed."
+          echo "No SSH, database changes, migrations, payment requests or deployment occurred."
+          echo "No Production endpoint was probed."
