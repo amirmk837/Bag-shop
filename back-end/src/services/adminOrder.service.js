@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { notifyAdminsSafely } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -727,7 +728,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
   const id = parsePositiveInt(paymentId);
   if (!id) throw createOrderError(400, "شناسه تراکنش معتبر نیست.");
 
-  return runSerializableTransaction(prisma, async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
     const payment = await tx.payment.findUnique({
       where: { id },
       include: {
@@ -797,6 +798,17 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
 
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
   }, { maxAttempts: 5 });
+
+  await notifyAdminsSafely({
+    eventKey: "PAYMENT_EXPIRED_UNSENT:" + result.paymentId,
+    type: "PAYMENT_FAILED",
+    title: "پرداخت ارسال‌نشده بسته شد",
+    message: "پرداخت ارسال‌نشده سفارش شماره " + result.orderId + " پس از بررسی مدیریت بسته و موجودی آزاد شد.",
+    href: "/admin/payment-reconciliation",
+    orderId: result.orderId,
+    paymentId: result.paymentId,
+  });
+  return result;
 };
 
 
