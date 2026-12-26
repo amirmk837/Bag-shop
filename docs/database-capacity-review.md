@@ -92,3 +92,15 @@ The index experiment suggests the strongest candidate is the category-scoped dis
 ## Current decision
 
 Keep Prisma 8 isolated. The 200k benchmark shows targeted wins in selected read scenarios but no consistent high-concurrency advantage. Do not merge the Prisma 8 migration or add production indexes based on one synthetic run. The next decision should be driven by repeated benchmarks and index write-cost measurements.
+
+
+## Cart write contention — added integration coverage
+
+A dedicated PostgreSQL integration test, `back-end/tests/cartStockContention.integration.js`, now exercises 16 simultaneous add-to-cart requests for one customer and one product with stock 8. It verifies:
+
+- persisted cart quantity never exceeds product stock;
+- only one cart line exists for the unique (cart, product, color) key;
+- persisted quantity equals the number of successful requests;
+- add-to-cart does not mutate inventory, because inventory is reserved only at checkout.
+
+The test is guarded by `RUN_DB_INTEGRATION_TESTS=1`, requires `NODE_ENV=test`, and refuses any database other than loopback `persoona_test`. It is included automatically by the existing integration-test glob. CI validation is pending for the commit that introduced it.
