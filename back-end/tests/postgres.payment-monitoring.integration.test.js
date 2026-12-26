@@ -73,6 +73,67 @@ integrationTest("stale payment monitoring is observational and emits one notific
   }
 });
 
+integrationTest("stale payment scan crosses batch boundaries without skipping records", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { scanStalePayments } = await import("../src/services/adminPaymentMonitoring.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const token = randomUUID();
+  const orderIds = [];
+  const paymentIds = [];
+
+  try {
+    const orders = await Promise.all(
+      Array.from({ length: 205 }, () =>
+        prisma.order.create({
+          data: { totalAmount: 1000n, status: "PENDING" },
+          select: { id: true },
+        }),
+      ),
+    );
+    orderIds.push(...orders.map((order) => order.id));
+    const staleAt = new Date(Date.now() - 45 * 60 * 1000);
+    const payments = await prisma.payment.createMany({
+      data: orders.map((order, index) => ({
+        orderId: order.id,
+        provider: "ZARINPAL",
+        status: "CREATED",
+        amountRial: 10000,
+        authority: null,
+        merchantIdSnapshot: "integration-batch-merchant",
+        createdAt: staleAt,
+        updatedAt: staleAt,
+        // A unique authority is not required for CREATED payments; event keys use payment IDs.
+      })),
+    });
+    assert.equal(payments.count, 205);
+
+    const storedPayments = await prisma.payment.findMany({
+      where: { orderId: { in: orderIds } },
+      select: { id: true },
+    });
+    paymentIds.push(...storedPayments.map((payment) => payment.id));
+
+    const result = await scanStalePayments({ now: new Date() });
+    const notified = await prisma.adminNotification.count({
+      where: { paymentId: { in: paymentIds }, type: "PAYMENT_STALE" },
+    });
+
+    assert.equal(paymentIds.length, 205);
+    assert.equal(notified, 205, "every stale payment across multiple batches must be notified");
+    assert.equal(result.stateChanged, false);
+  } finally {
+    if (paymentIds.length) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId: { in: paymentIds } } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } }).catch(() => {});
+    }
+    if (orderIds.length) await prisma.order.deleteMany({ where: { id: { in: orderIds } } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
+
+
 integrationTest("scheduled stale payment scan skips when another worker owns the advisory lock", async () => {
   process.env.DATABASE_URL ||= connectionString;
   process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
