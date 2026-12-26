@@ -61,11 +61,11 @@ jobs:
         shell: bash
         run: |
           PRISMA7_VERSION="$(npx prisma7 --version)"
-          printf '%s\n' "$PRISMA7_VERSION"
-          grep -Eq 'prisma7[[:space:]]*:[[:space:]]*7\.' <<< "$PRISMA7_VERSION"
+          printf '%s\\n' "$PRISMA7_VERSION"
+          grep -Eq 'prisma7[[:space:]]*:[[:space:]]*7\\.' <<< "$PRISMA7_VERSION"
           PRISMA8_VERSION="$(npx prisma --version)"
-          printf '%s\n' "$PRISMA8_VERSION"
-          grep -Eq '^8\.' <<< "$PRISMA8_VERSION"
+          printf '%s\\n' "$PRISMA8_VERSION"
+          grep -Eq '^8\\.' <<< "$PRISMA8_VERSION"
           npx prisma7 generate
           npx prisma contract emit
           git diff --exit-code -- src/prisma/contract.json src/prisma/contract.d.ts src/prisma/db.ts
@@ -93,6 +93,8 @@ jobs:
           PGPASSWORD=ci createdb -h localhost -U ci persoona_benchmark
           DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate deploy
           DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate status
+          DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma db sign
+          DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma db verify
 
       # 200k fixtures; selective predicates; interleaved comparisons, concurrent read load through 32 readers, and mixed read/write contention through 16 readers.
       - name: Benchmark Prisma 7 versus Prisma 8 product reads
