@@ -14,6 +14,10 @@ async function main() {
 
   try {
     await page.route("**/api/**", async (route) => {
+      if (route.request().method() !== "GET") {
+        return route.continue();
+      }
+
       const requestUrl = new URL(route.request().url());
       const apiPath = requestUrl.pathname.replace(/^\/api/, "");
       const remoteUrl = `${API_BASE}${apiPath}${requestUrl.search}`;
@@ -21,31 +25,35 @@ async function main() {
         headers: { Accept: "application/json" },
       });
       const body = await response.text();
+      const isProductRequest = apiPath === `/products/${PRODUCT_CODE}`;
+      const isCategoryRequest = apiPath === "/categories";
 
-      if (!response.ok) {
+      if (!response.ok && (isProductRequest || isCategoryRequest)) {
         throw new Error(`Live API returned ${response.status}: ${remoteUrl} — ${body.slice(0, 250)}`);
       }
 
-      let parsed;
-      try {
-        parsed = JSON.parse(body);
-      } catch {
-        throw new Error(`Live API returned non-JSON data: ${remoteUrl}`);
-      }
+      if (isProductRequest || isCategoryRequest) {
+        let parsed;
+        try {
+          parsed = JSON.parse(body);
+        } catch {
+          throw new Error(`Live API returned non-JSON data: ${remoteUrl}`);
+        }
 
-      if (apiPath === `/products/${PRODUCT_CODE}`) {
-        liveProduct = parsed?.data ?? parsed;
-      }
-      if (apiPath === "/categories") {
-        const categories = parsed?.data ?? parsed;
-        liveCategory = Array.isArray(categories)
-          ? categories.find((item) => item?.slug === CATEGORY_SLUG)
-          : null;
+        if (isProductRequest) {
+          liveProduct = parsed?.data ?? parsed;
+        }
+        if (isCategoryRequest) {
+          const categories = parsed?.data ?? parsed;
+          liveCategory = Array.isArray(categories)
+            ? categories.find((item) => item?.slug === CATEGORY_SLUG)
+            : null;
+        }
       }
 
       return route.fulfill({
         status: response.status,
-        contentType: "application/json",
+        contentType: response.headers.get("content-type") || "application/json",
         body,
       });
     });
