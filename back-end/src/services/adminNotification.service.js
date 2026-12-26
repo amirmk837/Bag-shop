@@ -16,6 +16,17 @@ export const createAdminNotification = async (tx, notification) => {
   });
 };
 
+export const notifyAdminsSafely = async (notification) => {
+  try {
+    await createAdminNotification(prisma, notification);
+  } catch (error) {
+    console.error("ADMIN_NOTIFICATION_CREATE_FAILED", {
+      eventKey: notification?.eventKey || null,
+      errorType: error?.name || "Error",
+    });
+  }
+};
+
 const normalizeLimit = (value) => {
   const number = Number(value);
   return Number.isInteger(number) ? Math.min(Math.max(number, 1), 50) : 20;
