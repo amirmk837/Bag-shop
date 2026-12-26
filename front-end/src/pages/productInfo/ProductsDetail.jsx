@@ -179,6 +179,17 @@ const ProductDetails = ({ product }) => {
           </p>
         </div>
 
+        {/* افزودن به سبد */}
+        <div className="relative">
+          <AddToCartButton
+            productCode={product.productCode}
+            productTitle={product.title}
+            productImage={product.images?.[0]}
+            color={selectedColor}
+            requireColor={colors.length > 0}
+          />
+        </div>
+
         {/* توضیحات */}
         <div
           className="
@@ -202,16 +213,7 @@ const ProductDetails = ({ product }) => {
           </p>
         </div>
 
-        {/* افزودن به سبد */}
-        <div className="relative">
-          <AddToCartButton
-            productCode={product.productCode}
-            productTitle={product.title}
-            productImage={product.images?.[0]}
-            color={selectedColor}
-            requireColor={colors.length > 0}
-          />
-        </div>
+
       </div>
     </div>
   );
