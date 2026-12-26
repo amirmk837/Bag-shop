@@ -1,4 +1,4 @@
-import prisma from "../config/prisma.js";
+const getPrisma = async () => (await import("../config/prisma.js")).default;
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -44,6 +44,7 @@ export const createAdminNotification = async (tx, notification) => {
 };
 
 export const getAdminNotifications = async ({ page = 1, pageSize = 20, unreadOnly = false } = {}) => {
+  const prisma = await getPrisma();
   const parsedPage = Number(page);
   const parsedSize = Number(pageSize);
   if (!Number.isSafeInteger(parsedPage) || parsedPage < 1 ||
@@ -81,6 +82,7 @@ export const getAdminNotifications = async ({ page = 1, pageSize = 20, unreadOnl
 };
 
 export const markAdminNotificationRead = async (notificationId) => {
+  const prisma = await getPrisma();
   const id = Number(notificationId);
   if (!Number.isSafeInteger(id) || id < 1) throw fail(400, "شناسه اعلان معتبر نیست.");
   const result = await prisma.adminNotification.updateMany({
@@ -95,6 +97,7 @@ export const markAdminNotificationRead = async (notificationId) => {
 };
 
 export const markAllAdminNotificationsRead = async () => {
+  const prisma = await getPrisma();
   const result = await prisma.adminNotification.updateMany({
     where: { readAt: null },
     data: { readAt: new Date() },
