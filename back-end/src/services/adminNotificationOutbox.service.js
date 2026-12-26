@@ -12,7 +12,7 @@ const safeErrorText = (error) => {
   return code ? name + ':' + code : name;
 };
 
-const claimBatch = async (db, workerId, batchSize) => db.$transaction(async (tx) => {
+const claimBatch = async (db, workerId, batchSize, eventKey = null) => db.$transaction(async (tx) => {
   const now = new Date();
   const leaseExpiredBefore = new Date(now.getTime() - 5 * 60 * 1000);
   const candidates = await tx.$queryRaw`
@@ -21,6 +21,7 @@ const claimBatch = async (db, workerId, batchSize) => db.$transaction(async (tx)
     WHERE "deliveredAt" IS NULL
       AND "availableAt" <= ${now}
       AND ("lockedAt" IS NULL OR "lockedAt" < ${leaseExpiredBefore})
+      AND (${eventKey}::text IS NULL OR "eventKey" = ${eventKey})
     ORDER BY "createdAt" ASC, "id" ASC
     LIMIT ${batchSize}
     FOR UPDATE SKIP LOCKED
@@ -38,8 +39,11 @@ const claimBatch = async (db, workerId, batchSize) => db.$transaction(async (tx)
   });
 });
 
-export const dispatchAdminNotificationOutboxBatch = async ({ db = prisma, batchSize = DEFAULT_BATCH_SIZE, workerId = randomUUID() } = {}) => {
-  const claimed = await claimBatch(db, workerId, boundedBatchSize(batchSize));
+export const dispatchAdminNotificationOutboxBatch = async ({ db = prisma, batchSize = DEFAULT_BATCH_SIZE, workerId = randomUUID(), eventKey = null } = {}) => {
+  if (eventKey !== null && (typeof eventKey !== 'string' || !eventKey.trim() || eventKey.length > 180)) {
+    throw new TypeError('eventKey must be a non-empty string of at most 180 characters.');
+  }
+  const claimed = await claimBatch(db, workerId, boundedBatchSize(batchSize), eventKey);
   const result = { claimed: claimed.length, delivered: 0, retried: 0, failed: 0 };
   for (const event of claimed) {
     try {
