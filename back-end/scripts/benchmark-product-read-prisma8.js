@@ -29,7 +29,7 @@ const prefix = `P8BENCH-${suffix}`;
 const iterations = Math.min(50, Math.max(5, Number(process.env.BENCH_ITERATIONS) || 15));
 const warmups = 3;
 const batchSize = 500;
-const totalFixtures = Math.min(60000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
+const totalFixtures = Math.min(120000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
 const categoryIds = [];
 const cleanupCategoryIds = [];
 const timings = [];
@@ -226,10 +226,12 @@ try {
   );
   for (const concurrency of [1, 4, 8, 16]) {
     for (const scenario of loadScenarios) {
-      for (const [engine, query] of [
+      const engines = [
         ["prisma7", () => legacy.getProducts(scenario.filters)],
         ["prisma8", () => pilot.getProductsWithPrisma8(scenario.filters)],
-      ]) {
+        ["category_relation", () => categoryRelation.getProductsWithCategoryRelation(scenario.filters)],
+      ];
+      for (const [engine, query] of engines) {
         const samples = [];
         const startedAt = performance.now();
         await Promise.all(Array.from({ length: concurrency }, async () => {
