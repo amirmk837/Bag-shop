@@ -1,7 +1,7 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
-const request = async (path, options = {}) => {
-  const response = await fetch(`${API_URL}/admin/notifications${path}`, {
+const request = async (path, options = {}, resource = "/admin/notifications") => {
+  const response = await fetch(`${API_URL}${resource}${path}`, {
     ...options,
     credentials: "include",
     headers: {
@@ -28,3 +28,6 @@ export const markAdminNotificationRead = (id) =>
 
 export const markAllAdminNotificationsRead = () =>
   request("/read-all", { method: "POST" });
+
+export const monitorStalePayments = () =>
+  request("/monitor/stale", { method: "POST" }, "/admin/payments");
