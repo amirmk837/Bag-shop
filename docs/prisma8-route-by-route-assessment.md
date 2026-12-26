@@ -70,6 +70,35 @@ Stop and keep Prisma 7 unchanged if:
 - Any test shows a behavior or query regression.
 - The CI workflow cannot isolate Prisma 8 tooling from Prisma 7 migration commands.
 
+
+## Expanded read-route inventory (static code review)
+
+| API read path | Current service/query shape | Risk | Order |
+|---|---|---:|---:|
+| `GET /api/site-settings` | `SiteSettings.findUnique(id=1)`, then defaults/JSON normalization | Low | Pilot 1 |
+| `GET /api/categories` | One `Category.findMany` with parent, children and count projections | Low–medium (nested relation serialization) | Pilot 2 |
+| Public FAQ read | `FaqItem.findMany` with explicit projection and deterministic ordering | Low | Batch A |
+| Public social links read | `SocialLink.findMany` with explicit projection/filter/order | Low | Batch A |
+| Active banners read | `Banner.findMany` filtered by active flag | Low | Batch A |
+| Footer trust badges read | Public read route; inspect exact service contract before implementation | Low–medium | Batch A |
+| `GET /api/products/:productCode` | Product read with category and color-stock relations; BigInt fields | Medium | Batch B |
+| `GET /api/products` | Dynamic filters, relation includes, count+pagination, raw SQL sorting and Prisma.sql/Prisma.raw | High | Later |
+| Popular products | Analytics controller/service; inspect aggregation and raw SQL dependencies | Medium–high | Later |
+
+### Migration sequencing
+
+- **Batch A (read-only content/config):** site settings, categories, FAQ, public social links, active banners, footer trust badges. Each route keeps the same HTTP status, JSON envelope, ordering, null handling, BigInt serialization and default behavior.
+- **Batch B (catalog detail):** product-by-code after explicit BigInt/relations contract tests.
+- **Batch C (catalog listing):** product list only after validating Prisma 8 query filters, raw SQL composition, sort stability, pagination boundaries and count consistency.
+- **Excluded from all early batches:** admin writes, cart, checkout, orders, stock, payments, bank transfers, notification writes and any transaction-sensitive flow.
+
+### Static review findings that affect implementation
+
+- Product services import the Prisma 7 namespace `Prisma` directly for `Prisma.sql`, `Prisma.join` and `Prisma.raw`. The listing path must not be mechanically switched to the Prisma 8 client until the raw SQL API and parameter binding are proven equivalent.
+- Product prices and order monetary fields are BigInt. The existing `bigintJson` middleware is part of the HTTP contract; preserve it unchanged and add explicit serialization assertions.
+- The category endpoint returns nested parent/children and `_count`; compare the exact response shape and ordering.
+- Keep writes on Prisma 7 even for models whose public GET routes move to Prisma 8. This is the intended dual-client boundary.
+
 ## CI implementation added
 
 Workflow: `.github/workflows/prisma8-route-by-route-spike.yml`.
