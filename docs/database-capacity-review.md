@@ -130,3 +130,12 @@ Interpretation constraints:
 - WAL bytes are cluster-wide PostgreSQL counters, so they are meaningful only in this isolated CI database and as a paired before/after comparison in the same run.
 - The write workload is intentionally small and synthetic; it does not represent production write volume or guarantee the same index selectivity.
 - No production index migration should be proposed from this alone. Compare all three repetitions, storage footprint, read P95, and write latency together; reject indexes that trade a marginal read improvement for disproportionate write/WAL/storage cost.
+
+
+## Multi-item checkout contention — integration coverage
+
+A dedicated PostgreSQL integration test, `back-end/tests/multiItemCheckoutContention.integration.js`, exercises eight concurrent customers, each with a two-line cart spanning two different products and color-stock records. Each SKU/color starts with four units. It verifies exactly four complete orders succeed and four fail, both product and color inventories reach zero without oversell, every committed order contains both lines, failed carts retain both original lines, and successful carts are cleared.
+
+Fixture creation is deliberately sequential and each created product ID is registered for cleanup immediately. This prevents a partially-created fixture from being orphaned if the next fixture creation fails. The test is restricted to loopback `persoona_test` with `NODE_ENV=test` and `RUN_DB_INTEGRATION_TESTS=1`.
+
+The test proves atomic multi-SKU behavior under contention; it does not yet measure latency or retry distributions for cart sizes 1/5/10/25. Those measurements remain a separate benchmark task.
