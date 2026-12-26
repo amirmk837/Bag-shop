@@ -39,14 +39,19 @@ test("blocks cancellation when a successful payment exists", () => {
   }), "PAID_PAYMENT");
 });
 
-test("blocks pending-order cancellation while gateway payment is unresolved", () => {
+test("blocks pending-order cancellation for every unresolved gateway payment state", () => {
   for (const status of ["CREATED", "REQUESTING", "REQUESTED"]) {
     assert.equal(getOrderCancellationBlockReason({
       orderStatus: "PENDING",
       nextStatus: "CANCELLED",
-      hasInFlightPayment: true,
-    }), "PAYMENT_IN_FLIGHT", status);
+      inFlightPaymentStatus: status,
+    }), "PAYMENT_IN_FLIGHT");
   }
+  assert.equal(getOrderCancellationBlockReason({
+    orderStatus: "PENDING",
+    nextStatus: "CANCELLED",
+    inFlightPaymentStatus: "FAILED",
+  }), null);
 });
 
 test("allows cancellation only when no payment can still settle", () => {
