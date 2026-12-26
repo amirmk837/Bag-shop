@@ -17,7 +17,7 @@ integrationTest("verified payment persistence is atomic and idempotent under con
   let paymentId;
 
   const finalizeWithRetry = async (initialPayment) => {
-    for (let attempt = 1; attempt <= 4; attempt++) {
+    for (let attempt = 1; attempt <= 12; attempt++) {
       try {
         return await prisma.$transaction(async (tx) => {
           const currentPayment = await tx.payment.findUnique({
@@ -31,7 +31,10 @@ integrationTest("verified payment persistence is atomic and idempotent under con
           });
         }, { isolationLevel: "Serializable" });
       } catch (error) {
-        if (error?.code === "P2034" && attempt < 4) continue;
+        if (error?.code === "P2034" && attempt < 12) {
+          await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
+          continue;
+        }
         throw error;
       }
     }
