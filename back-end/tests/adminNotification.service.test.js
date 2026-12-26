@@ -6,7 +6,10 @@ process.env.JWT_SECRET ??= "ci-only-test-secret-at-least-32-characters";
 process.env.DATABASE_URL ??= "postgresql://ci:ci@127.0.0.1:5432/ci";
 process.env.FRONTEND_ORIGINS ??= "http://localhost:5173";
 
-const { createAdminNotification } = await import("../src/services/adminNotification.service.js");
+const {
+  createAdminNotification,
+  getNotificationVisibilityWhere,
+} = await import("../src/services/adminNotification.service.js");
 
 const createTransaction = () => {
   const calls = [];
@@ -33,9 +36,7 @@ const validNotification = {
 
 test("creates an idempotent notification using skipDuplicates", async () => {
   const tx = createTransaction();
-
   const result = await createAdminNotification(tx, validNotification);
-
   assert.deepEqual(result, { count: 1 });
   assert.equal(tx.calls.length, 1);
   assert.deepEqual(tx.calls[0], {
@@ -54,7 +55,6 @@ test("creates an idempotent notification using skipDuplicates", async () => {
 
 test("normalizes event keys and optional relation ids", async () => {
   const tx = createTransaction();
-
   await createAdminNotification(tx, {
     ...validNotification,
     eventKey: "  order:42:created  ",
@@ -62,7 +62,6 @@ test("normalizes event keys and optional relation ids", async () => {
     paymentId: undefined,
     metadata: undefined,
   });
-
   assert.deepEqual(tx.calls[0].data[0], {
     eventKey: "order:42:created",
     type: "PAYMENT_PAID",
@@ -85,7 +84,6 @@ test("rejects malformed notification fields before database writes", async () =>
     { ...validNotification, orderId: 0 },
     { ...validNotification, paymentId: "not-an-id" },
   ];
-
   for (const notification of invalidCases) {
     const tx = createTransaction();
     await assert.rejects(createAdminNotification(tx, notification));
@@ -95,7 +93,27 @@ test("rejects malformed notification fields before database writes", async () =>
 
 test("rejects a missing notification without touching the database", async () => {
   const tx = createTransaction();
-
   await assert.rejects(createAdminNotification(tx, null));
   assert.equal(tx.calls.length, 0);
+});
+
+test("order-only staff are scoped to order notifications in the database predicate", () => {
+  assert.deepEqual(getNotificationVisibilityWhere(["VIEW_ORDERS"]), {
+    OR: [{ type: { startsWith: "ORDER_" } }],
+  });
+});
+
+test("payment-only staff are scoped to payment notifications in the database predicate", () => {
+  assert.deepEqual(getNotificationVisibilityWhere(["RECONCILE_PAYMENTS"]), {
+    OR: [{ type: { startsWith: "PAYMENT_" } }],
+  });
+});
+
+test("staff with both permissions and super-admins retain the complete notification inbox", () => {
+  assert.deepEqual(getNotificationVisibilityWhere(["VIEW_ORDERS", "RECONCILE_PAYMENTS"]), {});
+  assert.deepEqual(getNotificationVisibilityWhere(null), {});
+});
+
+test("staff without either visibility permission cannot query notifications", () => {
+  assert.deepEqual(getNotificationVisibilityWhere([]), { id: -1 });
 });
