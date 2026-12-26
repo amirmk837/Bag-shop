@@ -19,9 +19,10 @@ export const getNotificationVisibilityWhere = (permissions) => {
   const prefixes = Object.entries(NOTIFICATION_PERMISSION_PREFIXES)
     .filter(([permission]) => permissions.includes(permission))
     .map(([, prefix]) => prefix);
-  if (prefixes.length === 0) return { id: -1 };
-  if (prefixes.length === Object.keys(NOTIFICATION_PERMISSION_PREFIXES).length) return {};
-  return { OR: prefixes.map((prefix) => ({ type: { startsWith: prefix } })) };
+  const uniquePrefixes = [...new Set(prefixes)];
+  if (uniquePrefixes.length === 0) return { id: -1 };
+  if (uniquePrefixes.length === 2) return {};
+  return { OR: uniquePrefixes.map((prefix) => ({ type: { startsWith: prefix } })) };
 };
 
 const canViewNotificationType = (type, permissions) =>
