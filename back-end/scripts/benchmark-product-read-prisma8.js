@@ -16,11 +16,12 @@ if (databaseUrl.pathname !== "/persoona_benchmark") {
   throw new Error("Benchmark requires the dedicated /persoona_benchmark database.");
 }
 
-const [{ default: prisma }, legacy, { db }, pilot] = await Promise.all([
+const [{ default: prisma }, legacy, { db }, pilot, categoryRelation] = await Promise.all([
   import("../src/config/prisma.js"),
   import("../src/services/product.service.js"),
   import("../src/prisma/db.ts"),
   import("../src/services/productList.prisma8.service.js"),
+  import("../src/services/productCategoryRelation.experiment.service.js"),
 ]);
 
 const suffix = randomUUID().replaceAll("-", "");
@@ -191,11 +192,26 @@ try {
   ]);
 
   const indexedTimings = [];
+  const categoryRelationTimings = [];
   for (const scenario of scenarios) {
     const [legacyStats, prisma8Stats] = await Promise.all([
       measure(() => legacy.getProducts(scenario.filters)),
       measure(() => pilot.getProductsWithPrisma8(scenario.filters)),
     ]);
+    if (["category_page", "title_search", "brand_search"].includes(scenario.name)) {
+      const [expected, candidate] = await Promise.all([
+        legacy.getProducts(scenario.filters),
+        categoryRelation.getProductsWithCategoryRelation(scenario.filters),
+      ]);
+      assert.deepEqual(normalize(candidate), normalize(expected), `Category relation candidate parity: ${scenario.name}`);
+      const candidateStats = await measure(() => categoryRelation.getProductsWithCategoryRelation(scenario.filters));
+      categoryRelationTimings.push({
+        scenario: scenario.name,
+        legacy: legacyStats,
+        singleQueryCandidate: candidateStats,
+        p50Speedup: Number((legacyStats.p50Ms / candidateStats.p50Ms).toFixed(2)),
+      });
+    }
     indexedTimings.push({
       scenario: scenario.name,
       legacy: legacyStats,
@@ -247,6 +263,7 @@ try {
     queryPlans,
     indexedQueryPlans,
     indexedTimings,
+    categoryRelationTimings,
     concurrencyResults,
     indexes,
     experimentalIndexes: benchmarkIndexes,
