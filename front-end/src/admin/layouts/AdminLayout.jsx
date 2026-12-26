@@ -9,6 +9,7 @@ const navItems = [
   { label: "محصولات", to: "/admin/products" },
   { label: "بنرها", to: "/admin/banners" },
   { label: "سفارش‌ها", to: "/admin/orders" },
+  { label: "تعیین‌تکلیف پرداخت", to: "/admin/payment-reconciliation" },
   { label: "اعلان‌ها", to: "/admin/notifications" },
   { label: "دسته‌بندی‌ها", to: "/admin/categories" },
   { label: "کاربران", to: "/admin/users" },
