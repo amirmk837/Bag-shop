@@ -23,6 +23,7 @@ const AdminCategories = lazy(() => import("./admin/pages/AdminCategories"));
 const AdminCategoryProducts = lazy(() => import("./admin/pages/AdminCategoryProducts"));
 const AdminOrders = lazy(() => import("./admin/pages/AdminOrders"));
 const AdminNotificationCenter = lazy(() => import("./admin/pages/AdminNotificationCenter"));
+const AdminPaymentReconciliation = lazy(() => import("./admin/pages/AdminPaymentReconciliation"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const CategoryProducts = lazy(() => import("./components/CategoryProducts"));
 const CustomerLogin = lazy(() => import("./pages/auth/CustomerLogin"));
@@ -214,6 +215,18 @@ const routes = [
       <ProtectedRoute>
         <AdminLayout>
           <AdminNotificationCenter />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
+  // Admin payment reconciliation
+  {
+    path: "/admin/payment-reconciliation",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminPaymentReconciliation />
         </AdminLayout>
       </ProtectedRoute>
     ),
