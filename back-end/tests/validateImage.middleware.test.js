@@ -74,3 +74,36 @@ test("rejects a fake PNG and removes the rejected upload", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+
+test("rejects active SVG content and removes the rejected upload", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bag-upload-"));
+  const filePath = path.join(directory, "active.svg");
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>',
+  );
+  await writeFile(filePath, svg);
+
+  const req = {
+    file: {
+      path: filePath,
+      originalname: "active.svg",
+      mimetype: "image/svg+xml",
+    },
+  };
+  const res = createResponse();
+  let nextCalled = false;
+
+  try {
+    await validateUploadedImages(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /محتوای فعال/);
+    await assert.rejects(readFile(filePath), { code: "ENOENT" });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
