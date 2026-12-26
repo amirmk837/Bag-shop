@@ -107,8 +107,13 @@ test("Prisma ORM 8 product list preserves Prisma 7 search, category, discount an
     if (created.productIds.length) {
       await prisma.product.deleteMany({ where: { id: { in: created.productIds } } });
     }
-    if (created.categoryIds.length) {
-      await prisma.category.deleteMany({ where: { id: { in: created.categoryIds } } });
+    if (created.categoryIds[1]) {
+      await prisma.category.deleteMany({ where: { id: created.categoryIds[1] } });
+    }
+    if (created.categoryIds[0] || created.categoryIds[2]) {
+      await prisma.category.deleteMany({
+        where: { id: { in: [created.categoryIds[0], created.categoryIds[2]].filter(Boolean) } },
+      });
     }
     await Promise.all([db.close(), prisma.$disconnect()]);
   }
