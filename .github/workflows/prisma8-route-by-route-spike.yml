@@ -9,9 +9,6 @@ on:
       - ".github/workflows/prisma8-route-by-route-spike.yml"
       - "docs/prisma8-route-by-route-assessment.md"
 
-permissions:
-  contents: write
-
 concurrency:
   group: prisma8-spike-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
@@ -58,13 +55,7 @@ jobs:
         working-directory: back-end
         run: npm ci
 
-      - name: Prepare side-by-side Prisma 7 and Prisma 8 using official initializer
-        working-directory: back-end
-        shell: bash
-        run: |
-          npx --yes prisma@latest orm init --from-prisma7-schema prisma/schema.prisma --confirm back-end
-
-      - name: Confirm Prisma 7 CLI, Prisma 8 CLI and contract scaffold
+      - name: Verify persisted Prisma 7 and Prisma 8 runtime after clean install
         working-directory: back-end
         shell: bash
         run: |
@@ -76,6 +67,7 @@ jobs:
           grep -Eq '^8\.' <<< "$PRISMA8_VERSION"
           npx prisma7 generate
           npx prisma contract emit
+          git diff --exit-code -- src/prisma/contract.json src/prisma/contract.d.ts src/prisma/db.ts
           test -s prisma7.config.ts
           test -s prisma.config.ts
           test -s src/prisma/contract.json
@@ -110,41 +102,6 @@ jobs:
         run: |
           node --check server.js
           while IFS= read -r -d '' file; do node --check "$file"; done < <(find src tests -type f -name '*.js' -print0)
-
-      - name: Persist reproducible dual-client runtime scaffold on the experiment branch
-        if: success() && github.event.pull_request.head.repo.full_name == github.repository
-        working-directory: .
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add \
-            back-end/package.json \
-            back-end/package-lock.json \
-            back-end/prisma.config.ts \
-            back-end/prisma7.config.ts \
-            back-end/src/prisma/contract.json \
-            back-end/src/prisma/contract.d.ts \
-            back-end/src/prisma/db.ts
-          if git diff --cached --quiet; then
-            echo "Prisma 8 runtime scaffold is already persisted."
-          else
-            git commit -m "experiment: persist Prisma 8 dual-client runtime scaffold"
-            # Prisma's initializer can leave unrelated tracked/untracked
-            # workspace changes behind. Preserve them while rebasing the
-            # committed scaffold onto the latest branch head.
-            STASHED=0
-            if ! git diff --quiet || [ -n "$(git ls-files --others --exclude-standard)" ]; then
-              git stash push --include-untracked -m "prisma8-spike-generated-workspace"
-              STASHED=1
-            fi
-            git fetch --no-tags origin "${GITHUB_HEAD_REF}"
-            git rebase "origin/${GITHUB_HEAD_REF}"
-            if [ "$STASHED" -eq 1 ]; then
-              git stash pop
-            fi
-            git push origin "HEAD:${GITHUB_HEAD_REF}"
-          fi
 
       - name: Upload dual-client proof for review
         if: always()
