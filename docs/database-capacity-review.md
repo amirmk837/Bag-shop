@@ -1,51 +1,94 @@
-# Persoona database capacity review (read-only assessment)
+# Persoona database capacity review
 
 Date: 2026-12-26
 
 ## Scope and safety
 
-This is a code/schema review of the development branch, not a production database inspection. No production or staging credentials, database queries, schema changes, or deployments are involved. All recommendations below are hypotheses until validated against representative EXPLAIN (ANALYZE, BUFFERS) plans and load tests on a disposable PostgreSQL database.
+This is a development-branch code/schema review plus repeatable benchmarks on disposable PostgreSQL 16 databases. No production or staging credentials, databases, schema changes, or deployments are involved. Benchmark fixtures and experimental indexes are created and removed inside the isolated CI benchmark database.
 
 ## Findings from current application code
 
 ### Product catalogue
 
-- The Product model currently has no explicit secondary indexes in the Prisma schema. Its primary key and unique productCode index still exist.
-- The common product list path filters by categoryId, may filter discountedPrice IS NOT NULL, and orders by id. This makes (categoryId, id) a candidate index, but only EXPLAIN at realistic selectivity can establish whether it helps.
-- Discounted sorting uses an expression over price and discountedPrice. The existing experiment has already evaluated a partial expression index candidate; it must remain experimental until write cost, storage, and query-plan improvements are compared.
-- Case-insensitive substring searches use ILIKE/contains. Trigram GIN indexes are candidates only for selective terms and must be measured for both read benefit and write amplification.
-- The legacy unpaginated product list behavior can return every matching product with category and color stock relations. API callers should be audited before changing compatibility behavior.
+- The Product model has no explicit secondary indexes for the high-traffic catalogue predicates. The primary key and unique productCode index exist.
+- The common product list path filters by categoryId, may filter discountedPrice IS NOT NULL, and orders by id.
+- Discounted sorting uses an expression over price and discountedPrice.
+- Case-insensitive substring searches use ILIKE/contains. Trigram GIN indexes may help selective terms but require write-amplification and index-size review.
+- The legacy unpaginated product list behavior can return every matching product with category and color-stock relations. API callers must be audited before changing compatibility behavior.
 
 ### Cart reads and writes
 
 - getCart loads all cart items and product image/price/stock fields. This is reasonable for ordinary small carts, but cart-size limits and query latency should be measured.
 - addCartItem uses a Serializable transaction, reads product/color stock, reads the existing cart item, then writes and reloads the full cart. Correctness is prioritized; benchmark contention and retry rates before considering a narrower response query.
-- CartItem has a unique index on (cartId, productId, color), which supports its composite lookup. The separate productId index supports product-centric cleanup.
+- CartItem has a unique index on (cartId, productId, color), supporting its composite lookup. The separate productId index supports product-centric cleanup.
 
 ### Order creation and stock reservation
 
 - Order creation reads the address, shipping method and cart inside a Serializable transaction.
-- Stock reservation currently loops over cart items and performs a color-stock existence check, conditional color decrement (when applicable), and conditional product decrement for each item.
-- This is a correctness-first pattern. With larger carts it can create multiple sequential round trips and extend transaction duration. Any batching proposal must preserve conditional decrements, serializable retry handling, and all-or-nothing rollback.
-- Order listing for a customer currently returns all matching orders and nested order items, plus the latest payment. Pagination is a potential scalability improvement, but changing its response contract requires frontend/admin/customer API compatibility review.
+- Stock reservation loops over cart items and performs color-stock existence checks, conditional color decrements, and conditional product decrements.
+- This correctness-first pattern can create sequential round trips and extend transaction duration for larger carts. Any batching proposal must preserve conditional decrements, serializable retry handling, and all-or-nothing rollback.
+- Customer order history currently returns all matching orders and nested order items, plus the latest payment. Pagination is a potential scalability improvement, but requires frontend/admin/customer API compatibility review.
 
-## Candidate experiments (no schema change yet)
+## 200k product benchmark — CI run 77
 
-1. Compare product list plans for category-only, category + discounted, title ILIKE, brand ILIKE, and discount expression sorting at 5k/20k/100k/200k fixtures.
-2. Compare candidate (categoryId, id) B-tree and selective trigram indexes against no-index baselines on the same disposable database; record read P50/P95, insert/update cost, index size, and selected plan nodes.
-3. Benchmark carts with 1, 5, 10 and 25 items under 1/4/8/16 concurrent writers; record Serializable retries, conflict rate, read/write P95, and correctness.
-4. Benchmark order/stock reservation with 1, 3, 5 and 10 line items under competing purchases of the same SKU/color; assert no negative stock, no oversell, no partial orders, and correct cart clearing.
-5. Benchmark customer order history at 10/100/1000 orders and compare current full response with a proposed cursor-paginated contract in an isolated branch.
-6. Profile connection-pool saturation only after the request concurrency tests are stable; avoid raising pool max based solely on a synthetic CI result.
+Run: https://github.com/amirmk837/Bag-shop/actions/runs/51983616668
+
+- 200,000 synthetic products, 3 warmups, 20 measured iterations per read scenario.
+- Prisma 7 and Prisma 8 results were compared in interleaved rotating order.
+- All five read scenarios passed exact response parity.
+- The benchmark ran only on a disposable PostgreSQL 16 database; its latency values are not production SLOs.
+
+### Baseline comparison (no experimental indexes)
+
+| Scenario | Prisma 7 P50 | Prisma 8 P50 | Interpretation |
+|---|---:|---:|---|
+| Category page | 40.16 ms | 26.39 ms | Prisma 8 ~1.52x faster |
+| Discounted-price sort | 42.25 ms | 38.60 ms | Prisma 8 ~1.09x faster |
+| Discount-percent sort | 40.33 ms | 40.28 ms | effectively equal |
+| Title search | 58.48 ms | 60.21 ms | Prisma 8 ~3% slower |
+| Brand search | 44.80 ms | 47.86 ms | Prisma 8 ~7% slower |
+
+### With temporary candidate indexes
+
+These indexes existed only in the benchmark database and were dropped during cleanup. The measurements compare both clients with the same indexes in place.
+
+| Scenario | Prisma 7 P50 | Prisma 8 P50 | Interpretation |
+|---|---:|---:|---|
+| Category page | 9.61 ms | 10.35 ms | Prisma 8 ~8% slower |
+| Discounted-price sort | 29.12 ms | 17.77 ms | Prisma 8 ~1.64x faster |
+| Discount-percent sort | 32.93 ms | 23.33 ms | Prisma 8 ~1.41x faster |
+| Title search | 42.30 ms | 44.51 ms | Prisma 8 ~5% slower |
+| Brand search | 10.65 ms | 12.36 ms | Prisma 8 ~16% slower |
+
+The index experiment suggests the strongest candidate is the category-scoped discounted-price ordering index. The discount-percent expression index also improved the isolated sort workload. Neither index is approved for the application schema yet: measure insert/update overhead, index storage, representative selectivity, and repeated P95 before proposing additive migrations.
+
+### Concurrent and mixed-load findings
+
+- Read-only concurrency was exercised at 1, 4, 8, 16, and 32 workers, with category page, discounted-price sort, and title search workloads.
+- Mixed read/write contention was exercised at 4, 8, and 16 readers while one writer performed 12 sequential updates against a benchmark-owned product.
+- Prisma 8 did not show a consistent win at higher concurrency. At 32 readers, category-page P50 was 68.24 ms on Prisma 8 versus 51.91 ms on Prisma 7; discounted-sort P50 was 236.82 ms versus 141.98 ms. Title search was broadly similar (672.07 ms versus 597.20 ms).
+- The single-query category-relation candidate was slower than the legacy query for title and brand search and should not be adopted in its current form.
+- PostgreSQL connection telemetry reported session counts and database wait events, not client-side Prisma pool queue time. In this CI run the PostgreSQL max_connections setting was 100; this synthetic profile is not a basis for increasing production pool limits.
+- A separate integration test ran eight simultaneous customer checkouts against four available units. It passed with exactly four successful reservations and four rejected checkouts, preserving failed carts and avoiding oversell.
+
+## Next experiments
+
+1. Repeat the 200k benchmark at least three times and compare median P50/P95, not a single CI run.
+2. Measure write amplification and index size for category-scoped discounted-price and discount-percent expression indexes; retain them only if read wins justify the write/storage cost.
+3. Investigate title/brand ILIKE plans separately. Compare selective and broad search terms, trigram selectivity, and category predicate interaction; do not adopt the current single-query relation candidate.
+4. Add explicit client-pool queue instrumentation if needed; pg_stat_activity wait events alone cannot measure requests waiting inside the Prisma client pool.
+5. Benchmark carts with 1, 5, 10 and 25 items under 1/4/8/16 concurrent writers; record Serializable retries, conflict rate, read/write P95, and correctness.
+6. Benchmark order/stock reservation with 1, 3, 5 and 10 line items under competing purchases of the same SKU/color; assert no negative stock, no oversell, no partial orders, and correct cart clearing.
+7. Benchmark customer order history at 10/100/1000 orders and compare current full response with a proposed cursor-paginated contract.
 
 ## Acceptance gates for any optimization
 
 - Existing unit, integration, and PostgreSQL concurrency suites pass.
 - Exact response parity for unchanged API contracts.
 - No stock oversell, negative stock, duplicate payment/order side effects, or partial transaction commits.
-- Repeated benchmark runs show a material improvement in P95/throughput without unacceptable write latency or index/storage cost.
+- Repeated benchmark runs show a material P95/throughput improvement without unacceptable write latency or index/storage cost.
 - Any schema change is additive, separately reviewed, and applied only after explicit deployment approval.
 
 ## Current decision
 
-Do not merge Prisma 8 solely for performance. The 100k interleaved comparison showed no consistent material read advantage. Keep Prisma 8 and query/index candidates isolated until the 200k and mixed read/write results are available.
+Keep Prisma 8 isolated. The 200k benchmark shows targeted wins in selected read scenarios but no consistent high-concurrency advantage. Do not merge the Prisma 8 migration or add production indexes based on one synthetic run. The next decision should be driven by repeated benchmarks and index write-cost measurements.
