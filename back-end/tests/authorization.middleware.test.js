@@ -145,3 +145,30 @@ test("any-permission middleware rejects empty or unknown permission lists", () =
   assert.throws(() => requireAnyPermission([]), /Unknown or empty/);
   assert.throws(() => requireAnyPermission(["VIEW_ORDERS", "INVALID"]), /Unknown or empty/);
 });
+
+test("complete payment and order permission matrix is enforced by role and permission", () => {
+  const cases = [
+    { role: "ADMIN", permissions: [], permission: "VIEW_ORDERS", allowed: true },
+    { role: "ADMIN", permissions: [], permission: "RECONCILE_PAYMENTS", allowed: true },
+    { role: "ADMIN_STAFF", permissions: ["VIEW_ORDERS"], permission: "VIEW_ORDERS", allowed: true },
+    { role: "ADMIN_STAFF", permissions: ["VIEW_ORDERS"], permission: "RECONCILE_PAYMENTS", allowed: false },
+    { role: "ADMIN_STAFF", permissions: ["RECONCILE_PAYMENTS"], permission: "RECONCILE_PAYMENTS", allowed: true },
+    { role: "ADMIN_STAFF", permissions: ["RECONCILE_PAYMENTS"], permission: "VIEW_ORDERS", allowed: false },
+    { role: "ADMIN_STAFF", permissions: [], permission: "VIEW_ORDERS", allowed: false },
+    { role: "USER", permissions: ["VIEW_ORDERS", "RECONCILE_PAYMENTS"], permission: "VIEW_ORDERS", allowed: false },
+    { role: "USER", permissions: ["VIEW_ORDERS", "RECONCILE_PAYMENTS"], permission: "RECONCILE_PAYMENTS", allowed: false },
+  ];
+
+  for (const item of cases) {
+    const result = run(requirePermission(item.permission), {
+      role: item.role,
+      permissions: item.permissions,
+    });
+    assert.equal(
+      result.nextCalled,
+      item.allowed,
+      `${item.role} with [${item.permissions.join(",")}] on ${item.permission}`,
+    );
+    if (!item.allowed) assert.equal(result.response.statusCode, 403);
+  }
+});
