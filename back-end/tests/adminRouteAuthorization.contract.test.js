@@ -39,7 +39,7 @@ test("shared notification inbox permits either order or payment operators", () =
   has(source, /router\.patch\("\/:id\/read",\s*markAdminNotificationReadController\)/);
   const controller = controllerSource();
   has(controller, /permissions:\s*getNotificationPermissions\(req\.user\)/);
-  has(controller, /markAllAdminNotificationsRead\(\{\s*permissions:\s*getNotificationPermissions\(req\.user\)\s*\}\)/);
+  has(controller, /markAllAdminNotificationsRead\(\{\s*permissions:\s*getNotificationPermissions\(req\.user\)\s*,?\s*\}\s*\)/);
 });
 
 test("admin route files do not silently drop their shared authentication boundary", () => {
