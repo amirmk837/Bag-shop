@@ -344,6 +344,9 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       const isOldEnough =
         Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
 
+      const ageMinutes = Math.max(0, Math.floor((Date.now() - payment.createdAt.getTime()) / 60000));
+      const requiresManualReview = payment.status === "REQUESTING" && ageMinutes >= 2;
+
       return {
         ...safePayment,
         reconciliationHint:
@@ -353,6 +356,15 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
               ? "REQUEST_RESULT_UNKNOWN_NO_AUTHORITY_SAVED"
               : "AWAITING_CALLBACK_OR_VERIFICATION",
         hasAuthority: Boolean(authority),
+        ageMinutes,
+        requiresManualReview,
+        safeNextStep:
+          payment.status === "REQUESTING"
+            ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY_OR_STOCK_RELEASE"
+            : payment.status === "REQUESTED"
+              ? "VERIFY_WITH_GATEWAY"
+              : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
+        canVerify: payment.status === "REQUESTED" && Boolean(authority),
         canExpireUnsent:
           payment.status === "CREATED" && !authority && isOldEnough,
       };
