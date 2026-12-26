@@ -807,6 +807,16 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
       },
     });
 
+    await createAdminNotification(tx, {
+      eventKey: `payment:${id}:expired-unsent`,
+      type: "PAYMENT_EXPIRED_UNSENT",
+      title: "تراکنش ارسال‌نشده بسته شد",
+      message: `تراکنش پرداخت سفارش ${payment.orderId} پس از بررسی مدیر بسته شد و موجودی آزاد شد.`,
+      orderId: payment.orderId,
+      paymentId: id,
+      metadata: { paymentStatus: "FAILED", stockReleased: true },
+    });
+
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
   }, { isolationLevel: "Serializable" });
 };
