@@ -203,7 +203,7 @@ const AdminLayout = ({ children }) => {
                             <p className="text-xs font-bold text-zinc-100">{item.title}</p>
                             <p className="mt-1 text-xs leading-6 text-zinc-400">{item.message}</p>
                             <div className="mt-2 flex items-center justify-between gap-2">
-                              {item.href ? <Link to={item.href.startsWith("/admin/payment-reconciliation") && !canReconcilePayments ? "/admin/orders" : item.href} onClick={() => handleNotificationRead(item)} className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200">مشاهده جزئیات</Link> : <span />}
+                              {item.href ? <Link to={(item.href.startsWith("/admin/payment-reconciliation") || item.href.startsWith("/admin/bank-transfers")) && !canReconcilePayments ? "/admin/orders" : item.href} onClick={() => handleNotificationRead(item)} className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200">مشاهده جزئیات</Link> : <span />}
                               {!item.readAt && <button type="button" onClick={() => handleNotificationRead(item)} className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white"><FiCheck size={12} /> خواندم</button>}
                             </div>
                           </div>
