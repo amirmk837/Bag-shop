@@ -2,6 +2,7 @@ import prisma from "../config/prisma.js";
 import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 const MAX_DATABASE_INT = 2147483647;
 const MAX_ORDER_AMOUNT_TOMAN = Math.floor(MAX_DATABASE_INT / 10);
@@ -192,6 +193,25 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
               orderId: true,
               amountRial: true,
             },
+          });
+
+          await createAdminNotification(tx, {
+            eventKey: `order:${order.id}:created`,
+            type: "ORDER_CREATED",
+            title: "سفارش جدید ثبت شد",
+            message: `سفارش شماره ${order.id} ایجاد شد و در انتظار پرداخت است.`,
+            orderId: order.id,
+            paymentId: payment.id,
+            metadata: { totalAmount: String(order.totalAmount) },
+          });
+          await createAdminNotification(tx, {
+            eventKey: `payment:${payment.id}:created`,
+            type: "PAYMENT_CREATED",
+            title: "تراکنش پرداخت ایجاد شد",
+            message: `تراکنش پرداخت سفارش ${order.id} ایجاد شد.`,
+            orderId: order.id,
+            paymentId: payment.id,
+            metadata: { amountRial: payment.amountRial },
           });
 
           return {
