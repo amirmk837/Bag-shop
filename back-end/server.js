@@ -29,6 +29,9 @@ import { requireHttpsInProduction } from "./src/middlewares/https.middleware.js"
 import footerTrustBadgeRoutes from "./src/routes/footerTrustBadge.routes.js";
 import aboutRoutes from "./src/routes/about.routes.js";
 import faqRoutes from "./src/routes/faq.routes.js";
+import adminNotificationRoutes from "./src/routes/adminNotification.routes.js";
+import adminPaymentMonitoringRoutes from "./src/routes/adminPaymentMonitoring.routes.js";
+import { startAdminPaymentMonitoringScheduler } from "./src/services/adminPaymentMonitoringScheduler.service.js";
 
 const app = express();
 const PORT = config.PORT;
@@ -91,6 +94,8 @@ app.use("/api/admin/analytics", adminPageVisitRoutes);
 app.use("/api/admin/users", adminUserRoutes);
 app.use("/api/admin/management", adminManagementRoutes);
 app.use("/api/admin/orders", adminOrderRoutes);
+app.use("/api/admin/notifications", adminNotificationRoutes);
+app.use("/api/admin", adminPaymentMonitoringRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
 app.use("/api/admin/payment-settings", paymentSettingsRoutes);
 app.use("/api/payments", paymentRoutes);
@@ -165,4 +170,5 @@ app.listen(PORT, () => {
   console.log(
     `Backend server is listening on port ${PORT} (${config.NODE_ENV}).`,
   );
+  startAdminPaymentMonitoringScheduler();
 });
