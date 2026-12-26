@@ -109,6 +109,55 @@ const captureConnectionTelemetry = async (task) => {
   const average = (items) => items.length ? Number((items.reduce((sum, value) => sum + value, 0) / items.length).toFixed(2)) : 0;
   return { sampleIntervalMs: 50, sampleCount: samples.length, maxConnections: Number(samples[0]?.max_connections || 0), totalSessions: { peak: Math.max(0, ...values("total")), average: average(values("total")) }, activeSessions: { peak: Math.max(0, ...values("active")), average: average(values("active")) }, idleSessions: { peak: Math.max(0, ...values("idle")), average: average(values("idle")) }, databaseWaitSessions: { peak: Math.max(0, ...values("waiting")), average: average(values("waiting")) }, lockWaitSessions: { peak: Math.max(0, ...values("lock_waiting")), average: average(values("lock_waiting")) }, note: "Database wait events are not the same as client-side pool queueing." };
 };
+const measureIndexWriteCost = async (label, categoryId) => {
+  const writePrefix = `P8WRITE-${suffix}-${label}-`;
+  const rows = Array.from({ length: 500 }, (_, index) => ({
+    productCode: `${writePrefix}${index}`,
+    title: `Write amplification fixture ${label} ${index}`,
+    brand: "Persoona write benchmark",
+    count: 10,
+    price: BigInt(150000 + index),
+    discountedPrice: BigInt(120000 + index),
+    categoryId,
+    images: [],
+  }));
+  const walBefore = await prisma.$queryRaw`SELECT wal_bytes::text AS wal_bytes FROM pg_stat_wal`;
+  const insertStarted = performance.now();
+  await prisma.product.createMany({ data: rows });
+  const insertMs = performance.now() - insertStarted;
+  const updateStarted = performance.now();
+  const updated = await prisma.product.updateMany({
+    where: { productCode: { startsWith: writePrefix } },
+    data: {
+      title: `Updated write amplification fixture ${label}`,
+      brand: "Persoona updated write benchmark",
+      price: 250000n,
+      discountedPrice: 190000n,
+    },
+  });
+  const updateMs = performance.now() - updateStarted;
+  assert.equal(updated.count, rows.length, `Expected all ${rows.length} write fixtures to update in ${label}`);
+  const deleteStarted = performance.now();
+  const deleted = await prisma.product.deleteMany({ where: { productCode: { startsWith: writePrefix } } });
+  const deleteMs = performance.now() - deleteStarted;
+  assert.equal(deleted.count, rows.length, `Expected all ${rows.length} write fixtures to delete in ${label}`);
+  const walAfter = await prisma.$queryRaw`SELECT wal_bytes::text AS wal_bytes FROM pg_stat_wal`;
+  const walBytes = (BigInt(walAfter[0].wal_bytes) - BigInt(walBefore[0].wal_bytes)).toString();
+  return {
+    phase: label,
+    rowsPerOperation: rows.length,
+    insertMs: Number(insertMs.toFixed(2)),
+    updateMs: Number(updateMs.toFixed(2)),
+    deleteMs: Number(deleteMs.toFixed(2)),
+    insertRowsPerSecond: Number((rows.length / (insertMs / 1000)).toFixed(2)),
+    updateRowsPerSecond: Number((rows.length / (updateMs / 1000)).toFixed(2)),
+    deleteRowsPerSecond: Number((rows.length / (deleteMs / 1000)).toFixed(2)),
+    walBytes: walBytes,
+    walBytesPerChangedRow: Number((Number(walBytes) / (rows.length * 3)).toFixed(2)),
+    note: "WAL delta is cluster-wide pg_stat_wal telemetry from an isolated CI database; interpret only alongside the paired before/after-index phase.",
+  };
+};
+
 const explain = async (name, query) => {
   const rows = await prisma.$queryRaw(Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query}`);
   const root = rows[0]?.["QUERY PLAN"]?.[0];
@@ -213,6 +262,8 @@ try {
     ORDER BY tablename, indexname
   `;
 
+  const writeCostWithoutExperimentalIndexes = await measureIndexWriteCost("without_experimental_indexes", parent.id);
+
   // Experimental indexes are created only in the disposable benchmark database.
   await prisma.$executeRawUnsafe("CREATE EXTENSION IF NOT EXISTS pg_trgm");
   const benchmarkIndexes = [
@@ -232,6 +283,7 @@ try {
     throw error;
   }
 
+  const writeCostWithExperimentalIndexes = await measureIndexWriteCost("with_experimental_indexes", parent.id);
   const experimentalIndexStorage = await prisma.$queryRaw`
     SELECT
       indexrelid::regclass::text AS index_name,
@@ -415,6 +467,7 @@ try {
     mixedReadWriteResults,
     indexes,
     experimentalIndexes: benchmarkIndexes,
+    writeAmplification: { withoutExperimentalIndexes: writeCostWithoutExperimentalIndexes, withExperimentalIndexes: writeCostWithExperimentalIndexes },
     experimentalIndexStorage,
     benchmarkRelationStorage,
     note: "Run on the same host and database settings; compare repeated runs. Timing comparisons use interleaved calls with rotating engine order to reduce cache/order bias. This includes isolated mixed read/write contention against benchmark-owned fixtures only; it is a local benchmark, not a production performance claim.",
