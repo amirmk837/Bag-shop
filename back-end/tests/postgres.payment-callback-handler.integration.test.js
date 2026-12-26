@@ -143,6 +143,56 @@ integrationTest("concurrent successful callbacks converge to one paid order and 
   }
 });
 
+
+integrationTest("callback refuses to commit when the payment snapshot changes during gateway verification", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let fixture;
+  let verificationStarted;
+  const started = new Promise((resolve) => { verificationStarted = resolve; });
+  let releaseVerification;
+  const gate = new Promise((resolve) => { releaseVerification = resolve; });
+
+  try {
+    fixture = await createFixture(prisma, "handler_snapshot_race");
+    const service = createPaymentCallbackService({
+      prismaClient: prisma,
+      verifyPayment: async () => {
+        verificationStarted();
+        await gate;
+        return { code: 100, refId: "snapshot-race-reference" };
+      },
+    });
+
+    const callback = service.handleZarinpalCallback({
+      authority: fixture.authority,
+      callbackStatus: "OK",
+    });
+    await started;
+
+    await prisma.payment.update({
+      where: { id: fixture.paymentId },
+      data: { amountRial: 1250001 },
+    });
+    releaseVerification();
+
+    await assert.rejects(callback, (error) => error.status === 409);
+
+    const [payment, order, notifications] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: fixture.paymentId } }),
+      prisma.order.findUnique({ where: { id: fixture.orderId } }),
+      prisma.adminNotification.count({ where: { paymentId: fixture.paymentId } }),
+    ]);
+    assert.equal(payment.status, "REQUESTED");
+    assert.equal(payment.amountRial, 1250001);
+    assert.equal(order.status, "PENDING");
+    assert.equal(notifications, 0);
+  } finally {
+    releaseVerification?.();
+    await cleanup(prisma, fixture);
+    await prisma.$disconnect();
+  }
+});
+
 integrationTest("unverified gateway response and gateway timeout never mutate payment or order", async (t) => {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const fixtures = [];
