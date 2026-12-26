@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { FiAlertTriangle, FiCheckCircle, FiRefreshCw, FiShield } from "react-icons/fi";
+import { FiAlertTriangle, FiRefreshCw, FiShield } from "react-icons/fi";
 import {
   expireUnsentReconciliationPayment,
   getPaymentReconciliationQueue,
