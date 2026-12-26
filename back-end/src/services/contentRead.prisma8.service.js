@@ -37,14 +37,19 @@ export const getActiveBannersWithPrisma8 = () =>
     .orderBy([(banner) => banner.createdAt.asc(), (banner) => banner.id.asc()])
     .all();
 
-export const getAdminBannersWithPrisma8 = () =>
-  db.orm.public.Banner
-    .orderBy([
-      (banner) => banner.isActive.desc(),
-      (banner) => banner.updatedAt.desc(),
-      (banner) => banner.id.desc(),
-    ])
+export const getAdminBannersWithPrisma8 = async () => {
+  const banners = await db.orm.public.Banner
+    .orderBy([(banner) => banner.updatedAt.desc(), (banner) => banner.id.desc()])
     .all();
+
+  // Prisma 8's current PostgreSQL field ordering does not expose desc() for Boolean fields.
+  // Keep the legacy Prisma 7 ordering exactly by applying the Boolean primary key in memory.
+  return banners.sort((left, right) =>
+    Number(right.isActive) - Number(left.isActive) ||
+    right.updatedAt.getTime() - left.updatedAt.getTime() ||
+    right.id - left.id
+  );
+};
 
 export const getPublicSocialLinksWithPrisma8 = () =>
   db.orm.public.SocialLink
