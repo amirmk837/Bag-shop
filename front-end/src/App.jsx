@@ -34,8 +34,8 @@ const AdminCategoryProducts = lazy(
   () => import("./admin/pages/AdminCategoryProducts"),
 );
 const AdminOrders = lazy(() => import("./admin/pages/AdminOrders"));
+const AdminPaymentReconciliation = lazy(() => import("./admin/pages/AdminPaymentReconciliation"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
-const AdminAdmins = lazy(() => import("./admin/pages/AdminAdmins"));
 const CategoryProducts = lazy(() => import("./components/CategoryProducts"));
 const CustomerLogin = lazy(() => import("./pages/auth/CustomerLogin"));
 const CustomerRegister = lazy(() => import("./pages/auth/CustomerRegister"));
@@ -59,6 +59,7 @@ const AdminProductComments = lazy(
   () => import("./admin/pages/AdminProductComments"),
 );
 const AdminSupport = lazy(() => import("./admin/pages/AdminSupport"));
+const AdminNotificationCenter = lazy(() => import("./admin/pages/AdminNotificationCenter"));
 // =========================================
 // ROUTES
 // =========================================
@@ -240,6 +241,28 @@ const routes = [
       <ProtectedRoute>
         <AdminLayout>
           <AdminOrders />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
+  {
+    path: "/admin/notifications",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminNotificationCenter />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
+  {
+    path: "/admin/payment-reconciliation",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminPaymentReconciliation />
         </AdminLayout>
       </ProtectedRoute>
     ),

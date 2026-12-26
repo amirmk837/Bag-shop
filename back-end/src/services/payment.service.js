@@ -2,9 +2,10 @@ import prisma from "../config/prisma.js";
 import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
+import { createAdminNotification } from "./adminNotification.service.js";
+import { MAX_ORDER_AMOUNT_TOMAN, toZarinpalAmountRial } from "./paymentAmount.rules.js";
+import { assertNoPendingCustomerPayment } from "./paymentConcurrency.guard.js";
 
-const MAX_DATABASE_INT = 2147483647;
-const MAX_ORDER_AMOUNT_TOMAN = Math.floor(MAX_DATABASE_INT / 10);
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
 const createPaymentError = (status, message) => {
@@ -42,20 +43,10 @@ const validateShippingMethodId = (shippingMethodId) => {
 };
 
 const validateRialAmount = (storedTotalAmount) => {
-  const totalAmount = Number(storedTotalAmount);
-  const amountRial = totalAmount * 10;
-
-  if (
-    !Number.isSafeInteger(totalAmount) ||
-    totalAmount <= 0 ||
-    totalAmount > MAX_ORDER_AMOUNT_TOMAN ||
-    !Number.isSafeInteger(amountRial) ||
-    amountRial <= 0 ||
-    amountRial > MAX_DATABASE_INT
-  ) {
+  const amountRial = toZarinpalAmountRial(storedTotalAmount);
+  if (amountRial === null) {
     throw createPaymentError(400, "مبلغ سفارش برای پرداخت آنلاین معتبر نیست.");
   }
-
   return amountRial;
 };
 
@@ -127,46 +118,8 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
     try {
       return await prisma.$transaction(
         async (tx) => {
-          // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
-          const lockedUsers = await tx.$queryRaw`
-            SELECT "id"
-            FROM "User"
-            WHERE "id" = ${userId}
-            FOR UPDATE
-          `;
-
-          if (!lockedUsers || lockedUsers.length === 0) {
-            throw createPaymentError(404, "کاربر پیدا نشد.");
-          }
-
-          // بررسی تراکنش‌های قبلی در همان تراکنش
-          const pendingPayment = await tx.payment.findFirst({
-            where: {
-              provider: "ZARINPAL",
-              status: {
-                in: ["CREATED", "REQUESTING", "REQUESTED"],
-              },
-              order: {
-                userId,
-                status: "PENDING",
-              },
-            },
-            select: {
-              id: true,
-              orderId: true,
-              status: true,
-            },
-            orderBy: {
-              createdAt: "desc",
-            },
-          });
-
-          if (pendingPayment) {
-            throw createPaymentError(
-              409,
-              `سفارش شماره ${pendingPayment.orderId} هنوز تعیین تکلیف نشده است. ابتدا وضعیت پرداخت قبلی را بررسی کنید.`,
-            );
-          }
+          // Serialize payment creation per customer and block unresolved payments.
+          await assertNoPendingCustomerPayment(tx, userId);
 
           // ساخت سفارش و رزرو موجودی در همین تراکنش
           const order = await createCustomerOrderInTransaction(
@@ -192,6 +145,25 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
               orderId: true,
               amountRial: true,
             },
+          });
+
+          await createAdminNotification(tx, {
+            eventKey: `order:${order.id}:created`,
+            type: "ORDER_CREATED",
+            title: "سفارش جدید ثبت شد",
+            message: `سفارش شماره ${order.id} ایجاد شد و در انتظار پرداخت است.`,
+            orderId: order.id,
+            paymentId: payment.id,
+            metadata: { totalAmount: String(order.totalAmount) },
+          });
+          await createAdminNotification(tx, {
+            eventKey: `payment:${payment.id}:created`,
+            type: "PAYMENT_CREATED",
+            title: "تراکنش پرداخت ایجاد شد",
+            message: `تراکنش پرداخت سفارش ${order.id} ایجاد شد.`,
+            orderId: order.id,
+            paymentId: payment.id,
+            metadata: { amountRial: payment.amountRial },
           });
 
           return {
@@ -233,9 +205,22 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
     merchantId,
   );
 
-  const requestStarted = await prisma.payment.updateMany({
-    where: { id: payment.id, status: "CREATED" },
-    data: { status: "REQUESTING" },
+  const requestStarted = await prisma.$transaction(async (tx) => {
+    const result = await tx.payment.updateMany({
+      where: { id: payment.id, status: "CREATED" },
+      data: { status: "REQUESTING" },
+    });
+    if (result.count === 1) {
+      await createAdminNotification(tx, {
+        eventKey: `payment:${payment.id}:requesting`,
+        type: "PAYMENT_REQUESTING",
+        title: "درخواست پرداخت در حال ارسال است",
+        message: `درخواست پرداخت سفارش ${order.id} به درگاه ارسال می‌شود.`,
+        orderId: order.id,
+        paymentId: payment.id,
+      });
+    }
+    return result;
   });
 
   if (requestStarted.count !== 1) {
@@ -265,16 +250,29 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
 
     const authority = result.authority.trim();
 
-    const updatedPayment = await prisma.payment.updateMany({
-      where: {
-        id: payment.id,
-        status: "REQUESTING",
-        authority: null,
-      },
-      data: {
-        authority,
-        status: "REQUESTED",
-      },
+    const updatedPayment = await prisma.$transaction(async (tx) => {
+      const result = await tx.payment.updateMany({
+        where: {
+          id: payment.id,
+          status: "REQUESTING",
+          authority: null,
+        },
+        data: {
+          authority,
+          status: "REQUESTED",
+        },
+      });
+      if (result.count === 1) {
+        await createAdminNotification(tx, {
+          eventKey: `payment:${payment.id}:requested`,
+          type: "PAYMENT_REQUESTED",
+          title: "درخواست پرداخت درگاه ثبت شد",
+          message: `شناسه پرداخت سفارش ${order.id} از درگاه دریافت شد.`,
+          orderId: order.id,
+          paymentId: payment.id,
+        });
+      }
+      return result;
     });
 
     if (updatedPayment.count !== 1) {
@@ -296,6 +294,25 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       paymentId: payment.id,
       errorType: error?.name || "Error",
     });
+
+    // The gateway outcome or authority persistence is ambiguous. Persist an
+    // idempotent admin alert without changing payment/order/stock state.
+    try {
+      await prisma.$transaction((tx) => createAdminNotification(tx, {
+        eventKey: `payment:${payment.id}:reconciliation-required`,
+        type: "PAYMENT_RECONCILIATION_REQUIRED",
+        title: "پرداخت نیازمند بررسی دستی است",
+        message: `نتیجه ارسال درخواست پرداخت سفارش ${order.id} قطعی نیست؛ پیش از تلاش مجدد وضعیت درگاه بررسی شود.`,
+        orderId: order.id,
+        paymentId: payment.id,
+        metadata: { phase: "GATEWAY_REQUEST_OR_AUTHORITY_PERSISTENCE" },
+      }));
+    } catch (notificationError) {
+      console.error("PAYMENT_RECONCILIATION_NOTIFICATION_FAILED", {
+        paymentId: payment.id,
+        errorType: notificationError?.name || "Error",
+      });
+    }
 
     throw createPaymentError(
       503,

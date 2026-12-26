@@ -57,10 +57,10 @@ const getTehranSupportStatus = (hours, timestamp) => {
 const SupportWidget = ({ initialOpen = false }) => {
   const { user, loading: authLoading } = useAuth();
   const customer = !authLoading && user?.role === "USER" ? user : null;
-  return <SupportWidgetContent key={customer?.id ?? (authLoading ? "loading" : "guest")} user={customer} authLoading={authLoading} />;
+  return <SupportWidgetContent key={customer?.id ?? (authLoading ? "loading" : "guest")} user={customer} authLoading={authLoading} initialOpen={initialOpen} />;
 };
 
-const SupportWidgetContent = ({ user, authLoading }) => {
+const SupportWidgetContent = ({ user, authLoading, initialOpen = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(initialOpen);

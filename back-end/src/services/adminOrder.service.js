@@ -1,6 +1,9 @@
 import prisma from "../config/prisma.js";
-import { reserveStock, releaseStock } from "./stock.service.js";
-import { isAllowedOrderTransition } from "./orderLifecycle.rules.js";
+import { reserveStock } from "./stock.service.js";
+import { releaseOrderStockOnce } from "./orderStock.service.js";
+import { isAllowedOrderTransition, getOrderCancellationBlockReason } from "./orderLifecycle.rules.js";
+import { createAdminNotification } from "./adminNotification.service.js";
+import { getUnsentPaymentExpiryEligibility } from "./paymentReconciliation.rules.js";
 
 // =========================================
 // CONSTANTS
@@ -34,6 +37,24 @@ const parsePositiveInt = (
   }
 
   return Math.min(number, max);
+};
+
+const runSerializableWithRetry = async (callback, maxAttempts = 3) => {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await prisma.$transaction(callback, {
+        isolationLevel: "Serializable",
+      });
+    } catch (error) {
+      if (error?.code === "P2034" && attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 20 * attempt));
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw createOrderError(409, "تراکنش هم‌زمان تکمیل نشد؛ دوباره تلاش کنید.");
 };
 
 // =========================================
@@ -323,8 +344,12 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   return {
     items: payments.map((payment) => {
       const { authority, ...safePayment } = payment;
-      const isOldEnough =
-        Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
+      const expiryEligibility = getUnsentPaymentExpiryEligibility({
+        status: payment.status,
+        authority,
+        orderStatus: payment.order.status,
+        createdAt: payment.createdAt,
+      });
 
       return {
         ...safePayment,
@@ -336,7 +361,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
               : "AWAITING_CALLBACK_OR_VERIFICATION",
         hasAuthority: Boolean(authority),
         canExpireUnsent:
-          payment.status === "CREATED" && !authority && isOldEnough,
+          expiryEligibility.eligible,
       };
     }),
     pagination: {
@@ -368,30 +393,6 @@ const findOrderProduct = async (tx, item) => {
     where: { productCode: item.productCode },
     select: { id: true },
   });
-};
-
-// آزادسازی موجودی فقط یک‌بار برای هر چرخه رزرو سفارش
-const releaseOrderStockOnce = async (tx, order) => {
-  const claimed = await tx.order.updateMany({
-    where: { id: order.id, stockReleasedAt: null },
-    data: { stockReleasedAt: new Date() },
-  });
-
-  if (claimed.count !== 1) {
-    throw createOrderError(409, "موجودی این سفارش قبلاً آزاد شده یا وضعیت آن تغییر کرده است.");
-  }
-
-  for (const item of order.items) {
-    const product = await findOrderProduct(tx, item);
-    if (!product) {
-      throw createOrderError(409, "محصول «" + item.title + "» پیدا نشد؛ آزادسازی موجودی کامل نشد.");
-    }
-    await releaseStock(tx, {
-      productId: product.id,
-      color: item.color || "",
-      quantity: item.quantity,
-    });
-  }
 };
 
 // =========================================
@@ -432,37 +433,35 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
             );
           }
 
-          // سفارش دارای پرداخت موفق تا زمان پیاده‌سازی بازپرداخت نباید لغو شود؛
-          // آزادسازی موجودی بدون بازپرداخت می‌تواند باعث زیان مالی و فروش مجدد کالا شود.
+          // لغو فقط وقتی مجاز است که پرداخت موفق یا تراکنش تعیین‌تکلیف‌نشده وجود نداشته باشد.
           if (nextStatus === "CANCELLED") {
             const successfulPayment = await tx.payment.findFirst({
-              where: {
-                orderId: order.id,
-                status: "PAID",
-              },
+              where: { orderId: order.id, status: "PAID" },
               select: { id: true },
             });
+            const inFlightPayment = order.status === "PENDING"
+              ? await tx.payment.findFirst({
+                  where: {
+                    orderId: order.id,
+                    status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
+                  },
+                  select: { id: true, status: true },
+                })
+              : null;
+            const blockReason = getOrderCancellationBlockReason({
+              orderStatus: order.status,
+              nextStatus,
+              hasSuccessfulPayment: Boolean(successfulPayment),
+              inFlightPaymentStatus: inFlightPayment?.status ?? null,
+            });
 
-            if (successfulPayment) {
+            if (blockReason === "PAID_PAYMENT") {
               throw createOrderError(
                 409,
                 "این سفارش پرداخت موفق دارد؛ تا زمان ثبت و تأیید بازپرداخت، لغو سفارش و آزادسازی موجودی مجاز نیست.",
               );
             }
-          }
-
-          // تراکنش در حال انجام را نمی‌توان با لغو سفارش بی‌اثر کرد؛
-          // ممکن است پرداخت در درگاه انجام شده باشد و callback هنوز نرسیده باشد.
-          if (order.status === "PENDING" && nextStatus === "CANCELLED") {
-            const inFlightPayment = await tx.payment.findFirst({
-              where: {
-                orderId: order.id,
-                status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
-              },
-              select: { id: true },
-            });
-
-            if (inFlightPayment) {
+            if (blockReason === "PAYMENT_IN_FLIGHT") {
               throw createOrderError(
                 409,
                 "برای این سفارش تراکنش پرداخت تعیین‌تکلیف‌نشده وجود دارد؛ تا بررسی قطعی وضعیت درگاه، لغو سفارش و آزادسازی موجودی مجاز نیست.",
@@ -538,10 +537,10 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
 
           // لغو سفارش: ثبت و آزادسازی اتمیک و یک‌باره موجودی
           if (nextStatus === "CANCELLED") {
-            await releaseOrderStockOnce(tx, order);
+            await releaseOrderStockOnce(tx, order, findOrderProduct);
           }
 
-          await tx.adminAuditLog.create({
+          const statusAudit = await tx.adminAuditLog.create({
             data: {
               adminId: Number(adminId),
               action: "ORDER_STATUS_CHANGED",
@@ -550,6 +549,16 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
               orderId: id,
               details: { from: order.status, to: nextStatus },
             },
+            select: { id: true },
+          });
+
+          await createAdminNotification(tx, {
+            eventKey: `order:${id}:status:audit:${statusAudit.id}`,
+            type: "ORDER_STATUS_CHANGED",
+            title: "وضعیت سفارش تغییر کرد",
+            message: `وضعیت سفارش ${id} از ${order.status} به ${nextStatus} تغییر کرد.`,
+            orderId: id,
+            metadata: { from: order.status, to: nextStatus, adminId: Number(adminId) },
           });
 
           return tx.order.findUnique({
@@ -630,7 +639,7 @@ export const updateAdminOrderShipping = async (
       throw createOrderError(409, "وضعیت سفارش تغییر کرده است؛ صفحه را تازه‌سازی کنید.");
     }
 
-    await tx.adminAuditLog.create({
+    const shippingAudit = await tx.adminAuditLog.create({
       data: {
         adminId: normalizedAdminId,
         action: "ORDER_SHIPPING_UPDATED",
@@ -644,6 +653,20 @@ export const updateAdminOrderShipping = async (
           trackingCodeLast4: tracking.slice(-4),
         },
       },
+      select: { id: true },
+    });
+
+    await createAdminNotification(tx, {
+      eventKey: `order:${id}:shipping:audit:${shippingAudit.id}`,
+      type: "ORDER_SHIPPING_UPDATED",
+      title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
+      message: `روش ارسال یا کد رهگیری سفارش ${id} توسط مدیر به‌روزرسانی شد.`,
+      orderId: id,
+      metadata: {
+        shippingMethod: method,
+        trackingCodeLast4: tracking.slice(-4),
+        adminId: normalizedAdminId,
+      },
     });
 
     return tx.order.findUnique({ where: { id }, include: orderInclude });
@@ -656,7 +679,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
   const id = parsePositiveInt(paymentId);
   if (!id) throw createOrderError(400, "شناسه تراکنش معتبر نیست.");
 
-  return prisma.$transaction(async (tx) => {
+  return runSerializableWithRetry(async (tx) => {
     const payment = await tx.payment.findUnique({
       where: { id },
       include: {
@@ -668,22 +691,22 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
 
     if (!payment) throw createOrderError(404, "تراکنش پرداخت پیدا نشد.");
 
-    if (
-      payment.status !== "CREATED" ||
-      payment.authority ||
-      payment.order.status !== "PENDING"
-    ) {
+    const expiryEligibility = getUnsentPaymentExpiryEligibility({
+      status: payment.status,
+      authority: payment.authority,
+      orderStatus: payment.order.status,
+      createdAt: payment.createdAt,
+    });
+    if (!expiryEligibility.eligible) {
+      const messages = {
+        ORDER_NOT_PENDING: "فقط سفارش در انتظار پرداخت قابل بررسی است.",
+        TOO_YOUNG: "برای جلوگیری از تداخل با شروع پرداخت، باید حداقل ۱۵ دقیقه از ایجاد تراکنش گذشته باشد.",
+        INVALID_CREATED_AT: "زمان ایجاد تراکنش معتبر نیست.",
+        NOT_UNSENT: "فقط پرداخت CREATED بدون شناسه درگاه قابل بستن است.",
+      };
       throw createOrderError(
         409,
-        "فقط پرداخت CREATED بدون شناسه درگاه و سفارش PENDING قابل بستن است.",
-      );
-    }
-
-    const minimumAgeMs = 15 * 60 * 1000;
-    if (Date.now() - payment.createdAt.getTime() < minimumAgeMs) {
-      throw createOrderError(
-        409,
-        "برای جلوگیری از تداخل با شروع پرداخت، باید حداقل ۱۵ دقیقه از ایجاد تراکنش گذشته باشد.",
+        messages[expiryEligibility.reason] || "این تراکنش شرایط بستن امن را ندارد.",
       );
     }
 
@@ -723,6 +746,16 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
       },
     });
 
+    await createAdminNotification(tx, {
+      eventKey: `payment:${id}:expired-unsent`,
+      type: "PAYMENT_FAILED",
+      title: "تراکنش ارسال‌نشده بسته شد",
+      message: `تراکنش ارسال‌نشده سفارش ${payment.orderId} پس از بررسی مدیر بسته شد.`,
+      orderId: payment.orderId,
+      paymentId: id,
+      metadata: { paymentStatus: "FAILED" },
+    });
+
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
-  }, { isolationLevel: "Serializable" });
+  });
 };

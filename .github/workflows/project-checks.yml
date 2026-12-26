@@ -2,9 +2,9 @@ name: Project checks
 
 on:
   push:
-    branches: [main, feature/store-redesign]
+    branches: [main, feature/store-redesign, integration/admin-notifications-bigint]
   pull_request:
-    branches: [main]
+    branches: [main, fix/bigint-product-prices]
 
 jobs:
   frontend:
@@ -42,6 +42,20 @@ jobs:
 
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,8 +84,15 @@ jobs:
             exit 1
           }
           node -e 'const a=require("./audit-report.json"); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(`${name}: ${v.severity}; direct=${v.isDirect}; fix=${JSON.stringify(v.fixAvailable)}`); console.log(`Production dependency findings: ${a.metadata?.vulnerabilities?.total ?? 0}`)'
+      - name: Apply Prisma migrations to isolated CI database
+        working-directory: back-end
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+        run: npx prisma migrate deploy
       - name: Run backend tests
         working-directory: back-end
+        env:
+          TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
         run: npm test
       - name: Check backend JavaScript syntax
         working-directory: back-end

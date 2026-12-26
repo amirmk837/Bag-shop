@@ -19,3 +19,22 @@ export const normalizeRequiredReason = (value, { min = 5, max = 500 } = {}) => {
   const reason = value.trim();
   return reason.length >= min && reason.length <= max ? reason : null;
 };
+
+
+// Returns a stable reason when cancellation could release inventory unsafely.
+export const getOrderCancellationBlockReason = ({
+  orderStatus,
+  nextStatus,
+  hasSuccessfulPayment = false,
+  inFlightPaymentStatus = null,
+} = {}) => {
+  if (nextStatus !== "CANCELLED") return null;
+  if (hasSuccessfulPayment) return "PAID_PAYMENT";
+  if (
+    orderStatus === "PENDING" &&
+    ["CREATED", "REQUESTING", "REQUESTED"].includes(inFlightPaymentStatus)
+  ) {
+    return "PAYMENT_IN_FLIGHT";
+  }
+  return null;
+};

@@ -1,0 +1,128 @@
+name: Staging preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      frontend_url:
+        description: "Staging frontend origin"
+        required: true
+        type: string
+        default: "https://staging.persoona.ir"
+      backend_url:
+        description: "Staging backend origin"
+        required: true
+        type: string
+        default: "https://staging-api.persoona.ir"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: persoona-staging-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify isolated Staging environment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integration/admin-notifications-bigint
+
+      - name: Validate target URLs and reject Production
+        env:
+          FRONTEND_URL: ${{ inputs.frontend_url }}
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const allowed = new Map([
+            ["staging.persoona.ir", "frontend"],
+            ["staging-api.persoona.ir", "backend"],
+          ]);
+          const frontend = new URL(process.env.FRONTEND_URL);
+          const backend = new URL(process.env.BACKEND_URL);
+          for (const [url, expected] of [[frontend, "frontend"], [backend, "backend"]]) {
+            if (url.protocol !== "https:" || url.username || url.password ||
+                url.port || url.search || url.hash ||
+                (url.pathname !== "/" && url.pathname !== "")) {
+              throw new Error(`Invalid ${expected} origin; HTTPS origin only is accepted.`);
+            }
+            if (allowed.get(url.hostname) !== expected) {
+              throw new Error(`Rejected non-Staging ${expected} host: ${url.hostname}`);
+            }
+          }
+          if (frontend.hostname === backend.hostname) {
+            throw new Error("Frontend and backend must use separate Staging hosts.");
+          }
+          console.log("PASS: Only the two approved Staging origins are allowed.");
+          NODE
+
+      - name: Check frontend availability
+        env:
+          FRONTEND_URL: ${{ inputs.frontend_url }}
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$FRONTEND_URL/")"
+          test "$status" = "200" || { echo "Frontend returned HTTP $status"; exit 1; }
+          grep -Eiq '<!doctype html|<html' "$body" || { echo "Frontend did not return HTML"; exit 1; }
+          echo "PASS: Staging frontend returned HTTP 200."
+
+      - name: Check backend health and public APIs
+        env:
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          set -euo pipefail
+          root_body="$(mktemp)"
+          trap 'rm -f "$root_body"' EXIT
+          root_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$root_body" --write-out '%{http_code}' "$BACKEND_URL/")"
+          test "$root_status" = "200" || { echo "Backend root returned HTTP $root_status"; exit 1; }
+          grep -q 'Backend is working!' "$root_body" || { echo "Backend health marker missing"; exit 1; }
+
+          for endpoint in products categories footer-trust-badges; do
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$BACKEND_URL/api/$endpoint")"
+            if [ "$status" != "200" ]; then
+              echo "Public API /api/$endpoint returned HTTP $status"
+              cat "$body"
+              rm -f "$body"
+              exit 1
+            fi
+            node --input-type=module - "$body" "$endpoint" <<'NODE'
+          import fs from "node:fs";
+          const body = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            throw new Error(`/api/${process.argv[3]} did not return a JSON object.`);
+          }
+          console.log(`PASS: /api/${process.argv[3]} returned valid JSON.`);
+          NODE
+            rm -f "$body"
+          done
+          echo "PASS: Backend health and public APIs."
+
+      - name: Verify admin notifications require authentication
+        env:
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          set -euo pipefail
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$BACKEND_URL/api/admin/notifications")"
+          if [ "$status" != "401" ]; then
+            echo "Expected unauthenticated admin notifications request to return HTTP 401; received $status"
+            cat "$body"
+            exit 1
+          fi
+          echo "PASS: Admin notifications endpoint rejects unauthenticated access (HTTP 401)."
+
+      - name: Report validation scope
+        if: always()
+        run: |
+          echo "Staging preflight completed."
+          echo "No SSH, database writes, migrations, payment requests, or deployment occurred."
+          echo "Production hosts are rejected before any network request."

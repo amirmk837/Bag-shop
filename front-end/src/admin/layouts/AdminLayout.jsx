@@ -3,6 +3,7 @@ import { FiExternalLink } from "react-icons/fi";
 import BackPage from "../../components/BackPage";
 import { useEffect, useState } from "react";
 import { getAdminFeedbackSummary } from "../../services/feedbackApi";
+import { getAdminNotifications } from "../../services/adminNotificationApi";
 import ThemeToggle from "../../components/ThemeToggle";
 import { useAuth } from "../../context/useAuth";
 
@@ -12,6 +13,8 @@ const navItems = [
   { label: "تخفیف‌ها", to: "/admin/discounts" },
   { label: "بنرها", to: "/admin/banners" },
   { label: "سفارش‌ها", to: "/admin/orders" },
+  { label: "مرکز اعلان‌ها", to: "/admin/notifications", badgeKey: "unreadNotifications" },
+  { label: "تعیین‌تکلیف پرداخت‌ها", to: "/admin/payment-reconciliation" },
   {
     label: "نظرات و پرسش‌ها",
     to: "/admin/product-comments",
@@ -41,6 +44,8 @@ const NAV_PERMISSION_BY_PATH = {
   "/admin/discounts": "MANAGE_PRODUCTS",
   "/admin/banners": "MANAGE_BANNERS",
   "/admin/orders": "VIEW_ORDERS",
+  "/admin/notifications": "VIEW_ORDERS",
+  "/admin/payment-reconciliation": "RECONCILE_PAYMENTS",
   "/admin/product-comments": "MODERATE_COMMENTS",
   "/admin/support": "MANAGE_SUPPORT",
   "/admin/categories": "MANAGE_CATEGORIES",
@@ -73,8 +78,19 @@ const AdminLayout = ({ children }) => {
     let active = true;
     const loadSummary = async () => {
       try {
-        const result = await getAdminFeedbackSummary();
-        if (active) setSummary(result || {});
+        const [feedbackResult, notificationResult] = await Promise.allSettled([
+          getAdminFeedbackSummary(),
+          getAdminNotifications({ page: 1, pageSize: 1 }),
+        ]);
+        if (active) {
+          setSummary({
+            ...(feedbackResult.status === "fulfilled" ? feedbackResult.value || {} : {}),
+            unreadNotifications:
+              notificationResult.status === "fulfilled"
+                ? Number(notificationResult.value?.unreadCount) || 0
+                : 0,
+          });
+        }
       } catch {
         if (active) setSummary({});
       }
