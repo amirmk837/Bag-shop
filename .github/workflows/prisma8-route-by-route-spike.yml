@@ -7,7 +7,6 @@ on:
     paths:
       - "back-end/**"
       - ".github/workflows/prisma8-route-by-route-spike.yml"
-      - "docs/prisma8-route-by-route-assessment.md"
   pull_request:
     branches:
       - feature/persoona-completion-pass
@@ -18,7 +17,7 @@ on:
 
 concurrency:
   group: prisma8-spike-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   dual-version-compatibility:
