@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -191,6 +192,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         refId: referenceId,
         verifiedAt: new Date(),
       },
+    });
+
+    await createAdminNotification(tx, {
+      eventKey: `payment:${currentPayment.id}:paid`,
+      type: "PAYMENT_PAID",
+      title: "پرداخت با موفقیت تأیید شد",
+      message: `پرداخت سفارش ${currentPayment.orderId} توسط درگاه تأیید شد.`,
+      orderId: currentPayment.orderId,
+      paymentId: currentPayment.id,
+      metadata: { referenceId },
     });
 
     if (auditAdminId !== null) {
