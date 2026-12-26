@@ -87,7 +87,8 @@ test("customer support tickets and follow-up messages are delivered through the 
     assert.ok(messageEvent, "Customer follow-up must enqueue atomically.");
     assert.equal(messageEvent.payload.message.includes("پیام تکمیلی آزمایشی"), false, "Customer message content must not be copied into admin notification payload.");
 
-    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "support-outbox-test" });
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "support-outbox-test", eventKey: ticketEventKey });
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "support-outbox-test", eventKey: messageEventKey });
     const notifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, eventKey: { in: [ticketEventKey, messageEventKey] } },
       select: { eventKey: true },
