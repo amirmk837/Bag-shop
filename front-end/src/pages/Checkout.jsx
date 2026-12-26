@@ -1079,7 +1079,7 @@ export default function Checkout() {
 
           {/* خلاصه پرداخت */}
           <aside className="lg:sticky lg:top-6">
-            <section className="rounded-3xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
+            <section className="rounded-3xl border border-cyan-300/10 bg-gradient-to-b from-[#142238] to-[#0d1728] p-5 shadow-[0_24px_70px_-35px_rgba(34,211,238,0.22)] sm:p-6">
               <SectionHeading
                 icon={<FiCreditCard size={21} />}
                 title="خلاصه سفارش"
@@ -1115,7 +1115,7 @@ export default function Checkout() {
                 type="button"
                 onClick={handlePlaceOrder}
                 disabled={!canPlaceOrder}
-                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 font-bold text-zinc-900 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400 cursor-pointer"
+                className="mt-6 inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-cyan-400 to-sky-500 px-5 py-3.5 font-extrabold text-[#071525] shadow-lg shadow-cyan-950/30 transition hover:-translate-y-0.5 hover:from-cyan-300 hover:to-sky-400 focus:outline-none focus:ring-4 focus:ring-cyan-400/20 disabled:cursor-not-allowed disabled:translate-y-0 disabled:from-zinc-700 disabled:to-zinc-700 disabled:text-zinc-400 disabled:shadow-none cursor-pointer"
               >
                 {placingOrder ? (
                   paymentMethod === "ZARINPAL" ? "در حال انتقال به درگاه..." : "در حال ایجاد سفارش..."
