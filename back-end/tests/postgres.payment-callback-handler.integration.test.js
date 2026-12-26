@@ -193,6 +193,85 @@ integrationTest("callback refuses to commit when the payment snapshot changes du
   }
 });
 
+
+integrationTest("admin reconciliation racing a browser callback converges to one payment commit", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let fixture;
+  let admin;
+  let verifyCalls = 0;
+  let releaseVerifications;
+  const verificationBarrier = new Promise((resolve) => { releaseVerifications = resolve; });
+  let bothVerificationsStarted;
+  const bothStarted = new Promise((resolve) => { bothVerificationsStarted = resolve; });
+
+  try {
+    fixture = await createFixture(prisma, "handler_admin_race");
+    admin = await prisma.user.create({
+      data: {
+        username: `payment_reconcile_${randomUUID()}`,
+        passwordHash: "integration-test-only",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+
+    const service = createPaymentCallbackService({
+      prismaClient: prisma,
+      verifyPayment: async () => {
+        verifyCalls += 1;
+        if (verifyCalls === 2) bothVerificationsStarted();
+        await verificationBarrier;
+        return { code: 100, refId: "admin-race-reference-3003" };
+      },
+    });
+
+    const browserCallback = service.handleZarinpalCallback({
+      authority: fixture.authority,
+      callbackStatus: "OK",
+    });
+    const adminReconciliation = service.reconcileRequestedPaymentById(
+      fixture.paymentId,
+      admin.id,
+    );
+
+    await bothStarted;
+    releaseVerifications();
+    const results = await Promise.all([browserCallback, adminReconciliation]);
+
+    const [payment, order, notifications, audits] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: fixture.paymentId } }),
+      prisma.order.findUnique({ where: { id: fixture.orderId } }),
+      prisma.adminNotification.count({
+        where: { eventKey: `payment:${fixture.paymentId}:paid` },
+      }),
+      prisma.adminAuditLog.count({
+        where: {
+          action: "PAYMENT_RECONCILIATION",
+          targetType: "PAYMENT",
+          targetId: fixture.paymentId,
+          adminId: admin.id,
+        },
+      }),
+    ]);
+
+    assert.equal(verifyCalls, 2);
+    assert.ok(results.every((result) => result.status === "success"));
+    assert.equal(payment.status, "PAID");
+    assert.equal(payment.refId, "admin-race-reference-3003");
+    assert.equal(order.status, "PAID");
+    assert.equal(notifications, 1);
+    assert.equal(audits, 1, "the winning admin reconciliation should create one audit record");
+  } finally {
+    releaseVerifications?.();
+    if (fixture?.paymentId) {
+      await prisma.adminAuditLog.deleteMany({ where: { targetId: fixture.paymentId, targetType: "PAYMENT" } });
+    }
+    await cleanup(prisma, fixture);
+    if (admin?.id) await prisma.user.deleteMany({ where: { id: admin.id } });
+    await prisma.$disconnect();
+  }
+});
+
 integrationTest("unverified gateway response and gateway timeout never mutate payment or order", async (t) => {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const fixtures = [];
