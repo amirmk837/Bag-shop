@@ -256,13 +256,15 @@ try {
     ["category_page", "discounted_price_sort", "title_search"].includes(name)
   );
   for (const concurrency of [1, 4, 8, 16]) {
-    for (const scenario of loadScenarios) {
+    for (const [scenarioIndex, scenario] of loadScenarios.entries()) {
       const engines = [
         ["prisma7", () => legacy.getProducts(scenario.filters)],
         ["prisma8", () => pilot.getProductsWithPrisma8(scenario.filters)],
         ["category_relation", () => categoryRelation.getProductsWithCategoryRelation(scenario.filters)],
       ];
-      for (const [engine, query] of engines) {
+      const engineOffset = (concurrency + scenarioIndex) % engines.length;
+      const orderedEngines = engines.slice(engineOffset).concat(engines.slice(0, engineOffset));
+      for (const [engine, query] of orderedEngines) {
         const samples = [];
         const startedAt = performance.now();
         await Promise.all(Array.from({ length: concurrency }, async () => {
