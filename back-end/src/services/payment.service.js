@@ -4,7 +4,7 @@ import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { enqueueAdminNotification, notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification, enqueueAdminNotificationSafely } from "./adminNotification.service.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -145,19 +145,23 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
     environment,
   );
 
-  await notifyAdminsSafely({
-    eventKey: "ORDER_CREATED:" + order.id,
-    type: "ORDER",
-    title: "سفارش جدید ثبت شد",
-    message: "سفارش شماره " + order.id + " با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
-    href: "/admin/orders",
-    orderId: order.id,
-    paymentId: payment.id,
-  });
-
-  const requestStarted = await prisma.payment.updateMany({
-    where: { id: payment.id, status: "CREATED" },
-    data: { status: "REQUESTING" },
+  const requestStarted = await prisma.$transaction(async (tx) => {
+    const updated = await tx.payment.updateMany({
+      where: { id: payment.id, status: "CREATED" },
+      data: { status: "REQUESTING" },
+    });
+    if (updated.count === 1) {
+      await enqueueAdminNotification(tx, {
+        eventKey: "PAYMENT_REQUESTING:" + payment.id,
+        type: "PAYMENT",
+        title: "شروع درخواست پرداخت",
+        message: "درخواست پرداخت سفارش شماره " + order.id + " در حال ارسال به زرین‌پال است.",
+        href: "/admin/payment-reconciliation",
+        orderId: order.id,
+        paymentId: payment.id,
+      });
+    }
+    return updated;
   });
 
   if (requestStarted.count !== 1) {
@@ -216,16 +220,6 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       throw new Error("ذخیره شناسه درگاه انجام نشد؛ بررسی دستی لازم است.");
     }
 
-    await notifyAdminsSafely({
-      eventKey: "PAYMENT_REQUESTED:" + payment.id,
-      type: "PAYMENT",
-      title: "درخواست پرداخت به درگاه ارسال شد",
-      message: "برای سفارش شماره " + order.id + " درخواست پرداخت به زرین‌پال ارسال شد.",
-      href: "/admin/payment-reconciliation",
-      orderId: order.id,
-      paymentId: payment.id,
-    });
-
     return {
       orderId: order.id,
       paymentUrl: result.paymentUrl,
@@ -237,7 +231,7 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       errorType: error?.name || "Error",
     });
 
-    await notifyAdminsSafely({
+    await enqueueAdminNotificationSafely({
       eventKey: "PAYMENT_REQUEST_UNCERTAIN:" + payment.id,
       type: "PAYMENT_ATTENTION",
       title: "وضعیت شروع پرداخت نامشخص است",
