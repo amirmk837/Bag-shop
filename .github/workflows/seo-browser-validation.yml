@@ -37,6 +37,9 @@ jobs:
           cache: npm
           cache-dependency-path: front-end/package-lock.json
 
+      - name: Test strict Staging host allowlist
+        run: node --test ../.github/scripts/staging-preflight.test.mjs
+
       - name: Install application dependencies
         run: npm ci
 
