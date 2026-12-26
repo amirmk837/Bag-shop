@@ -103,6 +103,12 @@ test("order-only staff are scoped to order notifications in the database predica
   });
 });
 
+test("order managers are scoped to order notifications even without view permission", () => {
+  assert.deepEqual(getNotificationVisibilityWhere(["MANAGE_ORDERS"]), {
+    OR: [{ type: { startsWith: "ORDER_" } }],
+  });
+});
+
 test("payment-only staff are scoped to payment notifications in the database predicate", () => {
   assert.deepEqual(getNotificationVisibilityWhere(["RECONCILE_PAYMENTS"]), {
     OR: [{ type: { startsWith: "PAYMENT_" } }],
@@ -111,6 +117,7 @@ test("payment-only staff are scoped to payment notifications in the database pre
 
 test("staff with both permissions and super-admins retain the complete notification inbox", () => {
   assert.deepEqual(getNotificationVisibilityWhere(["VIEW_ORDERS", "RECONCILE_PAYMENTS"]), {});
+  assert.deepEqual(getNotificationVisibilityWhere(["MANAGE_ORDERS", "RECONCILE_PAYMENTS"]), {});
   assert.deepEqual(getNotificationVisibilityWhere(null), {});
 });
 
