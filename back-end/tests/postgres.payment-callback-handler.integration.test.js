@@ -185,7 +185,7 @@ integrationTest("callback refuses to commit when the payment snapshot changes du
     assert.equal(payment.status, "REQUESTED");
     assert.equal(payment.amountRial, 1250001);
     assert.equal(order.status, "PENDING");
-    assert.equal(notifications, 0);
+    assert.equal(notifications, 1, "verified gateway payment with a changed snapshot requires manual review");
   } finally {
     releaseVerification?.();
     await cleanup(prisma, fixture);
@@ -296,7 +296,7 @@ integrationTest("unverified gateway response and gateway timeout never mutate pa
       ]);
       assert.equal(payment.status, "REQUESTED");
       assert.equal(order.status, "PENDING");
-      assert.equal(notificationCount, 0);
+      assert.equal(notificationCount, 1, "unresolved gateway verification must notify admins");
     });
 
     await t.test("gateway timeout or transport exception", async () => {
