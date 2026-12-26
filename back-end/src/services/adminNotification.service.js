@@ -31,6 +31,27 @@ export const enqueueAdminNotification = async (tx, notification) => {
   });
 };
 
+// For provider outcomes that occur outside a database transaction, persist the
+// event idempotently. This is still durable even if the request process exits.
+export const enqueueAdminNotificationSafely = async (notification) => {
+  try {
+    const payload = normalizeNotification(notification);
+    await prisma.adminNotificationOutbox.upsert({
+      where: { eventKey: payload.eventKey },
+      create: { eventKey: payload.eventKey, eventType: payload.type, payload },
+      update: {},
+      select: { id: true },
+    });
+    return true;
+  } catch (error) {
+    console.error("ADMIN_NOTIFICATION_OUTBOX_ENQUEUE_FAILED", {
+      eventKey: notification?.eventKey || null,
+      errorType: error?.name || "Error",
+    });
+    return false;
+  }
+};
+
 export const createAdminNotification = async (tx, notification) => {
   const payload = normalizeNotification(notification);
   await tx.$executeRaw`
