@@ -4,6 +4,7 @@ import { decryptPaymentSecret } from "../utils/paymentSettings.crypto.js";
 import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -195,6 +196,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
           refId: referenceId,
           verifiedAt: new Date(),
         },
+      });
+
+      await createAdminNotification(tx, {
+        eventKey: "PAYMENT_PAID:" + currentPayment.id,
+        type: "PAYMENT_SUCCESS",
+        title: "پرداخت با موفقیت تأیید شد",
+        message: "پرداخت سفارش شماره " + currentPayment.orderId + " با موفقیت توسط زرین‌پال تأیید شد.",
+        href: "/admin/orders/" + currentPayment.orderId,
+        orderId: currentPayment.orderId,
+        paymentId: currentPayment.id,
       });
   
       if (auditAdminId !== null) {
