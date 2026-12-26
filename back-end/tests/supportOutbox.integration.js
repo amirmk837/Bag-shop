@@ -136,7 +136,11 @@ test("customer support tickets and follow-up messages are delivered through the 
     assert.equal(paymentStaffResponse.status, 200);
     const paymentStaffPayload = await paymentStaffResponse.json();
     assert.ok(paymentStaffPayload.items.some((item) => item.title === "اعلان محرمانه بررسی پرداخت آزمایشی"));
-    assert.equal(paymentStaffPayload.unreadCount, 1, "Mark-all by support staff must not mark payment notifications as read.");
+    const paymentNotification = await prisma.adminNotification.findFirst({
+      where: { recipientAdminId: paymentStaffId, eventKey: paymentEventKey },
+      select: { readAt: true },
+    });
+    assert.equal(paymentNotification?.readAt, null, "Mark-all by support staff must not mark payment notifications as read.");
     assert.equal(paymentStaffPayload.items.some((item) => item.title === "درخواست پشتیبانی جدید"), false,
       "Payment-only staff must not see support notifications.");
   } finally {
