@@ -2,7 +2,7 @@ import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification, notifyAdminsSafely } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -635,6 +635,15 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             },
           });
 
+          await enqueueAdminNotification(tx, {
+            eventKey: "ORDER_STATUS_CHANGED:" + audit.id,
+            type: "ORDER",
+            title: "وضعیت سفارش تغییر کرد",
+            message: "وضعیت سفارش شماره " + id + " از " + order.status + " به " + nextStatus + " تغییر کرد.",
+            href: "/admin/orders",
+            orderId: id,
+          });
+
           return {
             order: await tx.order.findUnique({
               where: { id },
@@ -730,6 +739,15 @@ export const updateAdminOrderShipping = async (
           trackingCodeLast4: tracking.slice(-4),
         },
       },
+    });
+
+    await enqueueAdminNotification(tx, {
+      eventKey: "ORDER_SHIPPING_UPDATED:" + audit.id,
+      type: "ORDER",
+      title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
+      message: "روش ارسال و کد رهگیری سفارش شماره " + id + " ثبت یا اصلاح شد.",
+      href: "/admin/orders",
+      orderId: id,
     });
 
     return {
