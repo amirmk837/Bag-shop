@@ -522,7 +522,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
               if (expired.count !== 1) {
                 throw createOrderError(409, "وضعیت پرداخت کارت‌به‌کارت هم‌زمان تغییر کرده است.");
               }
-              const audit = await tx.adminAuditLog.create({
+              await tx.adminAuditLog.create({
                 data: {
                   adminId: Number(adminId),
                   action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
@@ -618,7 +618,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
             await releaseOrderStockOnce(tx, order);
           }
 
-          await tx.adminAuditLog.create({
+          const audit = await tx.adminAuditLog.create({
             data: {
               adminId: Number(adminId),
               action: "ORDER_STATUS_CHANGED",
