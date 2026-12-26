@@ -33,7 +33,7 @@ test("payment reconciliation queue and mutations require financial permission", 
 
 test("shared notification inbox permits either order or payment operators", () => {
   const source = routeSource("adminNotification.routes.js");
-  has(source, /router\.use\([\s\S]*requireAuth[\s\S]*requireAdminAccess[\s\S]*requireAnyPermission\(\["VIEW_ORDERS",\s*"RECONCILE_PAYMENTS"\]\)/);
+  has(source, /router\.use\([\s\S]*requireAuth[\s\S]*requireAdminAccess[\s\S]*requireAnyPermission\(\["VIEW_ORDERS",\s*"MANAGE_ORDERS",\s*"RECONCILE_PAYMENTS"\]\)/);
   has(source, /router\.get\("\/",\s*getAdminNotificationsController\)/);
   has(source, /router\.post\("\/read-all",\s*markAllAdminNotificationsReadController\)/);
   has(source, /router\.patch\("\/:id\/read",\s*markAdminNotificationReadController\)/);
