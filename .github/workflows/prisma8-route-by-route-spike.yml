@@ -27,19 +27,19 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_DB: persoona_prisma8_spike
+          POSTGRES_DB: persoona_test
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ci -d persoona_prisma8_spike"
+          --health-cmd "pg_isready -U ci -d persoona_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://ci:ci@localhost:5432/persoona_prisma8_spike
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/persoona_test
       JWT_SECRET: ci-only-secret-never-used-outside-tests
       FRONTEND_ORIGINS: http://localhost:5173
       ZARINPAL_SANDBOX: "false"
