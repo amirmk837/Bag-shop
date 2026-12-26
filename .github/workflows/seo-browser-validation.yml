@@ -4,12 +4,6 @@ on:
   push:
     branches:
       - feature/persoona-product-seo
-  pull_request:
-    branches:
-      - feature/persoona-completion-pass
-    paths:
-      - "front-end/**"
-      - ".github/workflows/seo-browser-validation.yml"
   workflow_dispatch:
 
 permissions:
