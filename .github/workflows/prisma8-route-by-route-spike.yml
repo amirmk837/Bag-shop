@@ -151,5 +151,6 @@ jobs:
             back-end/src/generated/prisma/
             back-end/integration-test.log
             back-end/prisma8-product-benchmark-run-*.json
+            back-end/prisma8-product-benchmark-aggregate.json
           if-no-files-found: warn
           retention-days: 7
