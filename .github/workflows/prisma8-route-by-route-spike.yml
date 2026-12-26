@@ -61,11 +61,11 @@ jobs:
         shell: bash
         run: |
           PRISMA7_VERSION="$(npx prisma7 --version)"
-          printf '%s\\n' "$PRISMA7_VERSION"
-          grep -Eq 'prisma7[[:space:]]*:[[:space:]]*7\\.' <<< "$PRISMA7_VERSION"
+          printf '%s\n' "$PRISMA7_VERSION"
+          grep -Eq 'prisma7[[:space:]]*:[[:space:]]*7[.]' <<< "$PRISMA7_VERSION"
           PRISMA8_VERSION="$(npx prisma --version)"
-          printf '%s\\n' "$PRISMA8_VERSION"
-          grep -Eq '^8\\.' <<< "$PRISMA8_VERSION"
+          printf '%s\n' "$PRISMA8_VERSION"
+          grep -Eq '^8[.]' <<< "$PRISMA8_VERSION"
           npx prisma7 generate
           npx prisma contract emit
           git diff --exit-code -- src/prisma/contract.json src/prisma/contract.d.ts src/prisma/db.ts
