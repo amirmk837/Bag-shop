@@ -25,24 +25,31 @@ const AdminNotificationCenter = () => {
   const [monitorResult, setMonitorResult] = useState(null);
   const [error, setError] = useState("");
   const loadInFlight = useRef(false);
+  const loadSequence = useRef(0);
 
   const load = useCallback(async ({ silent = false } = {}) => {
-    if (loadInFlight.current) return;
+    if (silent && loadInFlight.current) return;
     loadInFlight.current = true;
+    const requestId = ++loadSequence.current;
     try {
       if (!silent) {
         setLoading(true);
         setError("");
       }
       const result = await getAdminNotifications({ page, pageSize: 20, unreadOnly });
+      if (requestId !== loadSequence.current) return;
       setItems(result.items || []);
       setUnreadCount(Number(result.unreadCount) || 0);
       setPagination(result.pagination || { totalPages: 0, total: 0 });
     } catch (err) {
-      if (!silent) setError(err.message || "دریافت اعلان‌ها ناموفق بود.");
+      if (requestId === loadSequence.current && !silent) {
+        setError(err.message || "دریافت اعلان‌ها ناموفق بود.");
+      }
     } finally {
-      loadInFlight.current = false;
-      if (!silent) setLoading(false);
+      if (requestId === loadSequence.current) {
+        loadInFlight.current = false;
+        if (!silent) setLoading(false);
+      }
     }
   }, [page, unreadOnly]);
 
