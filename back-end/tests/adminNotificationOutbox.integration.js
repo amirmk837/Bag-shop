@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import prisma from "../src/config/prisma.js";
-import { enqueueAdminNotification } from "../src/services/adminNotification.service.js";
+import { createAdminNotification, enqueueAdminNotification } from "../src/services/adminNotification.service.js";
 import { dispatchAdminNotificationOutboxBatch } from "../src/services/adminNotificationOutbox.service.js";
 
 const databaseUrl = new URL(process.env.DATABASE_URL || "postgresql://localhost/persoona_test");
@@ -36,7 +36,21 @@ test("outbox transaction rollback and concurrent dispatch are safe", { skip: !sa
     assert.ok(stored?.deliveredAt);
     assert.equal(stored.lockedAt, null);
     assert.equal(stored.lockedBy, null);
+
+    // Simulate a crash after fan-out but before the outbox delivered marker:
+    // replaying the same event must not create duplicate recipient rows.
+    const notificationCountBefore = await prisma.adminNotification.count({ where: { eventKey } });
+    await prisma.adminNotificationOutbox.update({
+      where: { eventKey },
+      data: { deliveredAt: null, lockedAt: new Date(Date.now() - 6 * 60 * 1000), lockedBy: "crashed-worker" },
+    });
+    const replay = await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-recovery-worker" });
+    assert.equal(replay.claimed, 1);
+    assert.equal(replay.delivered, 1);
+    const notificationCountAfter = await prisma.adminNotification.count({ where: { eventKey } });
+    assert.equal(notificationCountAfter, notificationCountBefore);
   } finally {
+    await prisma.adminNotification.deleteMany({ where: { eventKey } });
     await prisma.adminNotificationOutbox.deleteMany({ where: { eventKey } });
     await prisma.$disconnect();
   }
