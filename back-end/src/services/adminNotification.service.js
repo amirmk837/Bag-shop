@@ -3,8 +3,15 @@ import prisma from "../config/prisma.js";
 export const createAdminNotification = async (tx, notification) => {
   const { eventKey, type, title, message, href = null, orderId = null, paymentId = null } = notification || {};
   if (!eventKey || !type || !title || !message) return;
+  const recipients = await tx.user.findMany({
+    where: { role: { in: ["ADMIN", "ADMIN_STAFF"] }, isActive: true, deletedAt: null },
+    select: { id: true },
+  });
+  if (!recipients.length) return;
   await tx.adminNotification.createMany({
-    data: [{ eventKey, type, title, message, href, orderId, paymentId }],
+    data: recipients.map(({ id }) => ({
+      eventKey, recipientAdminId: id, type, title, message, href, orderId, paymentId,
+    })),
     skipDuplicates: true,
   });
 };
