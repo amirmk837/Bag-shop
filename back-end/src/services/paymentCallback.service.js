@@ -81,6 +81,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       orderId: true,
       status: true,
       amountRial: true,
+      authority: true,
       refId: true,
       merchantIdSnapshot: true,
       order: {
