@@ -158,3 +158,10 @@ The test reports elapsed time and order-line throughput as diagnostic CI telemet
 ## Atomic rollback when a later cart line is unavailable
 
 A separate integration test, `back-end/tests/checkoutAtomicRollback.integration.js`, covers the failure mode where the first cart line can be reserved but a later line has no inventory. It asserts that the serializable checkout transaction restores the earlier product and color reservation, creates no order, and preserves every cart line. This complements the successful contention matrix: together they cover both competing reservations and mid-transaction business failure. The test is diagnostic and runs only against the loopback disposable `persoona_test` database.
+
+
+## Structured checkout transaction retry telemetry
+
+The serializable transaction helper now accepts an optional `onRetry` diagnostic callback. It reports attempt number, next attempt, configured attempt limit, linear backoff delay, and the original conflict object to an observer. Observer exceptions are deliberately isolated and cannot alter transaction correctness. It rejects invalid callback types, and emits no retry event for non-retryable failures or the terminal exhausted attempt.
+
+Customer checkout now emits a structured `[DB_TX_RETRY]` warning with operation name, attempt counters, delay, and conflict code. It intentionally excludes customer IDs, order IDs, cart contents, and raw error messages. This gives CI/staging/production logs an observable retry signal without changing isolation level, retry count, or stock semantics. The helper's unit tests cover telemetry ordering, retry exhaustion boundaries, and observer failure isolation.
