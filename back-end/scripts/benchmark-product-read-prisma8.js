@@ -28,8 +28,9 @@ const prefix = `P8BENCH-${suffix}`;
 const iterations = Math.min(50, Math.max(5, Number(process.env.BENCH_ITERATIONS) || 15));
 const warmups = 3;
 const batchSize = 500;
-const totalFixtures = Math.min(5000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
+const totalFixtures = Math.min(25000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
 const categoryIds = [];
+const cleanupCategoryIds = [];
 const timings = [];
 
 const percentile = (values, p) => {
@@ -80,11 +81,18 @@ try {
     select: { id: true, slug: true },
   });
   categoryIds.push(parent.id);
+  cleanupCategoryIds.push(parent.id);
   const child = await prisma.category.create({
     data: { name: `Prisma8 benchmark child ${suffix}`, slug: `p8-bench-child-${suffix}`, parentId: parent.id, sortOrder: 1 },
     select: { id: true },
   });
   categoryIds.push(child.id);
+  cleanupCategoryIds.push(child.id);
+  const outside = await prisma.category.create({
+    data: { name: `Prisma8 benchmark outside ${suffix}`, slug: `p8-bench-outside-${suffix}`, sortOrder: 2 },
+    select: { id: true },
+  });
+  cleanupCategoryIds.push(outside.id);
 
   for (let offset = 0; offset < totalFixtures; offset += batchSize) {
     const length = Math.min(batchSize, totalFixtures - offset);
@@ -95,12 +103,12 @@ try {
       const discount = hasDiscount ? price - BigInt(1000 + (n % 70000)) : null;
       return {
         productCode: `${prefix}-${n}`,
-        title: `Benchmark item ${n} ${suffix}`,
+        title: n % 10 === 0 ? `Needle-${suffix} Benchmark item ${n}` : `Benchmark item ${n} ${suffix}`,
         brand: n % 2 ? "Persoona Bench Brand" : "Generic Bench Brand",
         count: 10,
         price,
         discountedPrice: discount,
-        categoryId: n % 3 ? child.id : parent.id,
+        categoryId: n % 5 === 0 ? (n % 2 ? child.id : parent.id) : outside.id,
         images: [],
       };
     });
@@ -111,7 +119,7 @@ try {
     { name: "category_page", filters: { categorySlug: parent.slug, page: 1, limit: 24 } },
     { name: "discounted_price_sort", filters: { categorySlug: parent.slug, discountedOnly: true, sortBy: "discountedPrice", sortOrder: "desc", page: 1, limit: 24 } },
     { name: "discount_percent_sort", filters: { categorySlug: parent.slug, discountedOnly: true, sortBy: "discountPercent", sortOrder: "desc", page: 1, limit: 24 } },
-    { name: "title_search", filters: { categorySlug: parent.slug, search: suffix, searchField: "title", page: 1, limit: 24 } },
+    { name: "title_search", filters: { categorySlug: parent.slug, search: `Needle-${suffix}`, searchField: "title", page: 1, limit: 24 } },
     { name: "brand_search", filters: { categorySlug: parent.slug, search: "Persoona Bench", searchField: "brand", page: 1, limit: 24 } },
   ];
 
@@ -212,15 +220,12 @@ try {
     note: "Run on the same host and database settings; compare repeated runs. This is a local benchmark, not a production performance claim.",
   }, null, 2));
 } finally {
-  for (const name of ["Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
+  for (const name of ["Product_p8bench_category_id_idx", "Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
     await prisma.$executeRawUnsafe('DROP INDEX IF EXISTS "' + name + '"' ).catch(() => {});
   }
   await prisma.product.deleteMany({ where: { productCode: { startsWith: prefix } } });
-  if (categoryIds[1]) {
-    await prisma.category.deleteMany({ where: { id: categoryIds[1] } });
-  }
-  if (categoryIds[0]) {
-    await prisma.category.deleteMany({ where: { id: categoryIds[0] } });
+  for (const categoryId of cleanupCategoryIds.reverse()) {
+    await prisma.category.deleteMany({ where: { id: categoryId } });
   }
   await Promise.all([db.close(), prisma.$disconnect()]);
 }
