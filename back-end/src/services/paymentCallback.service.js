@@ -175,38 +175,43 @@ export const createPaymentCallbackService = ({
     });
   };
 
-  return { handleZarinpalCallback };
+  const reconcileRequestedPaymentById = async (paymentId, adminId) => {
+    const id = Number(paymentId);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw fail(400, "شناسه تراکنش معتبر نیست.");
+    }
+
+    const normalizedAdminId = Number(adminId);
+    if (!Number.isSafeInteger(normalizedAdminId) || normalizedAdminId < 1) {
+      throw fail(401, "شناسه مدیر معتبر نیست.");
+    }
+
+    const db = await getDatabase();
+    const payment = await db.payment.findUnique({
+      where: { id },
+      select: { id: true, authority: true, status: true },
+    });
+    if (!payment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
+    if (payment.status !== "REQUESTED" || !payment.authority) {
+      throw fail(
+        409,
+        "فقط تراکنش REQUESTED دارای شناسه درگاه قابل بررسی خودکار است. تراکنش REQUESTING باید جداگانه بررسی شود.",
+      );
+    }
+
+    return handleZarinpalCallback({
+      authority: payment.authority,
+      callbackStatus: "OK",
+      auditAdminId: normalizedAdminId,
+    });
+  };
+
+  return { handleZarinpalCallback, reconcileRequestedPaymentById };
 };
 
 const productionCallbackService = createPaymentCallbackService();
 export const handleZarinpalCallback = (args) =>
   productionCallbackService.handleZarinpalCallback(args);
 
-export const reconcileRequestedPaymentById = async (paymentId, adminId) => {
-  const id = Number(paymentId);
-  if (!Number.isSafeInteger(id) || id < 1) throw fail(400, "شناسه تراکنش معتبر نیست.");
-
-  const prisma = (await import("../config/prisma.js")).default;
-  const payment = await prisma.payment.findUnique({
-    where: { id },
-    select: { id: true, authority: true, status: true },
-  });
-  if (!payment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
-  if (payment.status !== "REQUESTED" || !payment.authority) {
-    throw fail(
-      409,
-      "فقط تراکنش REQUESTED دارای شناسه درگاه قابل بررسی خودکار است. تراکنش REQUESTING باید جداگانه بررسی شود.",
-    );
-  }
-
-  const normalizedAdminId = Number(adminId);
-  if (!Number.isSafeInteger(normalizedAdminId) || normalizedAdminId < 1) {
-    throw fail(401, "شناسه مدیر معتبر نیست.");
-  }
-
-  return handleZarinpalCallback({
-    authority: payment.authority,
-    callbackStatus: "OK",
-    auditAdminId: normalizedAdminId,
-  });
-};
+export const reconcileRequestedPaymentById = (paymentId, adminId) =>
+  productionCallbackService.reconcileRequestedPaymentById(paymentId, adminId);
