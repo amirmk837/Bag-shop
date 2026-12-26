@@ -361,3 +361,21 @@ model SiteVisitEvent {
   @@index([path, createdAt])
   @@index([referrerHost, createdAt])
 }
+
+
+model AdminNotification {
+  id        Int      @id @default(autoincrement())
+  eventKey  String   @unique
+  type      String
+  title     String
+  message   String
+  orderId   Int?
+  paymentId Int?
+  metadata  Json?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([readAt, createdAt])
+  @@index([orderId, createdAt])
+  @@index([paymentId, createdAt])
+}
