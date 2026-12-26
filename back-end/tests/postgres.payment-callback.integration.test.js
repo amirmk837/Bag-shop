@@ -545,3 +545,107 @@ integrationTest("admin archive and restore atomically release and re-reserve inv
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("physical return restores shipped inventory exactly once and records audit history", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { updateAdminOrderItemInventoryReturn } = await import("../src/services/orderLifecycle.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let adminId;
+  let productId;
+  let orderId;
+  let itemId;
+
+  try {
+    const admin = await prisma.user.create({
+      data: {
+        username: `it_return_admin_${randomUUID().slice(0, 10)}`,
+        passwordHash: "integration-test-only",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const product = await prisma.product.create({
+      data: {
+        productCode: `IT-RETURN-${randomUUID().slice(0, 8)}`,
+        title: "physical return inventory fixture",
+        brand: "Persoona Test",
+        count: 0,
+        price: 37000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productId = product.id;
+
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 37000n,
+        status: "SHIPPED",
+        items: {
+          create: [{
+            productId,
+            productCode: `IT-RETURN-ITEM-${randomUUID().slice(0, 8)}`,
+            title: "physical return inventory fixture",
+            unitPrice: 37000n,
+            quantity: 1,
+            subtotal: 37000n,
+          }],
+        },
+      },
+      include: { items: { select: { id: true } } },
+    });
+    orderId = order.id;
+    itemId = order.items[0].id;
+
+    await assert.rejects(
+      updateAdminOrderItemInventoryReturn(
+        orderId,
+        itemId,
+        { received: false, saleable: true, reason: "not physically received" },
+        adminId,
+      ),
+      (error) => error.status === 400,
+    );
+
+    const returned = await updateAdminOrderItemInventoryReturn(
+      orderId,
+      itemId,
+      { received: true, saleable: true },
+      adminId,
+    );
+    assert.equal(returned.items[0].inventoryReturnStatus, "RETURNED");
+    assert.equal((await prisma.product.findUnique({ where: { id: productId } })).count, 1);
+
+    await assert.rejects(
+      updateAdminOrderItemInventoryReturn(
+        orderId,
+        itemId,
+        { received: true, saleable: true },
+        adminId,
+      ),
+      (error) => error.status === 409,
+    );
+
+    assert.equal((await prisma.product.findUnique({ where: { id: productId } })).count, 1);
+    assert.equal(
+      await prisma.adminAuditLog.count({
+        where: { orderId, action: "ORDER_INVENTORY_RETURNED", targetId: itemId },
+      }),
+      1,
+    );
+  } finally {
+    if (orderId) {
+      await prisma.inventoryReturnIssue.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.adminAuditLog.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    }
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
