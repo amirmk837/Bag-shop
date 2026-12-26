@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -36,13 +37,6 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
 
   // Status برگشتی فقط برای تشخیص مسیر callback است؛
   // وضعیت پرداخت صرفاً با Verify معتبر می‌شود.
-  if (callbackStatus !== "OK") {
-    throw fail(
-      409,
-      "درگاه پرداخت را موفق اعلام نکرده است؛ وضعیت سفارش و موجودی برای بررسی حفظ شده‌اند.",
-    );
-  }
-
   const payment = await prisma.payment.findUnique({
     where: { authority: normalizedAuthority },
     select: {
@@ -62,6 +56,28 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
 
   if (!payment) {
     throw fail(404, "تراکنش پرداخت پیدا نشد.");
+  }
+
+  if (callbackStatus !== "OK") {
+    await prisma.$transaction(async (tx) => {
+      await createAdminNotification(tx, {
+        eventKey: `payment:${payment.id}:callback-not-ok`,
+        type: "PAYMENT_CALLBACK_REJECTED",
+        title: "بازگشت ناموفق از درگاه پرداخت",
+        message: `درگاه برای سفارش ${payment.orderId} پاسخ موفق ارسال نکرد؛ وضعیت تراکنش برای بررسی حفظ شد.`,
+        orderId: payment.orderId,
+        paymentId: payment.id,
+        metadata: {
+          callbackStatus: typeof callbackStatus === "string"
+            ? callbackStatus.slice(0, 40)
+            : "UNKNOWN",
+        },
+      });
+    });
+    throw fail(
+      409,
+      "درگاه پرداخت را موفق اعلام نکرده است؛ وضعیت سفارش و موجودی برای بررسی حفظ شده‌اند.",
+    );
   }
 
   if (payment.status === "PAID") {
@@ -191,6 +207,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
         refId: referenceId,
         verifiedAt: new Date(),
       },
+    });
+
+    await createAdminNotification(tx, {
+      eventKey: `payment:${currentPayment.id}:paid`,
+      type: "PAYMENT_PAID",
+      title: "پرداخت با موفقیت تأیید شد",
+      message: `پرداخت سفارش ${currentPayment.orderId} توسط درگاه تأیید شد.`,
+      orderId: currentPayment.orderId,
+      paymentId: currentPayment.id,
+      metadata: { referenceId },
     });
 
     if (auditAdminId !== null) {

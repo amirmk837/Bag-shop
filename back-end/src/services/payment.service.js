@@ -1,6 +1,7 @@
 import prisma from "../config/prisma.js";
 import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
 
 const MAX_DATABASE_INT = 2147483647;
@@ -193,6 +194,23 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
             },
           });
 
+          await createAdminNotification(tx, {
+            eventKey: `order:${order.id}:created`,
+            type: "ORDER_CREATED",
+            title: "سفارش جدید ثبت شد",
+            message: `سفارش شماره ${order.id} ایجاد شد و در انتظار پرداخت است.`,
+            orderId: order.id,
+            paymentId: payment.id,
+          });
+          await createAdminNotification(tx, {
+            eventKey: `payment:${payment.id}:created`,
+            type: "PAYMENT_CREATED",
+            title: "تراکنش پرداخت ایجاد شد",
+            message: `تراکنش پرداخت سفارش ${order.id} ایجاد شد.`,
+            orderId: order.id,
+            paymentId: payment.id,
+          });
+
           return {
             order,
             payment,
@@ -232,9 +250,22 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
     merchantId,
   );
 
-  const requestStarted = await prisma.payment.updateMany({
-    where: { id: payment.id, status: "CREATED" },
-    data: { status: "REQUESTING" },
+  const requestStarted = await prisma.$transaction(async (tx) => {
+    const changed = await tx.payment.updateMany({
+      where: { id: payment.id, status: "CREATED" },
+      data: { status: "REQUESTING" },
+    });
+    if (changed.count === 1) {
+      await createAdminNotification(tx, {
+        eventKey: `payment:${payment.id}:requesting`,
+        type: "PAYMENT_REQUESTING",
+        title: "درخواست پرداخت در حال ارسال",
+        message: `درخواست پرداخت سفارش ${order.id} به درگاه ارسال می‌شود.`,
+        orderId: order.id,
+        paymentId: payment.id,
+      });
+    }
+    return changed;
   });
 
   if (requestStarted.count !== 1) {
@@ -264,16 +295,29 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
 
     const authority = result.authority.trim();
 
-    const updatedPayment = await prisma.payment.updateMany({
-      where: {
-        id: payment.id,
-        status: "REQUESTING",
-        authority: null,
-      },
-      data: {
-        authority,
-        status: "REQUESTED",
-      },
+    const updatedPayment = await prisma.$transaction(async (tx) => {
+      const changed = await tx.payment.updateMany({
+        where: {
+          id: payment.id,
+          status: "REQUESTING",
+          authority: null,
+        },
+        data: {
+          authority,
+          status: "REQUESTED",
+        },
+      });
+      if (changed.count === 1) {
+        await createAdminNotification(tx, {
+          eventKey: `payment:${payment.id}:requested`,
+          type: "PAYMENT_REQUESTED",
+          title: "درخواست پرداخت به درگاه ارسال شد",
+          message: `سفارش ${order.id} منتظر تکمیل پرداخت و تأیید درگاه است.`,
+          orderId: order.id,
+          paymentId: payment.id,
+        });
+      }
+      return changed;
     });
 
     if (updatedPayment.count !== 1) {

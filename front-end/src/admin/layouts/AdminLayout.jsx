@@ -1,12 +1,16 @@
 import { Link, NavLink, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { FiExternalLink } from "react-icons/fi";
 import BackPage from "../../components/BackPage";
+import { getAdminNotifications } from "../../services/adminNotificationApi";
 
 const navItems = [
   { label: "داشبورد", to: "/admin" },
   { label: "محصولات", to: "/admin/products" },
   { label: "بنرها", to: "/admin/banners" },
   { label: "سفارش‌ها", to: "/admin/orders" },
+  { label: "تعیین‌تکلیف پرداخت", to: "/admin/payment-reconciliation" },
+  { label: "اعلان‌ها", to: "/admin/notifications" },
   { label: "دسته‌بندی‌ها", to: "/admin/categories" },
   { label: "کاربران", to: "/admin/users" },
   { label: "بازدیدکنندگان و آمار", to: "/admin/analytics" },
@@ -27,6 +31,22 @@ const linkClass = ({ isActive }) =>
 const AdminLayout = ({ children }) => {
   const location = useLocation();
   const isDashboard = location.pathname === "/admin";
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refreshUnreadCount = async () => {
+      try {
+        const result = await getAdminNotifications({ page: 1, pageSize: 1 });
+        if (active) setUnreadCount(Number(result.unreadCount) || 0);
+      } catch {
+        // Notification polling must not interrupt the admin workspace.
+      }
+    };
+    void refreshUnreadCount();
+    const intervalId = window.setInterval(refreshUnreadCount, 30000);
+    return () => { active = false; window.clearInterval(intervalId); };
+  }, []);
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#0d1119] text-white" dir="rtl">
@@ -56,7 +76,12 @@ const AdminLayout = ({ children }) => {
         >
           {navItems.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.to === "/admin"} className={linkClass}>
-              {item.label}
+                            {item.label}
+              {item.to === "/admin/notifications" && unreadCount > 0 && (
+                <span className="mr-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cyan-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950">
+                  {unreadCount > 99 ? "99+" : unreadCount.toLocaleString("fa-IR")}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -79,7 +104,12 @@ const AdminLayout = ({ children }) => {
                   ].join(" ")
                 }
               >
-                {item.label}
+                              {item.label}
+              {item.to === "/admin/notifications" && unreadCount > 0 && (
+                <span className="mr-1 inline-flex min-w-5 items-center justify-center rounded-full bg-cyan-400 px-1.5 py-0.5 text-[10px] font-black text-slate-950">
+                  {unreadCount > 99 ? "99+" : unreadCount.toLocaleString("fa-IR")}
+                </span>
+              )}
               </NavLink>
             ))}
           </nav>

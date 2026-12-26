@@ -10,6 +10,9 @@ import adminUserRoutes from "./src/routes/adminUser.routes.js";
 import orderRoutes from "./src/routes/order.routes.js";
 import adminOrderRoutes from "./src/routes/adminOrder.routes.js";
 import adminDashboardRoutes from "./src/routes/adminDashboard.routes.js";
+import adminNotificationRoutes from "./src/routes/adminNotification.routes.js";
+import adminPaymentMonitoringRoutes from "./src/routes/adminPaymentMonitoring.routes.js";
+import { startAdminPaymentMonitoringScheduler } from "./src/services/adminPaymentMonitoringScheduler.service.js";
 import bannerRoutes from "./src/routes/banner.routes.js";
 import socialLinkRoutes from "./src/routes/socialLink.routes.js";
 import paymentSettingsRoutes from "./src/routes/paymentSettings.routes.js";
@@ -80,6 +83,8 @@ app.use("/api/admin/analytics", adminAnalyticsRoutes);
 app.use("/api/admin/users", adminUserRoutes);
 app.use("/api/admin/orders", adminOrderRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
+app.use("/api/admin/notifications", adminNotificationRoutes);
+app.use("/api/admin/payments", adminPaymentMonitoringRoutes);
 app.use("/api/admin/payment-settings", paymentSettingsRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/admin/shipping-methods", adminShippingMethodRoutes);
@@ -148,4 +153,5 @@ app.use((error, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`Backend server is listening on port ${PORT} (${config.NODE_ENV}).`);
+  startAdminPaymentMonitoringScheduler();
 });

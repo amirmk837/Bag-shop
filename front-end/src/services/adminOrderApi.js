@@ -117,3 +117,26 @@ export const deleteAdminOrder = async (orderId) => {
     method: "DELETE",
   });
 };
+
+
+export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } = {}) => {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+  const data = await request(`${API_URL}/admin/orders/payment-reconciliation?${params.toString()}`);
+  if (!Array.isArray(data?.items) || !data?.pagination) {
+    throw new Error("پاسخ سرور برای صف تعیین‌تکلیف پرداخت معتبر نیست.");
+  }
+  return data;
+};
+
+export const reconcileAdminPayment = async (paymentId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/verify`, {
+    method: "POST",
+  });
+
+export const expireUnsentAdminPayment = async (paymentId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/expire-unsent`, {
+    method: "POST",
+  });
