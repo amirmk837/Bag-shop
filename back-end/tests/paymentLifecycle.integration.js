@@ -13,11 +13,12 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
   assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
 
   process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64");
-  const [{ default: prisma }, { handleZarinpalCallback }, { reviewBankTransfer }, { encryptPaymentSecret }] = await Promise.all([
+  const [{ default: prisma }, { handleZarinpalCallback }, { reviewBankTransfer }, { encryptPaymentSecret }, { dispatchAdminNotificationOutboxBatch }] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/services/paymentCallback.service.js"),
     import("../src/services/bankTransfer.service.js"),
     import("../src/utils/paymentSettings.crypto.js"),
+    import("../src/services/adminNotificationOutbox.service.js"),
   ]);
 
   const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -112,6 +113,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(duplicateCallback.status, "success");
     assert.equal(duplicateCallback.referenceId, "CI-ZARINPAL-REFERENCE-001");
     assert.equal(verificationCalls, 1, "A duplicate callback must not re-verify an already paid transaction.");
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test" });
     const paidNotifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, eventKey: `PAYMENT_PAID:${online.paymentId}` },
       select: { id: true },
@@ -159,6 +161,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     ]);
     assert.deepEqual(concurrentResults.map((result) => result.status), ["success", "success"]);
     assert.equal(concurrentVerifyCalls, 2);
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test" });
     const [concurrentPayment, concurrentOrder] = await Promise.all([
       prisma.payment.findUnique({ where: { id: concurrent.paymentId }, select: { status: true, refId: true } }),
       prisma.order.findUnique({ where: { id: concurrent.orderId }, select: { status: true } }),
@@ -221,6 +224,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(unchangedPayment.status, "REQUESTED");
     assert.equal(unchangedPayment.refId, null);
     assert.equal(unchangedOrder.status, "PENDING");
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test" });
 
     // Approval changes submission, payment and order in one transaction.
     const approval = await createOrderAndPayment({
@@ -230,6 +234,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     });
     const approvalSubmissionId = await createSubmission(approval.paymentId, "approval fixture");
     const approved = await reviewBankTransfer(approvalSubmissionId, "APPROVE", "", adminId);
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test" });
     assert.equal(approved.paymentStatus, "PAID");
     const [approvedSubmission, approvedPayment, approvedOrder, approvalAuditCount] = await Promise.all([
       prisma.bankTransferSubmission.findUnique({ where: { id: approvalSubmissionId }, select: { status: true, reviewedById: true, reviewedAt: true } }),
@@ -259,6 +264,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     });
     const rejectionSubmissionId = await createSubmission(rejection.paymentId, "rejection fixture");
     const rejected = await reviewBankTransfer(rejectionSubmissionId, "REJECT", "رسید ناخوانا است", adminId);
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test" });
     assert.equal(rejected.paymentStatus, "REJECTED");
     const [rejectedSubmission, rejectedPayment, rejectedOrder, rejectionAuditCount] = await Promise.all([
       prisma.bankTransferSubmission.findUnique({ where: { id: rejectionSubmissionId }, select: { status: true, rejectionReason: true, reviewedById: true } }),
