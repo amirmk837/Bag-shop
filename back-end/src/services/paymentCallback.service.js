@@ -109,6 +109,20 @@ export const createPaymentCallbackService = ({
 
     if (!payment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
     if (payment.status === "PAID") {
+      if (auditAdminId !== null) {
+        await runSerializableTransaction((tx) =>
+          tx.adminAuditLog.create({
+            data: {
+              adminId: Number(auditAdminId),
+              action: "PAYMENT_RECONCILIATION",
+              targetType: "PAYMENT",
+              targetId: payment.id,
+              orderId: payment.orderId,
+              details: { result: "already_paid_before_verification" },
+            },
+          }),
+        );
+      }
       return { status: "success", orderId: payment.orderId, referenceId: payment.refId };
     }
     if (payment.status !== "REQUESTED") {
