@@ -58,9 +58,9 @@ jobs:
       - name: Validate product and category SEO with fixtures
         run: node seo-tests/validate-seo.cjs
 
-      - name: Validate SEO against live staging API
+      - name: Validate SEO against public production API (read-only)
         env:
-          PERSOONA_LIVE_API_BASE_URL: https://staging-api.persoona.ir/api
+          PERSOONA_LIVE_API_BASE_URL: https://persoona.ir/api
           PERSOONA_SEO_PRODUCT_CODE: ALX812BLY
           PERSOONA_SEO_CATEGORY_SLUG: sport
         run: node seo-tests/validate-live-seo.cjs
