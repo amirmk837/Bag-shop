@@ -82,7 +82,10 @@ jobs:
         env:
           PERSOONA_NGINX_TEST_ORIGIN: http://127.0.0.1:8080
         run: |
-          mkdir -p "$RUNNER_TEMP/nginx/logs"
+          NGINX_SITE="/tmp/persoona-nginx-site-$GITHUB_RUN_ID"
+          mkdir -p "$RUNNER_TEMP/nginx/logs" "$NGINX_SITE"
+          cp -a dist/. "$NGINX_SITE/"
+          chmod -R a+rX "$NGINX_SITE"
           cat > "$RUNNER_TEMP/nginx.conf" <<EOF
           pid $RUNNER_TEMP/nginx/nginx.pid;
           error_log $RUNNER_TEMP/nginx/error.log;
@@ -93,7 +96,7 @@ jobs:
             server {
               listen 127.0.0.1:8080;
               server_name localhost;
-              root $GITHUB_WORKSPACE/front-end/dist;
+              root $NGINX_SITE;
               index index.html;
               location / {
                 try_files \$uri \$uri/ /index.html;
@@ -109,7 +112,10 @@ jobs:
             fi
             sleep 1
           done
-          node seo-tests/validate-nginx-prerender.cjs
+          node seo-tests/validate-nginx-prerender.cjs || {
+            sudo cat "$RUNNER_TEMP/nginx/error.log"
+            exit 1
+          }
 
       - name: Upload prerendered frontend for staging validation
         if: success()
