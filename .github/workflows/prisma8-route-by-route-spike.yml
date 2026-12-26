@@ -92,7 +92,10 @@ jobs:
 
       - name: Run PostgreSQL integration and concurrency tests
         working-directory: back-end
-        run: npm run test:integration
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run test:integration 2>&1 | tee integration-test.log
 
       - name: Check legacy runtime and generated config syntax
         working-directory: back-end
@@ -113,5 +116,6 @@ jobs:
             back-end/prisma7.config.ts
             back-end/src/prisma/
             back-end/src/generated/prisma/
+            back-end/integration-test.log
           if-no-files-found: warn
           retention-days: 7
