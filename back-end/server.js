@@ -95,7 +95,7 @@ app.use("/api/admin/users", adminUserRoutes);
 app.use("/api/admin/management", adminManagementRoutes);
 app.use("/api/admin/orders", adminOrderRoutes);
 app.use("/api/admin/notifications", adminNotificationRoutes);
-app.use("/api/admin", adminPaymentMonitoringRoutes);
+app.use("/api/admin/payments", adminPaymentMonitoringRoutes);
 app.use("/api/admin/dashboard", adminDashboardRoutes);
 app.use("/api/admin/payment-settings", paymentSettingsRoutes);
 app.use("/api/payments", paymentRoutes);
