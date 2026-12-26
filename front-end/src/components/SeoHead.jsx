@@ -6,7 +6,11 @@ const SITE_ORIGIN = "https://persoona.ir";
 const absoluteUrl = (value) => {
   if (!value) return undefined;
   try {
-    return new URL(value, SITE_ORIGIN).href;
+    const url = new URL(value, SITE_ORIGIN);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      return undefined;
+    }
+    return url.href;
   } catch {
     return undefined;
   }
