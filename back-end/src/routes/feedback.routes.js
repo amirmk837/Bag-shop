@@ -1,6 +1,7 @@
 import express from "express";
 import { z } from "zod";
 import prisma from "../config/prisma.js";
+import { enqueueAdminNotification } from "../services/adminNotification.service.js";
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { requireCustomer } from "../middlewares/customer.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
@@ -319,22 +320,32 @@ router.post("/support", ...customerOnly, limitCustomerMessage, async (req, res) 
       : null;
     if (!customerName) return sendError(res, 400, "اطلاعات حساب کاربری کامل نیست.");
 
-    const ticket = await prisma.supportTicket.create({
-      data: {
-        userId: req.user.id,
-        topic: validation.data.topic,
-        customerName,
-        customerPhone,
-        customerAddress,
-        messages: {
-          create: {
-            senderId: req.user.id,
-            senderRole: "USER",
-            content: validation.data.content,
+    const ticket = await prisma.$transaction(async (tx) => {
+      const created = await tx.supportTicket.create({
+        data: {
+          userId: req.user.id,
+          topic: validation.data.topic,
+          customerName,
+          customerPhone,
+          customerAddress,
+          messages: {
+            create: {
+              senderId: req.user.id,
+              senderRole: "USER",
+              content: validation.data.content,
+            },
           },
         },
-      },
-      include: { messages: { orderBy: { createdAt: "asc" } } },
+        include: { messages: { orderBy: { createdAt: "asc" } } },
+      });
+      await enqueueAdminNotification(tx, {
+        eventKey: "SUPPORT_TICKET_CREATED:" + created.id,
+        type: "SUPPORT",
+        title: "درخواست پشتیبانی جدید",
+        message: "درخواست پشتیبانی شماره " + created.id + " با موضوع " + created.topic + " ثبت شد.",
+        href: "/admin/support",
+      });
+      return created;
     });
     return res.status(201).json({ success: true, data: ticket });
   } catch (error) {
@@ -392,15 +403,23 @@ router.post("/support/:id/messages", ...customerOnly, limitCustomerMessage, asyn
     if (!ticket) return sendError(res, 404, "درخواست پشتیبانی پیدا نشد.");
     if (ticket.status === "CLOSED") return sendError(res, 409, "این گفت‌وگو بسته شده است.");
 
-    const [message] = await prisma.$transaction([
-      prisma.supportMessage.create({
+    const message = await prisma.$transaction(async (tx) => {
+      const created = await tx.supportMessage.create({
         data: { ticketId: id, senderId: req.user.id, senderRole: "USER", content: validation.data.content },
-      }),
-      prisma.supportTicket.update({
+      });
+      await tx.supportTicket.update({
         where: { id },
-        data: { status: "IN_PROGRESS", lastMessageAt: new Date() },
-      }),
-    ]);
+        data: { status: "IN_PROGRESS", lastMessageAt: created.createdAt },
+      });
+      await enqueueAdminNotification(tx, {
+        eventKey: "SUPPORT_CUSTOMER_MESSAGE:" + created.id,
+        type: "SUPPORT",
+        title: "پیام جدید مشتری در پشتیبانی",
+        message: "پیام جدیدی در گفتگوی پشتیبانی شماره " + id + " دریافت شد.",
+        href: "/admin/support",
+      });
+      return created;
+    });
     return res.status(201).json({ success: true, data: message });
   } catch (error) {
     console.error("Customer support message error:", error);
