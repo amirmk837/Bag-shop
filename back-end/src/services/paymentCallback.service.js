@@ -1,7 +1,7 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
 import { createAdminNotification } from "./adminNotification.service.js";
-import { getPaymentVerificationDecision } from "./paymentCallback.rules.js";
+import { getPaymentVerificationDecision, getRejectedCallbackDecision } from "./paymentCallback.rules.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -41,9 +41,17 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   if (callbackStatus !== "OK") {
     const rejectedPayment = await prisma.payment.findUnique({
       where: { authority: normalizedAuthority },
-      select: { id: true, orderId: true },
+      select: { id: true, orderId: true, status: true, refId: true },
     });
-    if (rejectedPayment) {
+    const rejectionDecision = getRejectedCallbackDecision(rejectedPayment);
+    if (rejectionDecision.alreadyPaid) {
+      return {
+        status: "success",
+        orderId: rejectedPayment.orderId,
+        referenceId: rejectedPayment.refId,
+      };
+    }
+    if (rejectionDecision.shouldNotify) {
       const normalizedStatus = String(callbackStatus || "UNKNOWN")
         .slice(0, 20)
         .replace(/[^A-Z0-9_-]/gi, "_");
