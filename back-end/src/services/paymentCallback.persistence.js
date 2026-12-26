@@ -16,6 +16,19 @@ export const commitVerifiedPayment = async (
   if (!currentPayment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
 
   if (currentPayment.status === "PAID") {
+    if (auditAdminId !== null) {
+      await tx.adminAuditLog.create({
+        data: {
+          adminId: Number(auditAdminId),
+          action: "PAYMENT_RECONCILIATION",
+          targetType: "PAYMENT",
+          targetId: currentPayment.id,
+          orderId: currentPayment.orderId,
+          details: { result: "already_paid" },
+        },
+      });
+    }
+
     return {
       status: "success",
       orderId: currentPayment.orderId,
