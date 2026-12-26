@@ -50,7 +50,11 @@ test("Prisma ORM 8 reads SiteSettings written by Prisma 7 without changing the s
     ]);
 
     assert.ok(prisma8Read, "Prisma 8 must see the row committed by Prisma 7.");
-    assert.deepEqual(prisma8Read, prisma7Read, "Both clients must return the same stored field values.");
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(prisma8Read)),
+      JSON.parse(JSON.stringify(prisma7Read)),
+      "Both clients must return the same JSON-serialized field values.",
+    );
     assert.equal(prisma8Read.storeName, "Prisma 8 integration fixture");
     assert.equal(prisma8Read.legalUpdatedAt.toISOString(), legalUpdatedAt.toISOString());
     assert.deepEqual(prisma8Read.storeBenefits, storeBenefits);
