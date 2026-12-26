@@ -120,6 +120,15 @@ async function main() {
       const temporaryPath = destination + ".tmp";
       await fs.writeFile(temporaryPath, html, "utf8");
       await fs.rename(temporaryPath, destination);
+
+      const servedResponse = await fetch(PREVIEW_ORIGIN + url.pathname);
+      assert.ok(servedResponse.ok, "Static prerender file was not served for " + url.pathname);
+      const servedHtml = await servedResponse.text();
+      assert.match(servedHtml, /data-persoona-seo="true"/,
+        "Served HTML is missing SEO metadata for " + url.pathname);
+      assert.ok(servedHtml.includes(snapshot.canonical),
+        "Served HTML is missing canonical URL for " + url.pathname);
+
       generated += 1;
       console.log("PRERENDERED " + url.pathname + " -> " + path.relative(process.cwd(), destination));
     }
