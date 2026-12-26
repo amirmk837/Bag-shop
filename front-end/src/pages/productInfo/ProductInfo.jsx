@@ -123,14 +123,14 @@ const ProductInfoes = () => {
       <SeoHead
         type="product"
         title={`${product.title || product.productCode} | ${product.brand || "کیف و کوله‌پشتی"} | Persoona`}
-        description={(product.description || `خرید ${product.title || product.productCode} از فروشگاه Persoona.`).replace(/\\s+/g, " ").trim().slice(0, 300)}
+        description={(product.description || `خرید ${product.title || product.productCode} از فروشگاه Persoona.`).replace(/\s+/g, " ").trim().slice(0, 300)}
         path={`/product/${encodeURIComponent(product.productCode)}`}
         image={images[0]}
         structuredData={{
           "@context": "https://schema.org",
           "@type": "Product",
           name: product.title || product.productCode,
-          description: (product.description || `خرید ${product.title || product.productCode} از فروشگاه Persoona.`).replace(/\\s+/g, " ").trim().slice(0, 500),
+          description: (product.description || `خرید ${product.title || product.productCode} از فروشگاه Persoona.`).replace(/\s+/g, " ").trim().slice(0, 500),
           sku: product.productCode,
           ...(product.brand ? { brand: { "@type": "Brand", name: product.brand } } : {}),
           ...(images.length ? { image: images.map((image) => new URL(image, "https://persoona.ir").href) } : {}),
