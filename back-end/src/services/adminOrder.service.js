@@ -532,6 +532,16 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
                   details: { reason: "NO_RECEIPT_AFTER_15_MINUTES" },
                 },
               });
+
+              await enqueueAdminNotification(tx, {
+                eventKey: "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + payment.id,
+                type: "PAYMENT_FAILED",
+                title: "درخواست کارت‌به‌کارت منقضی شد",
+                message: "به‌دلیل ارسال‌نشدن رسید در مهلت مقرر، پرداخت سفارش شماره " + order.id + " منقضی شد.",
+                href: "/admin/bank-transfers",
+                orderId: order.id,
+                paymentId: payment.id,
+              });
             }
 
             if (blockingPayments.length) {
