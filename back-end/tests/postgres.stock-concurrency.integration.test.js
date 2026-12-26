@@ -108,3 +108,62 @@ integrationTest("concurrent color reservations keep color and aggregate stock co
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("concurrent order stock release restores inventory exactly once", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let productId;
+  let orderId;
+  try {
+    const product = await createProduct(prisma, 0, "release");
+    productId = product.id;
+    await prisma.productColorStock.create({ data: { productId, color: "black", count: 0 } });
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 2000n,
+        status: "PENDING",
+        items: {
+          create: [{
+            productId,
+            productCode: "IT-RELEASE-" + randomUUID().slice(0, 8),
+            title: "release fixture",
+            color: "black",
+            unitPrice: 1000n,
+            quantity: 2,
+            subtotal: 2000n,
+          }],
+        },
+      },
+      include: { items: true },
+    });
+    orderId = order.id;
+
+    const { releaseOrderStockOnce } = await import("../src/services/orderStock.service.js");
+    const results = await Promise.all(
+      Array.from({ length: 8 }, async () => {
+        try {
+          await withSerializableRetry(prisma, (tx) => releaseOrderStockOnce(tx, order));
+          return "released";
+        } catch (error) {
+          if (error.status === 409) return "already-released";
+          throw error;
+        }
+      }),
+    );
+
+    const [storedOrder, storedProduct, storedColor] = await Promise.all([
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.product.findUnique({ where: { id: productId } }),
+      prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "black" } } }),
+    ]);
+    assert.equal(results.filter((value) => value === "released").length, 1);
+    assert.equal(results.filter((value) => value === "already-released").length, 7);
+    assert.ok(storedOrder.stockReleasedAt instanceof Date);
+    assert.equal(storedProduct.count, 2);
+    assert.equal(storedColor.count, 2);
+  } finally {
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
