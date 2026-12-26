@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAdminNotification } from "../src/services/adminNotification.service.js";
+// The service imports the Prisma singleton, which validates server configuration at load time.
+// Provide isolated test-only values before the dynamic import; no database connection is opened.
+process.env.JWT_SECRET ??= "ci-only-test-secret-at-least-32-characters";
+process.env.DATABASE_URL ??= "postgresql://ci:ci@127.0.0.1:5432/ci";
+process.env.FRONTEND_ORIGINS ??= "http://localhost:5173";
+
+const { createAdminNotification } = await import("../src/services/adminNotification.service.js");
 
 const createTransaction = () => {
   const calls = [];
