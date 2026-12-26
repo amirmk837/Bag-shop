@@ -6,6 +6,36 @@ const fail = (status, message) => {
   return error;
 };
 
+const NOTIFICATION_PERMISSION_PREFIXES = Object.freeze({
+  VIEW_ORDERS: "ORDER_",
+  RECONCILE_PAYMENTS: "PAYMENT_",
+});
+
+// Super-admins pass null and retain the complete inbox. Staff visibility is
+// enforced in SQL so hidden events never enter API responses or unread counts.
+export const getNotificationVisibilityWhere = (permissions) => {
+  if (!Array.isArray(permissions)) return {};
+  const prefixes = Object.entries(NOTIFICATION_PERMISSION_PREFIXES)
+    .filter(([permission]) => permissions.includes(permission))
+    .map(([, prefix]) => prefix);
+  if (prefixes.length === 0) return { id: -1 };
+  if (prefixes.length === Object.keys(NOTIFICATION_PERMISSION_PREFIXES).length) return {};
+  return { OR: prefixes.map((prefix) => ({ type: { startsWith: prefix } })) };
+};
+
+const canViewNotificationType = (type, permissions) =>
+  !Array.isArray(permissions) ||
+  Object.entries(NOTIFICATION_PERMISSION_PREFIXES).some(
+    ([permission, prefix]) => permissions.includes(permission) && type.startsWith(prefix),
+  );
+
+const combineWhere = (...conditions) => {
+  const active = conditions.filter((condition) => Object.keys(condition).length > 0);
+  if (active.length === 0) return {};
+  if (active.length === 1) return active[0];
+  return { AND: active };
+};
+
 // Call inside the same Prisma transaction as the business event.
 // The unique eventKey makes retries and duplicate callbacks harmless.
 export const createAdminNotification = async (tx, notification) => {
@@ -43,7 +73,9 @@ export const createAdminNotification = async (tx, notification) => {
   });
 };
 
-export const getAdminNotifications = async ({ page = 1, pageSize = 20, unreadOnly = false } = {}) => {
+export const getAdminNotifications = async ({
+  page = 1, pageSize = 20, unreadOnly = false, permissions = null,
+} = {}) => {
   const prisma = await getPrisma();
   const parsedPage = Number(page);
   const parsedSize = Number(pageSize);
@@ -52,10 +84,15 @@ export const getAdminNotifications = async ({ page = 1, pageSize = 20, unreadOnl
     throw fail(400, "صفحه‌بندی اعلان‌ها معتبر نیست.");
   }
 
-  const where = unreadOnly === true || unreadOnly === "true" ? { readAt: null } : {};
+  const visibilityWhere = getNotificationVisibilityWhere(permissions);
+  const where = combineWhere(
+    visibilityWhere,
+    unreadOnly === true || unreadOnly === "true" ? { readAt: null } : {},
+  );
+  const unreadWhere = combineWhere(visibilityWhere, { readAt: null });
   const [total, unreadCount, items] = await prisma.$transaction([
     prisma.adminNotification.count({ where }),
-    prisma.adminNotification.count({ where: { readAt: null } }),
+    prisma.adminNotification.count({ where: unreadWhere }),
     prisma.adminNotification.findMany({
       where,
       select: {
@@ -81,25 +118,32 @@ export const getAdminNotifications = async ({ page = 1, pageSize = 20, unreadOnl
   };
 };
 
-export const markAdminNotificationRead = async (notificationId) => {
+export const markAdminNotificationRead = async (notificationId, { permissions = null } = {}) => {
   const prisma = await getPrisma();
   const id = Number(notificationId);
   if (!Number.isSafeInteger(id) || id < 1) throw fail(400, "شناسه اعلان معتبر نیست.");
+  const visibilityWhere = getNotificationVisibilityWhere(permissions);
   const result = await prisma.adminNotification.updateMany({
-    where: { id, readAt: null },
+    where: combineWhere({ id, readAt: null }, visibilityWhere),
     data: { readAt: new Date() },
   });
   if (result.count === 0) {
-    const exists = await prisma.adminNotification.findUnique({ where: { id }, select: { id: true } });
-    if (!exists) throw fail(404, "اعلان پیدا نشد.");
+    const existing = await prisma.adminNotification.findUnique({
+      where: { id },
+      select: { id: true, type: true },
+    });
+    if (!existing) throw fail(404, "اعلان پیدا نشد.");
+    if (!canViewNotificationType(existing.type, permissions)) {
+      throw fail(403, "شما به این اعلان دسترسی ندارید.");
+    }
   }
   return { id, changed: result.count === 1 };
 };
 
-export const markAllAdminNotificationsRead = async () => {
+export const markAllAdminNotificationsRead = async ({ permissions = null } = {}) => {
   const prisma = await getPrisma();
   const result = await prisma.adminNotification.updateMany({
-    where: { readAt: null },
+    where: combineWhere({ readAt: null }, getNotificationVisibilityWhere(permissions)),
     data: { readAt: new Date() },
   });
   return { updatedCount: result.count };
