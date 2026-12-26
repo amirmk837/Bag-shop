@@ -107,7 +107,10 @@ jobs:
           BENCH_ITERATIONS: "20"
         run: |
           set -o pipefail
-          npm run benchmark:products:prisma8 2>&1 | tee prisma8-product-benchmark.json
+          for repetition in 1 2 3; do
+            echo "Starting isolated 200k benchmark repetition ${repetition}/3"
+            npm run benchmark:products:prisma8 2>&1 | tee "prisma8-product-benchmark-run-${repetition}.json"
+          done
 
       - name: Run existing backend unit tests
         working-directory: back-end
@@ -140,6 +143,6 @@ jobs:
             back-end/src/prisma/
             back-end/src/generated/prisma/
             back-end/integration-test.log
-            back-end/prisma8-product-benchmark.json
+            back-end/prisma8-product-benchmark-run-*.json
           if-no-files-found: warn
           retention-days: 7
