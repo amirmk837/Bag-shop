@@ -3,9 +3,8 @@ import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
 import { createAdminNotification } from "./adminNotification.service.js";
+import { MAX_ORDER_AMOUNT_TOMAN, toZarinpalAmountRial } from "./paymentAmount.rules.js";
 
-const MAX_DATABASE_INT = 2147483647;
-const MAX_ORDER_AMOUNT_TOMAN = Math.floor(MAX_DATABASE_INT / 10);
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
 const createPaymentError = (status, message) => {
@@ -43,20 +42,10 @@ const validateShippingMethodId = (shippingMethodId) => {
 };
 
 const validateRialAmount = (storedTotalAmount) => {
-  const totalAmount = Number(storedTotalAmount);
-  const amountRial = totalAmount * 10;
-
-  if (
-    !Number.isSafeInteger(totalAmount) ||
-    totalAmount <= 0 ||
-    totalAmount > MAX_ORDER_AMOUNT_TOMAN ||
-    !Number.isSafeInteger(amountRial) ||
-    amountRial <= 0 ||
-    amountRial > MAX_DATABASE_INT
-  ) {
+  const amountRial = toZarinpalAmountRial(storedTotalAmount);
+  if (amountRial === null) {
     throw createPaymentError(400, "مبلغ سفارش برای پرداخت آنلاین معتبر نیست.");
   }
-
   return amountRial;
 };
 
