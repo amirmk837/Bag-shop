@@ -5,6 +5,7 @@ import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
 import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { validatePaymentIdempotencyKey, createPaymentRequestFingerprint } from "../utils/paymentIdempotency.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -54,7 +55,7 @@ const validateRialAmount = (storedTotalAmount) => {
 // ATOMIC ORDER + PAYMENT CREATION
 // =========================================
 
-const createOrderAndPayment = async (userId, shippingMethodId, merchantId, environment) => {
+const createOrderAndPayment = async (userId, shippingMethodId, merchantId, environment, idempotencyKey, requestFingerprint) => {
   try {
     return await runSerializableTransaction(prisma, async (tx) => {
           // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
@@ -67,6 +68,28 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
 
           if (!lockedUsers || lockedUsers.length === 0) {
             throw createPaymentError(404, "کاربر پیدا نشد.");
+          }
+
+          const existingPayment = await tx.payment.findUnique({
+            where: { idempotencyKey },
+            include: { order: true },
+          });
+          if (existingPayment) {
+            if (existingPayment.requestFingerprint !== requestFingerprint) {
+              throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش دیگری استفاده شده است.");
+            }
+            return {
+              order: existingPayment.order,
+              payment: {
+                id: existingPayment.id,
+                orderId: existingPayment.orderId,
+                amountRial: existingPayment.amountRial,
+                authority: existingPayment.authority,
+                status: existingPayment.status,
+                providerEnvironment: existingPayment.providerEnvironment,
+              },
+              replayed: true,
+            };
           }
 
           // وجود سفارش پرداخت‌نشده مانع ثبت سفارش جدید مشتری نیست.
@@ -91,17 +114,23 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
               amountRial,
               merchantIdSnapshot: merchantId,
               providerEnvironment: environment,
+              idempotencyKey,
+              requestFingerprint,
             },
             select: {
               id: true,
               orderId: true,
               amountRial: true,
+              authority: true,
+              status: true,
+              providerEnvironment: true,
             },
           });
 
           return {
             order,
             payment,
+            replayed: false,
           };
     }, { maxAttempts: 5, baseDelayMs: 40 });
   } catch (error) {
@@ -116,9 +145,15 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
 // START CUSTOMER PAYMENT
 // =========================================
 
-export const startCustomerPayment = async (userId, shippingMethodId) => {
+export const startCustomerPayment = async (userId, shippingMethodId, rawIdempotencyKey) => {
   const numericUserId = validateUserId(userId);
   const numericShippingMethodId = validateShippingMethodId(shippingMethodId);
+  const idempotencyKey = validatePaymentIdempotencyKey(rawIdempotencyKey);
+  const requestFingerprint = createPaymentRequestFingerprint({
+    userId: numericUserId,
+    provider: "ZARINPAL",
+    shippingMethodId: numericShippingMethodId,
+  });
 
   const { merchantId, callbackUrl, environment, sandbox } = await getRuntimePaymentSettings();
 
@@ -128,7 +163,23 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
     numericShippingMethodId,
     merchantId,
     environment,
+    idempotencyKey,
+    requestFingerprint,
   );
+
+  if (replayed) {
+    if (payment.status === "REQUESTED" && payment.authority) {
+      const sandboxSnapshot = payment.providerEnvironment === "SANDBOX";
+      const startPayBase = sandboxSnapshot
+        ? "https://sandbox.zarinpal.com/pg/StartPay"
+        : "https://www.zarinpal.com/pg/StartPay";
+      return {
+        orderId: order.id,
+        paymentUrl: `${startPayBase}/${encodeURIComponent(payment.authority)}`,
+      };
+    }
+    throw createPaymentError(409, "این درخواست قبلاً ثبت شده اما نتیجه شروع پرداخت هنوز قطعی نیست؛ وضعیت سفارش را بررسی کنید.");
+  }
 
   await notifyAdminsSafely({
     eventKey: "ORDER_CREATED:" + order.id,
