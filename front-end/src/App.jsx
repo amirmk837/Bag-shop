@@ -59,6 +59,7 @@ const AdminProductComments = lazy(
   () => import("./admin/pages/AdminProductComments"),
 );
 const AdminSupport = lazy(() => import("./admin/pages/AdminSupport"));
+const AdminNotificationCenter = lazy(() => import("./admin/pages/AdminNotificationCenter"));
 // =========================================
 // ROUTES
 // =========================================
@@ -240,6 +241,17 @@ const routes = [
       <ProtectedRoute>
         <AdminLayout>
           <AdminOrders />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
+  {
+    path: "/admin/notifications",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminNotificationCenter />
         </AdminLayout>
       </ProtectedRoute>
     ),
