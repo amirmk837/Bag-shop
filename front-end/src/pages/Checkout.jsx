@@ -126,6 +126,7 @@ export default function Checkout() {
 
   const getCheckoutIdempotencyKey = (provider, accountId = null) => {
     const signature = JSON.stringify({
+      userId: user?.id ?? null,
       provider,
       shippingMethodId: selectedShippingMethod?.id ?? null,
       accountId,
@@ -138,10 +139,21 @@ export default function Checkout() {
       address,
     });
     if (checkoutIdempotencyRef.current.signature !== signature) {
-      checkoutIdempotencyRef.current = {
-        signature,
-        key: window.crypto?.randomUUID?.() || `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      };
+      let persisted = null;
+      try {
+        persisted = JSON.parse(window.sessionStorage.getItem("persoona.checkout.idempotency.v1") || "null");
+      } catch {
+        persisted = null;
+      }
+      const key = persisted?.signature === signature && typeof persisted?.key === "string"
+        ? persisted.key
+        : (window.crypto?.randomUUID?.() || `checkout-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+      checkoutIdempotencyRef.current = { signature, key };
+      try {
+        window.sessionStorage.setItem("persoona.checkout.idempotency.v1", JSON.stringify({ signature, key }));
+      } catch {
+        // The in-memory key still protects retries during this page session.
+      }
     }
     return checkoutIdempotencyRef.current.key;
   };
