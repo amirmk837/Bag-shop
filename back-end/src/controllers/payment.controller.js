@@ -63,8 +63,8 @@ export const startPaymentController = async (req, res) => {
     });
   } catch (error) {
     console.error("START PAYMENT ERROR:", {
-      message: error?.message,
-      status: error?.status,
+      errorType: error?.name || "Error",
+      status: Number.isInteger(error?.status) ? error.status : 500,
     });
 
     return res.status(error.status || 500).json({
@@ -129,7 +129,10 @@ export const getPaymentStatusController = async (req, res) => {
     const status = Number.isInteger(error?.status) ? error.status : 500;
 
     if (status >= 500) {
-      console.error("GET PAYMENT STATUS ERROR:", error);
+      console.error("GET PAYMENT STATUS ERROR:", {
+        errorType: error?.name || "Error",
+        status,
+      });
     }
 
     return res.status(status).json({
