@@ -1,19 +1,46 @@
 import prisma from "../config/prisma.js";
 
-export const createAdminNotification = async (tx, notification) => {
-  const { eventKey, type, title, message, href = null, orderId = null, paymentId = null } = notification || {};
-  if (!eventKey || !type || !title || !message) return;
+const normalizeNotification = (notification) => {
+  const value = notification || {};
+  const eventKey = typeof value.eventKey === "string" ? value.eventKey.trim() : "";
+  const type = typeof value.type === "string" ? value.type.trim() : "";
+  const title = typeof value.title === "string" ? value.title.trim() : "";
+  const message = typeof value.message === "string" ? value.message.trim() : "";
+  if (!eventKey || eventKey.length > 180 || !type || type.length > 40 ||
+      !title || title.length > 160 || !message || message.length > 500) {
+    throw new TypeError("Invalid admin notification payload");
+  }
+  return {
+    eventKey, type, title, message,
+    href: typeof value.href === "string" ? value.href.slice(0, 500) : null,
+    orderId: Number.isSafeInteger(value.orderId) && value.orderId > 0 ? value.orderId : null,
+    paymentId: Number.isSafeInteger(value.paymentId) && value.paymentId > 0 ? value.paymentId : null,
+  };
+};
 
-  // Select recipients and insert notifications in one statement. This avoids
-  // a delete/deactivation race between reading admins and inserting rows.
+// Call inside the same transaction as the business-state transition.
+export const enqueueAdminNotification = async (tx, notification) => {
+  const payload = normalizeNotification(notification);
+  await tx.adminNotificationOutbox.create({
+    data: {
+      eventKey: payload.eventKey,
+      eventType: payload.type,
+      payload,
+    },
+    select: { id: true },
+  });
+};
+
+export const createAdminNotification = async (tx, notification) => {
+  const payload = normalizeNotification(notification);
   await tx.$executeRaw`
     INSERT INTO "AdminNotification" (
       "eventKey", "recipientAdminId", "type", "title", "message",
       "href", "orderId", "paymentId"
     )
     SELECT
-      ${eventKey}, "id", ${type}, ${title}, ${message},
-      ${href}, ${orderId}, ${paymentId}
+      ${payload.eventKey}, "id", ${payload.type}, ${payload.title}, ${payload.message},
+      ${payload.href}, ${payload.orderId}, ${payload.paymentId}
     FROM "User"
     WHERE "role" IN ('ADMIN', 'ADMIN_STAFF')
       AND "isActive" = TRUE
