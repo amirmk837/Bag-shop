@@ -649,3 +649,106 @@ integrationTest("physical return restores shipped inventory exactly once and rec
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("inventory return review resolves after quality approval and never stocks rejected goods", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { updateAdminOrderItemInventoryReturn } = await import("../src/services/orderLifecycle.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let adminId;
+  let productId;
+  let orderId;
+  let itemId;
+
+  try {
+    const admin = await prisma.user.create({
+      data: {
+        username: `it_quality_admin_${randomUUID().slice(0, 10)}`,
+        passwordHash: "integration-test-only",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const product = await prisma.product.create({
+      data: {
+        productCode: `IT-QUALITY-${randomUUID().slice(0, 8)}`,
+        title: "return quality review fixture",
+        brand: "Persoona Test",
+        count: 0,
+        price: 52000n,
+        images: [],
+      },
+      select: { id: true },
+    });
+    productId = product.id;
+
+    const order = await prisma.order.create({
+      data: {
+        totalAmount: 52000n,
+        status: "DELIVERED",
+        items: {
+          create: [{
+            productId,
+            productCode: `IT-QUALITY-ITEM-${randomUUID().slice(0, 8)}`,
+            title: "return quality review fixture",
+            unitPrice: 52000n,
+            quantity: 1,
+            subtotal: 52000n,
+          }],
+        },
+      },
+      include: { items: { select: { id: true } } },
+    });
+    orderId = order.id;
+    itemId = order.items[0].id;
+
+    const flagged = await updateAdminOrderItemInventoryReturn(
+      orderId,
+      itemId,
+      { received: true, saleable: false, reason: "packaging damaged during return" },
+      adminId,
+    );
+    assert.equal(flagged.items[0].inventoryReturnStatus, "NEEDS_REVIEW");
+    assert.equal((await prisma.product.findUnique({ where: { id: productId } })).count, 0);
+
+    const issue = await prisma.inventoryReturnIssue.findFirst({
+      where: { orderId, orderItemId: itemId, status: "OPEN" },
+    });
+    assert.ok(issue);
+
+    const approved = await updateAdminOrderItemInventoryReturn(
+      orderId,
+      itemId,
+      { received: true, saleable: true },
+      adminId,
+    );
+    assert.equal(approved.items[0].inventoryReturnStatus, "RETURNED");
+    assert.equal((await prisma.product.findUnique({ where: { id: productId } })).count, 1);
+    assert.equal(
+      await prisma.inventoryReturnIssue.count({ where: { id: issue.id, status: "RESOLVED" } }),
+      1,
+    );
+    assert.equal(
+      await prisma.adminAuditLog.count({
+        where: {
+          orderId,
+          action: { in: ["ORDER_INVENTORY_RETURN_ISSUE_CREATED", "ORDER_INVENTORY_RETURN_ISSUE_RESOLVED", "ORDER_INVENTORY_RETURNED"] },
+        },
+      }),
+      3,
+    );
+  } finally {
+    if (orderId) {
+      await prisma.inventoryReturnIssue.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.adminAuditLog.deleteMany({ where: { orderId } }).catch(() => {});
+      await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    }
+    if (adminId) await prisma.user.deleteMany({ where: { id: adminId } }).catch(() => {});
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
