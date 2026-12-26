@@ -165,3 +165,14 @@ A separate integration test, `back-end/tests/checkoutAtomicRollback.integration.
 The serializable transaction helper now accepts an optional `onRetry` diagnostic callback. It reports attempt number, next attempt, configured attempt limit, linear backoff delay, and the original conflict object to an observer. Observer exceptions are deliberately isolated and cannot alter transaction correctness. It rejects invalid callback types, and emits no retry event for non-retryable failures or the terminal exhausted attempt.
 
 Customer checkout now emits a structured `[DB_TX_RETRY]` warning with operation name, attempt counters, delay, and conflict code. It intentionally excludes customer IDs, order IDs, cart contents, and raw error messages. This gives CI/staging/production logs an observable retry signal without changing isolation level, retry count, or stock semantics. The helper's unit tests cover telemetry ordering, retry exhaustion boundaries, and observer failure isolation.
+
+
+## Expanded checkout contention matrix (4/8/16 customers)
+
+The checkout integration matrix now runs nine isolated scenarios: cart sizes 5, 10, and 25 lines crossed with 4, 8, and 16 simultaneous customers. Each scenario gives every SKU and color the same capacity of half the competing customers, so the expected result is deterministic: exactly half the checkouts commit and the rest fail without overselling. Assertions verify all-or-nothing order lines, zero remaining product/color stock, and full cart retention for failed customers. Latency is recorded as diagnostic output only; it is not a CI timing gate or a production SLO.
+
+The matrix uses a dedicated shipping method and uniquely named fixtures in the loopback-only disposable `persoona_test` database. Cleanup discovers orders by fixture users before deleting related audit records, notifications, payments, carts, addresses, users, stock rows, products, and the shipping method.
+
+## Benchmark artifact format
+
+Each of the three 200k benchmark repetitions is now written directly by Node to a standalone JSON artifact. The workflow parses each artifact immediately and prints a compact integrity summary (fixture count, scenario count, concurrency profile count, and mixed-load profile count). This avoids treating npm/tee console output as JSON and makes subsequent machine comparison reliable.
