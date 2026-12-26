@@ -6,7 +6,7 @@ import { db } from "../prisma/db.ts";
  */
 export const getProductByCodeWithPrisma8 = async (productCode) => {
   const product = await db.orm.public.Product
-    .whereUnique({ productCode })
+    .where({ productCode })
     .include("category")
     .include("colorStocks", (stocks) =>
       stocks
