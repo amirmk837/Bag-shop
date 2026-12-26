@@ -158,6 +158,7 @@ try {
   // Experimental indexes are created only in the disposable benchmark database.
   await prisma.$executeRawUnsafe("CREATE EXTENSION IF NOT EXISTS pg_trgm");
   const benchmarkIndexes = [
+    'CREATE INDEX "Product_p8bench_category_id_idx" ON "Product" ("categoryId", "id" ASC)',
     'CREATE INDEX "Product_p8bench_category_discounted_idx" ON "Product" ("categoryId", "discountedPrice" DESC, "id" ASC) WHERE "discountedPrice" IS NOT NULL',
     'CREATE INDEX "Product_p8bench_discount_percent_idx" ON "Product" ("categoryId", (((("price" - "discountedPrice")::numeric / "price"::numeric))) DESC, "id" ASC) WHERE "discountedPrice" IS NOT NULL',
     'CREATE INDEX "Product_p8bench_title_trgm_idx" ON "Product" USING GIN ("title" gin_trgm_ops)',
@@ -167,7 +168,7 @@ try {
     for (const statement of benchmarkIndexes) await prisma.$executeRawUnsafe(statement);
     await prisma.$executeRawUnsafe('ANALYZE "Product"');
   } catch (error) {
-    for (const name of ["Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
+    for (const name of ["Product_p8bench_category_id_idx", "Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
       await prisma.$executeRawUnsafe('DROP INDEX IF EXISTS "' + name + '"').catch(() => {});
     }
     throw error;
