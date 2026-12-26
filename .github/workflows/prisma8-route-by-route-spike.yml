@@ -61,10 +61,10 @@ jobs:
         shell: bash
         run: |
           PRISMA7_VERSION="$(npx prisma7 --version)"
-          printf '%s\n' "$PRISMA7_VERSION"
+          printf '%s\\n' "$PRISMA7_VERSION"
           grep -Eq 'prisma7[[:space:]]*:[[:space:]]*7[.]' <<< "$PRISMA7_VERSION"
           PRISMA8_VERSION="$(npx prisma --version)"
-          printf '%s\n' "$PRISMA8_VERSION"
+          printf '%s\\n' "$PRISMA8_VERSION"
           grep -Eq '^8[.]' <<< "$PRISMA8_VERSION"
           npx prisma7 generate
           npx prisma contract emit
@@ -110,7 +110,7 @@ jobs:
           for repetition in 1 2 3; do
             echo "Starting isolated 200k benchmark repetition ${repetition}/3"
             node scripts/benchmark-product-read-prisma8.js > "prisma8-product-benchmark-run-${repetition}.json"
-            node -e 'const fs=require("node:fs"); const p="prisma8-product-benchmark-run-${process.argv[1]}.json"; const data=JSON.parse(fs.readFileSync(p,"utf8")); console.log(JSON.stringify({repetition:Number(process.argv[1]),fixtures:data.fixtures,scenarios:data.timings?.length,concurrencyProfiles:data.concurrencyResults?.length,mixedProfiles:data.mixedReadWriteResults?.length},null,2));' "${repetition}"
+            REPETITION="$repetition" node -e 'const fs=require("node:fs"); const repetition=Number(process.env.REPETITION); const p="prisma8-product-benchmark-run-"+repetition+".json"; const data=JSON.parse(fs.readFileSync(p,"utf8")); console.log(JSON.stringify({repetition,fixtures:data.fixtures,scenarios:data.timings?.length,concurrencyProfiles:data.concurrencyResults?.length,mixedProfiles:data.mixedReadWriteResults?.length},null,2));'
           done
 
       - name: Aggregate and validate three independent benchmark repetitions
