@@ -95,3 +95,71 @@ integrationTest("scheduled stale payment scan skips when another worker owns the
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("payment reconciliation queue exposes safe hints without leaking gateway authorities", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { getPaymentReconciliationQueue } = await import("../src/services/adminOrder.service.js");
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let orderId;
+  const paymentIds = [];
+
+  try {
+    const order = await prisma.order.create({
+      data: { totalAmount: 92000n, status: "PENDING" },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const oldUnsent = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "CREATED",
+        amountRial: 920000,
+        authority: null,
+        merchantIdSnapshot: "integration-queue-merchant",
+        createdAt: new Date(Date.now() - 25 * 60 * 1000),
+      },
+      select: { id: true },
+    });
+    paymentIds.push(oldUnsent.id);
+
+    const sentToGateway = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "REQUESTED",
+        amountRial: 920000,
+        authority: `queue_${randomUUID()}`,
+        merchantIdSnapshot: "integration-queue-merchant",
+      },
+      select: { id: true },
+    });
+    paymentIds.push(sentToGateway.id);
+
+    const result = await getPaymentReconciliationQueue({ page: 1, pageSize: 100 });
+    const entries = result.items.filter((item) => paymentIds.includes(item.id));
+    assert.equal(entries.length, 2);
+
+    const unsentEntry = entries.find((item) => item.id === oldUnsent.id);
+    const requestedEntry = entries.find((item) => item.id === sentToGateway.id);
+    assert.equal(unsentEntry.reconciliationHint, "NOT_SENT_TO_GATEWAY_YET");
+    assert.equal(unsentEntry.canExpireUnsent, true);
+    assert.equal(unsentEntry.hasAuthority, false);
+    assert.equal(requestedEntry.reconciliationHint, "AWAITING_CALLBACK_OR_VERIFICATION");
+    assert.equal(requestedEntry.canExpireUnsent, false);
+    assert.equal(requestedEntry.hasAuthority, true);
+    assert.equal(Object.hasOwn(unsentEntry, "authority"), false);
+    assert.equal(Object.hasOwn(requestedEntry, "authority"), false);
+  } finally {
+    if (paymentIds.length) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId: { in: paymentIds } } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } }).catch(() => {});
+    }
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
