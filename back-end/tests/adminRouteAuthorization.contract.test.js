@@ -64,3 +64,15 @@ test("customer payment endpoints require authentication and status lookup enforc
   has(paymentRoutes, /router\.get\("\/orders\/:orderId\/status",\s*limitPaymentStatus,\s*requireAuth,\s*getPaymentStatusController\)/);
   has(paymentStatusService, /where:\s*\{\s*id:\s*orderId,\s*userId,/);
 });
+
+
+test("shipping changes persist audit and admin notification in the same transaction", () => {
+  const service = readFileSync(
+    fileURLToPath(new URL("../src/services/adminOrder.service.js", import.meta.url)),
+    "utf8",
+  );
+  has(service, /const shippingAudit = await tx\.adminAuditLog\.create\([\s\S]*?action: "ORDER_SHIPPING_UPDATED"[\s\S]*?select: \{ id: true \}/);
+  has(service, /eventKey: `order:\\$\{id\}:shipping:audit:\\$\{shippingAudit\.id\}`/);
+  has(service, /type: "ORDER_SHIPPING_UPDATED"/);
+  has(service, /await createAdminNotification\(tx, \{[\s\S]*?orderId: id,[\s\S]*?\}\);[\s\S]*?return tx\.order\.findUnique/);
+});
