@@ -2,7 +2,7 @@
 
 Date: 2026-12-26  
 Branch: `experiment/prisma8-route-by-route`  
-Status: assessment only; no runtime or database changes.
+Status: isolated read-service prototype; not wired into the public API; no production or staging database changes.
 
 ## Decision
 
@@ -99,14 +99,18 @@ Stop and keep Prisma 7 unchanged if:
 - The category endpoint returns nested parent/children and `_count`; compare the exact response shape and ordering.
 - Keep writes on Prisma 7 even for models whose public GET routes move to Prisma 8. This is the intended dual-client boundary.
 
-## CI implementation added
+## CI implementation and read-service prototype
 
 Workflow: `.github/workflows/prisma8-route-by-route-spike.yml`.
 
-The workflow runs only for this experiment branch (and PRs targeting the feature branch) and uses an ephemeral PostgreSQL 16 service. It starts from the committed Prisma 7 lockfile, runs Prisma's official `orm init --from-prisma7-schema` initializer in the disposable runner, checks both CLI versions, regenerates the Prisma 7 client, emits the Prisma 8 contract, deploys the existing migration history only to the disposable CI database, runs backend unit/integration tests, and uploads the generated configs/lockfile/client as a review artifact. It never receives production credentials and does not run `db sign`, migration planning, or Prisma 8 database writes.
+The workflow uses an ephemeral PostgreSQL 16 service, runs Prisma's official `orm init --from-prisma7-schema` initializer, checks both CLI versions, regenerates the Prisma 7 client, emits the Prisma 8 contract, and deploys the existing migration history only to the disposable CI database. It now also runs `prisma db sign` and `prisma db verify` against that disposable database before the test suite. This validates the contract signature and schema match without touching staging or production. The workflow uploads generated configs, contract, client and integration logs as a review artifact.
+
+The isolated prototype `back-end/src/services/siteSettings.prisma8.service.js` reads the singleton through Prisma 8 and reuses the existing response normalizer. It is intentionally not wired into the public route yet. The integration test compares the full normalized response against Prisma 7 for both missing-row defaults and populated records, including JSON and DateTime fields, and closes both clients.
+
+The last completed run before the signature-verification addition passed 150 unit tests and 11 PostgreSQL integration tests. One test emitted `CONTRACT.SIGNATURE_MISSING` because the ephemeral database had not been signed; the updated workflow now signs and verifies only its disposable database before running tests. The result of that stricter check is pending.
 
 Schema scan: No `@db.Citext` fields were found, so the documented automatic initializer path is not blocked by that known limitation.
 
 ## Next implementation task
 
-Use the spike workflow result to validate the generated dual-client setup and dependency lockfile. Only after both Prisma 7 migration/test commands and Prisma 8 contract emission pass, implement the read-only `GET /api/site-settings` route migration as a separate commit. No production database operation is permitted in this experiment.
+Validate the disposable database signature and the expanded service-level parity tests. If they pass, package the Prisma 8 runtime/config/contract generation into the backend build and only then wire the read-only `GET /api/site-settings` route behind a default-off feature flag. Keep `PUT` on Prisma 7. No production or staging database operation is permitted in this experiment.
