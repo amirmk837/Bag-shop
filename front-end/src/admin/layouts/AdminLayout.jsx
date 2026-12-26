@@ -1,11 +1,12 @@
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { FiExternalLink } from "react-icons/fi";
+import { FiExternalLink, FiBell, FiCheck } from "react-icons/fi";
 import BackPage from "../../components/BackPage";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getAdminFeedbackSummary } from "../../services/feedbackApi";
 import ThemeToggle from "../../components/ThemeToggle";
 import { useAuth } from "../../context/useAuth";
 import { getAdminOrders } from "../../services/adminOrderApi";
+import { getAdminNotifications, markAdminNotificationRead, markAllAdminNotificationsRead } from "../../services/adminNotificationApi";
 
 const navItems = [
   { label: "داشبورد", to: "/admin" },
@@ -13,6 +14,7 @@ const navItems = [
   { label: "تخفیف‌ها", to: "/admin/discounts" },
   { label: "بنرها", to: "/admin/banners" },
   { label: "سفارش‌ها", to: "/admin/orders", badgeKey: "pendingOrders" },
+  { label: "پیگیری پرداخت‌ها", to: "/admin/payment-reconciliation" },
   {
     label: "نظرات و پرسش‌ها",
     to: "/admin/product-comments",
@@ -43,6 +45,7 @@ const NAV_PERMISSION_BY_PATH = {
   "/admin/discounts": "MANAGE_PRODUCTS",
   "/admin/banners": "MANAGE_BANNERS",
   "/admin/orders": "VIEW_ORDERS",
+  "/admin/payment-reconciliation": "RECONCILE_PAYMENTS",
   "/admin/product-comments": "MODERATE_COMMENTS",
   "/admin/support": "MANAGE_SUPPORT",
   "/admin/categories": "MANAGE_CATEGORIES",
@@ -72,6 +75,41 @@ const AdminLayout = ({ children }) => {
   const isDashboard = location.pathname === "/admin";
   const canViewOrders = user?.role === "ADMIN" || user?.permissions?.includes("VIEW_ORDERS");
   const [summary, setSummary] = useState({});
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const canViewNotifications = user?.role === "ADMIN" || user?.permissions?.includes("VIEW_ORDERS") || user?.permissions?.includes("RECONCILE_PAYMENTS");
+
+  const loadNotifications = useCallback(async () => {
+    if (!canViewNotifications) return;
+    try {
+      const result = await getAdminNotifications(20);
+      setNotifications(Array.isArray(result?.items) ? result.items : []);
+      setUnreadNotifications(Number(result?.unreadCount || 0));
+    } catch {
+      // Notification polling must not interrupt the admin workspace.
+    }
+  }, [canViewNotifications]);
+
+  const handleNotificationRead = async (item) => {
+    if (!item.readAt) {
+      try {
+        await markAdminNotificationRead(item.id);
+        setNotifications((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+        setUnreadNotifications((count) => Math.max(0, count - 1));
+      } catch { return; }
+    }
+    setNotificationsOpen(false);
+  };
+
+  const handleReadAllNotifications = async () => {
+    try {
+      await markAllAdminNotificationsRead();
+      const now = new Date().toISOString();
+      setNotifications((current) => current.map((item) => ({ ...item, readAt: item.readAt || now })));
+      setUnreadNotifications(0);
+    } catch { /* keep current state and allow retry */ }
+  };
 
   useEffect(() => {
     let active = true;
@@ -98,6 +136,12 @@ const AdminLayout = ({ children }) => {
       window.clearInterval(timer);
     };
   }, [canViewOrders]);
+
+  useEffect(() => {
+    void loadNotifications();
+    const timer = window.setInterval(loadNotifications, 15000);
+    return () => window.clearInterval(timer);
+  }, [loadNotifications]);
 
   const renderBadge = (item) => {
     const count = Number(summary[item.badgeKey] || 0);
@@ -133,6 +177,39 @@ const AdminLayout = ({ children }) => {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+          {canViewNotifications && (
+            <div className="relative">
+              <button type="button" onClick={() => setNotificationsOpen((open) => !open)} aria-label="اعلان‌های مدیریت" aria-expanded={notificationsOpen} className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-200 transition hover:border-cyan-300/30 hover:bg-cyan-300/10">
+                <FiBell size={18} />
+                {unreadNotifications > 0 && <span className="absolute -left-1 -top-1 min-w-5 rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-5 text-white">{unreadNotifications > 99 ? "۹۹+" : unreadNotifications.toLocaleString("fa-IR")}</span>}
+              </button>
+              {notificationsOpen && (
+                <div className="absolute left-0 top-12 z-50 w-[min(90vw,360px)] overflow-hidden rounded-2xl border border-white/10 bg-[#151d2a] shadow-2xl shadow-black/40">
+                  <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
+                    <span className="text-sm font-bold text-white">اعلان‌ها</span>
+                    {unreadNotifications > 0 && <button type="button" onClick={handleReadAllNotifications} className="text-xs text-cyan-300 hover:text-cyan-200">خواندن همه</button>}
+                  </div>
+                  <div className="max-h-[min(65vh,420px)] overflow-y-auto">
+                    {notifications.length === 0 ? <p className="px-4 py-8 text-center text-xs text-zinc-500">اعلان جدیدی وجود ندارد.</p> : notifications.map((item) => (
+                      <div key={item.id} className={`border-b border-white/[0.05] px-4 py-3 ${item.readAt ? "opacity-60" : "bg-cyan-300/[0.04]"}`}>
+                        <div className="flex items-start gap-2">
+                          <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${item.readAt ? "bg-zinc-600" : "bg-cyan-300"}`} />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-zinc-100">{item.title}</p>
+                            <p className="mt-1 text-xs leading-6 text-zinc-400">{item.message}</p>
+                            <div className="mt-2 flex items-center justify-between gap-2">
+                              {item.href ? <Link to={item.href} onClick={() => handleNotificationRead(item)} className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200">مشاهده جزئیات</Link> : <span />}
+                              {!item.readAt && <button type="button" onClick={() => handleNotificationRead(item)} className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-white"><FiCheck size={12} /> خواندم</button>}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <ThemeToggle />
           <Link
             to="/"
