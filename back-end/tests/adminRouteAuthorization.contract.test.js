@@ -48,12 +48,10 @@ test("admin route files do not silently drop their shared authentication boundar
 
 test("customer payment endpoints require authentication and status lookup enforces order ownership in SQL predicate", async () => {
   const paymentRoutes = routeSource("payment.routes.js");
-  const paymentStatusService = (await import("../src/services/paymentStatus.service.js")).createCustomerPaymentStatusService
-    ? readFileSync(
-        fileURLToPath(new URL("../src/services/paymentStatus.service.js", import.meta.url)),
-        "utf8",
-      )
-    : "";
+  const paymentStatusService = readFileSync(
+    fileURLToPath(new URL("../src/services/paymentStatus.service.js", import.meta.url)),
+    "utf8",
+  );
 
   has(paymentRoutes, /router\.post\("\/start",\s*limitPaymentStart,\s*requireAuth,\s*startPaymentController\)/);
   has(paymentRoutes, /router\.get\("\/orders\/:orderId\/status",\s*limitPaymentStatus,\s*requireAuth,\s*getPaymentStatusController\)/);
