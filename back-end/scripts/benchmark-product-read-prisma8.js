@@ -232,6 +232,33 @@ try {
     throw error;
   }
 
+  const experimentalIndexStorage = await prisma.$queryRaw`
+    SELECT
+      indexrelid::regclass::text AS index_name,
+      pg_size_pretty(pg_relation_size(indexrelid)) AS size_pretty,
+      pg_relation_size(indexrelid)::bigint AS size_bytes,
+      idx_scan,
+      idx_tup_read,
+      idx_tup_fetch
+    FROM pg_stat_user_indexes
+    WHERE schemaname = 'public'
+      AND indexrelid::regclass::text IN (
+        '"Product_p8bench_category_id_idx"',
+        '"Product_p8bench_category_discounted_idx"',
+        '"Product_p8bench_discount_percent_idx"',
+        '"Product_p8bench_title_trgm_idx"',
+        '"Product_p8bench_brand_trgm_idx"'
+      )
+    ORDER BY pg_relation_size(indexrelid) DESC
+  `;
+  const benchmarkRelationStorage = await prisma.$queryRaw`
+    SELECT
+      pg_size_pretty(pg_relation_size('"Product"'::regclass)) AS product_table_size_pretty,
+      pg_relation_size('"Product"'::regclass)::bigint AS product_table_size_bytes,
+      pg_size_pretty(pg_indexes_size('"Product"'::regclass)) AS all_product_indexes_size_pretty,
+      pg_indexes_size('"Product"'::regclass)::bigint AS all_product_indexes_size_bytes
+  `;
+
   const indexedQueryPlans = await Promise.all([
     explain("category_page", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) ORDER BY p."id" ASC LIMIT 24`),
     explain("discounted_price_sort", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."discountedPrice" IS NOT NULL ORDER BY p."discountedPrice" DESC, p."id" ASC LIMIT 24`),
@@ -388,6 +415,8 @@ try {
     mixedReadWriteResults,
     indexes,
     experimentalIndexes: benchmarkIndexes,
+    experimentalIndexStorage,
+    benchmarkRelationStorage,
     note: "Run on the same host and database settings; compare repeated runs. Timing comparisons use interleaved calls with rotating engine order to reduce cache/order bias. This includes isolated mixed read/write contention against benchmark-owned fixtures only; it is a local benchmark, not a production performance claim.",
   }, null, 2));
 } finally {
