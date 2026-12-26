@@ -6,6 +6,7 @@ on:
       - security/patch-nonmajor-dependencies
     paths:
       - ".github/workflows/security-dependency-patch.yml"
+      - "back-end/package.json"
   workflow_dispatch:
 
 permissions:
@@ -42,29 +43,28 @@ jobs:
           npm run build
           npm audit --omit=dev --audit-level=high
 
-      - name: Refresh backend lockfile with non-major fixes only
+      - name: Refresh backend lockfile with targeted Prisma 7 overrides
         working-directory: back-end
         env:
           DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/persoona_ci
         run: |
           set -euo pipefail
-          npm audit fix --package-lock-only || true
+          npm install --package-lock-only --ignore-scripts
           npm ci
           npx prisma validate
           npx prisma generate
           npm test
-          echo "Running backend production dependency audit (report-only; no major upgrades)."
-          npm audit --omit=dev --audit-level=high || echo "::warning::Backend audit still reports high-severity findings. No forced major upgrade was applied."
+          npm audit --omit=dev --audit-level=high
 
-      - name: Commit refreshed lockfiles
+      - name: Commit refreshed dependency manifests and lockfiles
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add front-end/package-lock.json back-end/package-lock.json
+          git add front-end/package-lock.json back-end/package.json back-end/package-lock.json
           if git diff --cached --quiet; then
-            echo "No lockfile changes were required."
+            echo "No dependency changes were required."
             exit 0
           fi
-          git commit -m "security: refresh non-major dependency lockfiles"
+          git commit -m "security: patch Prisma 7 transitive dependencies"
           git push origin HEAD:security/patch-nonmajor-dependencies
