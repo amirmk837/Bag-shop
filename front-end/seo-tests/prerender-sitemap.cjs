@@ -10,7 +10,7 @@ const MAX_PRODUCTS = Number(process.env.PERSOONA_PRERENDER_MAX_PRODUCTS || 5000)
 const MAX_CATEGORIES = Number(process.env.PERSOONA_PRERENDER_MAX_CATEGORIES || 500);
 
 function safeSegment(value) {
-  return /^[\p{L}\p{N}._~-]+$/u.test(value) && value !== "." && value !== "..";
+  return /^[\p{L}\p{M}\p{N}._~-]+$/u.test(value) && value !== "." && value !== "..";
 }
 
 function outputPathFor(url) {
