@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
-import { reserveStock, releaseStock } from "./stock.service.js";
+import { reserveStock } from "./stock.service.js";
+import { releaseOrderStockOnce } from "./orderStock.service.js";
 import { isAllowedOrderTransition } from "./orderLifecycle.rules.js";
 import { createAdminNotification } from "./adminNotification.service.js";
 import { getUnsentPaymentExpiryEligibility } from "./paymentReconciliation.rules.js";
@@ -371,36 +372,7 @@ const findOrderProduct = async (tx, item) => {
   if (!item.productCode) return null;
 
   return tx.product.findFirst({
-    where: { productCode: item.productCode },
-    select: { id: true },
-  });
-};
-
-// آزادسازی موجودی فقط یک‌بار برای هر چرخه رزرو سفارش
-const releaseOrderStockOnce = async (tx, order) => {
-  const claimed = await tx.order.updateMany({
-    where: { id: order.id, stockReleasedAt: null },
-    data: { stockReleasedAt: new Date() },
-  });
-
-  if (claimed.count !== 1) {
-    throw createOrderError(409, "موجودی این سفارش قبلاً آزاد شده یا وضعیت آن تغییر کرده است.");
-  }
-
-  for (const item of order.items) {
-    const product = await findOrderProduct(tx, item);
-    if (!product) {
-      throw createOrderError(409, "محصول «" + item.title + "» پیدا نشد؛ آزادسازی موجودی کامل نشد.");
-    }
-    await releaseStock(tx, {
-      productId: product.id,
-      color: item.color || "",
-      quantity: item.quantity,
-    });
-  }
-};
-
-// =========================================
+    where: { productCode: item.// =========================================
 // UPDATE ORDER STATUS
 // =========================================
 
@@ -544,7 +516,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
 
           // لغو سفارش: ثبت و آزادسازی اتمیک و یک‌باره موجودی
           if (nextStatus === "CANCELLED") {
-            await releaseOrderStockOnce(tx, order);
+            await releaseOrderStockOnce(tx, order, findOrderProduct);
           }
 
           const statusAudit = await tx.adminAuditLog.create({
