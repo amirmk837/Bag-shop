@@ -13,7 +13,15 @@ const absoluteUrl = (value) => {
 };
 
 const SeoHead = ({ title, description, path, image, type = "website", structuredData }) => {
-  const structuredDataJson = structuredData ? JSON.stringify(structuredData) : "";
+  const structuredDataJson = structuredData
+    ? JSON.stringify(structuredData).replace(/[<>&\u2028\u2029]/g, (character) => ({
+        "<": "\\u003c",
+        ">": "\\u003e",
+        "&": "\\u0026",
+        "\u2028": "\\u2028",
+        "\u2029": "\\u2029",
+      })[character])
+    : "";
 
   useEffect(() => {
     const previousTitle = document.title;
