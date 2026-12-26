@@ -110,7 +110,14 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
 
     await prisma.order.update({ where: { id: orderId }, data: { status: "PAID" } });
     await updateAdminOrderStatus(orderId, "CONFIRMED", adminId);
-    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "order-lifecycle-test" });
+    const statusAudit = await prisma.adminAuditLog.findFirst({
+      where: { orderId, action: "ORDER_STATUS_CHANGED" },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    await dispatchAdminNotificationOutboxBatch({
+      db: prisma, workerId: "order-lifecycle-test", eventKey: "ORDER_STATUS_CHANGED:" + statusAudit.id,
+    });
     const statusNotifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, orderId, eventKey: { startsWith: "ORDER_STATUS_CHANGED:" } },
       select: { id: true },
@@ -121,7 +128,14 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
       shippingMethod: "CI carrier",
       trackingCode: "CI-TRACK-1234",
     }, adminId);
-    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "order-lifecycle-test" });
+    const shippingAudit = await prisma.adminAuditLog.findFirst({
+      where: { orderId, action: "ORDER_SHIPPING_UPDATED" },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    await dispatchAdminNotificationOutboxBatch({
+      db: prisma, workerId: "order-lifecycle-test", eventKey: "ORDER_SHIPPING_UPDATED:" + shippingAudit.id,
+    });
     const shippingNotifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, orderId, eventKey: { startsWith: "ORDER_SHIPPING_UPDATED:" } },
       select: { id: true },
