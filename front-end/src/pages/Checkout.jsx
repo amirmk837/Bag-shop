@@ -75,6 +75,16 @@ const formatPrice = (value) =>
 const getErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
 
+const fingerprintCheckoutAddress = (address) => {
+  const input = JSON.stringify(address ?? null);
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+};
+
 export default function Checkout() {
   const location = useLocation();
   const auth = useAuth();
@@ -159,7 +169,7 @@ export default function Checkout() {
         quantity: Number(item.quantity ?? 1),
         color: item.color ?? "",
       })),
-      address,
+      addressFingerprint: fingerprintCheckoutAddress(address),
     });
     if (checkoutIdempotencyRef.current.signature !== signature) {
       let persisted = null;
