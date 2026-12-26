@@ -52,22 +52,36 @@ export const enqueueAdminNotificationSafely = async (notification) => {
   }
 };
 
-export const createAdminNotification = async (tx, notification) => {
+export const createAdminNotification = async (db, notification) => {
   const payload = normalizeNotification(notification);
-  await tx.$executeRaw`
-    INSERT INTO "AdminNotification" (
-      "eventKey", "recipientAdminId", "type", "title", "message",
-      "href", "orderId", "paymentId"
-    )
-    SELECT
-      ${payload.eventKey}, "id", ${payload.type}, ${payload.title}, ${payload.message},
-      ${payload.href}, ${payload.orderId}, ${payload.paymentId}
-    FROM "User"
-    WHERE "role" IN ('ADMIN', 'ADMIN_STAFF')
-      AND "isActive" = TRUE
-      AND "deletedAt" IS NULL
-    ON CONFLICT ("eventKey", "recipientAdminId") DO NOTHING
-  `;
+  return db.$transaction(async (tx) => {
+    // Lock eligible recipients until the notification rows are inserted. This
+    // prevents a concurrent admin deletion from racing the FK insert.
+    const recipients = await tx.$queryRaw`
+      SELECT "id"
+      FROM "User"
+      WHERE "role" IN ('ADMIN', 'ADMIN_STAFF')
+        AND "isActive" = TRUE
+        AND "deletedAt" IS NULL
+      ORDER BY "id" ASC
+      FOR SHARE
+    `;
+    if (!recipients.length) return 0;
+    const result = await tx.adminNotification.createMany({
+      data: recipients.map(({ id }) => ({
+        eventKey: payload.eventKey,
+        recipientAdminId: id,
+        type: payload.type,
+        title: payload.title,
+        message: payload.message,
+        href: payload.href,
+        orderId: payload.orderId,
+        paymentId: payload.paymentId,
+      })),
+      skipDuplicates: true,
+    });
+    return result.count;
+  });
 };
 
 export const notifyAdminsSafely = async (notification) => {
