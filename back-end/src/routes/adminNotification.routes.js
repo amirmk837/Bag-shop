@@ -13,7 +13,7 @@ const router = express.Router();
 router.use(
   requireAuth,
   requireAdminAccess,
-  requireAnyPermission(["VIEW_ORDERS", "RECONCILE_PAYMENTS"]),
+  requireAnyPermission(["VIEW_ORDERS", "MANAGE_ORDERS", "RECONCILE_PAYMENTS"]),
 );
 router.get("/", getAdminNotificationsController);
 router.post("/read-all", markAllAdminNotificationsReadController);
