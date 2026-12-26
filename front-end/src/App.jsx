@@ -22,6 +22,7 @@ const AdminProductEdit = lazy(() => import("./admin/pages/AdminProductEdit"));
 const AdminCategories = lazy(() => import("./admin/pages/AdminCategories"));
 const AdminCategoryProducts = lazy(() => import("./admin/pages/AdminCategoryProducts"));
 const AdminOrders = lazy(() => import("./admin/pages/AdminOrders"));
+const AdminNotificationCenter = lazy(() => import("./admin/pages/AdminNotificationCenter"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const CategoryProducts = lazy(() => import("./components/CategoryProducts"));
 const CustomerLogin = lazy(() => import("./pages/auth/CustomerLogin"));
@@ -201,6 +202,18 @@ const routes = [
       <ProtectedRoute>
         <AdminLayout>
           <AdminOrders />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
+  // Admin notifications
+  {
+    path: "/admin/notifications",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminNotificationCenter />
         </AdminLayout>
       </ProtectedRoute>
     ),
