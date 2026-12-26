@@ -70,6 +70,14 @@ Stop and keep Prisma 7 unchanged if:
 - Any test shows a behavior or query regression.
 - The CI workflow cannot isolate Prisma 8 tooling from Prisma 7 migration commands.
 
+## CI implementation added
+
+Workflow: `.github/workflows/prisma8-route-by-route-spike.yml`.
+
+The workflow runs only for this experiment branch (and PRs targeting the feature branch) and uses an ephemeral PostgreSQL 16 service. It starts from the committed Prisma 7 lockfile, runs Prisma's official `orm init --from-prisma7-schema` initializer in the disposable runner, checks both CLI versions, regenerates the Prisma 7 client, emits the Prisma 8 contract, deploys the existing migration history only to the disposable CI database, runs backend unit/integration tests, and uploads the generated configs/lockfile/client as a review artifact. It never receives production credentials and does not run `db sign`, migration planning, or Prisma 8 database writes.
+
+Schema scan: No `@db.Citext` fields were found, so the documented automatic initializer path is not blocked by that known limitation.
+
 ## Next implementation task
 
-Implement only the dual-client/config scaffolding on this branch, without changing application routes or database state. Run package installation and lockfile generation in a disposable CI workspace. After CI validates the scaffolding, move only the read-only GET service as a separate commit.
+Use the spike workflow result to validate the generated dual-client setup and dependency lockfile. Only after both Prisma 7 migration/test commands and Prisma 8 contract emission pass, implement the read-only `GET /api/site-settings` route migration as a separate commit. No production database operation is permitted in this experiment.
