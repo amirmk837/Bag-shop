@@ -1,0 +1,59 @@
+import { randomUUID } from 'node:crypto';
+import prisma from '../config/prisma.js';
+import { createAdminNotification } from './adminNotification.service.js';
+
+const DEFAULT_BATCH_SIZE = 25;
+const MAX_BACKOFF_MS = 60 * 60 * 1000;
+const boundedBatchSize = (value) => { const size = Number(value); return Number.isInteger(size) ? Math.min(Math.max(size, 1), 100) : DEFAULT_BATCH_SIZE; };
+const retryDelayMs = (attempts) => Math.min(1000 * (2 ** Math.max(0, Math.min(attempts - 1, 12))), MAX_BACKOFF_MS);
+const safeErrorText = (error) => String(error?.message || error?.name || 'Unknown dispatch error').replace(/[\r\n\t]+/g, ' ').slice(0, 1000);
+
+const claimBatch = async (db, workerId, batchSize) => db.$queryRaw`
+  WITH candidates AS (
+    SELECT "id" FROM "AdminNotificationOutbox"
+    WHERE "deliveredAt" IS NULL AND "availableAt" <= NOW()
+      AND ("lockedAt" IS NULL OR "lockedAt" < NOW() - INTERVAL '60 seconds')
+    ORDER BY "createdAt" ASC, "id" ASC
+    FOR UPDATE SKIP LOCKED LIMIT ${batchSize}
+  )
+  UPDATE "AdminNotificationOutbox" AS outbox
+  SET "lockedAt" = NOW(), "lockedBy" = ${workerId},
+      "attempts" = outbox."attempts" + 1, "updatedAt" = NOW()
+  FROM candidates WHERE outbox."id" = candidates."id"
+  RETURNING outbox."id", outbox."eventKey", outbox."eventType", outbox."payload", outbox."attempts"
+`;
+
+export const dispatchAdminNotificationOutboxBatch = async ({ db = prisma, batchSize = DEFAULT_BATCH_SIZE, workerId = randomUUID() } = {}) => {
+  const claimed = await claimBatch(db, workerId, boundedBatchSize(batchSize));
+  const result = { claimed: claimed.length, delivered: 0, retried: 0, failed: 0 };
+  for (const event of claimed) {
+    try {
+      if (!event.payload || typeof event.payload !== 'object' || event.payload.eventKey !== event.eventKey) throw new TypeError('Outbox payload/event key mismatch');
+      await createAdminNotification(db, event.payload);
+      const marked = await db.adminNotificationOutbox.updateMany({ where: { id: event.id, lockedBy: workerId, deliveredAt: null }, data: { deliveredAt: new Date(), lockedAt: null, lockedBy: null, lastError: null } });
+      if (marked.count === 1) result.delivered += 1;
+    } catch (error) {
+      const delay = retryDelayMs(event.attempts);
+      const updated = await db.adminNotificationOutbox.updateMany({ where: { id: event.id, lockedBy: workerId, deliveredAt: null }, data: { availableAt: new Date(Date.now() + delay), lockedAt: null, lockedBy: null, lastError: safeErrorText(error) } });
+      if (updated.count === 1) result.retried += 1;
+      result.failed += 1;
+      console.error('ADMIN_NOTIFICATION_OUTBOX_DISPATCH_FAILED', { eventId: String(event.id), eventType: event.eventType, attempt: event.attempts, errorType: error?.name || 'Error' });
+    }
+  }
+  return result;
+};
+
+export const startAdminNotificationOutboxWorker = ({ intervalMs = 2000, batchSize = DEFAULT_BATCH_SIZE, workerId = randomUUID(), db = prisma } = {}) => {
+  const safeInterval = Number.isInteger(intervalMs) ? Math.min(Math.max(intervalMs, 500), 30000) : 2000;
+  let running = false; let stopped = false;
+  const tick = async () => {
+    if (running || stopped) return;
+    running = true;
+    try { await dispatchAdminNotificationOutboxBatch({ db, batchSize, workerId }); }
+    catch (error) { console.error('ADMIN_NOTIFICATION_OUTBOX_WORKER_ERROR', { workerId, errorType: error?.name || 'Error' }); }
+    finally { running = false; }
+  };
+  void tick();
+  const timer = setInterval(tick, safeInterval); timer.unref?.();
+  return () => { stopped = true; clearInterval(timer); };
+};
