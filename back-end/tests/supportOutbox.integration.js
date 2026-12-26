@@ -28,12 +28,13 @@ test("customer support tickets and follow-up messages are delivered through the 
   let customerId;
   let adminId;
   let paymentStaffId;
+  let orderStaffId;
   let ticketId;
   let httpServer;
   let messageId;
 
   try {
-    const [customer, admin, paymentStaff] = await Promise.all([
+    const [customer, admin, paymentStaff, orderStaff] = await Promise.all([
       prisma.user.create({
         data: { username: customerUsername, passwordHash: "ci-only-not-a-real-password", role: "USER" },
         select: { id: true, username: true, role: true, tokenVersion: true },
@@ -46,10 +47,15 @@ test("customer support tickets and follow-up messages are delivered through the 
         data: { username: "ci-payment-staff-" + suffix, passwordHash: "ci-only-not-a-real-password", role: "ADMIN_STAFF", permissions: ["RECONCILE_PAYMENTS"] },
         select: { id: true, username: true, role: true, tokenVersion: true },
       }),
+      prisma.user.create({
+        data: { username: "ci-order-staff-" + suffix, passwordHash: "ci-only-not-a-real-password", role: "ADMIN_STAFF", permissions: ["VIEW_ORDERS"] },
+        select: { id: true, username: true, role: true, tokenVersion: true },
+      }),
     ]);
     customerId = customer.id;
     adminId = admin.id;
     paymentStaffId = paymentStaff.id;
+    orderStaffId = orderStaff.id;
 
     httpServer = createServer(app);
     await new Promise((resolve, reject) => {
@@ -87,13 +93,23 @@ test("customer support tickets and follow-up messages are delivered through the 
     const ticketEventKey = "SUPPORT_TICKET_CREATED:" + ticketId;
     const messageEventKey = "SUPPORT_CUSTOMER_MESSAGE:" + messageId;
     const paymentEventKey = "PERMISSION_SCOPE_PAYMENT_TEST:" + ticketId;
-    await prisma.$transaction((tx) => enqueueAdminNotification(tx, {
+    const orderEventKey = "PERMISSION_SCOPE_ORDER_TEST:" + ticketId;
+    await prisma.$transaction(async (tx) => {
+      await enqueueAdminNotification(tx, {
       eventKey: paymentEventKey,
       type: "PAYMENT_ATTENTION",
       title: "اعلان محرمانه بررسی پرداخت آزمایشی",
       message: "این اعلان فقط برای مسئول تطبیق پرداخت است.",
       href: "/admin/payment-reconciliation",
-    }));
+      });
+      await enqueueAdminNotification(tx, {
+        eventKey: orderEventKey,
+        type: "ORDER",
+        title: "اعلان اختصاصی سفارش آزمایشی",
+        message: "این اعلان فقط برای مسئول مشاهده سفارش‌ها قابل مشاهده است.",
+        href: "/admin/orders",
+      });
+    });
     const [ticketEvent, messageEvent] = await Promise.all([
       prisma.adminNotificationOutbox.findUnique({ where: { eventKey: ticketEventKey } }),
       prisma.adminNotificationOutbox.findUnique({ where: { eventKey: messageEventKey } }),
@@ -105,6 +121,7 @@ test("customer support tickets and follow-up messages are delivered through the 
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "support-outbox-test", eventKey: ticketEventKey });
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "support-outbox-test", eventKey: messageEventKey });
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "support-outbox-test", eventKey: paymentEventKey });
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "support-outbox-test", eventKey: orderEventKey });
     const notifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, eventKey: { in: [ticketEventKey, messageEventKey] } },
       select: { eventKey: true },
@@ -129,6 +146,17 @@ test("customer support tickets and follow-up messages are delivered through the 
       },
     });
     assert.equal(markSupportReadResponse.status, 200);
+
+    const orderStaffResponse = await fetch(origin + "/api/admin/notifications?limit=20", {
+      headers: { Cookie: "auth_token=" + encodeURIComponent(createAuthToken(orderStaff)) },
+    });
+    assert.equal(orderStaffResponse.status, 200);
+    const orderStaffPayload = await orderStaffResponse.json();
+    assert.ok(orderStaffPayload.items.some((item) => item.title === "اعلان اختصاصی سفارش آزمایشی"));
+    assert.equal(orderStaffPayload.items.some((item) => item.title === "درخواست پشتیبانی جدید"), false,
+      "Order-only staff must not see support notifications.");
+    assert.equal(orderStaffPayload.items.some((item) => item.title === "اعلان محرمانه بررسی پرداخت آزمایشی"), false,
+      "Order-only staff must not see payment notifications.");
 
     const paymentStaffResponse = await fetch(origin + "/api/admin/notifications?limit=20", {
       headers: { Cookie: "auth_token=" + encodeURIComponent(createAuthToken(paymentStaff)) },
@@ -189,6 +217,7 @@ test("customer support tickets and follow-up messages are delivered through the 
       ...(ticketId ? ["SUPPORT_TICKET_CREATED:" + ticketId] : []),
       ...(messageId ? ["SUPPORT_CUSTOMER_MESSAGE:" + messageId] : []),
       ...(ticketId ? ["PERMISSION_SCOPE_PAYMENT_TEST:" + ticketId] : []),
+      ...(ticketId ? ["PERMISSION_SCOPE_ORDER_TEST:" + ticketId] : []),
     ];
     if (eventKeys.length) {
       await prisma.adminNotification.deleteMany({ where: { eventKey: { in: eventKeys } } });
@@ -198,6 +227,7 @@ test("customer support tickets and follow-up messages are delivered through the 
     if (customerId) await prisma.user.deleteMany({ where: { id: customerId } });
     if (adminId) await prisma.user.deleteMany({ where: { id: adminId } });
     if (paymentStaffId) await prisma.user.deleteMany({ where: { id: paymentStaffId } });
+    if (orderStaffId) await prisma.user.deleteMany({ where: { id: orderStaffId } });
     await prisma.$disconnect();
   }
 });
