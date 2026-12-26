@@ -28,7 +28,7 @@ const prefix = `P8BENCH-${suffix}`;
 const iterations = Math.min(50, Math.max(5, Number(process.env.BENCH_ITERATIONS) || 15));
 const warmups = 3;
 const batchSize = 500;
-const totalFixtures = Math.min(25000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
+const totalFixtures = Math.min(60000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
 const categoryIds = [];
 const cleanupCategoryIds = [];
 const timings = [];
@@ -204,6 +204,38 @@ try {
     });
   }
 
+  const concurrencyResults = [];
+  const loadScenarios = scenarios.filter(({ name }) =>
+    ["category_page", "discounted_price_sort", "title_search"].includes(name)
+  );
+  for (const concurrency of [1, 4, 8, 16]) {
+    for (const scenario of loadScenarios) {
+      for (const [engine, query] of [
+        ["prisma7", () => legacy.getProducts(scenario.filters)],
+        ["prisma8", () => pilot.getProductsWithPrisma8(scenario.filters)],
+      ]) {
+        const samples = [];
+        const startedAt = performance.now();
+        await Promise.all(Array.from({ length: concurrency }, async () => {
+          for (let request = 0; request < 8; request += 1) {
+            const start = performance.now();
+            await query();
+            samples.push(performance.now() - start);
+          }
+        }));
+        const elapsedMs = performance.now() - startedAt;
+        concurrencyResults.push({
+          scenario: scenario.name,
+          engine,
+          concurrency,
+          requests: samples.length,
+          throughputPerSecond: Number((samples.length / (elapsedMs / 1000)).toFixed(2)),
+          latency: summarize(samples),
+        });
+      }
+    }
+  }
+
   console.log(JSON.stringify({
     benchmark: "persoona-prisma7-vs-prisma8-product-read",
     database: "persoona_benchmark",
@@ -215,6 +247,7 @@ try {
     queryPlans,
     indexedQueryPlans,
     indexedTimings,
+    concurrencyResults,
     indexes,
     experimentalIndexes: benchmarkIndexes,
     note: "Run on the same host and database settings; compare repeated runs. This is a local benchmark, not a production performance claim.",
