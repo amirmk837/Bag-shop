@@ -28,7 +28,7 @@ export const markAdminNotificationReadController = async (req, res) => {
   }
 };
 
-export const markAllAdminNotificationsReadController = async (_req, res) => {
+export const markAllAdminNotificationsReadController = async (req, res) => {
   try {
     const result = await markAllAdminNotificationsRead(req.user.id);
     return res.status(200).json({ success: true, ...result });
