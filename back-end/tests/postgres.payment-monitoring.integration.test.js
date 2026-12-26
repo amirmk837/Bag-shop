@@ -82,7 +82,8 @@ integrationTest("scheduled stale payment scan skips when another worker owns the
 
   try {
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(731904261)`;
+      const lockRows = await tx.$queryRaw`SELECT TRUE AS acquired FROM pg_advisory_xact_lock(731904261)`;
+      assert.equal(lockRows[0]?.acquired, true);
       return scanStalePayments({ scheduled: true, now: new Date() });
     });
 
