@@ -6,17 +6,19 @@ This plan extends the isolated Prisma 7/8 experiment. It does not change the pro
 
 The first production-facing candidate is a read-only route behind a default-off feature flag. No write operation is included in this phase.
 
-## Route inventory
+## Source-verified route inventory
 
-| Domain | Public read | Admin read | Writes | Initial migration scope |
-|---|---|---|---|---|
-| Site settings | GET /api/site-settings, favicon lookup | Settings read may share the same service | PUT settings | Public GET only; favicon is a separate consumer |
-| Categories | GET /api/categories | Same list currently serves public/admin consumers | POST/PATCH/DELETE | GET only; preserve nested parent/children/count selection |
-| FAQ | GET /api/faq | GET /api/faq/admin | POST/PUT/DELETE | Both GETs only; preserve active filter and stable ordering |
-| Banners | GET /api/banners/active | GET /api/banners | POST/PATCH/activate/DELETE | Both GETs only; no upload or mutation |
-| Social links | GET /api/social-links | GET /api/social-links/admin | POST/PUT/DELETE | Both GETs only; preserve URL-not-null + active public filter |
-| Footer trust badges | GET /api/footer-trust-badges | GET /api/footer-trust-badges/admin | POST/PATCH/DELETE | Both GETs only; preserve public projection and sort |
- 
+The service query definitions were inspected on `feature/persoona-completion-pass`. This inventory records the current Prisma 7 query contract that a Prisma 8 implementation must preserve.
+
+| Domain | Current read query contract | Initial migration scope |
+|---|---|---|
+| Site settings | Singleton `id=1`; missing row returns normalized defaults; existing row is merged with defaults; `legalContent` and `storeBenefits` have null/type fallbacks | Public GET only; preserve shared normalizer |
+| Categories | Order `sortOrder ASC, name ASC`; select id/name/slug/image/parentId/sortOrder/timestamps, parent summary, children ordered `sortOrder ASC, name ASC`, product and child counts | GET only; preserve nested projection and counts |
+| FAQ | Public: `isActive=true`, selected id/question/answer/linkText/linkUrl, order `sortOrder ASC, id ASC`; admin: all fields, same ordering | Both GETs only |
+| Banners | Public: `isActive=true`, order `createdAt ASC, id ASC`; admin: all fields, order `isActive DESC, updatedAt DESC, id DESC` | Both GETs only; no upload or mutation |
+| Social links | Public: `url IS NOT NULL AND isActive=true`, selected id/platform/label/url/channelName/isActive/sortOrder, order `sortOrder ASC, id ASC`; admin: same projection without public filter | Both GETs only |
+| Footer trust badges | Public: `isActive=true`, selected id/title/imageUrl/altText/linkUrl/sortOrder, order `sortOrder ASC, id ASC`; admin: all fields, same ordering | Both GETs only |
+
 ## Compatibility invariants
 
 1. Preserve exact JSON response shape, nullable fields, array ordering, and empty-result behavior.
@@ -27,44 +29,64 @@ The first production-facing candidate is a read-only route behind a default-off 
 6. Contract signature and verification must pass before any Prisma 8 read is executed.
 7. Close both clients deterministically in tests; no shared singleton or concurrent query reuse in teardown.
 8. No staging or production database may be used by the experiment workflow.
+9. Select the client before executing the query; never retry the same request on Prisma 7 after a Prisma 8 query partially executes.
+10. Keep the legacy Prisma 7 service as the behavioral oracle until parity tests and route-level checks pass.
 
 ## Batch implementation sequence
 
 ### Batch A — reusable parity harness
 - Create disposable PostgreSQL fixtures for each read model.
-- Run the same read query through Prisma 7 and Prisma 8.
+- Run the same logical read through Prisma 7 and Prisma 8.
 - Compare JSON-serialized values and separately assert date, JSON, null, and ordering semantics.
 - Assert route permission metadata remains unchanged.
 - Record query count and elapsed time as diagnostic metrics, not hard performance gates initially.
+- Add a deterministic fixture reset/seed strategy that does not invoke destructive schema commands.
 
 ### Batch B — low-risk content reads
 - FAQ public/admin reads.
 - Social link public/admin reads.
 - Footer trust badge public/admin reads.
 - Banner active/admin reads.
+- Cover empty tables, inactive-only rows, nullable URLs, mixed sort orders, duplicate timestamps, and deterministic id tie-breakers.
 
 ### Batch C — structural reads
-- Site settings public GET.
-- Category tree GET, including parent, children, product count and child count.
-- Test empty tables, missing singleton records, inactive records, and stable ordering.
+- Site settings public GET, including missing singleton and malformed/null JSON fallback behavior.
+- Category tree GET, including parent summary, ordered children, product count and child count.
+- Cover empty categories, root and child categories, categories with zero/multiple products, and stable nested ordering.
 
 ### Batch D — opt-in route integration
 - Add a default-off environment feature flag for each route family.
 - Select Prisma 8 only for reads when the flag is explicitly enabled.
 - Retain Prisma 7 fallback and emit structured error telemetry.
 - Do not silently fall back after a partial response; choose the client before executing the query.
+- Keep writes on Prisma 7, even when the matching read route is enabled for Prisma 8.
 
 ### Batch E — performance and release evidence
 - Compare p50/p95 latency, query count, pool behavior, CPU and memory on equivalent fixtures.
 - Run concurrency tests and repeated request soak tests.
-- Validate API response snapshots and browser smoke tests.
+- Validate API response snapshots, permission behavior and browser smoke tests.
 - Stage only after the experiment is reviewed; production remains a separate approval.
+
+## Test matrix
+
+| Case | Expected parity assertion |
+|---|---|
+| Empty dataset | Both clients return same empty arrays or normalized singleton defaults |
+| Inactive-only content | Public reads exclude inactive rows; admin reads retain them |
+| Null social URL | Public social links exclude null URL; admin read retains row |
+| Equal sort values | Stable id tie-breaker is preserved |
+| Banner ordering | Public createdAt/id ordering and admin active/updatedAt/id ordering are preserved |
+| Category relationships | Parent, ordered children and aggregate counts match |
+| Site settings singleton absent | Both services return the same complete defaults |
+| JSON/date fields | JSON serialization and date normalization match exactly |
+| Admin endpoint | Existing authorization middleware and response contract remain unchanged |
 
 ## Current blockers
 
 - The Prisma 8 runtime scaffold and lockfile must be committed reproducibly by CI.
 - The CI workflow must demonstrate a clean checkout, npm ci, Prisma 7 generation, Prisma 8 contract generation, existing migrations on disposable PostgreSQL, db sign/db verify, unit/integration tests, and successful scaffold persistence.
-- The current single SiteSettings pilot is not sufficient evidence to migrate the other services yet.
+- The single SiteSettings pilot is not sufficient evidence to migrate the other services yet.
+- The most recent completed CI run passed all schema, migration, contract, unit and integration checks; its final scaffold-push step failed because the experiment branch advanced concurrently. The generated scaffold was still uploaded as a workflow artifact. A later workflow revision now rebases the generated commit onto the latest remote branch before a normal, non-force push; that revision still needs its own green run.
 
 ## Explicitly excluded
 
