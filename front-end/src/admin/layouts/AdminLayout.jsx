@@ -78,7 +78,7 @@ const AdminLayout = ({ children }) => {
   const [notifications, setNotifications] = useState([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const canViewNotifications = user?.role === "ADMIN" || user?.permissions?.includes("VIEW_ORDERS");
+  const canViewNotifications = user?.role === "ADMIN" || user?.permissions?.includes("VIEW_ORDERS") || user?.permissions?.includes("RECONCILE_PAYMENTS");
 
   const loadNotifications = async () => {
     if (!canViewNotifications) return;
