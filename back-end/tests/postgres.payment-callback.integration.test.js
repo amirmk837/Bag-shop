@@ -5,7 +5,6 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { commitVerifiedPayment } from "../src/services/paymentCallback.persistence.js";
 import { createPaymentCallbackService } from "../src/services/paymentCallback.service.js";
-import { updateAdminOrderStatus } from "../src/services/adminOrder.service.js";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integrationTest = connectionString ? test : test.skip;
@@ -329,6 +328,10 @@ integrationTest("uncertain gateway verification preserves requested payment for 
 
 
 integrationTest("admin cancellation cannot release inventory while a verified payment callback is in flight", async () => {
+  process.env.DATABASE_URL ||= connectionString;
+  process.env.JWT_SECRET ||= "integration-test-only-secret-at-least-32-characters";
+  process.env.FRONTEND_ORIGINS ||= "http://localhost:5173";
+  const { updateAdminOrderStatus } = await import("../src/services/adminOrder.service.js");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const authority = `race_${randomUUID()}`;
   const referenceId = `race_ref_${randomUUID()}`;
