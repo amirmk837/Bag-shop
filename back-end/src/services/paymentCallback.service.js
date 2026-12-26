@@ -15,6 +15,18 @@ const fail = (status, message) => {
 const runSerializablePaymentTransaction = (callback) =>
   runSerializableTransaction(prisma, callback, { maxAttempts: 5, baseDelayMs: 40 });
 
+
+const notifyAdminSafely = async (notification) => {
+  try {
+    await createAdminNotification(prisma, notification);
+  } catch (error) {
+    console.error("ADMIN_NOTIFICATION_CREATE_FAILED", {
+      eventKey: notification?.eventKey,
+      errorType: error?.name || "Error",
+    });
+  }
+};
+
 export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
     throw fail(400, "شناسه پرداخت معتبر نیست.");
@@ -30,7 +42,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       select: { id: true, orderId: true },
     });
     if (pendingPayment) {
-      await createAdminNotification(prisma, {
+      await notifyAdminSafely({
         eventKey: "PAYMENT_CALLBACK_NOT_OK:" + pendingPayment.id,
         type: "PAYMENT_ATTENTION",
         title: "بازگشت ناموفق از درگاه پرداخت",
