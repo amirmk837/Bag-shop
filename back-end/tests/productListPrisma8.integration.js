@@ -79,8 +79,13 @@ test("Prisma ORM 8 product list preserves Prisma 7 search, category, discount an
     const scenarios = [
       ["legacy unpaginated all-field search", { search: suffix.slice(0, 8), searchField: "all" }],
       ["category includes direct children", { categorySlug: parentSlug }],
+      ["category relation paginated first page", { categorySlug: parentSlug, page: 1, limit: 1 }],
+      ["category relation paginated second page", { categorySlug: parentSlug, page: 2, limit: 1 }],
       ["title-only search", { categorySlug: parentSlug, search: "Needle", searchField: "title" }],
+      ["title-only search paginated", { categorySlug: parentSlug, search: "Needle", searchField: "title", page: 1, limit: 1 }],
       ["brand-only search", { categorySlug: parentSlug, search: "Needle Brand", searchField: "brand" }],
+      ["brand-only search paginated", { categorySlug: parentSlug, search: "Needle Brand", searchField: "brand", page: 1, limit: 1 }],
+      ["unknown category relation returns empty page", { categorySlug: `missing-${suffix}`, page: 1, limit: 2 }],
       ["discount filter and first page sorted by BigInt discounted price", { categorySlug: parentSlug, discountedOnly: true, sortBy: "discountedPrice", sortOrder: "desc", page: 1, limit: 1 }],
       ["discount filter and second page", { categorySlug: parentSlug, discountedOnly: true, sortBy: "discountedPrice", sortOrder: "desc", page: 2, limit: 1 }],
       ["discount percentage descending through typed SQL builder", { categorySlug: parentSlug, discountedOnly: true, sortBy: "discountPercent", sortOrder: "desc", page: 1, limit: 12 }],
@@ -90,7 +95,7 @@ test("Prisma ORM 8 product list preserves Prisma 7 search, category, discount an
     ];
 
     for (const [label, filters] of scenarios) {
-      if (["category includes direct children", "title-only search", "brand-only search"].includes(label)) {
+      if (label.startsWith("category includes direct children") || label.startsWith("category relation paginated") || label.startsWith("title-only search") || label.startsWith("brand-only search") || label.startsWith("unknown category relation")) {
         const [expectedRelation, actualRelation] = await Promise.all([
           legacy.getProducts(filters),
           categoryRelation.getProductsWithCategoryRelation(filters),
