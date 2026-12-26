@@ -155,6 +155,46 @@ try {
     ORDER BY tablename, indexname
   `;
 
+  // Experimental indexes are created only in the disposable benchmark database.
+  await prisma.$executeRawUnsafe("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+  const benchmarkIndexes = [
+    'CREATE INDEX "Product_p8bench_category_discounted_idx" ON "Product" ("categoryId", "discountedPrice" DESC, "id" ASC) WHERE "discountedPrice" IS NOT NULL',
+    'CREATE INDEX "Product_p8bench_discount_percent_idx" ON "Product" ("categoryId", (((("price" - "discountedPrice")::numeric / "price"::numeric))) DESC, "id" ASC) WHERE "discountedPrice" IS NOT NULL',
+    'CREATE INDEX "Product_p8bench_title_trgm_idx" ON "Product" USING GIN ("title" gin_trgm_ops)',
+    'CREATE INDEX "Product_p8bench_brand_trgm_idx" ON "Product" USING GIN ("brand" gin_trgm_ops)',
+  ];
+  try {
+    for (const statement of benchmarkIndexes) await prisma.$executeRawUnsafe(statement);
+    await prisma.$executeRawUnsafe('ANALYZE "Product"');
+  } catch (error) {
+    for (const name of ["Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
+      await prisma.$executeRawUnsafe('DROP INDEX IF EXISTS "' + name + '"').catch(() => {});
+    }
+    throw error;
+  }
+
+  const indexedQueryPlans = await Promise.all([
+    explain("category_page", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) ORDER BY p."id" ASC LIMIT 24`),
+    explain("discounted_price_sort", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."discountedPrice" IS NOT NULL ORDER BY p."discountedPrice" DESC, p."id" ASC LIMIT 24`),
+    explain("discount_percent_sort", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."discountedPrice" IS NOT NULL ORDER BY (p."price" - p."discountedPrice")::numeric / p."price"::numeric DESC, p."id" ASC LIMIT 24`),
+    explain("title_search", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."title" ILIKE ${searchTitle} ORDER BY p."id" ASC LIMIT 24`),
+    explain("brand_search", Prisma.sql`SELECT p."id" FROM "Product" p WHERE p."categoryId" IN (${Prisma.join(categoryIds)}) AND p."brand" ILIKE ${searchBrand} ORDER BY p."id" ASC LIMIT 24`),
+  ]);
+
+  const indexedTimings = [];
+  for (const scenario of scenarios) {
+    const [legacyStats, prisma8Stats] = await Promise.all([
+      measure(() => legacy.getProducts(scenario.filters)),
+      measure(() => pilot.getProductsWithPrisma8(scenario.filters)),
+    ]);
+    indexedTimings.push({
+      scenario: scenario.name,
+      legacy: legacyStats,
+      prisma8: prisma8Stats,
+      p50Speedup: Number((legacyStats.p50Ms / prisma8Stats.p50Ms).toFixed(2)),
+    });
+  }
+
   console.log(JSON.stringify({
     benchmark: "persoona-prisma7-vs-prisma8-product-read",
     database: "persoona_benchmark",
@@ -164,10 +204,16 @@ try {
     generatedAt: new Date().toISOString(),
     timings,
     queryPlans,
+    indexedQueryPlans,
+    indexedTimings,
     indexes,
+    experimentalIndexes: benchmarkIndexes,
     note: "Run on the same host and database settings; compare repeated runs. This is a local benchmark, not a production performance claim.",
   }, null, 2));
 } finally {
+  for (const name of ["Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
+    await prisma.$executeRawUnsafe('DROP INDEX IF EXISTS "' + name + '"' ).catch(() => {});
+  }
   await prisma.product.deleteMany({ where: { productCode: { startsWith: prefix } } });
   if (categoryIds[1]) {
     await prisma.category.deleteMany({ where: { id: categoryIds[1] } });
