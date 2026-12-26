@@ -129,6 +129,10 @@ jobs:
             echo "Prisma 8 runtime scaffold is already persisted."
           else
             git commit -m "experiment: persist Prisma 8 dual-client runtime scaffold"
+            # The branch may advance while CI is running. Rebase the generated
+            # scaffold commit onto the latest remote head; never force-push.
+            git fetch --no-tags origin "${GITHUB_HEAD_REF}"
+            git rebase "origin/${GITHUB_HEAD_REF}"
             git push origin "HEAD:${GITHUB_HEAD_REF}"
           fi
 
