@@ -12,6 +12,7 @@ import adminOrderRoutes from "./src/routes/adminOrder.routes.js";
 import adminDashboardRoutes from "./src/routes/adminDashboard.routes.js";
 import adminNotificationRoutes from "./src/routes/adminNotification.routes.js";
 import adminPaymentMonitoringRoutes from "./src/routes/adminPaymentMonitoring.routes.js";
+import { startAdminPaymentMonitoringScheduler } from "./src/services/adminPaymentMonitoringScheduler.service.js";
 import bannerRoutes from "./src/routes/banner.routes.js";
 import socialLinkRoutes from "./src/routes/socialLink.routes.js";
 import paymentSettingsRoutes from "./src/routes/paymentSettings.routes.js";
@@ -152,4 +153,5 @@ app.use((error, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`Backend server is listening on port ${PORT} (${config.NODE_ENV}).`);
+  startAdminPaymentMonitoringScheduler();
 });
