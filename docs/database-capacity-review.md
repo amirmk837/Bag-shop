@@ -139,3 +139,10 @@ A dedicated PostgreSQL integration test, `back-end/tests/multiItemCheckoutConten
 Fixture creation is deliberately sequential and each created product ID is registered for cleanup immediately. This prevents a partially-created fixture from being orphaned if the next fixture creation fails. The test is restricted to loopback `persoona_test` with `NODE_ENV=test` and `RUN_DB_INTEGRATION_TESTS=1`.
 
 The test proves atomic multi-SKU behavior under contention; it does not yet measure latency or retry distributions for cart sizes 1/5/10/25. Those measurements remain a separate benchmark task.
+
+
+## Checkout latency probe by cart size
+
+The integration suite now includes `back-end/tests/checkoutCartSizeBenchmark.integration.js`. On the disposable PostgreSQL CI database it measures complete checkout execution for carts containing 1, 5, 10, and 25 distinct product/color lines. Each fixture has one unit of product and color stock, and the test verifies the resulting order contains every line and every unit is reserved exactly once.
+
+The probe emits per-size elapsed milliseconds as diagnostic telemetry. It intentionally has no hard latency threshold: shared CI timing is noisy, and these samples are useful for identifying scaling shape, not making production SLO claims. It is guarded by `NODE_ENV=test`, loopback host, and the dedicated `persoona_test` database, and removes all created orders, notifications, users, cart rows, stock rows, products, and shipping method in cleanup.
