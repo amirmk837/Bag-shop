@@ -8,6 +8,11 @@ const routeSource = (name) =>
     fileURLToPath(new URL(`../src/routes/${name}`, import.meta.url)),
     "utf8",
   );
+const controllerSource = () =>
+  readFileSync(
+    fileURLToPath(new URL("../src/controllers/adminNotification.controller.js", import.meta.url)),
+    "utf8",
+  );
 
 const has = (source, expression) => assert.match(source, expression);
 
@@ -26,12 +31,15 @@ test("payment reconciliation queue and mutations require financial permission", 
   has(source, /router\.get\("\/",\s*requirePermission\("VIEW_ORDERS"\)/);
 });
 
-test("shared notification inbox permits either order or payment operators, not a single hard-coded role", () => {
+test("shared notification inbox permits either order or payment operators", () => {
   const source = routeSource("adminNotification.routes.js");
   has(source, /router\.use\([\s\S]*requireAuth[\s\S]*requireAdminAccess[\s\S]*requireAnyPermission\(\["VIEW_ORDERS",\s*"RECONCILE_PAYMENTS"\]\)/);
   has(source, /router\.get\("\/",\s*getAdminNotificationsController\)/);
   has(source, /router\.post\("\/read-all",\s*markAllAdminNotificationsReadController\)/);
   has(source, /router\.patch\("\/:id\/read",\s*markAdminNotificationReadController\)/);
+  const controller = controllerSource();
+  has(controller, /permissions:\s*getNotificationPermissions\(req\.user\)/);
+  has(controller, /markAllAdminNotificationsRead\(\{\s*permissions:\s*getNotificationPermissions\(req\.user\)\s*\}\)/);
 });
 
 test("admin route files do not silently drop their shared authentication boundary", () => {
@@ -52,7 +60,6 @@ test("customer payment endpoints require authentication and status lookup enforc
     fileURLToPath(new URL("../src/services/paymentStatus.service.js", import.meta.url)),
     "utf8",
   );
-
   has(paymentRoutes, /router\.post\("\/start",\s*limitPaymentStart,\s*requireAuth,\s*startPaymentController\)/);
   has(paymentRoutes, /router\.get\("\/orders\/:orderId\/status",\s*limitPaymentStatus,\s*requireAuth,\s*getPaymentStatusController\)/);
   has(paymentStatusService, /where:\s*\{\s*id:\s*orderId,\s*userId,/);
