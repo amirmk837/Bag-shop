@@ -11,7 +11,7 @@ const router = express.Router();
 router.use(requireAuth, requireAdminAccess);
 router.use((req, res, next) => {
   const permissions = Array.isArray(req.user?.permissions) ? req.user.permissions : [];
-  if (req.user?.role === "ADMIN" || permissions.includes("VIEW_ORDERS") || permissions.includes("RECONCILE_PAYMENTS")) return next();
+  if (req.user?.role === "ADMIN" || permissions.includes("VIEW_ORDERS") || permissions.includes("RECONCILE_PAYMENTS") || permissions.includes("MANAGE_SUPPORT")) return next();
   return res.status(403).json({ success: false, message: "شما مجوز مشاهده اعلان‌ها را ندارید." });
 });
 router.get("/", getAdminNotificationsController);
