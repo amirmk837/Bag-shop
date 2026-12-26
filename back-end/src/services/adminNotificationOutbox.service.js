@@ -64,18 +64,30 @@ export const dispatchAdminNotificationOutboxBatch = async ({ db = prisma, batchS
 
 export const startAdminNotificationOutboxWorker = ({ intervalMs = 2000, batchSize = DEFAULT_BATCH_SIZE, workerId = randomUUID(), db = prisma } = {}) => {
   const safeInterval = Number.isInteger(intervalMs) ? Math.min(Math.max(intervalMs, 500), 30000) : 2000;
-  let running = false; let stopped = false;
-  const tick = async () => {
-    if (running || stopped) return;
+  let running = false;
+  let stopped = false;
+  let inFlight = Promise.resolve();
+  const tick = () => {
+    if (running || stopped) return inFlight;
     running = true;
-    try {
-      const result = await dispatchAdminNotificationOutboxBatch({ db, batchSize, workerId });
-      if (result.claimed > 0) console.info('ADMIN_NOTIFICATION_OUTBOX_BATCH', { workerId, ...result });
-    }
-    catch (error) { console.error('ADMIN_NOTIFICATION_OUTBOX_WORKER_ERROR', { workerId, errorType: error?.name || 'Error' }); }
-    finally { running = false; }
+    inFlight = (async () => {
+      try {
+        const result = await dispatchAdminNotificationOutboxBatch({ db, batchSize, workerId });
+        if (result.claimed > 0) console.info('ADMIN_NOTIFICATION_OUTBOX_BATCH', { workerId, ...result });
+      } catch (error) {
+        console.error('ADMIN_NOTIFICATION_OUTBOX_WORKER_ERROR', { workerId, errorType: error?.name || 'Error' });
+      } finally {
+        running = false;
+      }
+    })();
+    return inFlight;
   };
   void tick();
-  const timer = setInterval(tick, safeInterval); timer.unref?.();
-  return () => { stopped = true; clearInterval(timer); };
+  const timer = setInterval(tick, safeInterval);
+  timer.unref?.();
+  return async () => {
+    stopped = true;
+    clearInterval(timer);
+    await inFlight;
+  };
 };
