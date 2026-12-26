@@ -205,6 +205,16 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       errorType: error?.name || "Error",
     });
 
+    await createAdminNotification(prisma, {
+      eventKey: "PAYMENT_REQUEST_UNCERTAIN:" + payment.id,
+      type: "PAYMENT_ATTENTION",
+      title: "وضعیت شروع پرداخت نامشخص است",
+      message: "درخواست پرداخت سفارش شماره " + order.id + " نیازمند بررسی وضعیت درگاه است؛ موجودی سفارش حفظ شده است.",
+      href: "/admin/orders/" + order.id,
+      orderId: order.id,
+      paymentId: payment.id,
+    });
+
     throw createPaymentError(
       503,
       "نتیجه شروع پرداخت مشخص نیست. سفارش و موجودی حفظ شده‌اند؛ پیش از تلاش مجدد وضعیت تراکنش را بررسی کنید.",
