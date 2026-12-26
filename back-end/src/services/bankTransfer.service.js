@@ -380,6 +380,15 @@ export const expireUnsubmittedBankTransfers = async () => {
           details: { reason: "NO_RECEIPT_AFTER_15_MINUTES", restoredCartItems, unavailableItems },
         },
       });
+      await enqueueAdminNotification(tx, {
+        eventKey: "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + payment.id,
+        type: "PAYMENT_FAILED",
+        title: "درخواست کارت‌به‌کارت منقضی شد",
+        message: "به‌دلیل ارسال‌نشدن رسید در مهلت مقرر، پرداخت سفارش شماره " + payment.orderId + " منقضی و سفارش لغو شد.",
+        href: "/admin/bank-transfers",
+        orderId: payment.orderId,
+        paymentId: payment.id,
+      });
       return { paymentId: payment.id, orderId: payment.orderId };
     });
     if (expired) {
