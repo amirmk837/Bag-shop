@@ -72,7 +72,7 @@ test("shipping changes persist audit and admin notification in the same transact
     "utf8",
   );
   has(service, /const shippingAudit = await tx\.adminAuditLog\.create\([\s\S]*?action: "ORDER_SHIPPING_UPDATED"[\s\S]*?select: \{ id: true \}/);
-  has(service, /eventKey: `order:\\$\{id\}:shipping:audit:\\$\{shippingAudit\.id\}`/);
+  has(service, /eventKey: `order:\$\{id\}:shipping:audit:\$\{shippingAudit\.id\}`/);
   has(service, /type: "ORDER_SHIPPING_UPDATED"/);
   has(service, /await createAdminNotification\(tx, \{[\s\S]*?orderId: id,[\s\S]*?\}\);[\s\S]*?return tx\.order\.findUnique/);
 });
