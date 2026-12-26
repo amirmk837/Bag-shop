@@ -13,6 +13,8 @@ const absoluteUrl = (value) => {
 };
 
 const SeoHead = ({ title, description, path, image, structuredData }) => {
+  const structuredDataJson = structuredData ? JSON.stringify(structuredData) : "";
+
   useEffect(() => {
     const previousTitle = document.title;
     const canonical = document.querySelector('link[rel="canonical"]');
@@ -57,7 +59,7 @@ const SeoHead = ({ title, description, path, image, structuredData }) => {
       const script = document.createElement("script");
       script.type = "application/ld+json";
       script.dataset.persoonaSeo = "true";
-      script.textContent = JSON.stringify(structuredData);
+      script.textContent = structuredDataJson;
       document.head.appendChild(script);
       managed.push(script);
     }
@@ -72,7 +74,7 @@ const SeoHead = ({ title, description, path, image, structuredData }) => {
         document.head.appendChild(restored);
       }
     };
-  }, [title, description, path, image, structuredData]);
+  }, [title, description, path, image, structuredDataJson]);
 
   return null;
 };
