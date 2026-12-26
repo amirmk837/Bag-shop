@@ -841,6 +841,16 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
       },
     });
 
+    await enqueueAdminNotification(tx, {
+      eventKey: "PAYMENT_EXPIRED_UNSENT:" + id,
+      type: "PAYMENT_FAILED",
+      title: "پرداخت ارسال‌نشده بسته شد",
+      message: "پرداخت ارسال‌نشده سفارش شماره " + payment.orderId + " پس از بررسی مدیریت بسته و موجودی آزاد شد.",
+      href: "/admin/payment-reconciliation",
+      orderId: payment.orderId,
+      paymentId: id,
+    });
+
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
   }, { maxAttempts: 5 });
 
