@@ -2,47 +2,41 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client.ts";
 
 const connectionString = process.env.TEST_DATABASE_URL;
 const integrationTest = connectionString ? test : test.skip;
 
-integrationTest("PostgreSQL deduplicates concurrent notification event keys", async () => {
-  const pool = new Pool({ connectionString, max: 12 });
-  const schema = `notification_it_${randomUUID().replaceAll("-", "")}`;
-  const quotedSchema = `"${schema}"`;
+integrationTest("Prisma AdminNotification model deduplicates concurrent event keys", async () => {
+  const adapter = new PrismaPg({ connectionString });
+  const prisma = new PrismaClient({ adapter });
+  const eventKey = `payment:integration-test:${randomUUID()}:paid`;
 
   try {
-    await pool.query(`CREATE SCHEMA ${quotedSchema}`);
-    await pool.query(`
-      CREATE TABLE ${quotedSchema}."AdminNotification" (
-        "id" BIGSERIAL PRIMARY KEY,
-        "eventKey" VARCHAR(180) NOT NULL UNIQUE,
-        "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `);
-
-    const eventKey = "payment:integration-test:paid";
     const attempts = await Promise.all(
       Array.from({ length: 32 }, () =>
-        pool.query(
-          `INSERT INTO ${quotedSchema}."AdminNotification" ("eventKey")
-           VALUES ($1) ON CONFLICT ("eventKey") DO NOTHING RETURNING "id"`,
-          [eventKey],
-        ),
+        prisma.adminNotification.createMany({
+          data: [{
+            eventKey,
+            type: "PAYMENT_PAID",
+            title: "Integration test payment",
+            message: "Concurrent duplicate event test.",
+            metadata: { source: "postgres-integration-test" },
+          }],
+          skipDuplicates: true,
+        }),
       ),
     );
 
-    const inserted = attempts.reduce((total, result) => total + result.rowCount, 0);
-    const stored = await pool.query(
-      `SELECT COUNT(*)::int AS count FROM ${quotedSchema}."AdminNotification" WHERE "eventKey" = $1`,
-      [eventKey],
-    );
+    const inserted = attempts.reduce((total, result) => total + result.count, 0);
+    const stored = await prisma.adminNotification.count({ where: { eventKey } });
 
-    assert.equal(inserted, 1, "exactly one concurrent request must insert the event");
-    assert.equal(stored.rows[0].count, 1, "the database must retain one event row");
+    assert.equal(inserted, 1, "exactly one concurrent Prisma write must insert the event");
+    assert.equal(stored, 1, "the real AdminNotification model must retain one event row");
   } finally {
-    await pool.query(`DROP SCHEMA IF EXISTS ${quotedSchema} CASCADE`).catch(() => {});
-    await pool.end();
+    await prisma.adminNotification.deleteMany({ where: { eventKey } }).catch(() => {});
+    await prisma.$disconnect();
   }
 });
 
