@@ -144,7 +144,9 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
   const requestFingerprint = createPaymentRequestFingerprint({
     userId: uid, provider: "BANK_TRANSFER", shippingMethodId: shippingId, accountId: selectedAccountId,
   });
-  const result = await withSerializableRetry(async (tx) => {
+  let result;
+  try {
+    result = await withSerializableRetry(async (tx) => {
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
 
@@ -212,7 +214,35 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       accountHolder: account.accountHolder, cardNumber: account.cardNumber,
       receiptDeadlineAt: new Date(payment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
     };
-  });
+    });
+  } catch (error) {
+    if (error?.code === "P2002") {
+      const existingPayment = await prisma.payment.findUnique({
+        where: { idempotencyKey },
+        include: { order: { select: { id: true, totalAmount: true } } },
+      });
+      if (existingPayment) {
+        if (existingPayment.requestFingerprint !== requestFingerprint || existingPayment.provider !== "BANK_TRANSFER") {
+          throw fail(409, "شناسه درخواست قبلاً برای اطلاعات پرداخت دیگری استفاده شده است.");
+        }
+        const amount = Number(existingPayment.order.totalAmount);
+        result = {
+          paymentId: existingPayment.id,
+          orderId: existingPayment.orderId,
+          amountToman: amount,
+          accountId: existingPayment.bankTransferAccountId,
+          bankName: existingPayment.bankTransferBankNameSnapshot,
+          accountHolder: existingPayment.bankTransferAccountHolderSnapshot,
+          cardNumber: existingPayment.bankTransferCardNumberSnapshot,
+          receiptDeadlineAt: new Date(existingPayment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
+        };
+      } else {
+        throw error;
+      }
+    } else {
+      throw error;
+    }
+  }
 
   await notifyAdminsSafely({
     eventKey: "ORDER_CREATED:" + result.orderId,
