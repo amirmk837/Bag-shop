@@ -102,6 +102,7 @@ model User {
   permissions UserPermission[]
   auditLogs   AdminAuditLog[]
   adminPageVisits AdminPageVisit[]
+  notifications AdminNotification[]
 
   isActive  Boolean   @default(true)
   deletedAt DateTime?
