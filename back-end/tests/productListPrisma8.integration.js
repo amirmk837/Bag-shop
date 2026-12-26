@@ -22,11 +22,12 @@ test("Prisma ORM 8 product list preserves Prisma 7 search, category, discount an
   assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname));
   assert.equal(databaseUrl.pathname, "/persoona_test");
 
-  const [{ default: prisma }, { db }, legacy, pilot] = await Promise.all([
+  const [{ default: prisma }, { db }, legacy, pilot, categoryRelation] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/prisma/db.ts"),
     import("../src/services/product.service.js"),
     import("../src/services/productList.prisma8.service.js"),
+    import("../src/services/productCategoryRelation.experiment.service.js"),
   ]);
 
   const suffix = randomUUID();
@@ -89,6 +90,13 @@ test("Prisma ORM 8 product list preserves Prisma 7 search, category, discount an
     ];
 
     for (const [label, filters] of scenarios) {
+      if (["category includes direct children", "title-only search", "brand-only search"].includes(label)) {
+        const [expectedRelation, actualRelation] = await Promise.all([
+          legacy.getProducts(filters),
+          categoryRelation.getProductsWithCategoryRelation(filters),
+        ]);
+        assert.deepEqual(normalize(actualRelation), normalize(expectedRelation), `Single-query category relation parity: ${label}`);
+      }
       const [expected, actual] = await Promise.all([
         legacy.getProducts(filters),
         pilot.getProductsWithPrisma8(filters),
