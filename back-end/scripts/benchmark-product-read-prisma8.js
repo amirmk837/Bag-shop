@@ -287,6 +287,60 @@ try {
     }
   }
 
+  // Mixed read/write contention on benchmark-owned fixtures only.
+  const mixedReadWriteResults = [];
+  const mixedScenarios = scenarios.filter(({ name }) => ["category_page", "title_search"].includes(name));
+  const mixedEngines = [
+    ["prisma7", (filters) => legacy.getProducts(filters)],
+    ["prisma8", (filters) => pilot.getProductsWithPrisma8(filters)],
+    ["category_relation", (filters) => categoryRelation.getProductsWithCategoryRelation(filters)],
+  ];
+  for (const concurrency of [4, 8]) {
+    for (const scenario of mixedScenarios) {
+      const offset = (concurrency + mixedScenarios.indexOf(scenario)) % mixedEngines.length;
+      const orderedEngines = mixedEngines.slice(offset).concat(mixedEngines.slice(0, offset));
+      for (const [engine, read] of orderedEngines) {
+        const readSamples = [];
+        const writeSamples = [];
+        let writeSequence = 0;
+        const startedAt = performance.now();
+        await Promise.all([
+          ...Array.from({ length: concurrency }, async () => {
+            for (let request = 0; request < 12; request += 1) {
+              const start = performance.now();
+              await read(scenario.filters);
+              readSamples.push(performance.now() - start);
+            }
+          }),
+          (async () => {
+            for (let write = 0; write < 12; write += 1) {
+              const start = performance.now();
+              await prisma.product.update({
+                where: { productCode: `${prefix}-0` },
+                data: { description: `mixed-load-${writeSequence += 1}` },
+                select: { id: true },
+              });
+              writeSamples.push(performance.now() - start);
+            }
+          })(),
+        ]);
+        const elapsedMs = performance.now() - startedAt;
+        mixedReadWriteResults.push({
+          scenario: scenario.name,
+          engine,
+          readConcurrency: concurrency,
+          readRequests: readSamples.length,
+          writeRequests: writeSamples.length,
+          totalThroughputPerSecond: Number(((readSamples.length + writeSamples.length) / (elapsedMs / 1000)).toFixed(2)),
+          elapsedMs: Number(elapsedMs.toFixed(2)),
+          readLatency: summarize(readSamples),
+          writeLatency: summarize(writeSamples),
+          writeRatio: "1 writer / 12 writes per run",
+        });
+      }
+    }
+  }
+
   console.log(JSON.stringify({
     benchmark: "persoona-prisma7-vs-prisma8-product-read",
     database: "persoona_benchmark",
@@ -300,9 +354,10 @@ try {
     indexedTimings,
     categoryRelationTimings,
     concurrencyResults,
+    mixedReadWriteResults,
     indexes,
     experimentalIndexes: benchmarkIndexes,
-    note: "Run on the same host and database settings; compare repeated runs. Timing comparisons use interleaved calls with rotating engine order to reduce cache/order bias. This is a local benchmark, not a production performance claim.",
+    note: "Run on the same host and database settings; compare repeated runs. Timing comparisons use interleaved calls with rotating engine order to reduce cache/order bias. This includes isolated mixed read/write contention against benchmark-owned fixtures only; it is a local benchmark, not a production performance claim.",
   }, null, 2));
 } finally {
   for (const name of ["Product_p8bench_category_id_idx", "Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
