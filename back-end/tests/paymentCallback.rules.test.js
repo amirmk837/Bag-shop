@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getPaymentVerificationDecision } from "../src/services/paymentCallback.rules.js";
+import { getPaymentVerificationDecision, getRejectedCallbackDecision } from "../src/services/paymentCallback.rules.js";
 
 test("accepts successful verification code 100 with a reference id", () => {
   assert.deepEqual(getPaymentVerificationDecision({ code: 100, refId: "123456" }), {
