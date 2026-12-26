@@ -236,10 +236,10 @@ try {
     SELECT
       indexrelid::regclass::text AS index_name,
       pg_size_pretty(pg_relation_size(indexrelid)) AS size_pretty,
-      pg_relation_size(indexrelid)::bigint AS size_bytes,
-      idx_scan,
-      idx_tup_read,
-      idx_tup_fetch
+      pg_relation_size(indexrelid)::text AS size_bytes,
+      idx_scan::text AS idx_scan,
+      idx_tup_read::text AS idx_tup_read,
+      idx_tup_fetch::text AS idx_tup_fetch
     FROM pg_stat_user_indexes
     WHERE schemaname = 'public'
       AND indexrelid::regclass::text IN (
@@ -254,9 +254,9 @@ try {
   const benchmarkRelationStorage = await prisma.$queryRaw`
     SELECT
       pg_size_pretty(pg_relation_size('"Product"'::regclass)) AS product_table_size_pretty,
-      pg_relation_size('"Product"'::regclass)::bigint AS product_table_size_bytes,
+      pg_relation_size('"Product"'::regclass)::text AS product_table_size_bytes,
       pg_size_pretty(pg_indexes_size('"Product"'::regclass)) AS all_product_indexes_size_pretty,
-      pg_indexes_size('"Product"'::regclass)::bigint AS all_product_indexes_size_bytes
+      pg_indexes_size('"Product"'::regclass)::text AS all_product_indexes_size_bytes
   `;
 
   const indexedQueryPlans = await Promise.all([
