@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   dual-version-compatibility:
-    name: Dual Prisma 7/8 compatibility (disposable PostgreSQL)
+    name: Prisma 7 runtime compatibility and Prisma 8 contract scaffold
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -67,15 +67,18 @@ jobs:
         working-directory: back-end
         shell: bash
         run: |
-          npx prisma7 --version
-          npx prisma --version
+          PRISMA7_VERSION="$(npx prisma7 --version)"
+          printf '%s\n' "$PRISMA7_VERSION"
+          grep -Eq 'prisma7[[:space:]]*:[[:space:]]*7\.' <<< "$PRISMA7_VERSION"
+          PRISMA8_VERSION="$(npx prisma --version)"
+          printf '%s\n' "$PRISMA8_VERSION"
+          grep -Eq '^8\.' <<< "$PRISMA8_VERSION"
           npx prisma7 generate
           npx prisma contract emit
           test -s prisma7.config.ts
           test -s prisma.config.ts
           test -s src/prisma/contract.json
           test -s src/prisma/contract.d.ts
-          grep -q '"version": "7.10.1"' package.json || grep -q '"prisma7"' package.json
 
       - name: Apply existing migrations only to disposable CI database
         working-directory: back-end
