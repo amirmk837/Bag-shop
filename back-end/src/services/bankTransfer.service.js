@@ -178,6 +178,20 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       },
       select: { id: true, orderId: true, amountRial: true, createdAt: true },
     });
+    await tx.adminNotificationOutbox.update({
+      where: { eventKey: "ORDER_CREATED:" + order.id },
+      data: {
+        payload: {
+          eventKey: "ORDER_CREATED:" + order.id,
+          type: "ORDER",
+          title: "سفارش جدید با کارت‌به‌کارت ثبت شد",
+          message: "سفارش شماره " + order.id + " با روش کارت‌به‌کارت ثبت شد.",
+          href: "/admin/orders",
+          orderId: order.id,
+          paymentId: payment.id,
+        },
+      },
+    });
     return {
       paymentId: payment.id, orderId: order.id, amountToman: amount,
       accountId: account.id, bankName: account.bankName,
