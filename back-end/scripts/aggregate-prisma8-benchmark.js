@@ -78,7 +78,8 @@ const report = {
   indexedReadLatency: aggregate(indexed, ["scenario", "engine"], ["p50Ms", "p95Ms"]),
   readConcurrency: aggregate(concurrency, ["scenario", "engine", "concurrency"], ["latency.p50Ms", "latency.p95Ms", "throughputPerSecond", "connectionTelemetry.totalSessions.peak", "connectionTelemetry.databaseWaitSessions.peak", "connectionTelemetry.lockWaitSessions.peak"]),
   mixedReadWrite: aggregate(mixed, ["scenario", "engine", "readConcurrency"], ["readLatency.p50Ms", "readLatency.p95Ms", "writeLatency.p50Ms", "writeLatency.p95Ms", "totalThroughputPerSecond"]),
-  writeAmplification: aggregate(writes, ["phase"], ["insertMs", "updateMs", "deleteMs", "walBytes", "walBytesPerChangedRow"]),
+  writeAmplification: aggregate(writes, ["phase"], ["insertMs", "updateMs", "deleteMs", "walBytesPerChangedRow"]),
+  walBytesByRepetition: writes.map(({ phase, repetition, walBytes }) => ({ phase, repetition, walBytes: String(walBytes) })),
   interpretation: [
     "Each value is the median across independent full benchmark repetitions; min/max and spread are shown to expose run-to-run variance.",
     "Do not compare absolute latency across different CI hosts or infer production SLOs from synthetic data.",
