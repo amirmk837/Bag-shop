@@ -112,6 +112,6 @@ jobs:
             back-end/prisma.config.ts
             back-end/prisma7.config.ts
             back-end/src/prisma/
-            back-end/generated/prisma8/
+            back-end/src/generated/prisma/
           if-no-files-found: warn
           retention-days: 7
