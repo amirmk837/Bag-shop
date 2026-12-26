@@ -37,7 +37,13 @@ test("enqueue rejects malformed event keys before writing", async () => {
 test("dispatcher fans out and marks a claimed event delivered", async () => {
   let delivered = false;
   const db = {
-    $queryRaw: async () => [event],
+    $transaction: async (operation) => operation({
+      $queryRaw: async () => [{ id: event.id }],
+      adminNotificationOutbox: {
+        updateMany: async () => ({ count: 1 }),
+        findMany: async () => [{ ...event, attempts: event.attempts + 1 }],
+      },
+    }),
     $executeRaw: async () => 1,
     adminNotificationOutbox: {
       updateMany: async ({ data }) => {
@@ -54,7 +60,13 @@ test("dispatcher fans out and marks a claimed event delivered", async () => {
 test("dispatcher schedules retry and releases lease after fan-out failure", async () => {
   let retryData;
   const db = {
-    $queryRaw: async () => [event],
+    $transaction: async (operation) => operation({
+      $queryRaw: async () => [{ id: event.id }],
+      adminNotificationOutbox: {
+        updateMany: async () => ({ count: 1 }),
+        findMany: async () => [{ ...event, attempts: event.attempts + 1 }],
+      },
+    }),
     $executeRaw: async () => { throw new Error("temporary database outage"); },
     adminNotificationOutbox: {
       updateMany: async ({ data }) => { retryData = data; return { count: 1 }; },
