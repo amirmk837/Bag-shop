@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client.ts";
+import { commitVerifiedPayment } from "../src/services/paymentCallback.persistence.js";
+
+const connectionString = process.env.TEST_DATABASE_URL;
+const integrationTest = connectionString ? test : test.skip;
+
+integrationTest("verified payment persistence is atomic and idempotent under concurrent callbacks", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const authority = `it_${randomUUID()}`;
+  const referenceId = `ref_${randomUUID()}`;
+  let orderId;
+  let paymentId;
+
+  const finalizeWithRetry = async (initialPayment) => {
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        return await prisma.$transaction(async (tx) => {
+          const currentPayment = await tx.payment.findUnique({
+            where: { id: initialPayment.id },
+            include: { order: { select: { status: true } } },
+          });
+          return commitVerifiedPayment(tx, {
+            initialPayment,
+            currentPayment,
+            referenceId,
+          });
+        }, { isolationLevel: "Serializable" });
+      } catch (error) {
+        if (error?.code === "P2034" && attempt < 4) continue;
+        throw error;
+      }
+    }
+  };
+
+  try {
+    const order = await prisma.order.create({
+      data: { totalAmount: 125000n, status: "PENDING" },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const payment = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "REQUESTED",
+        amountRial: 1250000,
+        authority,
+        merchantIdSnapshot: "integration-merchant",
+      },
+      select: {
+        id: true, orderId: true, status: true, amountRial: true,
+        authority: true, refId: true, merchantIdSnapshot: true,
+      },
+    });
+    paymentId = payment.id;
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () => finalizeWithRetry(payment)),
+    );
+
+    const [storedPayment, storedOrder, notificationCount] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: paymentId } }),
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.adminNotification.count({ where: { eventKey: `payment:${paymentId}:paid` } }),
+    ]);
+
+    assert.ok(results.every((result) => result.status === "success"));
+    assert.equal(storedPayment.status, "PAID");
+    assert.equal(storedPayment.refId, referenceId);
+    assert.ok(storedPayment.verifiedAt instanceof Date);
+    assert.equal(storedOrder.status, "PAID");
+    assert.equal(notificationCount, 1);
+  } finally {
+    if (paymentId) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: paymentId } }).catch(() => {});
+    }
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
