@@ -121,7 +121,7 @@ async function main() {
       await fs.writeFile(temporaryPath, html, "utf8");
       await fs.rename(temporaryPath, destination);
 
-      const servedResponse = await fetch(PREVIEW_ORIGIN + url.pathname);
+      const servedResponse = await fetch(PREVIEW_ORIGIN + url.pathname + "/");
       assert.ok(servedResponse.ok, "Static prerender file was not served for " + url.pathname);
       const servedHtml = await servedResponse.text();
       assert.match(servedHtml, /data-persoona-seo="true"/,
