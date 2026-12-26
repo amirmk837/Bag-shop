@@ -6,7 +6,11 @@ const DEFAULT_BATCH_SIZE = 25;
 const MAX_BACKOFF_MS = 60 * 60 * 1000;
 const boundedBatchSize = (value) => { const size = Number(value); return Number.isInteger(size) ? Math.min(Math.max(size, 1), 100) : DEFAULT_BATCH_SIZE; };
 const retryDelayMs = (attempts) => Math.min(1000 * (2 ** Math.max(0, Math.min(attempts - 1, 12))), MAX_BACKOFF_MS);
-const safeErrorText = (error) => String(error?.message || error?.name || 'Unknown dispatch error').replace(/[\r\n\t]+/g, ' ').slice(0, 1000);
+const safeErrorText = (error) => {
+  const name = String(error?.name || 'Error').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 80) || 'Error';
+  const code = String(error?.code || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 80);
+  return code ? name + ':' + code : name;
+};
 
 const claimBatch = async (db, workerId, batchSize) => db.$queryRaw`
   WITH candidates AS (
@@ -49,7 +53,10 @@ export const startAdminNotificationOutboxWorker = ({ intervalMs = 2000, batchSiz
   const tick = async () => {
     if (running || stopped) return;
     running = true;
-    try { await dispatchAdminNotificationOutboxBatch({ db, batchSize, workerId }); }
+    try {
+      const result = await dispatchAdminNotificationOutboxBatch({ db, batchSize, workerId });
+      if (result.claimed > 0) console.info('ADMIN_NOTIFICATION_OUTBOX_BATCH', { workerId, ...result });
+    }
     catch (error) { console.error('ADMIN_NOTIFICATION_OUTBOX_WORKER_ERROR', { workerId, errorType: error?.name || 'Error' }); }
     finally { running = false; }
   };
