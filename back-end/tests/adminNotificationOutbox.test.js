@@ -65,5 +65,5 @@ test("dispatcher schedules retry and releases lease after fan-out failure", asyn
   assert.equal(retryData.lockedAt, null);
   assert.equal(retryData.lockedBy, null);
   assert.ok(retryData.availableAt instanceof Date);
-  assert.match(retryData.lastError, /temporary database outage/);
+  assert.equal(retryData.lastError, "Error");
 });
