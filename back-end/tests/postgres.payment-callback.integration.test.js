@@ -84,3 +84,68 @@ integrationTest("verified payment persistence is atomic and idempotent under con
     await prisma.$disconnect();
   }
 });
+
+
+integrationTest("verification snapshot mismatch leaves payment and order untouched", async () => {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  let orderId;
+  let paymentId;
+
+  try {
+    const order = await prisma.order.create({
+      data: { totalAmount: 99000n, status: "PENDING" },
+      select: { id: true },
+    });
+    orderId = order.id;
+
+    const payment = await prisma.payment.create({
+      data: {
+        orderId,
+        provider: "ZARINPAL",
+        status: "REQUESTED",
+        amountRial: 990000,
+        authority: `snapshot_${randomUUID()}`,
+        merchantIdSnapshot: "original-merchant",
+      },
+      select: {
+        id: true, orderId: true, status: true, amountRial: true,
+        authority: true, refId: true, merchantIdSnapshot: true,
+      },
+    });
+    paymentId = payment.id;
+
+    const changedSnapshot = {
+      ...payment,
+      merchantIdSnapshot: "unexpected-merchant",
+      order: { status: "PENDING" },
+    };
+
+    await assert.rejects(
+      prisma.$transaction((tx) =>
+        commitVerifiedPayment(tx, {
+          initialPayment: payment,
+          currentPayment: changedSnapshot,
+          referenceId: "must-not-commit",
+        }),
+      ),
+      (error) => error.status === 409,
+    );
+
+    const [storedPayment, storedOrder, notificationCount] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: paymentId } }),
+      prisma.order.findUnique({ where: { id: orderId } }),
+      prisma.adminNotification.count({ where: { paymentId } }),
+    ]);
+
+    assert.equal(storedPayment.status, "REQUESTED");
+    assert.equal(storedOrder.status, "PENDING");
+    assert.equal(notificationCount, 0);
+  } finally {
+    if (paymentId) {
+      await prisma.adminNotification.deleteMany({ where: { paymentId } }).catch(() => {});
+      await prisma.payment.deleteMany({ where: { id: paymentId } }).catch(() => {});
+    }
+    if (orderId) await prisma.order.deleteMany({ where: { id: orderId } }).catch(() => {});
+    await prisma.$disconnect();
+  }
+});
