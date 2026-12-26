@@ -7,6 +7,7 @@ on:
       - feature/persoona-seo-prerender
   pull_request:
     branches:
+      - feature/persoona-completion-pass
       - feature/persoona-product-seo
   workflow_dispatch:
 
