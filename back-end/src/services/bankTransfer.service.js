@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { releaseStock } from "./stock.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
@@ -237,6 +238,15 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
       await tx.adminAuditLog.create({
         data: { action: "BANK_TRANSFER_SUBMITTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: submission.id, orderId: payment.order.id, details: { paymentId: pid, userId: uid, amountRial: payment.amountRial } },
       });
+      await createAdminNotification(tx, {
+        eventKey: "BANK_TRANSFER_RECEIPT:" + submission.id,
+        type: "PAYMENT_REVIEW",
+        title: "رسید کارت‌به‌کارت جدید",
+        message: "رسید پرداخت سفارش شماره " + payment.order.id + " برای بررسی مدیر ارسال شد.",
+        href: "/admin/bank-transfers",
+        orderId: payment.order.id,
+        paymentId: pid,
+      });
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
     });
     if (previousReceiptStorageKey && previousReceiptStorageKey !== file.filename) {
@@ -453,6 +463,15 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
       if (order.count !== 1) throw fail(409, "وضعیت سفارش هم‌زمان تغییر کرده است.");
     }
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
+    await createAdminNotification(tx, {
+      eventKey: "BANK_TRANSFER_REVIEWED:" + sid,
+      type: decision === "APPROVE" ? "PAYMENT_SUCCESS" : "PAYMENT_FAILED",
+      title: decision === "APPROVE" ? "پرداخت کارت‌به‌کارت تأیید شد" : "رسید کارت‌به‌کارت رد شد",
+      message: "وضعیت پرداخت سفارش شماره " + submission.payment.order.id + (decision === "APPROVE" ? " تأیید شد." : " رد شد و نیازمند پیگیری است."),
+      href: "/admin/bank-transfers",
+      orderId: submission.payment.order.id,
+      paymentId: submission.paymentId,
+    });
     return { submissionId: sid, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
   });
 };
