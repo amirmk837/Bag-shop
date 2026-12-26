@@ -45,3 +45,30 @@ test("does not accept an empty or missing verification payload", () => {
   });
   assert.equal(getPaymentVerificationDecision({}).verified, false);
 });
+
+test("treats a late non-OK callback for a paid payment as already successful", () => {
+  assert.deepEqual(
+    getRejectedCallbackDecision({ status: "PAID", refId: "gateway-ref" }),
+    { alreadyPaid: true, shouldNotify: false },
+  );
+});
+
+test("does not create rejection events for already-paid payments", () => {
+  assert.deepEqual(
+    getRejectedCallbackDecision({ status: "PAID" }),
+    { alreadyPaid: true, shouldNotify: false },
+  );
+});
+
+test("notifies only when a known payment is not paid", () => {
+  for (const status of ["CREATED", "REQUESTING", "REQUESTED", "FAILED", "CANCELLED"]) {
+    assert.deepEqual(
+      getRejectedCallbackDecision({ status }),
+      { alreadyPaid: false, shouldNotify: true },
+    );
+  }
+  assert.deepEqual(
+    getRejectedCallbackDecision(null),
+    { alreadyPaid: false, shouldNotify: false },
+  );
+});
