@@ -96,19 +96,26 @@ export const createPaymentCallbackService = ({
         const normalizedStatus = String(callbackStatus || "UNKNOWN")
           .slice(0, 20)
           .replace(/[^A-Z0-9_-]/gi, "_");
-        const notify = notificationCreator ??
-          (await import("./adminNotification.service.js")).createAdminNotification;
-        await db.$transaction((tx) =>
-          notify(tx, {
-            eventKey: `payment:${rejectedPayment.id}:callback-rejected:${normalizedStatus}`,
-            type: "PAYMENT_CALLBACK_REJECTED",
-            title: "بازگشت ناموفق از درگاه پرداخت",
-            message: `درگاه برای سفارش ${rejectedPayment.orderId} وضعیت موفق برنگرداند؛ بررسی دستی لازم است.`,
-            orderId: rejectedPayment.orderId,
+        try {
+          const notify = notificationCreator ??
+            (await import("./adminNotification.service.js")).createAdminNotification;
+          await db.$transaction((tx) =>
+            notify(tx, {
+              eventKey: `payment:${rejectedPayment.id}:callback-rejected:${normalizedStatus}`,
+              type: "PAYMENT_CALLBACK_REJECTED",
+              title: "بازگشت ناموفق از درگاه پرداخت",
+              message: `درگاه برای سفارش ${rejectedPayment.orderId} وضعیت موفق برنگرداند؛ بررسی دستی لازم است.`,
+              orderId: rejectedPayment.orderId,
+              paymentId: rejectedPayment.id,
+              metadata: { callbackStatus: normalizedStatus },
+            }),
+          );
+        } catch (notificationError) {
+          console.error("PAYMENT_CALLBACK_REJECTION_NOTIFICATION_FAILED", {
             paymentId: rejectedPayment.id,
-            metadata: { callbackStatus: normalizedStatus },
-          }),
-        );
+            errorType: notificationError?.name || "Error",
+          });
+        }
       }
       throw fail(
         409,
