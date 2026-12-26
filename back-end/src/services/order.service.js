@@ -255,15 +255,6 @@ export const createCustomerOrder = async (
     { maxAttempts: 5 },
   );
 
-  await notifyAdminsSafely({
-    eventKey: "ORDER_CREATED:" + order.id,
-    type: "ORDER",
-    title: "سفارش جدید ثبت شد",
-    message: "سفارش شماره " + order.id + " با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
-    href: "/admin/orders",
-    orderId: order.id,
-  });
-
   return order;
 };
 
