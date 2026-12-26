@@ -173,7 +173,6 @@ integrationTest("notification inbox enforces order and payment permissions in Po
   const {
     getAdminNotifications,
     markAdminNotificationRead,
-    markAllAdminNotificationsRead,
   } = await import("../src/services/adminNotification.service.js");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
   const token = randomUUID();
@@ -193,14 +192,36 @@ integrationTest("notification inbox enforces order and payment permissions in Po
       ],
     });
 
-    const orderOnly = await getAdminNotifications({ permissions: ["MANAGE_ORDERS"] });
-    const paymentOnly = await getAdminNotifications({ permissions: ["RECONCILE_PAYMENTS"] });
-    const noAccess = await getAdminNotifications({ permissions: [] });
-    const superAdmin = await getAdminNotifications({ permissions: null });
-    const orderNotification = await prisma.adminNotification.findUnique({ where: { eventKey: eventKeys[0] } });
-    const paymentNotification = await prisma.adminNotification.findUnique({ where: { eventKey: eventKeys[1] } });
+    const [orderNotification, paymentNotification] = await Promise.all(
+      eventKeys.map((eventKey) => prisma.adminNotification.findUnique({ where: { eventKey } })),
+    );
+    const [orderOnly, paymentOnly, noAccess, superAdmin] = await Promise.all([
+      getAdminNotifications({ permissions: ["MANAGE_ORDERS"] }),
+      getAdminNotifications({ permissions: ["RECONCILE_PAYMENTS"] }),
+      getAdminNotifications({ permissions: [] }),
+      getAdminNotifications({ permissions: null }),
+    ]);
 
-    assert.deepEqual(orderOnly.items.map((item) => item.eventKey), []);
+    assert.equal(orderOnly.items.some((item) => item.id === orderNotification.id), true);
+    assert.equal(orderOnly.items.some((item) => item.id === paymentNotification.id), false);
+    assert.equal(paymentOnly.items.some((item) => item.id === paymentNotification.id), true);
+    assert.equal(paymentOnly.items.some((item) => item.id === orderNotification.id), false);
+    assert.equal(noAccess.items.some((item) => [orderNotification.id, paymentNotification.id].includes(item.id)), false);
+    assert.equal(superAdmin.items.some((item) => item.id === orderNotification.id), true);
+    assert.equal(superAdmin.items.some((item) => item.id === paymentNotification.id), true);
+
+    await assert.rejects(
+      markAdminNotificationRead(paymentNotification.id, { permissions: ["MANAGE_ORDERS"] }),
+      (error) => error.status === 403,
+    );
+    const marked = await markAdminNotificationRead(orderNotification.id, { permissions: ["MANAGE_ORDERS"] });
+    assert.deepEqual(marked, { id: orderNotification.id, changed: true });
+    const [storedOrder, storedPayment] = await Promise.all([
+      prisma.adminNotification.findUnique({ where: { id: orderNotification.id } }),
+      prisma.adminNotification.findUnique({ where: { id: paymentNotification.id } }),
+    ]);
+    assert.ok(storedOrder.readAt instanceof Date);
+    assert.equal(storedPayment.readAt, null);
   } finally {
     await prisma.adminNotification.deleteMany({ where: { eventKey: { in: eventKeys } } }).catch(() => {});
     await prisma.$disconnect();
