@@ -37,8 +37,8 @@ test("customer support tickets and follow-up messages are delivered through the 
         select: { id: true, username: true, role: true, tokenVersion: true },
       }),
       prisma.user.create({
-        data: { username: adminUsername, passwordHash: "ci-only-not-a-real-password", role: "ADMIN" },
-        select: { id: true },
+        data: { username: adminUsername, passwordHash: "ci-only-not-a-real-password", role: "ADMIN_STAFF", permissions: ["MANAGE_SUPPORT"] },
+        select: { id: true, username: true, role: true, tokenVersion: true },
       }),
     ]);
     customerId = customer.id;
@@ -94,6 +94,14 @@ test("customer support tickets and follow-up messages are delivered through the 
       select: { eventKey: true },
     });
     assert.deepEqual(new Set(notifications.map((item) => item.eventKey)), new Set([ticketEventKey, messageEventKey]));
+
+    const adminResponse = await fetch(origin + "/api/admin/notifications?limit=20", {
+      headers: { Cookie: "auth_token=" + encodeURIComponent(createAuthToken(admin)) },
+    });
+    assert.equal(adminResponse.status, 200, "Support staff with MANAGE_SUPPORT must be able to view support notifications.");
+    const adminPayload = await adminResponse.json();
+    assert.ok(adminPayload.items.some((item) => item.eventKey === ticketEventKey));
+    assert.ok(adminPayload.items.some((item) => item.eventKey === messageEventKey));
   } finally {
     if (httpServer?.listening) await new Promise((resolve) => httpServer.close(resolve));
     const eventKeys = [
