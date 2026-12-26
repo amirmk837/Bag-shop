@@ -63,7 +63,7 @@ export const runSerializableTransaction = async (
       if (!isRetryableTransactionConflict(error) || attempt === maxAttempts) {
         throw error;
       }
-      const delayMs = baseDelayMs * attempt;
+      const delayMs = Math.min(baseDelayMs * attempt + Math.floor(Math.random() * Math.max(1, baseDelayMs)), 1000);
       if (onRetry) {
         try {
           onRetry({ attempt, nextAttempt: attempt + 1, maxAttempts, delayMs, error });
