@@ -29,11 +29,7 @@ export const requireAdminAccess = (req, res, next) => {
   if (!req.user) {
     return res.status(401).json({ message: "احراز هویت الزامی است." });
   }
-
-  if (!ADMIN_ROLES.has(req.user.role)) {
-    return forbidden(res);
-  }
-
+  if (!ADMIN_ROLES.has(req.user.role)) return forbidden(res);
   return next();
 };
 
@@ -41,13 +37,15 @@ export const requireSuperAdmin = (req, res, next) => {
   if (!req.user) {
     return res.status(401).json({ message: "احراز هویت الزامی است." });
   }
-
-  if (req.user.role !== "ADMIN") {
-    return forbidden(res);
-  }
-
+  if (req.user.role !== "ADMIN") return forbidden(res);
   return next();
 };
+
+const hasAnyPermission = (user, permissions) =>
+  user?.role === "ADMIN" ||
+  (user?.role === "ADMIN_STAFF" &&
+    Array.isArray(user.permissions) &&
+    permissions.some((permission) => user.permissions.includes(permission)));
 
 export const requirePermission = (permission) => {
   if (!ADMIN_PERMISSIONS.includes(permission)) {
@@ -58,21 +56,27 @@ export const requirePermission = (permission) => {
     if (!req.user) {
       return res.status(401).json({ message: "احراز هویت الزامی است." });
     }
+    if (hasAnyPermission(req.user, [permission])) return next();
+    return forbidden(res);
+  };
+};
 
-    // ADMIN is the super administrator and always bypasses granular checks.
-    if (req.user.role === "ADMIN") {
-      return next();
+// Use only where a shared resource legitimately serves multiple admin roles.
+export const requireAnyPermission = (permissions) => {
+  if (
+    !Array.isArray(permissions) ||
+    permissions.length === 0 ||
+    permissions.some((permission) => !ADMIN_PERMISSIONS.includes(permission))
+  ) {
+    throw new Error("Unknown or empty admin permission list.");
+  }
+
+  const allowedPermissions = [...new Set(permissions)];
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ message: "احراز هویت الزامی است." });
     }
-
-    // Never trust permissions attached to a customer account.
-    if (
-      req.user.role === "ADMIN_STAFF" &&
-      Array.isArray(req.user.permissions) &&
-      req.user.permissions.includes(permission)
-    ) {
-      return next();
-    }
-
+    if (hasAnyPermission(req.user, allowedPermissions)) return next();
     return forbidden(res);
   };
 };
