@@ -44,6 +44,8 @@ jobs:
 
       - name: Refresh backend lockfile with non-major fixes only
         working-directory: back-end
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/persoona_ci
         run: |
           set -euo pipefail
           npm audit fix --package-lock-only || true
@@ -51,19 +53,8 @@ jobs:
           npx prisma validate
           npx prisma generate
           npm test
-          node --input-type=module <<'NODE'
-          import { execFileSync } from "node:child_process";
-          try {
-            execFileSync("npm", ["audit", "--omit=dev", "--audit-level=high"], {
-              stdio: "inherit"
-            });
-            console.log("Backend production audit passed.");
-          } catch (error) {
-            console.error("Backend production audit still reports findings.");
-            console.error("No major Prisma upgrade was applied. Review the audit report before considering Prisma 8.");
-            process.exitCode = 0;
-          }
-          NODE
+          echo "Running backend production dependency audit (report-only; no major upgrades)."
+          npm audit --omit=dev --audit-level=high || echo "::warning::Backend audit still reports high-severity findings. No forced major upgrade was applied."
 
       - name: Commit refreshed lockfiles
         run: |
