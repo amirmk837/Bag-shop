@@ -16,7 +16,7 @@ export const createOrderController = async (req, res) => {
   try {
     const { shippingMethodId } = req.body ?? {};
 
-    const result = await startCustomerPayment(req.user.id, shippingMethodId);
+    const result = await startCustomerPayment(req.user.id, shippingMethodId, req.get("Idempotency-Key"));
 
     return res.status(200).json({
       message: "درخواست پرداخت ایجاد شد.",
