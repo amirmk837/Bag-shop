@@ -6,7 +6,24 @@ const fail = (status, message) => {
   return error;
 };
 
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 5;
+
+const isSerializationConflict = (error) => {
+  const candidates = [
+    error,
+    error?.cause,
+    error?.cause?.cause,
+    error?.meta,
+  ].filter(Boolean);
+  return candidates.some((candidate) =>
+    candidate.code === "P2034" ||
+    candidate.code === "40001" ||
+    candidate.name === "TransactionWriteConflict" ||
+    /transactionwriteconflict|could not serialize access|serialization failure/i.test(
+      String(candidate.message || ""),
+    ),
+  );
+};
 
 export const createPaymentCallbackService = ({
   prismaClient = null,
@@ -24,7 +41,7 @@ export const createPaymentCallbackService = ({
       try {
         return await db.$transaction(callback, { isolationLevel: "Serializable" });
       } catch (error) {
-        if (error?.code !== "P2034" || attempt === MAX_ATTEMPTS) throw error;
+        if (!isSerializationConflict(error) || attempt === MAX_ATTEMPTS) throw error;
         await sleep(50 * attempt);
       }
     }
