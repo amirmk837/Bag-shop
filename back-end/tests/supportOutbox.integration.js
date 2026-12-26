@@ -121,12 +121,22 @@ test("customer support tickets and follow-up messages are delivered through the 
     assert.equal(adminPayload.items.some((item) => item.title === "اعلان محرمانه بررسی پرداخت آزمایشی"), false,
       "Support-only staff must not see payment notifications.");
 
+    const markSupportReadResponse = await fetch(origin + "/api/admin/notifications/read-all", {
+      method: "PATCH",
+      headers: {
+        Cookie: "auth_token=" + encodeURIComponent(createAuthToken(admin)),
+        Origin: "https://persoona.test",
+      },
+    });
+    assert.equal(markSupportReadResponse.status, 200);
+
     const paymentStaffResponse = await fetch(origin + "/api/admin/notifications?limit=20", {
       headers: { Cookie: "auth_token=" + encodeURIComponent(createAuthToken(paymentStaff)) },
     });
     assert.equal(paymentStaffResponse.status, 200);
     const paymentStaffPayload = await paymentStaffResponse.json();
     assert.ok(paymentStaffPayload.items.some((item) => item.title === "اعلان محرمانه بررسی پرداخت آزمایشی"));
+    assert.equal(paymentStaffPayload.unreadCount, 1, "Mark-all by support staff must not mark payment notifications as read.");
     assert.equal(paymentStaffPayload.items.some((item) => item.title === "درخواست پشتیبانی جدید"), false,
       "Payment-only staff must not see support notifications.");
   } finally {
