@@ -1,7 +1,7 @@
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { FiExternalLink, FiBell, FiCheck } from "react-icons/fi";
 import BackPage from "../../components/BackPage";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getAdminFeedbackSummary } from "../../services/feedbackApi";
 import ThemeToggle from "../../components/ThemeToggle";
 import { useSiteSettings } from "../../context/useSiteSettings";
@@ -80,7 +80,7 @@ const AdminLayout = ({ children }) => {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const canViewNotifications = user?.role === "ADMIN" || user?.permissions?.includes("VIEW_ORDERS") || user?.permissions?.includes("RECONCILE_PAYMENTS");
 
-  const loadNotifications = async () => {
+  const loadNotifications = useCallback(async () => {
     if (!canViewNotifications) return;
     try {
       const result = await getAdminNotifications(20);
@@ -89,7 +89,7 @@ const AdminLayout = ({ children }) => {
     } catch {
       // Notification polling must not interrupt the admin workspace.
     }
-  };
+  }, [canViewNotifications]);
 
   const handleNotificationRead = async (item) => {
     if (!item.readAt) {
@@ -141,7 +141,7 @@ const AdminLayout = ({ children }) => {
     void loadNotifications();
     const timer = window.setInterval(loadNotifications, 15000);
     return () => window.clearInterval(timer);
-  }, [canViewNotifications]);
+  }, [loadNotifications]);
 
   const renderBadge = (item) => {
     const count = Number(summary[item.badgeKey] || 0);
