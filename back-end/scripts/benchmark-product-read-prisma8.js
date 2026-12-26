@@ -64,6 +64,27 @@ const measure = async (fn) => {
   return summarize(samples);
 };
 
+const measureCompared = async (entries) => {
+  const samples = Object.fromEntries(entries.map(([name]) => [name, []]));
+  for (let round = 0; round < warmups; round += 1) {
+    const offset = round % entries.length;
+    for (let index = 0; index < entries.length; index += 1) {
+      const [name, query] = entries[(index + offset) % entries.length];
+      await query();
+    }
+  }
+  for (let round = 0; round < iterations; round += 1) {
+    const offset = round % entries.length;
+    for (let index = 0; index < entries.length; index += 1) {
+      const [name, query] = entries[(index + offset) % entries.length];
+      const start = performance.now();
+      await query();
+      samples[name].push(performance.now() - start);
+    }
+  }
+  return Object.fromEntries(entries.map(([name]) => [name, summarize(samples[name])]));
+};
+
 const explain = async (name, query) => {
   const rows = await prisma.$queryRaw(Prisma.sql`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${query}`);
   const root = rows[0]?.["QUERY PLAN"]?.[0];
@@ -135,16 +156,19 @@ try {
       `Prisma 8 result mismatch for benchmark scenario: ${scenario.name}`,
     );
 
-    const [legacyStats, prisma8Stats] = await Promise.all([
-      measure(() => legacy.getProducts(scenario.filters)),
-      measure(() => pilot.getProductsWithPrisma8(scenario.filters)),
+    const compared = await measureCompared([
+      ["legacy", () => legacy.getProducts(scenario.filters)],
+      ["prisma8", () => pilot.getProductsWithPrisma8(scenario.filters)],
     ]);
+    const legacyStats = compared.legacy;
+    const prisma8Stats = compared.prisma8;
     timings.push({
       scenario: scenario.name,
       parity: "exact",
       legacy: legacyStats,
       prisma8: prisma8Stats,
       p50Speedup: Number((legacyStats.p50Ms / prisma8Stats.p50Ms).toFixed(2)),
+      measurement: "interleaved-rotating-order",
     });
   }
 
@@ -194,22 +218,28 @@ try {
   const indexedTimings = [];
   const categoryRelationTimings = [];
   for (const scenario of scenarios) {
-    const [legacyStats, prisma8Stats] = await Promise.all([
-      measure(() => legacy.getProducts(scenario.filters)),
-      measure(() => pilot.getProductsWithPrisma8(scenario.filters)),
-    ]);
+    const engines = [
+      ["legacy", () => legacy.getProducts(scenario.filters)],
+      ["prisma8", () => pilot.getProductsWithPrisma8(scenario.filters)],
+    ];
     if (["category_page", "title_search", "brand_search"].includes(scenario.name)) {
       const [expected, candidate] = await Promise.all([
         legacy.getProducts(scenario.filters),
         categoryRelation.getProductsWithCategoryRelation(scenario.filters),
       ]);
       assert.deepEqual(normalize(candidate), normalize(expected), `Category relation candidate parity: ${scenario.name}`);
-      const candidateStats = await measure(() => categoryRelation.getProductsWithCategoryRelation(scenario.filters));
+      engines.push(["singleQueryCandidate", () => categoryRelation.getProductsWithCategoryRelation(scenario.filters)]);
+    }
+    const compared = await measureCompared(engines);
+    const legacyStats = compared.legacy;
+    const prisma8Stats = compared.prisma8;
+    if (compared.singleQueryCandidate) {
       categoryRelationTimings.push({
         scenario: scenario.name,
         legacy: legacyStats,
-        singleQueryCandidate: candidateStats,
-        p50Speedup: Number((legacyStats.p50Ms / candidateStats.p50Ms).toFixed(2)),
+        singleQueryCandidate: compared.singleQueryCandidate,
+        p50Speedup: Number((legacyStats.p50Ms / compared.singleQueryCandidate.p50Ms).toFixed(2)),
+        measurement: "interleaved-rotating-order",
       });
     }
     indexedTimings.push({
@@ -217,6 +247,7 @@ try {
       legacy: legacyStats,
       prisma8: prisma8Stats,
       p50Speedup: Number((legacyStats.p50Ms / prisma8Stats.p50Ms).toFixed(2)),
+      measurement: "interleaved-rotating-order",
     });
   }
 
@@ -269,7 +300,7 @@ try {
     concurrencyResults,
     indexes,
     experimentalIndexes: benchmarkIndexes,
-    note: "Run on the same host and database settings; compare repeated runs. This is a local benchmark, not a production performance claim.",
+    note: "Run on the same host and database settings; compare repeated runs. Timing comparisons use interleaved calls with rotating engine order to reduce cache/order bias. This is a local benchmark, not a production performance claim.",
   }, null, 2));
 } finally {
   for (const name of ["Product_p8bench_category_id_idx", "Product_p8bench_category_discounted_idx", "Product_p8bench_discount_percent_idx", "Product_p8bench_title_trgm_idx", "Product_p8bench_brand_trgm_idx"]) {
