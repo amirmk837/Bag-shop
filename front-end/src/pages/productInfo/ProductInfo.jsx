@@ -10,7 +10,12 @@ import SeoHead from "../../components/SeoHead";
 
 const toAbsoluteSeoImageUrl = (value) => {
   try {
-    return value ? new URL(value, "https://persoona.ir").href : null;
+    if (!value) return null;
+    const url = new URL(value, "https://persoona.ir");
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+      return null;
+    }
+    return url.href;
   } catch {
     return null;
   }
