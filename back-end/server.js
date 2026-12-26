@@ -9,18 +9,25 @@ const server = app.listen(PORT, "127.0.0.1", () => {
   console.log(`Backend server is listening on port ${PORT} (${config.NODE_ENV}).`);
 
   const stopOutboxWorker = startAdminNotificationOutboxWorker();
-  const purgeExpiredOrders = () => {
+  const activeBackgroundJobs = new Set();
+  const runBackgroundJob = (job) => {
+    const task = Promise.resolve().then(job);
+    activeBackgroundJobs.add(task);
+    task.finally(() => activeBackgroundJobs.delete(task));
+    return task;
+  };
+  const purgeExpiredOrders = () => runBackgroundJob(() =>
     purgeExpiredSoftDeletedOrders().catch((error) => {
       console.error("ORDER TRASH PURGE JOB ERROR:", { errorType: error?.name || "Error" });
-    });
-  };
-  const expirePendingTransfers = () => {
+    }),
+  );
+  const expirePendingTransfers = () => runBackgroundJob(() =>
     expireUnsubmittedBankTransfers().catch((error) => {
       console.error("BANK TRANSFER EXPIRATION JOB ERROR:", {
         errorType: error?.name || "Error",
       });
-    });
-  };
+    }),
+  );
 
   expirePendingTransfers();
   purgeExpiredOrders();
@@ -44,7 +51,7 @@ const server = app.listen(PORT, "127.0.0.1", () => {
     });
 
     try {
-      await Promise.all([closeHttpServer, stopOutboxWorker()]);
+      await Promise.all([closeHttpServer, stopOutboxWorker(), ...activeBackgroundJobs]);
       await prisma.$disconnect();
       console.info("SERVER_SHUTDOWN_COMPLETED", { signal });
       process.exitCode = 0;
