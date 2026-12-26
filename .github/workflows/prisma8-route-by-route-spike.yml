@@ -62,7 +62,7 @@ jobs:
         working-directory: back-end
         shell: bash
         run: |
-          printf 'back-end\n' | npx --yes prisma@latest orm init --from-prisma7-schema prisma/schema.prisma
+          npx --yes prisma@latest orm init --from-prisma7-schema prisma/schema.prisma --confirm back-end
 
       - name: Confirm both CLI versions and generated clients
         working-directory: back-end
