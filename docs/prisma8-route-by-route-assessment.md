@@ -1,0 +1,75 @@
+# Persoona Prisma ORM 7 to 8 — incremental migration assessment
+
+Date: 2026-12-26  
+Branch: `experiment/prisma8-route-by-route`  
+Status: assessment only; no runtime or database changes.
+
+## Decision
+
+Use Prisma's official PostgreSQL route-by-route migration, not a package-only upgrade and not a one-shot rewrite.
+
+Official guide: https://www.prisma.io/docs/guides/upgrade-prisma-orm/postgresql-incremental
+
+The guide keeps Prisma ORM 7 and Prisma ORM 8 side by side, moves one route at a time, and leaves Prisma ORM 7 in charge of schema migrations until the application routes have been migrated. Migration ownership is transferred only in a later, separately approved phase.
+
+## Current repository facts
+
+- Backend is Node.js ESM (`"type": "module"`) and uses JavaScript source files.
+- Runtime Prisma 7 initialization is in `back-end/src/config/prisma.js`.
+- Current Prisma 7 client is generated into `back-end/src/generated/prisma`.
+- Existing config is `back-end/prisma.config.ts`; it reads `DATABASE_URL` and points to `prisma/schema.prisma` and `prisma/migrations`.
+- Current runtime uses `PrismaPg` from `@prisma/adapter-pg` and `PrismaClient` from the generated Prisma 7 client.
+- `pg` is already a backend dependency (manifest range `^8.23.0`); the Prisma 8 PostgreSQL guide requires pg 8.22 or newer.
+- The backend uses Prisma 7 for many reads and writes, including interactive and array `$transaction` calls in order, cart, payment, stock and admin workflows. Those are explicitly out of scope for the first pilot.
+- The current schema contains `SiteSettings` with a fixed singleton ID, JSON fields (`supportHours`, `storeBenefits`), optional text fields, booleans and an optional `DateTime` field.
+
+## First pilot route
+
+Candidate: public read-only `GET /api/site-settings`.
+
+Implementation path:
+- Route: `back-end/src/routes/siteSettings.routes.js` — `router.get("/", getSiteSettingsController)`.
+- Controller: `back-end/src/controllers/siteSettings.controller.js` — `getSiteSettingsController`.
+- Service: `back-end/src/services/siteSettings.service.js` — `getSiteSettings`.
+- Current query: one Prisma 7 `siteSettings.findUnique({ where: { id: 1 } })`.
+- The service merges database data with defaults and normalizes `legalContent` and `storeBenefits`. This response contract must remain byte-for-byte compatible for the pilot.
+
+Why this route:
+- Read-only; no writes, transactions, stock reservations, payment callbacks, authentication mutations or file operations.
+- Narrow service boundary with one database query.
+- Existing API response can be captured and compared before and after the pilot.
+
+## Pilot acceptance criteria
+
+1. Keep all existing Prisma 7 routes and migrations operational.
+2. Add Prisma 8 packages/config/client only in this isolated branch, following the official route-by-route guide exactly; pin compatible package versions and keep Prisma 7 under its separate command/config/package identity.
+3. Do not change the existing schema or apply any migration during the pilot.
+4. Instantiate Prisma 7 and Prisma 8 clients separately; never share generated output directories or CLI config names.
+5. Route only `GET /api/site-settings` through Prisma 8. Keep `PUT /api/site-settings` on Prisma 7.
+6. Compare JSON output for: no row (defaults), populated row, null optional fields, JSON arrays/objects, and `legalUpdatedAt` serialization.
+7. Run backend unit tests, integration tests against disposable PostgreSQL, lint/syntax checks, Prisma 7 schema validation/generation, and the complete CI workflow.
+8. Verify Prisma 7 writes are visible to the Prisma 8 read route and vice versa on the disposable database.
+9. Verify both clients close cleanly on process shutdown and do not exhaust the connection pool.
+10. No production credentials, production DB connection, production deploy, `db sign`, baseline generation, Prisma 8 migration planning, or schema changes.
+
+## Explicitly out of scope
+
+- Any order, payment, bank transfer, inventory, cart or admin reconciliation route.
+- Rewriting interactive/array transactions or raw SQL.
+- Transferring migration ownership to Prisma 8.
+- Removing Prisma 7 or its generated client.
+- Production or staging database changes.
+- Merging this branch.
+
+## Stop conditions
+
+Stop and keep Prisma 7 unchanged if:
+- Prisma 8 cannot read the existing schema contract without schema edits.
+- The dual-client setup requires changing the production connection/configuration.
+- JSON/BigInt/Date serialization differs from the current API contract.
+- Any test shows a behavior or query regression.
+- The CI workflow cannot isolate Prisma 8 tooling from Prisma 7 migration commands.
+
+## Next implementation task
+
+Implement only the dual-client/config scaffolding on this branch, without changing application routes or database state. Run package installation and lockfile generation in a disposable CI workspace. After CI validates the scaffolding, move only the read-only GET service as a separate commit.
