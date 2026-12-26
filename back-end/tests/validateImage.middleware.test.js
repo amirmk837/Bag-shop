@@ -107,3 +107,35 @@ test("rejects active SVG content and removes the rejected upload", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("rejects unquoted external SVG references and removes the rejected upload", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "bag-upload-"));
+  const filePath = path.join(directory, "external.svg");
+  const svg = Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg"><a href=https://attacker.example/payload><rect width="10" height="10"/></a></svg>',
+  );
+  await writeFile(filePath, svg);
+
+  const req = {
+    file: {
+      path: filePath,
+      originalname: "external.svg",
+      mimetype: "image/svg+xml",
+    },
+  };
+  const res = createResponse();
+  let nextCalled = false;
+
+  try {
+    await validateUploadedImages(req, res, () => {
+      nextCalled = true;
+    });
+
+    assert.equal(nextCalled, false);
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.message, /محتوای فعال یا منبع خارجی/);
+    await assert.rejects(readFile(filePath), { code: "ENOENT" });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
