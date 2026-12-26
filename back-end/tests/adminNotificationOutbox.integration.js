@@ -32,8 +32,8 @@ test("outbox transaction rollback and concurrent dispatch are safe", { skip: !sa
 
     await prisma.$transaction((tx) => enqueueAdminNotification(tx, payload));
     const [first, second] = await Promise.all([
-      dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-worker-a" }),
-      dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-worker-b" }),
+      dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-worker-a", eventKey }),
+      dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-worker-b", eventKey }),
     ]);
     assert.equal(first.claimed + second.claimed, 1);
     assert.equal(first.delivered + second.delivered, 1);
@@ -51,7 +51,7 @@ test("outbox transaction rollback and concurrent dispatch are safe", { skip: !sa
       where: { eventKey },
       data: { deliveredAt: null, lockedAt: new Date(Date.now() - 6 * 60 * 1000), lockedBy: "crashed-worker" },
     });
-    const replay = await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-recovery-worker" });
+    const replay = await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "outbox-recovery-worker", eventKey });
     assert.equal(replay.claimed, 1);
     assert.equal(replay.delivered, 1);
     const notificationCountAfter = await prisma.adminNotification.count({ where: { eventKey, recipientAdminId: admin.id } });
