@@ -136,3 +136,23 @@ export const resolveInventoryReturnIssue = async (issueId, payload) =>
     `${API_URL}/admin/orders/inventory-return-issues/${encodeURIComponent(issueId)}/resolve`,
     { method: "POST", body: JSON.stringify(payload) },
   );
+
+
+export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } = {}) => {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  const data = await request(`${API_URL}/admin/orders/payment-reconciliation?${params.toString()}`);
+  if (!Array.isArray(data?.items) || !data?.pagination) {
+    throw new Error("پاسخ سرور برای صف تطبیق پرداخت معتبر نیست.");
+  }
+  return data;
+};
+
+export const reconcileAdminPayment = async (paymentId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/verify`, {
+    method: "POST",
+  });
+
+export const expireUnsentAdminPayment = async (paymentId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/expire-unsent`, {
+    method: "POST",
+  });
