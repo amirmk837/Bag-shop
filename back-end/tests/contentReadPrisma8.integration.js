@@ -21,7 +21,7 @@ test("Prisma ORM 8 content read pilots match Prisma 7 across FAQ, banners, socia
   ]);
 
   const suffix = randomUUID();
-  const created = { faq: [], banners: [], social: [], badges: [] };
+  const created = { faq: [], banners: [], social: [], badges: [], categories: [] };
 
   try {
     const faqRows = await Promise.all([
@@ -50,7 +50,29 @@ test("Prisma ORM 8 content read pilots match Prisma 7 across FAQ, banners, socia
     ]);
     created.badges.push(...badgeRows.map((row) => row.id));
 
+    const categoryParent = await prisma.category.create({
+      data: { name: `Prisma8 parent ${suffix}`, slug: `prisma8-parent-${suffix}`, sortOrder: 3 },
+      select: { id: true },
+    });
+    created.categories.push(categoryParent.id);
+    const categoryChild = await prisma.category.create({
+      data: { name: `Prisma8 child ${suffix}`, slug: `prisma8-child-${suffix}`, parentId: categoryParent.id, sortOrder: 1 },
+      select: { id: true },
+    });
+    created.categories.push(categoryChild.id);
+
+    const categoryPilot = await import("../src/services/category.prisma8.service.js");
     const comparisons = [
+      ["admin categories", () => prisma.category.findMany({
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        select: {
+          id: true, name: true, slug: true, image: true, parentId: true, sortOrder: true,
+          createdAt: true, updatedAt: true,
+          parent: { select: { id: true, name: true, slug: true } },
+          children: { orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, slug: true, image: true, parentId: true, sortOrder: true } },
+          _count: { select: { products: true, children: true } },
+        },
+      }), categoryPilot.getCategoriesWithPrisma8],
       ["public FAQ", () => prisma.faqItem.findMany({ where: { isActive: true }, select: { id: true, question: true, answer: true, linkText: true, linkUrl: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }), pilot.getPublicFaqItemsWithPrisma8],
       ["admin FAQ", () => prisma.faqItem.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }), pilot.getAdminFaqItemsWithPrisma8],
       ["active banners", () => prisma.banner.findMany({ where: { isActive: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }), pilot.getActiveBannersWithPrisma8],
@@ -70,6 +92,7 @@ test("Prisma ORM 8 content read pilots match Prisma 7 across FAQ, banners, socia
       prisma.banner.deleteMany({ where: { id: { in: created.banners } } }),
       prisma.socialLink.deleteMany({ where: { platform: { in: created.social } } }),
       prisma.footerTrustBadge.deleteMany({ where: { id: { in: created.badges } } }),
+      prisma.category.deleteMany({ where: { id: { in: created.categories } } }),
     ]);
     await Promise.all([db.close(), prisma.$disconnect()]);
   }
