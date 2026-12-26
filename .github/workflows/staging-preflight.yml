@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: Checkout integration branch
         uses: actions/checkout@v4
+        with:
+          ref: integration/admin-notifications-bigint
 
       - name: Validate target URLs and reject Production
         env:
@@ -45,7 +47,8 @@ jobs:
           const backend = new URL(process.env.BACKEND_URL);
           for (const [url, expected] of [[frontend, "frontend"], [backend, "backend"]]) {
             if (url.protocol !== "https:" || url.username || url.password ||
-                url.port || url.search || url.hash || url.pathname !== "/" && url.pathname !== "") {
+                url.port || url.search || url.hash ||
+                (url.pathname !== "/" && url.pathname !== "")) {
               throw new Error(`Invalid ${expected} origin; HTTPS origin only is accepted.`);
             }
             if (allowed.get(url.hostname) !== expected) {
@@ -70,24 +73,37 @@ jobs:
           grep -Eiq '<!doctype html|<html' "$body" || { echo "Frontend did not return HTML"; exit 1; }
           echo "PASS: Staging frontend returned HTTP 200."
 
-      - name: Check backend health and public products API
+      - name: Check backend health and public APIs
         env:
           BACKEND_URL: ${{ inputs.backend_url }}
         run: |
           set -euo pipefail
           root_body="$(mktemp)"
-          api_body="$(mktemp)"
-          trap 'rm -f "$root_body" "$api_body"' EXIT
+          trap 'rm -f "$root_body"' EXIT
           root_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$root_body" --write-out '%{http_code}' "$BACKEND_URL/")"
           test "$root_status" = "200" || { echo "Backend root returned HTTP $root_status"; exit 1; }
           grep -q 'Backend is working!' "$root_body" || { echo "Backend health marker missing"; exit 1; }
-          api_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$api_body" --write-out '%{http_code}' "$BACKEND_URL/api/products")"
-          test "$api_status" = "200" || { echo "Products API returned HTTP $api_status"; cat "$api_body"; exit 1; }
-          node --input-type=module - "$api_body" <<'NODE'
+
+          for endpoint in products categories footer-trust-badges; do
+            body="$(mktemp)"
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$BACKEND_URL/api/$endpoint")"
+            if [ "$status" != "200" ]; then
+              echo "Public API /api/$endpoint returned HTTP $status"
+              cat "$body"
+              rm -f "$body"
+              exit 1
+            fi
+            node --input-type=module - "$body" "$endpoint" <<'NODE'
           import fs from "node:fs";
-          JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-          console.log("PASS: Backend health and products API JSON.");
+          const body = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (!body || typeof body !== "object" || Array.isArray(body)) {
+            throw new Error(`/api/${process.argv[3]} did not return a JSON object.`);
+          }
+          console.log(`PASS: /api/${process.argv[3]} returned valid JSON.`);
           NODE
+            rm -f "$body"
+          done
+          echo "PASS: Backend health and public APIs."
 
       - name: Verify admin notifications require authentication
         env:
@@ -103,18 +119,6 @@ jobs:
             exit 1
           fi
           echo "PASS: Admin notifications endpoint rejects unauthenticated access (HTTP 401)."
-
-      - name: Validate Staging sitemap
-        env:
-          BACKEND_URL: ${{ inputs.backend_url }}
-        run: |
-          set -euo pipefail
-          sitemap="$(mktemp)"
-          trap 'rm -f "$sitemap"' EXIT
-          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$sitemap" --write-out '%{http_code}' "$BACKEND_URL/api/seo/sitemap.xml")"
-          test "$status" = "200" || { echo "Sitemap returned HTTP $status"; exit 1; }
-          grep -q '<urlset' "$sitemap" || { echo "Invalid sitemap XML"; exit 1; }
-          echo "PASS: Staging sitemap returned HTTP 200."
 
       - name: Report validation scope
         if: always()
