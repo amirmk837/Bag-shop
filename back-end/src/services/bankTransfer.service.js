@@ -477,7 +477,7 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
       if (order.count !== 1) throw fail(409, "وضعیت سفارش هم‌زمان تغییر کرده است.");
     }
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
-    return { submissionId: sid, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
+    return { submissionId: sid, paymentId: submission.paymentId, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
   });
 
   await notifyAdminsSafely({
@@ -487,6 +487,7 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
     message: "وضعیت پرداخت سفارش شماره " + result.orderId + (decision === "APPROVE" ? " تأیید شد." : " رد شد و نیازمند پیگیری است."),
     href: "/admin/bank-transfers",
     orderId: result.orderId,
+    paymentId: result.paymentId,
   });
 
   return result;
