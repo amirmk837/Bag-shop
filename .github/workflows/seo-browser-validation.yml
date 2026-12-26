@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feature/persoona-product-seo
+  pull_request:
+    branches:
+      - feature/persoona-completion-pass
   workflow_dispatch:
 
 permissions:
