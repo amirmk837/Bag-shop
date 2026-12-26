@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
+
+if (process.env.RUN_PRISMA8_BENCHMARK !== "1") {
+  console.error("Refusing to run: set RUN_PRISMA8_BENCHMARK=1 explicitly.");
+  process.exit(2);
+}
+
+const databaseUrl = new URL(process.env.DATABASE_URL || "");
+if (!["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname)) {
+  throw new Error("Benchmark is restricted to a loopback PostgreSQL database.");
+}
+if (databaseUrl.pathname !== "/persoona_benchmark") {
+  throw new Error("Benchmark requires the dedicated /persoona_benchmark database.");
+}
+
+const [{ default: prisma }, legacy, { db }, pilot] = await Promise.all([
+  import("../src/config/prisma.js"),
+  import("../src/services/product.service.js"),
+  import("../src/prisma/db.ts"),
+  import("../src/services/productList.prisma8.service.js"),
+]);
+
+const suffix = randomUUID().replaceAll("-", "");
+const prefix = `P8BENCH-${suffix}`;
+const iterations = Math.min(50, Math.max(5, Number(process.env.BENCH_ITERATIONS) || 15));
+const warmups = 3;
+const batchSize = 500;
+const totalFixtures = Math.min(5000, Math.max(1000, Number(process.env.BENCH_FIXTURES) || 2000));
+const categoryIds = [];
+const timings = [];
+
+const percentile = (values, p) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)];
+};
+const summarize = (values) => ({
+  p50Ms: Number(percentile(values, 0.50).toFixed(2)),
+  p95Ms: Number(percentile(values, 0.95).toFixed(2)),
+  minMs: Number(Math.min(...values).toFixed(2)),
+  maxMs: Number(Math.max(...values).toFixed(2)),
+});
+const normalize = (value) => {
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, normalize(item)]));
+  }
+  return value;
+};
+const measure = async (fn) => {
+  const samples = [];
+  for (let i = 0; i < warmups; i += 1) await fn();
+  for (let i = 0; i < iterations; i += 1) {
+    const start = performance.now();
+    await fn();
+    samples.push(performance.now() - start);
+  }
+  return summarize(samples);
+};
+
+try {
+  const parent = await prisma.category.create({
+    data: { name: `Prisma8 benchmark ${suffix}`, slug: `p8-bench-parent-${suffix}`, sortOrder: 1 },
+    select: { id: true, slug: true },
+  });
+  categoryIds.push(parent.id);
+  const child = await prisma.category.create({
+    data: { name: `Prisma8 benchmark child ${suffix}`, slug: `p8-bench-child-${suffix}`, parentId: parent.id, sortOrder: 1 },
+    select: { id: true },
+  });
+  categoryIds.push(child.id);
+
+  for (let offset = 0; offset < totalFixtures; offset += batchSize) {
+    const length = Math.min(batchSize, totalFixtures - offset);
+    const rows = Array.from({ length }, (_, index) => {
+      const n = offset + index;
+      const price = BigInt(100000 + (n % 900000));
+      const hasDiscount = n % 4 !== 0;
+      const discount = hasDiscount ? price - BigInt(1000 + (n % 70000)) : null;
+      return {
+        productCode: `${prefix}-${n}`,
+        title: `Benchmark item ${n} ${suffix}`,
+        brand: n % 2 ? "Persoona Bench Brand" : "Generic Bench Brand",
+        count: 10,
+        price,
+        discountedPrice: discount,
+        categoryId: n % 3 ? child.id : parent.id,
+        images: [],
+      };
+    });
+    await prisma.product.createMany({ data: rows });
+  }
+
+  const scenarios = [
+    { name: "category_page", filters: { categorySlug: parent.slug, page: 1, limit: 24 } },
+    { name: "discounted_price_sort", filters: { categorySlug: parent.slug, discountedOnly: true, sortBy: "discountedPrice", sortOrder: "desc", page: 1, limit: 24 } },
+    { name: "discount_percent_sort", filters: { categorySlug: parent.slug, discountedOnly: true, sortBy: "discountPercent", sortOrder: "desc", page: 1, limit: 24 } },
+    { name: "title_search", filters: { categorySlug: parent.slug, search: suffix, searchField: "title", page: 1, limit: 24 } },
+    { name: "brand_search", filters: { categorySlug: parent.slug, search: "Persoona Bench", searchField: "brand", page: 1, limit: 24 } },
+  ];
+
+  for (const scenario of scenarios) {
+    const [legacyResult, prisma8Result] = await Promise.all([
+      legacy.getProducts(scenario.filters),
+      pilot.getProductsWithPrisma8(scenario.filters),
+    ]);
+    assert.deepEqual(
+      normalize(prisma8Result),
+      normalize(legacyResult),
+      `Prisma 8 result mismatch for benchmark scenario: ${scenario.name}`,
+    );
+
+    const [legacyStats, prisma8Stats] = await Promise.all([
+      measure(() => legacy.getProducts(scenario.filters)),
+      measure(() => pilot.getProductsWithPrisma8(scenario.filters)),
+    ]);
+    timings.push({
+      scenario: scenario.name,
+      parity: "exact",
+      legacy: legacyStats,
+      prisma8: prisma8Stats,
+      p50Speedup: Number((legacyStats.p50Ms / prisma8Stats.p50Ms).toFixed(2)),
+    });
+  }
+
+  console.log(JSON.stringify({
+    benchmark: "persoona-prisma7-vs-prisma8-product-read",
+    database: "persoona_benchmark",
+    fixtures: totalFixtures,
+    warmups,
+    iterations,
+    generatedAt: new Date().toISOString(),
+    timings,
+    note: "Run on the same host and database settings; compare repeated runs. This is a local benchmark, not a production performance claim.",
+  }, null, 2));
+} finally {
+  await prisma.product.deleteMany({ where: { productCode: { startsWith: prefix } } });
+  if (categoryIds.length) {
+    await prisma.category.deleteMany({ where: { id: { in: categoryIds } } });
+  }
+  await Promise.all([db.close(), prisma.$disconnect()]);
+}
