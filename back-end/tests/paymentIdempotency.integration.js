@@ -1,0 +1,111 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+
+const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
+
+test("PostgreSQL checkout idempotency creates one bank-transfer order under concurrent retries", {
+  skip: !enabled,
+  timeout: 30000,
+}, async () => {
+  assert.equal(process.env.NODE_ENV, "test", "Integration tests must run in NODE_ENV=test.");
+  const databaseUrl = new URL(process.env.DATABASE_URL || "");
+  assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname), "Refusing to run integration tests against a remote database.");
+  assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
+
+  const [{ default: prisma }, { startBankTransferOrder }] = await Promise.all([
+    import("../src/config/prisma.js"),
+    import("../src/services/bankTransfer.service.js"),
+  ]);
+
+  const suffix = crypto.randomUUID();
+  const username = `ci-idempotency-${suffix}`;
+  const productCode = `CI-IDEMPOTENCY-${suffix}`;
+  const shippingName = `CI Idempotency Shipping ${suffix}`;
+  const secondShippingName = `CI Idempotency Shipping Alt ${suffix}`;
+  const cardNumber = "6037990000000000";
+  const idempotencyKey = crypto.randomUUID();
+  let userId, productId, shippingMethodId, secondShippingMethodId, accountId, orderId;
+
+  try {
+    const user = await prisma.user.create({
+      data: { username, passwordHash: "ci-only-not-a-real-password", role: "USER" },
+      select: { id: true },
+    });
+    userId = user.id;
+
+    const [product, shipping, secondShipping, account] = await Promise.all([
+      prisma.product.create({
+        data: { productCode, title: "Idempotency integration product", brand: "CI", count: 5, price: 100000n, images: [] },
+        select: { id: true },
+      }),
+      prisma.shippingMethod.create({ data: { name: shippingName, price: 25000, isActive: true }, select: { id: true } }),
+      prisma.shippingMethod.create({ data: { name: secondShippingName, price: 35000, isActive: true }, select: { id: true } }),
+      prisma.bankTransferAccount.create({
+        data: { bankName: "CI Bank", accountHolder: "CI Account", cardNumber, isActive: true, sortOrder: 1 },
+        select: { id: true },
+      }),
+    ]);
+    productId = product.id;
+    shippingMethodId = shipping.id;
+    secondShippingMethodId = secondShipping.id;
+    accountId = account.id;
+
+    await Promise.all([
+      prisma.userAddress.create({
+        data: {
+          userId, recipientName: "CI Customer", recipientPhone: "09120000000",
+          province: "تهران", city: "تهران", addressLine: "Disposable integration address",
+          postalCode: "1111111111",
+        },
+      }),
+      prisma.productColorStock.create({ data: { productId, color: "Black", count: 5 } }),
+    ]);
+    const cart = await prisma.cart.create({
+      data: { userId, items: { create: [{ productId, quantity: 2, color: "Black" }] } },
+      select: { id: true },
+    });
+
+    const attempts = await Promise.all([
+      startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
+      startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
+    ]);
+    assert.equal(attempts[0].orderId, attempts[1].orderId);
+    assert.equal(attempts[0].paymentId, attempts[1].paymentId);
+    orderId = attempts[0].orderId;
+
+    const [orders, payments, stock, cartItems] = await Promise.all([
+      prisma.order.count({ where: { userId } }),
+      prisma.payment.count({ where: { idempotencyKey } }),
+      prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "Black" } }, select: { count: true } }),
+      prisma.cartItem.count({ where: { cartId: cart.id } }),
+    ]);
+    assert.equal(orders, 1, "Concurrent retries must create one order.");
+    assert.equal(payments, 1, "Concurrent retries must create one payment.");
+    assert.equal(stock.count, 3, "Inventory must be reserved exactly once.");
+    assert.equal(cartItems, 0, "The successful checkout must clear the cart exactly once.");
+
+    await assert.rejects(
+      startBankTransferOrder(userId, secondShippingMethodId, accountId, idempotencyKey),
+      (error) => error?.status === 409,
+      "Reusing a key with a different checkout payload must conflict.",
+    );
+    assert.equal(await prisma.order.count({ where: { userId } }), 1);
+  } finally {
+    if (orderId) {
+      await prisma.adminNotification.deleteMany({ where: { eventKey: `ORDER_CREATED:${orderId}` } });
+      await prisma.payment.deleteMany({ where: { orderId } });
+      await prisma.order.deleteMany({ where: { id: orderId } });
+    }
+    if (userId) {
+      await prisma.cart.deleteMany({ where: { userId } });
+      await prisma.userAddress.deleteMany({ where: { userId } });
+    }
+    if (accountId) await prisma.bankTransferAccount.deleteMany({ where: { id: accountId } });
+    if (productId) await prisma.product.deleteMany({ where: { id: productId } });
+    if (shippingMethodId) await prisma.shippingMethod.deleteMany({ where: { id: shippingMethodId } });
+    if (secondShippingMethodId) await prisma.shippingMethod.deleteMany({ where: { id: secondShippingMethodId } });
+    if (userId) await prisma.user.deleteMany({ where: { id: userId } });
+    await prisma.$disconnect();
+  }
+});
