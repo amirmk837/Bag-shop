@@ -386,6 +386,10 @@ model Payment {
   // مبلغی که برای این تراکنش به درگاه ارسال می‌شود، به ریال
   amountRial Int
 
+  // Stable client key prevents duplicate logical checkout attempts.
+  idempotencyKey String? @unique @db.VarChar(80)
+  requestFingerprint String? @db.Char(64)
+
   // شناسه پیگیری دریافتی از زرین‌پال
   authority String? @unique
   refId     String? @unique
