@@ -39,6 +39,24 @@ const parsePositiveInt = (
   return Math.min(number, max);
 };
 
+const runSerializableWithRetry = async (callback, maxAttempts = 3) => {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await prisma.$transaction(callback, {
+        isolationLevel: "Serializable",
+      });
+    } catch (error) {
+      if (error?.code === "P2034" && attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, 20 * attempt));
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw createOrderError(409, "تراکنش هم‌زمان تکمیل نشد؛ دوباره تلاش کنید.");
+};
+
 // =========================================
 // COMMON ORDER DATA
 // =========================================
@@ -647,7 +665,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
   const id = parsePositiveInt(paymentId);
   if (!id) throw createOrderError(400, "شناسه تراکنش معتبر نیست.");
 
-  return prisma.$transaction(async (tx) => {
+  return runSerializableWithRetry(async (tx) => {
     const payment = await tx.payment.findUnique({
       where: { id },
       include: {
@@ -725,5 +743,5 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     });
 
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
-  }, { isolationLevel: "Serializable" });
+  });
 };
