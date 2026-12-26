@@ -728,17 +728,20 @@ model AdminPageVisit {
 
 
 model AdminNotification {
-  id        Int      @id @default(autoincrement())
-  eventKey  String   @unique @db.VarChar(180)
-  type      String   @db.VarChar(40)
-  title     String   @db.VarChar(160)
-  message   String   @db.VarChar(500)
-  href      String?  @db.VarChar(500)
-  orderId   Int?
-  paymentId Int?
-  readAt    DateTime?
-  createdAt DateTime @default(now())
+  id                Int      @id @default(autoincrement())
+  eventKey          String   @db.VarChar(180)
+  recipientAdminId  Int
+  recipientAdmin    User     @relation(fields: [recipientAdminId], references: [id], onDelete: Cascade)
+  type              String   @db.VarChar(40)
+  title             String   @db.VarChar(160)
+  message           String   @db.VarChar(500)
+  href              String?  @db.VarChar(500)
+  orderId           Int?
+  paymentId         Int?
+  readAt            DateTime?
+  createdAt         DateTime @default(now())
 
-  @@index([readAt, createdAt])
+  @@unique([eventKey, recipientAdminId])
+  @@index([recipientAdminId, readAt, createdAt])
   @@index([createdAt])
 }
