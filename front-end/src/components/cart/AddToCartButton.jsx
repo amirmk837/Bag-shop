@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   FiArrowLeft,
@@ -8,6 +9,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { useAuth } from "../../context/useAuth";
+import "./add-to-cart-button.css";
 import { useCart } from "../../context/useCart";
 
 const TOAST_DURATION = 5000;
@@ -116,13 +118,7 @@ const AddToCartButton = ({
         type="button"
         onClick={handleAddToCart}
         disabled={loading || disabled}
-        className="
-          flex w-full items-center justify-center gap-2
-          rounded-2xl bg-white px-5 py-3.5
-          font-bold text-zinc-900 transition
-          hover:bg-zinc-200
-          disabled:cursor-not-allowed disabled:opacity-50
-        "
+        className="add-to-cart-button flex w-full items-center justify-center gap-2 rounded-2xl px-5 py-3.5 font-bold transition disabled:cursor-not-allowed disabled:opacity-50"
       >
         {success ? (
           <>
@@ -147,12 +143,12 @@ const AddToCartButton = ({
 
       {/* SUCCESS TOAST */}
 
-      {toast && (
+      {toast && createPortal((
         <div
           dir="rtl"
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed bottom-4 left-4 z-50 w-[calc(100%-2rem)] max-w-sm"
+          className="pointer-events-none fixed bottom-4 left-4 z-[99999] w-[calc(100%-2rem)] max-w-sm"
         >
           <div
             className={`
@@ -238,7 +234,7 @@ const AddToCartButton = ({
             </div>
           </div>
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 };

@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:integration": "node --test tests/*.integration.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.1",
@@ -22,6 +23,7 @@
     "multer": "^2.2.0",
     "pg": "^8.23.0",
     "prisma": "^7.9.1",
+    "sharp": "^0.35.6",
     "zod": "^4.4.3"
   },
   "overrides": {
@@ -29,6 +31,11 @@
     "semver@^6": "^6.3.2",
     "@prisma/config": {
       "effect": "^3.22.5"
-    }
+    },
+    "mysql2": "3.27.0",
+    "semver@^7": "7.8.6"
+  },
+  "allowScripts": {
+    "sharp@0.34.5": true
   }
 }

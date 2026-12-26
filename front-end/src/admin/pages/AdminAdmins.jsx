@@ -10,6 +10,7 @@ const LABELS = {
   MANAGE_ORDERS: "مدیریت سفارش‌ها",
   MANAGE_USERS: "مدیریت کاربران",
   RECONCILE_PAYMENTS: "تطبیق پرداخت‌ها",
+  MANAGE_PAYMENT_SETTINGS: "مدیریت تنظیمات درگاه پرداخت",
   VIEW_CUSTOMERS: "مشاهده مشتریان",
   MANAGE_CUSTOMERS: "مدیریت مشتریان",
   VIEW_ANALYTICS: "مشاهده آمار",

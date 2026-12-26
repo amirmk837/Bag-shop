@@ -1,6 +1,7 @@
 import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { normalizeRequiredReason, requiresPhysicalInventoryReturn } from "./orderLifecycle.rules.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const idOf = (value) => { const n = Number(value); return Number.isSafeInteger(n) && n > 0 ? n : null; };
@@ -23,17 +24,7 @@ const orderInclude = {
   },
 };
 
-const serializable = async (callback) => {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      return await prisma.$transaction(callback, { isolationLevel: "Serializable" });
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) continue;
-      throw error;
-    }
-  }
-  throw fail(409, "عملیات انجام نشد؛ دوباره تلاش کنید.");
-};
+const serializable = (callback) => runSerializableTransaction(prisma, callback, { maxAttempts: 5 });
 
 const findProduct = async (tx, item) => {
   if (item.productId) {
@@ -115,7 +106,7 @@ export const archiveAdminOrder = async (orderId, payload, adminValue) => {
     });
     if (!order) throw fail(404, "سفارش پیدا نشد.");
     if (order.archivedAt) throw fail(409, "این سفارش قبلاً آرشیو شده است.");
-    if (order.payments.some((p) => ["CREATED", "REQUESTING", "REQUESTED"].includes(p.status))) {
+    if (order.payments.some((p) => ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"].includes(p.status))) {
       throw fail(409, "برای این سفارش پرداخت تعیین‌تکلیف‌نشده وجود دارد؛ ابتدا وضعیت پرداخت را مشخص کنید.");
     }
     if (payload.returnStock && requiresPhysicalInventoryReturn(order.status)) {

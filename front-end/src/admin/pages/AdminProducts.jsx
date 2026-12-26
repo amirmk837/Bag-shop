@@ -1,62 +1,76 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { deleteProduct, getProducts } from "../../services/api";
+import { deleteProduct, getProductsPage } from "../../services/api";
+import FeedbackDialog from "../components/ui/FeedbackDialog";
 
 const AdminProducts = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [searchField, setSearchField] = useState("all");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
 
   // =================================================
   // دریافت محصولات
   // =================================================
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPagination((current) => ({ ...current, page: 1 }));
+      setSearch(searchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    let active = true;
     const loadProducts = async () => {
       try {
         setLoading(true);
         setError("");
-
-        const data = await getProducts();
-
-        setProducts(data);
+        const result = await getProductsPage({
+          page: pagination.page,
+          limit: pagination.limit,
+          search,
+          searchField,
+        });
+        if (!active) return;
+        setProducts(result.products);
+        setPagination(result.pagination);
       } catch (error) {
+        if (!active) return;
         console.error("Admin products error:", error);
-        setError("خطا در دریافت محصولات");
+        setError(error.message || "خطا در دریافت محصولات");
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-
-    loadProducts();
-  }, []);
+    void loadProducts();
+    return () => { active = false; };
+  }, [pagination.page, pagination.limit, search, searchField, refreshKey]);
 
   // =================================================
   // حذف محصول
   // =================================================
 
-  const handleDelete = async (productCode) => {
-    const confirmed = window.confirm(
-      `آیا از حذف محصول ${productCode} مطمئن هستید؟`,
-    );
-
-    if (!confirmed) {
-      return;
-    }
-
+  const handleDelete = async () => {
+    if (!productToDelete) return;
+    const productCode = productToDelete;
     try {
       setDeleting(productCode);
-
       await deleteProduct(productCode);
-
-      setProducts((prev) =>
-        prev.filter((product) => product.productCode !== productCode),
-      );
+      setProducts((prev) => prev.filter((product) => product.productCode !== productCode));
+      setRefreshKey((value) => value + 1);
+      setProductToDelete(null);
     } catch (error) {
       console.error("Delete product error:", error);
-
-      window.alert(error.message || "خطا در حذف محصول");
+      setError(error.message || "خطا در حذف محصول");
+      setProductToDelete(null);
     } finally {
       setDeleting("");
     }
@@ -106,7 +120,7 @@ const AdminProducts = () => {
         <div>
           <h2 className="text-2xl font-bold">مدیریت محصولات</h2>
 
-          <p className="mt-2 text-sm text-zinc-400">{products.length} محصول</p>
+          <p className="mt-2 text-sm text-zinc-400">{Number(pagination.total).toLocaleString("fa-IR")} محصول</p>
         </div>
 
         {/* افزودن محصول */}
@@ -130,6 +144,15 @@ const AdminProducts = () => {
         >
           افزودن محصول
         </Link>
+      </div>
+
+      <div className="mb-5 grid gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:grid-cols-[minmax(0,1fr)_190px]">
+        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="جست‌وجوی نام، برند یا کد محصول در همه محصولات..." className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-500" />
+        <select value={searchField} onChange={(event) => { setSearchField(event.target.value); setPagination((current) => ({ ...current, page: 1 })); }} aria-label="محدوده جست‌وجوی محصولات" className="rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-sm text-white">
+          <option value="all">عنوان، برند و کد</option>
+          <option value="title">عنوان محصول</option>
+          <option value="brand">برند</option>
+        </select>
       </div>
 
       {/* ================================================= */}
@@ -258,7 +281,7 @@ const AdminProducts = () => {
                       <button
                         type="button"
                         disabled={deleting === product.productCode}
-                        onClick={() => handleDelete(product.productCode)}
+                        onClick={() => setProductToDelete(product.productCode)}
                         className="
                           rounded-lg
                           bg-red-950/50
@@ -285,6 +308,22 @@ const AdminProducts = () => {
           </table>
         </div>
       )}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+        <p className="text-sm text-zinc-400">صفحه {Number(pagination.page).toLocaleString("fa-IR")} از {Number(pagination.totalPages || 0).toLocaleString("fa-IR")}</p>
+        <div className="flex gap-2">
+          <button type="button" disabled={pagination.page <= 1 || loading} onClick={() => setPagination((current) => ({ ...current, page: current.page - 1 }))} className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-white disabled:opacity-40">قبلی</button>
+          <button type="button" disabled={pagination.page >= pagination.totalPages || loading || pagination.totalPages === 0} onClick={() => setPagination((current) => ({ ...current, page: current.page + 1 }))} className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-white disabled:opacity-40">بعدی</button>
+        </div>
+      </div>
+    <FeedbackDialog
+      open={Boolean(productToDelete)}
+      type="confirm"
+      title="حذف محصول"
+      message={`آیا از حذف محصول ${productToDelete || ""} مطمئن هستید؟`}
+      confirmText={deleting ? "در حال حذف..." : "حذف محصول"}
+      onConfirm={handleDelete}
+      onClose={() => !deleting && setProductToDelete(null)}
+    />
     </div>
   );
 };

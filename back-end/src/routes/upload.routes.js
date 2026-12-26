@@ -5,6 +5,7 @@ import fs from "node:fs";
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { handleUploadError } from "../middlewares/uploadError.middleware.js";
+import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
 
 const router = express.Router();
 
@@ -35,14 +36,18 @@ const upload = multer({
       "image/png",
       "image/webp",
       "image/avif",
+      "image/gif",
+      "image/bmp",
+      "image/tiff",
+      "image/svg+xml",
     ];
 
-    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif"];
+    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".bmp", ".tif", ".tiff", ".svg"];
     const extension = path.extname(file.originalname).toLowerCase();
 
     if (!allowedTypes.includes(file.mimetype) || !allowedExtensions.includes(extension)) {
       return callback(
-        new Error("فقط فایل‌های JPG، PNG، WEBP و AVIF مجاز هستند."),
+        new Error("فرمت‌های JPG، PNG، WEBP، AVIF، GIF، BMP، TIFF و SVG مجاز هستند."),
       );
     }
 
@@ -68,6 +73,7 @@ router.post(
   upload.single("image"),
   handleUploadError,
   validateUploadedImages,
+  convertUploadedImagesToWebp,
   (req, res) => {
     if (!req.file) {
       return res.status(400).json({

@@ -107,21 +107,21 @@ const ProductInfoes = () => {
 
   return (
     <div
-      className="w-full bg-transparent px-3 py-6 text-white sm:px-6 sm:py-10"
+      className="w-full bg-transparent px-3 py-5 text-white sm:px-5 sm:py-7"
       dir="rtl"
     >
-      <div className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-5xl">
         <div className="mb-4"><BackPage fallback="/" /></div>
         <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl sm:rounded-[32px]">
           <div className="grid md:grid-cols-2">
             {/* گالری تصاویر */}
             <div
               className="
-                theme-media-surface relative flex min-h-[380px] flex-col
+                theme-media-surface relative flex min-h-[320px] flex-col
                 items-center justify-center overflow-hidden
                 bg-gradient-to-br from-zinc-900 via-zinc-800 to-black
-                p-5 sm:min-h-[500px] sm:p-8
-                md:min-h-[550px] md:p-10
+                p-4 sm:min-h-[420px] sm:p-6
+                md:min-h-[460px] md:p-7
               "
             >
               <div className="pointer-events-none absolute h-52 w-52 rounded-full bg-white/5 blur-3xl sm:h-80 sm:w-80" />
@@ -156,6 +156,20 @@ const ProductInfoes = () => {
             <ProductDetails product={product} />
           </div>
         </div>
+        {Array.isArray(product.specifications) && product.specifications.some((item) => item?.name && item?.value) && (
+          <section className="mt-6 rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:rounded-3xl sm:p-7">
+            <h2 className="text-xl font-bold text-white">مشخصات محصول</h2>
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              {product.specifications.filter((item) => item?.name && item?.value).map((item, index) => (
+                <div key={index} className="flex min-w-0 items-start justify-between gap-4 rounded-xl border border-white/5 bg-white/[0.025] px-4 py-3">
+                  <dt className="text-sm text-zinc-400">{item.name}</dt>
+                  <dd className="break-words text-left text-sm font-semibold text-zinc-100">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
+        
         <ProductComments key={product.productCode ?? product.id} productCode={product.productCode ?? product.id} />
       </div>
     </div>

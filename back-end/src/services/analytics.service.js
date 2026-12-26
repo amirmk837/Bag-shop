@@ -84,7 +84,7 @@ const getSiteVisitReport = async (from) => {
     `,
     prisma.$queryRaw`
       SELECT
-        TO_CHAR(DATE_TRUNC('day', ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran'), 'YYYY-MM-DD') AS "date",
+        TO_CHAR(DATE_TRUNC('day', "createdAt" AT TIME ZONE 'Asia/Tehran'), 'YYYY-MM-DD') AS "date",
         COUNT(*)::int AS "pageViews",
         COUNT(DISTINCT "visitorId")::int AS "uniqueVisitors"
       FROM "SiteVisitEvent"
@@ -112,9 +112,8 @@ export const getPopularProducts = async (requestedDays) => {
 export const getAnalyticsReport = async (requestedDays) => {
   const days = parseDays(requestedDays);
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const periodOrders = { createdAt: { gte: from } };
   const successfulOrders = {
-    ...periodOrders,
+    createdAt: { gte: from },
     status: { in: SALES_STATUSES },
   };
 
@@ -127,10 +126,10 @@ export const getAnalyticsReport = async (requestedDays) => {
     bestSellingGroups,
     siteVisits,
   ] = await Promise.all([
-    prisma.order.count({ where: periodOrders }),
+    prisma.order.count({ where: successfulOrders }),
     prisma.order.aggregate({
       where: successfulOrders,
-      _sum: { totalAmount: true },
+      _sum: { totalAmount: true, shippingCost: true },
       _count: { _all: true },
     }),
     prisma.user.count({
@@ -141,7 +140,7 @@ export const getAnalyticsReport = async (requestedDays) => {
     }),
     prisma.order.groupBy({
       by: ["status"],
-      where: periodOrders,
+      where: successfulOrders,
       _count: { _all: true },
       orderBy: { status: "asc" },
     }),
@@ -161,7 +160,10 @@ export const getAnalyticsReport = async (requestedDays) => {
   ]);
 
   const paidOrders = successfulSales._count._all;
-  const paidRevenue = Number(successfulSales._sum.totalAmount || 0n);
+  const paidRevenue = Number(
+    (successfulSales._sum.totalAmount || 0n) -
+    (successfulSales._sum.shippingCost || 0n),
+  );
   const statusCounts = Object.fromEntries(
     statusGroups.map((group) => [group.status, group._count._all]),
   );
@@ -175,8 +177,6 @@ export const getAnalyticsReport = async (requestedDays) => {
       averageOrderValue: paidOrders ? Math.round(paidRevenue / paidOrders) : 0,
       newCustomers,
       totalCustomers,
-      pendingOrders: statusCounts.PENDING || 0,
-      cancelledOrders: statusCounts.CANCELLED || 0,
     },
     siteVisits,
     orderStatuses: statusGroups.map((group) => ({

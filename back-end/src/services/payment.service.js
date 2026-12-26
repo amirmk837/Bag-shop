@@ -1,11 +1,9 @@
 import prisma from "../config/prisma.js";
-import { config } from "../config/env.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { requestZarinpalPayment } from "./zarinpal.service.js";
-
-const MAX_DATABASE_INT = 2147483647;
-const MAX_ORDER_AMOUNT_TOMAN = Math.floor(MAX_DATABASE_INT / 10);
-const MAX_TRANSACTION_ATTEMPTS = 3;
+import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
+import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
+import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -42,91 +40,22 @@ const validateShippingMethodId = (shippingMethodId) => {
 };
 
 const validateRialAmount = (storedTotalAmount) => {
-  const totalAmount = Number(storedTotalAmount);
-  const amountRial = totalAmount * 10;
-
-  if (
-    !Number.isSafeInteger(totalAmount) ||
-    totalAmount <= 0 ||
-    totalAmount > MAX_ORDER_AMOUNT_TOMAN ||
-    !Number.isSafeInteger(amountRial) ||
-    amountRial <= 0 ||
-    amountRial > MAX_DATABASE_INT
-  ) {
+  const amountRial = toSafeRialAmount(storedTotalAmount);
+  if (amountRial === null) {
     throw createPaymentError(400, "مبلغ سفارش برای پرداخت آنلاین معتبر نیست.");
   }
-
   return amountRial;
 };
 
-const getPaymentSettings = async () => {
-  const settings = await prisma.paymentSettings.findUnique({
-    where: { id: 1 },
-  });
 
-  const merchantId =
-    typeof settings?.merchantId === "string" ? settings.merchantId.trim() : "";
-
-  const isValidMerchantId =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      merchantId,
-    );
-
-  if (settings?.provider !== "ZARINPAL" || !isValidMerchantId) {
-    throw createPaymentError(
-      503,
-      "تنظیمات پذیرنده زرین‌پال معتبر یا کامل نیست.",
-    );
-  }
-
-  if (settings.isEnabled !== true) {
-    throw createPaymentError(503, "پرداخت آنلاین از پنل مدیریت فعال نشده است.");
-  }
-
-  let callbackUrl;
-
-  try {
-    if (!config.PAYMENT_CALLBACK_URL) {
-      throw new Error("Callback URL is missing.");
-    }
-
-    callbackUrl = new URL(config.PAYMENT_CALLBACK_URL);
-  } catch {
-    throw createPaymentError(503, "آدرس بازگشت پرداخت معتبر نیست.");
-  }
-
-  const isLocalhost =
-    callbackUrl.hostname === "localhost" ||
-    callbackUrl.hostname === "127.0.0.1";
-
-  if (
-    callbackUrl.protocol !== "https:" &&
-    !(config.ZARINPAL_SANDBOX &&
-      isLocalhost &&
-      callbackUrl.protocol === "http:")
-  ) {
-    throw createPaymentError(503, "آدرس بازگشت پرداخت باید HTTPS باشد.");
-  }
-
-  if (callbackUrl.username || callbackUrl.password || callbackUrl.hash) {
-    throw createPaymentError(503, "آدرس بازگشت پرداخت معتبر نیست.");
-  }
-
-  return {
-    merchantId,
-    callbackUrl: callbackUrl.toString(),
-  };
-};
 
 // =========================================
 // ATOMIC ORDER + PAYMENT CREATION
 // =========================================
 
-const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
-  for (let attempt = 1; attempt <= MAX_TRANSACTION_ATTEMPTS; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
+const createOrderAndPayment = async (userId, shippingMethodId, merchantId, environment) => {
+  try {
+    return await runSerializableTransaction(prisma, async (tx) => {
           // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
           const lockedUsers = await tx.$queryRaw`
             SELECT "id"
@@ -139,34 +68,8 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
             throw createPaymentError(404, "کاربر پیدا نشد.");
           }
 
-          // بررسی تراکنش‌های قبلی در همان تراکنش
-          const pendingPayment = await tx.payment.findFirst({
-            where: {
-              provider: "ZARINPAL",
-              status: {
-                in: ["CREATED", "REQUESTING", "REQUESTED"],
-              },
-              order: {
-                userId,
-                status: "PENDING",
-              },
-            },
-            select: {
-              id: true,
-              orderId: true,
-              status: true,
-            },
-            orderBy: {
-              createdAt: "desc",
-            },
-          });
-
-          if (pendingPayment) {
-            throw createPaymentError(
-              409,
-              `سفارش شماره ${pendingPayment.orderId} هنوز تعیین تکلیف نشده است. ابتدا وضعیت پرداخت قبلی را بررسی کنید.`,
-            );
-          }
+          // وجود سفارش پرداخت‌نشده مانع ثبت سفارش جدید مشتری نیست.
+          // قفل ردیف کاربر و تراکنش سریال‌پذیر برای جلوگیری از تداخل رزرو موجودی حفظ می‌شود.
 
           // ساخت سفارش و رزرو موجودی در همین تراکنش
           const order = await createCustomerOrderInTransaction(
@@ -186,6 +89,7 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
               status: "CREATED",
               amountRial,
               merchantIdSnapshot: merchantId,
+              providerEnvironment: environment,
             },
             select: {
               id: true,
@@ -198,22 +102,13 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId) => {
             order,
             payment,
           };
-        },
-        {
-          isolationLevel: "Serializable",
-        },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < MAX_TRANSACTION_ATTEMPTS) {
-        await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-        continue;
-      }
-
-      throw error;
+    }, { maxAttempts: 5, baseDelayMs: 40 });
+  } catch (error) {
+    if (isRetryableTransactionConflict(error)) {
+      throw createPaymentError(409, "شروع پرداخت به‌دلیل تداخل هم‌زمان تکمیل نشد؛ وضعیت سفارش را بررسی و دوباره تلاش کنید.");
     }
+    throw error;
   }
-
-  throw createPaymentError(409, "شروع پرداخت انجام نشد؛ دوباره تلاش کنید.");
 };
 
 // =========================================
@@ -224,13 +119,14 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
   const numericUserId = validateUserId(userId);
   const numericShippingMethodId = validateShippingMethodId(shippingMethodId);
 
-  const { merchantId, callbackUrl } = await getPaymentSettings();
+  const { merchantId, callbackUrl, environment, sandbox } = await getRuntimePaymentSettings();
 
   // سفارش و پرداخت به‌صورت اتمیک ایجاد می‌شوند.
   const { order, payment } = await createOrderAndPayment(
     numericUserId,
     numericShippingMethodId,
     merchantId,
+    environment,
   );
 
   const requestStarted = await prisma.payment.updateMany({
@@ -252,6 +148,7 @@ export const startCustomerPayment = async (userId, shippingMethodId) => {
       metadata: {
         mobile: order.shippingRecipientPhone,
       },
+      sandbox,
     });
 
     if (

@@ -21,7 +21,7 @@ import {
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/bmp", "image/tiff", "image/svg+xml"];
 
 const formatDate = (value) => {
   if (!value) return "ثبت نشده";
@@ -140,7 +140,7 @@ const AdminBanners = () => {
     if (!selectedFile) return;
 
     if (!ALLOWED_TYPES.includes(selectedFile.type)) {
-      setError("فرمت تصویر باید JPG، PNG، WEBP یا AVIF باشد.");
+      setError("فرمت تصویر پشتیبانی نمی‌شود.");
       return;
     }
 
@@ -439,7 +439,7 @@ const AdminBanners = () => {
 
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
+                accept="image/*"
                 onChange={(event) => handleImageChange(event, "desktop")}
                 disabled={saving}
                 className="hidden"

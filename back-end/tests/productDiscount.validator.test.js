@@ -69,3 +69,40 @@ test("validates discounts in the product update schema too", () => {
     false,
   );
 });
+
+test("accepts structured product specifications", () => {
+  const result = productSchema.safeParse({
+    ...validProduct,
+    specifications: [
+      { name: "جنس", value: "پلی‌استر" },
+      { name: "ظرفیت", value: "۲۵ لیتر" },
+    ],
+  });
+  assert.equal(result.success, true);
+});
+
+test("rejects duplicate specification names", () => {
+  const result = productSchema.safeParse({
+    ...validProduct,
+    specifications: [
+      { name: "جنس", value: "پلی‌استر" },
+      { name: "جنس", value: "برزنت" },
+    ],
+  });
+  assert.equal(result.success, false);
+});
+
+test("rejects empty, oversized, or excessive specifications", () => {
+  assert.equal(productSchema.safeParse({
+    ...validProduct,
+    specifications: [{ name: " ", value: "مقدار" }],
+  }).success, false);
+  assert.equal(productSchema.safeParse({
+    ...validProduct,
+    specifications: [{ name: "نام", value: "x".repeat(301) }],
+  }).success, false);
+  assert.equal(productSchema.safeParse({
+    ...validProduct,
+    specifications: Array.from({ length: 31 }, (_, index) => ({ name: `ویژگی ${index}`, value: "مقدار" })),
+  }).success, false);
+});

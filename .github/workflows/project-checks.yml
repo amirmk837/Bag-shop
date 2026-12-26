@@ -1,8 +1,12 @@
 name: Project checks
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
-    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass]
   pull_request:
     branches: [main, feature/store-redesign]
   workflow_dispatch:
@@ -41,8 +45,71 @@ jobs:
         working-directory: front-end
         run: npm run build
 
+
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: front-end
+        run: npm ci
+      - name: Cache Playwright browser binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-v1
+      - name: Install Playwright test runner
+        working-directory: front-end
+        run: npm install --no-save @playwright/test
+      - name: Install Chromium
+        working-directory: front-end
+        run: npx playwright install --with-deps chromium
+      - name: Build production frontend for browser verification
+        working-directory: front-end
+        run: npm run build
+      - name: Run browser smoke tests against production preview
+        working-directory: front-end
+        run: npx playwright test
+      - name: Upload Playwright diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostics
+          path: |
+            front-end/test-results/
+            front-end/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: persoona_test
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d persoona_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      JWT_SECRET: ci-only-secret-that-is-never-used-outside-tests
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/persoona_test
+      FRONTEND_ORIGINS: http://localhost:5173
+      ZARINPAL_SANDBOX: "false"
+      PAYMENT_CALLBACK_URL: https://example.invalid/payment/callback
+      RUN_DB_INTEGRATION_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,14 +122,13 @@ jobs:
         run: npm ci
       - name: Validate Prisma schema
         working-directory: back-end
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
         run: npx prisma validate
       - name: Generate Prisma client
         working-directory: back-end
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
         run: npx prisma generate
+      - name: Apply migrations to disposable CI database
+        working-directory: back-end
+        run: npx prisma migrate deploy
       - name: Audit backend production dependencies
         working-directory: back-end
         run: |
@@ -71,12 +137,15 @@ jobs:
             exit 1
           }
           node -e 'const a=require("./audit-report.json"); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(`${name}: ${v.severity}; direct=${v.isDirect}; fix=${JSON.stringify(v.fixAvailable)}`); console.log(`Production dependency findings: ${a.metadata?.vulnerabilities?.total ?? 0}`)'
-      - name: Run backend tests
+      - name: Run backend unit tests
         working-directory: back-end
         run: npm test
+      - name: Run PostgreSQL integration and concurrency tests
+        working-directory: back-end
+        run: npm run test:integration
       - name: Check backend JavaScript syntax
         working-directory: back-end
         shell: bash
         run: |
           node --check server.js
-          while IFS= read -r -d '' file; do node --check "$file"; done < <(find src -type f -name '*.js' -print0)
+          while IFS= read -r -d '' file; do node --check "$file"; done < <(find src tests -type f \( -name '*.js' -o -name '*.integration.js' \) -print0)

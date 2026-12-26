@@ -1,0 +1,34 @@
+import express from "express";
+import { requireAuth } from "../middlewares/auth.middleware.js";
+import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
+import { receivePrivateBankTransferReceipt } from "../middlewares/bankTransferUpload.middleware.js";
+import {
+  getActiveBankTransferAccounts, getBankTransferSettingsController, getCustomerBankTransferReceiptController, getCustomerBankTransferStatusController,
+  startBankTransferOrderController, submitBankTransferReceiptController,
+} from "../controllers/bankTransfer.controller.js";
+
+const router = express.Router();
+const userRateLimitKey = (action) => (req) =>
+  req.user?.id ? `user:${req.user.id}:${action}` : `ip:${req.ip || req.socket?.remoteAddress || "unknown"}:${action}`;
+
+const limitStart = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  scope: "bank-transfer-start",
+  keyGenerator: userRateLimitKey("start"),
+});
+const limitReceipt = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  scope: "bank-transfer-receipt",
+  keyGenerator: userRateLimitKey("receipt"),
+});
+
+router.get("/accounts", getActiveBankTransferAccounts);
+router.get("/settings", getBankTransferSettingsController);
+router.post("/start", requireAuth, limitStart, startBankTransferOrderController);
+router.post("/payments/:paymentId/receipt", requireAuth, limitReceipt, receivePrivateBankTransferReceipt, submitBankTransferReceiptController);
+router.get("/payments/:paymentId/status", requireAuth, getCustomerBankTransferStatusController);
+router.get("/payments/:paymentId/receipt", requireAuth, getCustomerBankTransferReceiptController);
+
+export default router;

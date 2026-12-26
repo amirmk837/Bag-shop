@@ -82,18 +82,18 @@ const AdminDiscounts = () => {
   };
 
   return (
-    <section dir="rtl" className="space-y-6 text-zinc-100">
-      <header className="theme-admin-hero relative isolate overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#0b111c] p-5 shadow-[0_20px_60px_rgba(0,0,0,.24)] sm:p-7">
+    <section dir="rtl" className="admin-discounts-shell space-y-6 text-zinc-100">
+      <header className="admin-discounts-hero theme-admin-hero relative isolate overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#0b111c] p-5 shadow-[0_20px_60px_rgba(0,0,0,.24)] sm:p-7">
         <div aria-hidden="true" className="pointer-events-none absolute -left-12 -top-24 -z-10 h-64 w-64 rounded-full bg-fuchsia-500/15 blur-[90px]" />
         <div aria-hidden="true" className="pointer-events-none absolute -right-12 -bottom-28 -z-10 h-64 w-64 rounded-full bg-amber-400/15 blur-[90px]" />
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-300/20 bg-amber-300/[0.08] px-3 py-1.5 text-[10px] font-black tracking-[.15em] text-amber-200">٪ PROMOTIONS CONTROL</div>
-            <h2 className="text-2xl font-black tracking-tight text-white sm:text-3xl">مدیریت تخفیف‌ها</h2>
-            <p className="mt-2 max-w-xl text-xs leading-6 text-zinc-400 sm:text-sm">مرتب‌سازی، جست‌وجو و کنترل قیمت نهایی محصولات دارای تخفیف معتبر.</p>
+            <div className="admin-discounts-eyebrow mb-3 inline-flex items-center gap-2 rounded-full border border-amber-300/20 bg-amber-300/[0.08] px-3 py-1.5 text-[10px] font-black tracking-[.15em] text-amber-200">٪ PROMOTIONS CONTROL</div>
+            <h2 className="admin-discounts-title text-2xl font-black tracking-tight text-white sm:text-3xl">مدیریت تخفیف‌ها</h2>
+            <p className="admin-discounts-description mt-2 max-w-xl text-xs leading-6 text-zinc-400 sm:text-sm">مرتب‌سازی، جست‌وجو و کنترل قیمت نهایی محصولات دارای تخفیف معتبر.</p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl border border-white/10 bg-black/25 px-4 py-3">
+            <div className="admin-discounts-stat rounded-2xl border border-white/10 bg-black/25 px-4 py-3">
               <p className="text-[10px] font-semibold text-zinc-500">تعداد تخفیف فعال</p>
               <p className="mt-1 text-xl font-black tabular-nums text-amber-200">{pagination ? formatPrice(pagination.total) : "—"}</p>
             </div>
@@ -102,19 +102,19 @@ const AdminDiscounts = () => {
         </div>
       </header>
 
-      <div className="grid gap-4 rounded-2xl border border-white/[0.08] bg-[#111824] p-4 sm:grid-cols-[minmax(0,1fr)_minmax(220px,280px)_auto] sm:items-end sm:p-5">
+      <div className="admin-discounts-toolbar grid gap-4 rounded-2xl border border-white/[0.08] bg-[#111824] p-4 sm:grid-cols-[minmax(0,1fr)_minmax(220px,280px)_auto] sm:items-end sm:p-5">
         <label className="block min-w-0">
           <span className="mb-2 block text-xs font-bold text-zinc-400">جست‌وجوی محصولات تخفیف‌دار</span>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="نام، کد محصول یا برند..." className="w-full rounded-xl border border-white/10 bg-[#090e16] px-4 py-3 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-amber-300/50 focus:ring-2 focus:ring-amber-300/10" />
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="نام، کد محصول یا برند..." className="admin-discounts-control w-full rounded-xl border border-white/10 bg-[#090e16] px-4 py-3 text-sm text-white outline-none transition placeholder:text-zinc-600 focus:border-amber-300/50 focus:ring-2 focus:ring-amber-300/10" />
         </label>
         <label className="block">
           <span className="mb-2 block text-xs font-bold text-zinc-400">مرتب‌سازی بر اساس</span>
-          <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }} className="w-full rounded-xl border border-white/10 bg-[#090e16] px-3 py-3 text-sm text-zinc-100 outline-none focus:border-amber-300/50">
+          <select value={sortBy} onChange={(event) => { setSortBy(event.target.value); setPage(1); }} className="admin-discounts-control w-full rounded-xl border border-white/10 bg-[#090e16] px-3 py-3 text-sm text-zinc-100 outline-none focus:border-amber-300/50">
             <option value="discountPercent">بیشترین درصد تخفیف</option>
             <option value="discountedPrice">بیشترین قیمت پس از تخفیف</option>
           </select>
         </label>
-        <button type="button" onClick={() => { setSortOrder((current) => current === "desc" ? "asc" : "desc"); setPage(1); }} aria-label={sortOrder === "desc" ? "تغییر به ترتیب صعودی" : "تغییر به ترتیب نزولی"} title={sortOrder === "desc" ? "نزولی؛ کلیک برای صعودی" : "صعودی؛ کلیک برای نزولی"} className="inline-flex h-[46px] items-center justify-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.07] px-4 text-sm font-bold text-amber-100 transition hover:border-amber-300/45 hover:bg-amber-300/[0.12]">
+        <button type="button" onClick={() => { setSortOrder((current) => current === "desc" ? "asc" : "desc"); setPage(1); }} aria-label={sortOrder === "desc" ? "تغییر به ترتیب صعودی" : "تغییر به ترتیب نزولی"} title={sortOrder === "desc" ? "نزولی؛ کلیک برای صعودی" : "صعودی؛ کلیک برای نزولی"} className="admin-discounts-sort inline-flex h-[46px] items-center justify-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.07] px-4 text-sm font-bold text-amber-100 transition hover:border-amber-300/45 hover:bg-amber-300/[0.12]">
           <span className="text-xl leading-none">{sortOrder === "desc" ? "↓" : "↑"}</span>
           <span>{sortOrder === "desc" ? "نزولی" : "صعودی"}</span>
         </button>
@@ -122,13 +122,13 @@ const AdminDiscounts = () => {
 
       {error && <div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/[0.07] px-4 py-3 text-sm text-red-200">{error}</div>}
 
-      <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111824] shadow-[0_16px_48px_rgba(0,0,0,.18)]">
+      <div className="admin-discounts-table overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111824] shadow-[0_16px_48px_rgba(0,0,0,.18)]">
         {loading ? (
           <div className="p-10 text-center text-sm text-zinc-400">در حال دریافت تخفیف‌ها...</div>
         ) : products.length === 0 ? (
           <div className="p-10 text-center">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-300/[0.08] text-xl text-amber-200">٪</div>
-            <p className="font-bold text-zinc-200">{debouncedSearch ? "محصول تخفیف‌داری با این عبارت پیدا نشد." : "هنوز محصول تخفیف‌دار معتبری ثبت نشده است."}</p>
+            <p className="admin-discounts-primary-text font-bold text-zinc-200">{debouncedSearch ? "محصول تخفیف‌داری با این عبارت پیدا نشد." : "هنوز محصول تخفیف‌دار معتبری ثبت نشده است."}</p>
             <p className="mt-2 text-sm text-zinc-500">برای افزودن تخفیف، محصول را از بخش مدیریت محصولات ویرایش کنید.</p>
           </div>
         ) : (
@@ -149,11 +149,11 @@ const AdminDiscounts = () => {
                   return (
                     <tr key={product.productCode} className="border-t border-white/[0.06] transition hover:bg-white/[0.025]">
                       <td className="px-4 py-4">
-                        <p className="font-bold text-zinc-100">{product.title || product.productCode}</p>
-                        <p className="mt-1 text-xs text-zinc-500">{product.productCode} · {product.brand}</p>
+                        <p className="admin-discounts-primary-text font-bold text-zinc-100">{product.title || product.productCode}</p>
+                        <p className="admin-discounts-muted mt-1 text-xs text-zinc-500">{product.productCode} · {product.brand}</p>
                       </td>
-                      <td className="px-4 py-4 text-zinc-500 line-through">{formatPrice(product.price)} تومان</td>
-                      <td className="px-4 py-4 font-black text-emerald-300">{formatPrice(product.discountedPrice)} تومان</td>
+                      <td className="px-4 py-4 admin-discounts-muted text-zinc-500 line-through">{formatPrice(product.price)} تومان</td>
+                      <td className="px-4 py-4 admin-discounts-final-price font-black text-emerald-300">{formatPrice(product.discountedPrice)} تومان</td>
                       <td className="px-4 py-4"><span className="inline-flex rounded-lg border border-rose-300/15 bg-rose-400/10 px-2.5 py-1 text-xs font-black text-rose-200">٪{formatPrice(percent)}</span></td>
                       <td className="px-4 py-4">
                         <div className="flex gap-2">

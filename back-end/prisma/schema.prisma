@@ -16,6 +16,7 @@ model Product {
   color           String?
   price           BigInt
   discountedPrice BigInt?
+  specifications  Json?
   description     String?
   images          String[]
 
@@ -75,6 +76,7 @@ enum UserPermission {
   MANAGE_ORDERS
   MANAGE_USERS
   RECONCILE_PAYMENTS
+  MANAGE_PAYMENT_SETTINGS
   VIEW_CUSTOMERS
   MANAGE_CUSTOMERS
   VIEW_ANALYTICS
@@ -112,6 +114,8 @@ model User {
   returnedOrderItems            OrderItem[]            @relation("OrderItemInventoryReturnedBy")
   createdInventoryReturnIssues  InventoryReturnIssue[] @relation("InventoryIssueCreatedBy")
   resolvedInventoryReturnIssues InventoryReturnIssue[] @relation("InventoryIssueResolvedBy")
+  createdBankTransferAccounts BankTransferAccount[] @relation("BankTransferAccountCreatedBy")
+  reviewedBankTransfers BankTransferSubmission[] @relation("BankTransferReviewedBy")
 
   siteVisitEvents        SiteVisitEvent[]
   productComments        ProductComment[]
@@ -204,8 +208,9 @@ model Order {
 
   status          OrderStatus @default(PENDING)
   totalAmount     BigInt
-  stockReleasedAt DateTime?
-  confirmedAt     DateTime?
+  stockReleasedAt   DateTime?
+  confirmedAt       DateTime?
+  cancellationReason String?
 
   shippingRecipientName  String?
   shippingRecipientPhone String?
@@ -233,12 +238,17 @@ model Order {
   archiveReason String?
   archivedBy    User?     @relation("OrderArchivedBy", fields: [archivedById], references: [id], onDelete: SetNull)
 
+  deletedAt    DateTime?
+  deletedById  Int?
+  deletionReason String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([status, createdAt])
   @@index([archivedAt, createdAt])
+  @@index([deletedAt, createdAt])
 }
 
 model OrderItem {
@@ -335,20 +345,30 @@ model SocialLink {
   @@index([isActive, sortOrder])
 }
 
+enum PaymentGatewayEnvironment {
+  SANDBOX
+  PRODUCTION
+}
+
 model PaymentSettings {
-  id         Int      @id @default(1)
-  provider   String   @default("ZARINPAL")
-  merchantId String?
-  isEnabled  Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                   Int      @id @default(1)
+  provider             String   @default("ZARINPAL")
+  merchantId           String?
+  merchantIdCiphertext String?  @db.Text
+  environment          PaymentGatewayEnvironment?
+  callbackUrl          String?  @db.VarChar(2048)
+  isEnabled            Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 }
 
 enum PaymentStatus {
   CREATED
   REQUESTING
   REQUESTED
+  UNDER_REVIEW
   PAID
+  REJECTED
   FAILED
   CANCELLED
 }
@@ -374,8 +394,71 @@ model Payment {
   updatedAt  DateTime  @updatedAt
 
   merchantIdSnapshot String?
+  merchantIdSnapshotEncrypted String? @db.Text
+  providerEnvironment PaymentGatewayEnvironment?
+  bankTransferSubmission BankTransferSubmission?
+  bankTransferAccountId Int?
+  bankTransferAccount BankTransferAccount? @relation(fields: [bankTransferAccountId], references: [id], onDelete: SetNull)
+  bankTransferBankNameSnapshot String? @db.VarChar(80)
+  bankTransferAccountHolderSnapshot String? @db.VarChar(120)
+  bankTransferCardNumberSnapshot String? @db.VarChar(19)
 
   @@index([orderId, status])
+}
+
+model BankTransferAccount {
+  id            Int      @id @default(autoincrement())
+  bankName      String   @db.VarChar(80)
+  accountHolder String   @db.VarChar(120)
+  cardNumber    String   @db.VarChar(19)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdById   Int?
+  createdBy     User?    @relation("BankTransferAccountCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  submissions  BankTransferSubmission[]
+  payments     Payment[]
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model BankTransferSettings {
+  id              Int      @id @default(1)
+  reviewHoursText String   @default("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.") @db.VarChar(240)
+  updatedById     Int?
+  updatedAt       DateTime @updatedAt
+}
+
+model BankTransferSubmission {
+  id                   Int      @id @default(autoincrement())
+  paymentId            Int      @unique
+  payment              Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  accountId            Int?
+  account              BankTransferAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  bankNameSnapshot     String   @db.VarChar(80)
+  accountHolderSnapshot String  @db.VarChar(120)
+  cardNumberSnapshot   String   @db.VarChar(19)
+  receiptStorageKey    String   @unique @db.VarChar(180)
+  receiptMimeType      String   @db.VarChar(40)
+  receiptSize          Int
+  receiptSha256        String   @db.Char(64)
+  status               BankTransferReviewStatus @default(PENDING)
+  customerNote         String?  @db.VarChar(500)
+  rejectionReason      String?  @db.VarChar(500)
+  reviewedById         Int?
+  reviewedBy           User?    @relation("BankTransferReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt           DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+enum BankTransferReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 model ShippingMethod {
@@ -383,6 +466,7 @@ model ShippingMethod {
   name        String  @unique
   price       Int     @default(0)
   description String?
+  trackingUrl String? @db.VarChar(2048)
   isActive    Boolean @default(true)
 
   orders Order[]
@@ -400,10 +484,22 @@ enum AdminAuditAction {
   ORDER_INVENTORY_RETURN_ISSUE_CREATED
   ORDER_INVENTORY_RETURN_ISSUE_RESOLVED
   PAYMENT_RECONCILIATION
+  PAYMENT_SETTINGS_UPDATED
+  PAYMENT_SETTINGS_SECRET_REVEALED
   PAYMENT_EXPIRED_UNSENT
+  BANK_TRANSFER_SUBMITTED
+  BANK_TRANSFER_EXPIRED_UNSUBMITTED
+  BANK_TRANSFER_ACCOUNT_CREATED
+  BANK_TRANSFER_ACCOUNT_UPDATED
+  BANK_TRANSFER_SETTINGS_UPDATED
+  BANK_TRANSFER_APPROVED
+  BANK_TRANSFER_REJECTED
   ORDER_STATUS_CHANGED
   ORDER_SHIPPING_UPDATED
   ORDER_DELETED
+  ORDER_SOFT_DELETED
+  ORDER_RESTORED_FROM_TRASH
+  ORDER_PURGED
   ADMIN_LOGIN_FAILED
   ADMIN_LOGIN_SUCCESS
   ADMIN_LOGOUT
@@ -445,6 +541,18 @@ model SiteSettings {
   showDiscountShowcase Boolean @default(true)
   supportHours         Json?
   supportResponseText  String? @db.VarChar(240)
+  contactEmail         String?  @db.VarChar(254)
+  storeAddress         String?  @db.VarChar(500)
+  mapUrl               String?  @db.VarChar(2048)
+  legalContent         String?  @db.Text
+  legalUpdatedAt       DateTime?
+  storeBenefits        Json?
+  showFooterSocialLinks Boolean @default(true)
+  showFooterContact Boolean @default(true)
+  showFooterTrustBadges Boolean @default(true)
+  showFooterAboutLinks Boolean @default(true)
+  showFooterShippingLinks Boolean @default(true)
+  showFooterCaption Boolean @default(true)
 
   updatedAt DateTime @updatedAt
 }
@@ -579,7 +687,7 @@ model FooterTrustBadge {
 model AboutPage {
   id          Int      @id @default(1)
   eyebrow     String   @default("آشنایی با ما") @db.VarChar(80)
-  title       String   @default("درباره فروشگاه کاظمی") @db.VarChar(160)
+  title       String   @default("درباره Persoona") @db.VarChar(160)
   intro       String   @default("") @db.VarChar(600)
   storyTitle  String   @default("داستان ما") @db.VarChar(120)
   story       String   @default("") @db.Text

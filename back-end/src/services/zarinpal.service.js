@@ -3,12 +3,12 @@ import { config } from "../config/env.js";
 const API_BASE = "https://payment.zarinpal.com/pg/v4/payment";
 const SANDBOX_API_BASE = "https://sandbox.zarinpal.com/pg/v4/payment";
 
-const isSandbox = () => config.ZARINPAL_SANDBOX;
+const isSandbox = (sandbox) => sandbox ?? config.ZARINPAL_SANDBOX;
 
-const getApiBase = () => (isSandbox() ? SANDBOX_API_BASE : API_BASE);
+const getApiBase = (sandbox) => (isSandbox(sandbox) ? SANDBOX_API_BASE : API_BASE);
 
-const getStartPayUrl = (authority) => {
-  const base = isSandbox()
+const getStartPayUrl = (authority, sandbox) => {
+  const base = isSandbox(sandbox)
     ? "https://sandbox.zarinpal.com/pg/StartPay"
     : "https://www.zarinpal.com/pg/StartPay";
 
@@ -36,11 +36,11 @@ const validateAmount = (amountRial) => {
   }
 };
 
-const postToZarinpal = async (endpoint, payload) => {
+const postToZarinpal = async (endpoint, payload, sandbox) => {
   let response;
 
   try {
-    response = await fetch(`${getApiBase()}/${endpoint}.json`, {
+    response = await fetch(`${getApiBase(sandbox)}/${endpoint}.json`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -73,6 +73,7 @@ export const requestZarinpalPayment = async ({
   callbackUrl,
   description,
   metadata = {},
+  sandbox,
 }) => {
   validateMerchantId(merchantId);
   validateAmount(amountRial);
@@ -91,7 +92,7 @@ export const requestZarinpalPayment = async ({
 
   if (
     parsedCallbackUrl.protocol !== "https:" &&
-    !(isSandbox() && isLocalhost && parsedCallbackUrl.protocol === "http:")
+    !(isSandbox(sandbox) && isLocalhost && parsedCallbackUrl.protocol === "http:")
   ) {
     throw new Error("آدرس بازگشت پرداخت باید HTTPS باشد.");
   }
@@ -105,7 +106,7 @@ export const requestZarinpalPayment = async ({
       500,
     ),
     metadata,
-  });
+  }, sandbox);
 
   const data = result?.data;
 
@@ -123,7 +124,7 @@ export const requestZarinpalPayment = async ({
 
   return {
     authority: data.authority.trim(),
-    paymentUrl: getStartPayUrl(data.authority.trim()),
+    paymentUrl: getStartPayUrl(data.authority.trim(), sandbox),
   };
 };
 
@@ -131,6 +132,7 @@ export const verifyZarinpalPayment = async ({
   merchantId,
   amountRial,
   authority,
+  sandbox,
 }) => {
   validateMerchantId(merchantId);
   validateAmount(amountRial);
@@ -143,7 +145,7 @@ export const verifyZarinpalPayment = async ({
     merchant_id: merchantId.trim(),
     amount: amountRial,
     authority: authority.trim(),
-  });
+  }, sandbox);
 
   const data = result?.data;
 

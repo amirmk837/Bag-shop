@@ -9,9 +9,10 @@ export const getSiteSettings = async () => {
 
 export const saveSiteSettings = async (values) => {
   const body = new FormData();
-  for (const key of ["storeName", "phone", "headerText", "footerAbout", "footerCaption", "showPopularShowcase", "showDiscountShowcase"]) {
+  for (const key of ["storeName", "phone", "headerText", "footerAbout", "footerCaption", "showPopularShowcase", "showDiscountShowcase", "contactEmail", "storeAddress", "mapUrl", "legalContent", "showFooterSocialLinks", "showFooterContact", "showFooterTrustBadges", "showFooterAboutLinks", "showFooterShippingLinks", "showFooterCaption"]) {
     body.append(key, values[key] || "");
   }
+  body.append("storeBenefits", JSON.stringify(values.storeBenefits || []));
   if (values.logoFile) body.append("logo", values.logoFile);
   if (values.footerLogoFile) body.append("footerLogo", values.footerLogoFile);
   const response = await fetch(`${API_URL}/site-settings`, {

@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { arePermissionsEqual, hasAuthStateChanged } from "../utils/authState.js";
+import { assertCustomerAccountMutation, buildUserSearchPattern } from "../utils/userQuery.rules.js";
 // =========================================
 // CONSTANTS
 // =========================================
@@ -89,15 +90,17 @@ export const getUsers = async ({
   const whereParts = [];
   const params = [];
 
+  whereParts.push(`u."role" = 'USER'`);
+
   if (search?.trim()) {
-    const searchPattern = `%${search.trim()}%`;
+    const searchPattern = buildUserSearchPattern(search);
 
     params.push(searchPattern);
 
     whereParts.push(`
       (
-        u."username" ILIKE $${params.length}
-        OR COALESCE(u."phone", '') ILIKE $${params.length}
+        u."username" ILIKE $${params.length} ESCAPE E'\\\\'
+        OR COALESCE(u."phone", '') ILIKE $${params.length} ESCAPE E'\\\\'
       )
     `);
   }
@@ -139,7 +142,6 @@ export const getUsers = async ({
       u."username",
       u."phone",
       u."role",
-      u."permissions",
       u."isActive",
       u."deletedAt",
       u."createdAt",
@@ -260,16 +262,16 @@ export const getUserDetail = async (
   const currentPage = parsePositiveInt(orderPage, 1, 100000);
   const currentPageSize = parsePositiveInt(orderPageSize, 10, 50);
 
-  const user = await prisma.user.findUnique({
+  const user = await prisma.user.findFirst({
     where: {
       id,
+      role: "USER",
     },
     select: {
       id: true,
       username: true,
       phone: true,
       role: true,
-      permissions: true,
       isActive: true,
       deletedAt: true,
       createdAt: true,
@@ -380,7 +382,6 @@ const USER_SELECT = {
   username: true,
   phone: true,
   role: true,
-  permissions: true,
   isActive: true,
   deletedAt: true,
   createdAt: true,
@@ -447,6 +448,7 @@ export const updateUser = async ({
     targetUserId,
     actorUserId,
   );
+  assertCustomerAccountMutation({ role, permissions });
 
   return runUserAdminTransaction(async (tx) => {
     const existingUser = await tx.user.findUnique({
@@ -454,6 +456,7 @@ export const updateUser = async ({
     });
 
     if (!existingUser) throw new Error("کاربر پیدا نشد.");
+    if (existingUser.role !== "USER") throw new Error("این بخش فقط برای مدیریت حساب مشتریان است.");
 
     const actorIsSuperAdmin = actorRole === "ADMIN";
     const targetIsAdmin = ["ADMIN", "ADMIN_STAFF"].includes(existingUser.role);
@@ -585,7 +588,7 @@ export const updateUser = async ({
   });
 };
 
-export const hardDeleteUser = async (targetUserId, actorUserId, actorRole) => {
+export const hardDeleteUser = async (targetUserId, actorUserId, actorRole, allowedTargetRoles = ["USER"]) => {
   const { targetId, actorId } = validateUserMutationIds(
     targetUserId,
     actorUserId,
@@ -607,6 +610,9 @@ export const hardDeleteUser = async (targetUserId, actorUserId, actorRole) => {
     });
 
     if (!targetUser) throw new Error("کاربر پیدا نشد.");
+    if (!allowedTargetRoles.includes(targetUser.role)) {
+      throw new Error("این بخش اجازه حذف این نوع حساب را ندارد.");
+    }
 
     if (["ADMIN", "ADMIN_STAFF"].includes(targetUser.role) && actorRole !== "ADMIN") {
       throw new Error("حذف حساب مدیر فقط برای مدیر کل مجاز است.");

@@ -4,14 +4,17 @@ const Header = () => {
   return (
     <header
       className="
-        sticky top-0 z-50 w-full
-        rounded-b-3xl sm:rounded-b-[36px] md:rounded-b-[48px]
-        site-header-shell border-b border-white/10
-        bg-gradient-to-br from-black via-zinc-900 to-black
-        shadow-xl shadow-black/30
-        backdrop-blur-xl
+        site-header-shell sticky top-0 z-50 isolate w-full overflow-visible
+        border-b border-cyan-200/10
+        bg-[linear-gradient(112deg,rgba(8,15,29,0.98)_0%,rgba(12,25,43,0.98)_48%,rgba(13,17,37,0.98)_100%)]
+        backdrop-blur-2xl
       "
     >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute -left-20 -top-32 h-64 w-64 rounded-full bg-violet-500/[0.10] blur-[100px]" />
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-l from-transparent via-cyan-200/50 to-transparent" />
+      </div>
+
       <TopBar />
     </header>
   );

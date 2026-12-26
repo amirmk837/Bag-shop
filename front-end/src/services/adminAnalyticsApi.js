@@ -35,3 +35,8 @@ export const getRecentAdminPageVisits = async () => {
   const data = await request("/admin/analytics/my-page-visits");
   return Array.isArray(data?.items) ? data.items : [];
 };
+
+export const getRecentAdminActivity = async () => {
+  const data = await request("/admin/analytics/my-activity");
+  return Array.isArray(data?.items) ? data.items : [];
+};

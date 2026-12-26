@@ -109,9 +109,14 @@ const CategoryProducts = () => {
   }, [pagination?.hasMore, loadMore, loadMoreError]);
   if (loading)
     return (
-      <main dir="rtl" className="min-h-screen px-4 py-10" aria-busy="true">
+      <main dir="rtl" className="min-h-screen px-4 py-8 sm:py-10" aria-busy="true">
         <div className="mx-auto max-w-7xl">
           <div className="mb-5 h-9 w-24 animate-pulse rounded-lg bg-zinc-700/60" />
+          <section className="mb-6 flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-5 sm:py-6">
+            <div className="mb-4 h-28 w-28 animate-pulse rounded-2xl bg-white/10 sm:h-32 sm:w-32 lg:h-36 lg:w-36" />
+            <div className="h-7 w-48 animate-pulse rounded-lg bg-white/10" />
+            <div className="mt-3 h-4 w-64 max-w-full animate-pulse rounded-lg bg-white/[0.07]" />
+          </section>
           <ProductGridSkeleton count={8} />
         </div>
       </main>
@@ -123,21 +128,22 @@ const CategoryProducts = () => {
       </div>
     );
   return (
-    <main dir="rtl" className="min-h-screen px-4 py-8 sm:py-10">
+    <main dir="rtl" className="min-h-screen px-4 py-6 sm:py-8">
       <div className="mx-auto max-w-7xl">
         <div className="mb-5">
           <BackPage fallback="/" />
         </div>
-        <header className="mb-8 flex flex-col items-center text-center">
+        <header className="category-products-hero mb-6 flex flex-col items-center rounded-2xl border border-white/10 bg-white/[0.035] px-4 py-5 text-center shadow-lg sm:py-6">
           {category?.image && (
             <img
               src={category.image}
               alt={category.name}
               loading="eager"
               decoding="async"
-              className="mb-4 h-28 object-contain"
+              className="category-products-hero-image mb-3 h-28 w-28 rounded-2xl object-contain sm:h-32 sm:w-32 lg:h-36 lg:w-36"
             />
           )}
+          <h1 className="text-2xl font-black sm:text-3xl">{category?.name}</h1>
           {category?.parent && (
             <Link
               to={`/category/${category.parent.slug}`}

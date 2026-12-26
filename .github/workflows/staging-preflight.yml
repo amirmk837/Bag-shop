@@ -1,0 +1,68 @@
+name: Staging preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      frontend_url:
+        description: "HTTPS origin: https://staging.persoona.ir"
+        required: true
+        type: string
+      backend_url:
+        description: "HTTPS origin: https://staging-api.persoona.ir"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify isolated Staging endpoints
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out validation script
+        uses: actions/checkout@v4
+
+      - name: Validate target origins and reject Production
+        env:
+          FRONTEND_URL: ${{ inputs.frontend_url }}
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: node .github/scripts/staging-preflight.mjs
+
+      - name: Check Staging storefront responds with HTML
+        env:
+          FRONTEND_URL: ${{ inputs.frontend_url }}
+        run: |
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$body" --write-out '%{http_code}' "$FRONTEND_URL/")"
+          test "$status" = "200" || { echo "Frontend returned HTTP $status"; exit 1; }
+          grep -Eiq '<!doctype html|<html' "$body" || { echo "Frontend response is not HTML"; exit 1; }
+          echo "Staging frontend: HTTP 200 and HTML response."
+
+      - name: Check backend process and public products API
+        env:
+          BACKEND_URL: ${{ inputs.backend_url }}
+        run: |
+          root_body="$(mktemp)"
+          root_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$root_body" --write-out '%{http_code}' "$BACKEND_URL/")"
+          test "$root_status" = "200" || { echo "Backend root returned HTTP $root_status"; exit 1; }
+          grep -q 'Backend is working!' "$root_body" || { echo "Backend root did not return the expected application marker"; exit 1; }
+
+          api_body="$(mktemp)"
+          api_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 --output "$api_body" --write-out '%{http_code}' "$BACKEND_URL/api/products")"
+          test "$api_status" = "200" || { echo "Products API returned HTTP $api_status"; cat "$api_body"; exit 1; }
+          node --input-type=module - "$api_body" <<'NODE'
+          import fs from "node:fs";
+          const body = fs.readFileSync(process.argv[2], "utf8");
+          try { JSON.parse(body); } catch { throw new Error("Products API did not return valid JSON"); }
+          console.log("Staging API: backend marker and /api/products JSON both passed.");
+          NODE
+
+      - name: Report scope
+        run: |
+          echo "Preflight only: no SSH, database access, migrations, writes, payment requests, deployment or Production endpoint probing occurred."

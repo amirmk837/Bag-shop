@@ -181,5 +181,5 @@ export const deleteManagedStaff = async ({ targetId, actorId }) => {
     fail("فقط حساب مدیر محدود از این بخش قابل حذف است.", 404);
   }
   // Reuse the established deletion workflow so linked orders are anonymized safely.
-  return hardDeleteUser(id, actorId, "ADMIN");
+  return hardDeleteUser(id, actorId, "ADMIN", ["ADMIN_STAFF"]);
 };

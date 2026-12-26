@@ -214,6 +214,7 @@ export const getProductsPage = async ({
   limit = 12,
   discountedOnly = false,
   search = "",
+  searchField = "all",
   sortBy = "",
   sortOrder = "desc",
 } = {}) => {
@@ -224,7 +225,10 @@ export const getProductsPage = async ({
 
   if (categorySlug) query.set("categorySlug", categorySlug);
   if (discountedOnly) query.set("discountedOnly", "true");
-  if (search.trim()) query.set("search", search.trim());
+  if (search.trim()) {
+    query.set("search", search.trim());
+    query.set("searchField", searchField);
+  }
   if (sortBy) query.set("sortBy", sortBy);
   if (sortOrder) query.set("sortOrder", sortOrder);
 
@@ -437,15 +441,14 @@ export const updateCategory = async (categoryId, data) => {
 // DELETE /api/categories/:categoryId
 // =================================================
 
-export const deleteCategory = async (categoryId, force = false) => {
-  const query = force ? "?force=true" : "";
+export const deleteCategory = async (categoryId, moveProductsTo = null) => {
+  const query = moveProductsTo
+    ? `?moveProductsTo=${encodeURIComponent(moveProductsTo)}`
+    : "";
 
   const result = await request(
     `/categories/${encodeURIComponent(categoryId)}${query}`,
-    {
-      method: "DELETE",
-      credentials: "include",
-    },
+    { method: "DELETE", credentials: "include" },
   );
 
   return getData(result);

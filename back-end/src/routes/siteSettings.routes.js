@@ -6,6 +6,8 @@ import { requireAuth, requirePermission } from "../middlewares/auth.middleware.j
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { handleUploadError } from "../middlewares/uploadError.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
+import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
+import { getSiteSettings } from "../services/siteSettings.service.js";
 import {
   getSiteSettingsController,
   updateSiteSettingsController,
@@ -24,6 +26,10 @@ const extensions = {
   "image/png": ".png",
   "image/webp": ".webp",
   "image/avif": ".avif",
+  "image/gif": ".gif",
+  "image/bmp": ".bmp",
+  "image/tiff": ".tiff",
+  "image/svg+xml": ".svg",
 };
 
 const upload = multer({
@@ -40,12 +46,12 @@ const upload = multer({
   fileFilter: (_req, file, callback) =>
     extensions[file.mimetype]
       ? callback(null, true)
-      : callback(new Error("فقط JPG، PNG، WEBP و AVIF مجاز هستند.")),
+      : callback(new Error("فرمت‌های JPG، PNG، WEBP، AVIF، GIF، BMP، TIFF و SVG مجاز هستند.")),
   limits: {
     fileSize: 3 * 1024 * 1024,
     files: 2,
-    fields: 10,
-    parts: 12,
+    fields: 30,
+    parts: 32,
   },
 });
 
@@ -59,6 +65,20 @@ const parseSiteSettingsUpload = (req, res, next) => {
   });
 };
 
+router.get("/favicon", async (_req, res) => {
+  try {
+    const settings = await getSiteSettings();
+    const logoUrl = settings.logoUrl;
+    if (!logoUrl || !logoUrl.startsWith("/uploads/site/")) return res.sendStatus(404);
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.type(path.extname(logoUrl));
+    return res.sendFile(path.resolve("public", logoUrl.slice(1)));
+  } catch (error) {
+    console.error("Site favicon error:", error);
+    return res.sendStatus(500);
+  }
+});
+
 router.get("/", getSiteSettingsController);
 
 router.put(
@@ -69,6 +89,7 @@ router.put(
   parseSiteSettingsUpload,
   handleUploadError,
   validateUploadedImages,
+  convertUploadedImagesToWebp,
   updateSiteSettingsController,
 );
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import FeedbackDialog from "../components/ui/FeedbackDialog";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
@@ -6,6 +7,7 @@ const emptyForm = {
   name: "",
   price: "",
   description: "",
+  trackingUrl: "",
 };
 
 export default function AdminShippingMethods() {
@@ -16,6 +18,8 @@ export default function AdminShippingMethods() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [itemToDelete, setItemToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const request = async (path, options = {}) => {
     const response = await fetch(`${API_URL}${path}`, {
@@ -85,6 +89,7 @@ export default function AdminShippingMethods() {
           name: form.name.trim(),
           price,
           description: form.description.trim(),
+          trackingUrl: form.trackingUrl.trim() || null,
         }),
       });
 
@@ -105,6 +110,7 @@ export default function AdminShippingMethods() {
       name: item.name,
       price: String(item.price),
       description: item.description || "",
+      trackingUrl: item.trackingUrl || "",
     });
     setMessage("");
     setError("");
@@ -127,25 +133,25 @@ export default function AdminShippingMethods() {
     }
   };
 
-  const deleteItem = async (item) => {
-    if (!window.confirm(`روش ارسال «${item.name}» حذف شود؟`)) return;
-
+  const deleteItem = async () => {
+    if (!itemToDelete || deleting) return;
     setError("");
     setMessage("");
-
+    setDeleting(true);
     try {
-      await request(`/admin/shipping-methods/${item.id}`, {
-        method: "DELETE",
-      });
-
+      await request(`/admin/shipping-methods/${itemToDelete.id}`, { method: "DELETE" });
       setMessage("روش ارسال حذف شد.");
-      if (editingId === item.id) {
+      if (editingId === itemToDelete.id) {
         setEditingId(null);
         setForm(emptyForm);
       }
+      setItemToDelete(null);
       await loadItems();
     } catch (err) {
       setError(err.message || "حذف روش ارسال ناموفق بود.");
+      setItemToDelete(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -179,6 +185,16 @@ export default function AdminShippingMethods() {
           value={form.price}
           onChange={(e) => setForm({ ...form, price: e.target.value })}
           required
+        />
+
+        <input
+          className="rounded-lg border border-white/15 bg-zinc-800 p-3 sm:col-span-2"
+          placeholder="آدرس رهگیری HTTPS؛ برای جای کد از {trackingCode} استفاده کن"
+          type="text"
+          inputMode="url"
+          maxLength={2048}
+          value={form.trackingUrl}
+          onChange={(e) => setForm({ ...form, trackingUrl: e.target.value })}
         />
 
         <input
@@ -234,6 +250,7 @@ export default function AdminShippingMethods() {
               <tr>
                 <th className="p-3">نام</th>
                 <th className="p-3">هزینه (تومان)</th>
+                <th className="p-3">رهگیری</th>
                 <th className="p-3">وضعیت</th>
                 <th className="p-3">عملیات</th>
               </tr>
@@ -250,6 +267,7 @@ export default function AdminShippingMethods() {
                     )}
                   </td>
                   <td className="p-3">{item.price.toLocaleString("fa-IR")}</td>
+                  <td className="p-3 text-xs">{item.trackingUrl ? "تنظیم شده" : "تنظیم نشده"}</td>
                   <td className="p-3">{item.isActive ? "فعال" : "غیرفعال"}</td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2">
@@ -266,7 +284,7 @@ export default function AdminShippingMethods() {
                         {item.isActive ? "غیرفعال‌کردن" : "فعال‌کردن"}
                       </button>
                       <button
-                        onClick={() => deleteItem(item)}
+                        onClick={() => setItemToDelete(item)}
                         className="rounded bg-red-900 px-3 py-2"
                       >
                         حذف
@@ -279,6 +297,15 @@ export default function AdminShippingMethods() {
           </table>
         )}
       </div>
+      <FeedbackDialog
+        open={Boolean(itemToDelete)}
+        type="confirm"
+        title="حذف روش ارسال"
+        message={`روش ارسال «${itemToDelete?.name || ""}» حذف شود؟`}
+        confirmText={deleting ? "در حال حذف..." : "حذف روش ارسال"}
+        onConfirm={deleteItem}
+        onClose={() => !deleting && setItemToDelete(null)}
+      />
     </section>
   );
 }

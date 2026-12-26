@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  FiHelpCircle,
-  FiInfo,
+  FiGrid,
+  FiFileText,
   FiLogIn,
   FiLogOut,
   FiMenu,
@@ -206,17 +206,17 @@ const HamburgerMenu = () => {
 
         <div className="mt-2 border-t border-white/10 pt-2">
           <MenuLink
-            to="/about"
-            icon={<FiInfo />}
-            label="درباره ما"
+            to="/categories"
+            icon={<FiGrid />}
+            label="دسته‌بندی‌ها"
             onClick={closeMenu}
             open={open}
             delay={150}
           />
           <MenuLink
-            to="/faq"
-            icon={<FiHelpCircle />}
-            label="پرسش‌های متداول"
+            to="/terms"
+            icon={<FiFileText />}
+            label="قوانین و شرایط"
             onClick={closeMenu}
             open={open}
             delay={200}

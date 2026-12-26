@@ -45,11 +45,11 @@ const ProductDetails = ({ product }) => {
   return (
     <div
       className="
-        theme-content-panel relative flex min-w-0 flex-col justify-center
+        theme-content-panel product-details-panel relative flex min-w-0 flex-col justify-center
         overflow-hidden
         bg-gradient-to-br from-[#14243b] via-[#101c31] to-[#0c1526]
         p-5 text-right
-        sm:p-8 md:p-10 lg:p-14
+        sm:p-7 md:p-8 lg:p-10
       "
     >
       <div className="pointer-events-none absolute -left-20 top-0 h-64 w-64 rounded-full bg-cyan-500/[0.06] blur-[90px]" />
@@ -70,15 +70,15 @@ const ProductDetails = ({ product }) => {
         </div>
 
         {/* نام محصول */}
-        <h1 className="break-words text-2xl font-extrabold leading-relaxed tracking-tight text-white sm:text-3xl md:text-4xl">
+        <h1 className="break-words text-2xl font-extrabold leading-relaxed tracking-tight text-white sm:text-3xl">
           {product.title || product.productCode || product.id}
         </h1>
 
         {/* جداکننده */}
-        <div className="my-7 h-px bg-gradient-to-r from-transparent via-cyan-400/30 to-transparent sm:my-9" />
+        <div className="my-5 h-px bg-gradient-to-r from-transparent via-cyan-400/30 to-transparent sm:my-6" />
 
         {/* اطلاعات محصول */}
-        <div className="space-y-5 sm:space-y-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* کد محصول */}
           <div className="flex items-center justify-between gap-4 border-b border-white/[0.07] pb-4 sm:pb-5">
             <span className="shrink-0 text-sm text-slate-400">کد محصول</span>
@@ -157,7 +157,7 @@ const ProductDetails = ({ product }) => {
         </div>
 
         {/* قیمت */}
-        <div className="mt-8 sm:mt-10">
+        <div className="mt-6 sm:mt-7">
           <span className="text-sm font-medium text-slate-400">
             {hasValidDiscount ? "قیمت پس از تخفیف" : "قیمت"}
           </span>
@@ -182,7 +182,7 @@ const ProductDetails = ({ product }) => {
         {/* توضیحات */}
         <div
           className="
-            mb-8 mt-8 rounded-2xl
+            mb-6 mt-6 rounded-2xl
             border border-white/[0.07]
             bg-gradient-to-br from-white/[0.055] to-white/[0.02]
             p-4 shadow-inner

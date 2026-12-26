@@ -5,23 +5,31 @@ const CLEANUP_THRESHOLD = 500;
 export const createRateLimiter = ({
   windowMs,
   max,
+  scope = "default",
+  keyGenerator,
   message = "تعداد درخواست‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.",
 } = {}) => {
   if (
     !Number.isSafeInteger(windowMs) ||
     windowMs < 1000 ||
     !Number.isSafeInteger(max) ||
-    max < 1
+    max < 1 ||
+    typeof scope !== "string" ||
+    !scope.trim() ||
+    (keyGenerator !== undefined && typeof keyGenerator !== "function")
   ) {
     throw new Error("تنظیمات محدودکننده درخواست معتبر نیست.");
   }
 
-  const limiterKey = `${windowMs}:${max}`;
+  const limiterKey = `${scope}:${windowMs}:${max}`;
 
   return (req, res, next) => {
     const now = Date.now();
     const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
-    const key = `${limiterKey}:${clientIp}`;
+    const identity = keyGenerator
+      ? keyGenerator(req)
+      : clientIp;
+    const key = `${limiterKey}:${String(identity || clientIp)}`;
     let bucket = buckets.get(key);
 
     if (!bucket) {

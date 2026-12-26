@@ -13,6 +13,7 @@ const getInitialForm = (initialValues) => ({
   discountedPrice: initialValues?.discountedPrice ?? "",
   discountPercent: initialValues?.discountedPrice && initialValues?.price ? Math.round((1 - initialValues.discountedPrice / initialValues.price) * 100) : "",
   description: initialValues?.description || "",
+  specifications: Array.isArray(initialValues?.specifications) ? initialValues.specifications : [],
   images: Array.isArray(initialValues?.images) ? initialValues.images : [],
 });
 
@@ -120,6 +121,25 @@ const AdminProductForm = ({
     }));
 
     setFormError("");
+  };
+
+  const addSpecification = () => {
+    if (form.specifications.length >= 30) {
+      setFormError("حداکثر ۳۰ ویژگی برای هر محصول قابل ثبت است.");
+      return;
+    }
+    setForm((prev) => ({ ...prev, specifications: [...prev.specifications, { name: "", value: "" }] }));
+  };
+
+  const updateSpecification = (index, key, value) => {
+    setForm((prev) => ({
+      ...prev,
+      specifications: prev.specifications.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item),
+    }));
+  };
+
+  const removeSpecification = (index) => {
+    setForm((prev) => ({ ...prev, specifications: prev.specifications.filter((_, itemIndex) => itemIndex !== index) }));
   };
   // =================================================
   // تغییر فیلد
@@ -287,6 +307,9 @@ const AdminProductForm = ({
       price,
       discountedPrice,
       description: form.description.trim() || null,
+      specifications: form.specifications
+        .map((item) => ({ name: item.name.trim(), value: item.value.trim() }))
+        .filter((item) => item.name && item.value),
       images: form.images.filter(Boolean),
     };
 
@@ -570,6 +593,26 @@ const AdminProductForm = ({
             "
           />
         </div>
+
+        {/* ویژگی‌های ساختاریافته */}
+
+        <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-zinc-200">مشخصات محصول</h3>
+              <p className="mt-1 text-xs text-zinc-500">ویژگی‌هایی مثل جنس، ابعاد، وزن و ظرفیت را به‌صورت نام و مقدار ثبت کن.</p>
+            </div>
+            <button type="button" onClick={addSpecification} disabled={form.specifications.length >= 30} className="rounded-lg bg-cyan-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">افزودن ویژگی</button>
+          </div>
+          {form.specifications.map((item, index) => (
+            <div key={index} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+              <input value={item.name} onChange={(event) => updateSpecification(index, "name", event.target.value)} maxLength={80} placeholder="نام ویژگی؛ مثلاً جنس" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white" />
+              <input value={item.value} onChange={(event) => updateSpecification(index, "value", event.target.value)} maxLength={300} placeholder="مقدار؛ مثلاً پلی‌استر" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white" />
+              <button type="button" onClick={() => removeSpecification(index)} className="rounded-lg border border-red-900 px-3 py-2 text-sm text-red-300">حذف</button>
+            </div>
+          ))}
+          {form.specifications.length === 0 && <p className="text-xs text-zinc-500">هنوز مشخصاتی ثبت نشده است؛ این بخش برای محصولات قدیمی اختیاری است.</p>}
+        </section>
 
         {/* تصاویر */}
 

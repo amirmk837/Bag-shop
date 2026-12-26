@@ -1,8 +1,36 @@
 import prisma from "../config/prisma.js";
+import { getCategoryDeletionPlan } from "../utils/category.rules.js";
 const fail=(code,message)=>Object.assign(new Error(message),{code});
 const select={id:true,name:true,slug:true,image:true,parentId:true,sortOrder:true,createdAt:true,updatedAt:true,parent:{select:{id:true,name:true,slug:true}},children:{orderBy:[{sortOrder:"asc"},{name:"asc"}],select:{id:true,name:true,slug:true,image:true,parentId:true,sortOrder:true}},_count:{select:{products:true,children:true}}};
 export const getCategories=()=>prisma.category.findMany({orderBy:[{sortOrder:"asc"},{name:"asc"}],select});
 const validateParent=async(parentId,categoryId=null)=>{if(parentId==null)return;if(parentId===categoryId)throw fail("CATEGORY_INVALID_PARENT","یک دسته‌بندی نمی‌تواند والد خودش باشد.");const parent=await prisma.category.findUnique({where:{id:parentId},select:{id:true,parentId:true}});if(!parent)throw fail("CATEGORY_PARENT_NOT_FOUND","دسته‌بندی مادر پیدا نشد.");if(parent.parentId!==null)throw fail("CATEGORY_MAX_DEPTH","ساختار دسته‌بندی فقط تا دو سطح پشتیبانی می‌شود.");};
 export const createCategory=async(data)=>{await validateParent(data.parentId??null);return prisma.category.create({data:{...data,parentId:data.parentId??null,sortOrder:data.sortOrder??0},select});};
 export const updateCategory=async(id,data)=>{const current=await prisma.category.findUnique({where:{id},select:{id:true,_count:{select:{children:true}}}});if(!current)throw fail("P2025","دسته‌بندی پیدا نشد.");if(Object.hasOwn(data,"parentId")){if(current._count.children>0&&data.parentId!==null)throw fail("CATEGORY_HAS_CHILDREN","گروه دارای زیرمجموعه را نمی‌توان به زیرمجموعه تبدیل کرد.");await validateParent(data.parentId,id);}return prisma.category.update({where:{id},data,select});};
-export const deleteCategory=(id,force=false)=>prisma.$transaction(async tx=>{const category=await tx.category.findUnique({where:{id},select:{id:true,_count:{select:{products:true,children:true}}}});if(!category)throw fail("CATEGORY_NOT_FOUND","دسته‌بندی پیدا نشد.");if(category._count.children>0)throw fail("CATEGORY_HAS_CHILDREN","ابتدا زیرمجموعه‌ها را به گروه دیگری منتقل کنید.");const productCount=category._count.products;if(!force){const error=fail("CATEGORY_DELETE_CONFIRMATION_REQUIRED","تأیید حذف دسته‌بندی لازم است.");error.productCount=productCount;throw error;}if(productCount)await tx.product.deleteMany({where:{categoryId:id}});return tx.category.delete({where:{id}});});
+export const deleteCategory = async (id, moveProductsTo = null) =>
+  prisma.$transaction(async (tx) => {
+    const category = await tx.category.findUnique({
+      where: { id },
+      select: { id: true, _count: { select: { products: true, children: true } } },
+    });
+    if (!category) throw fail("CATEGORY_NOT_FOUND", "دسته‌بندی پیدا نشد.");
+    const plan = getCategoryDeletionPlan({
+      categoryId: id,
+      productCount: category._count.products,
+      childCount: category._count.children,
+      moveProductsTo,
+    });
+
+    if (plan.moveProductsTo) {
+      const target = await tx.category.findUnique({
+        where: { id: plan.moveProductsTo },
+        select: { id: true },
+      });
+      if (!target) throw fail("CATEGORY_TARGET_NOT_FOUND", "دسته‌بندی مقصد پیدا نشد.");
+      await tx.product.updateMany({
+        where: { categoryId: id },
+        data: { categoryId: plan.moveProductsTo },
+      });
+    }
+
+    return tx.category.delete({ where: { id } });
+  });

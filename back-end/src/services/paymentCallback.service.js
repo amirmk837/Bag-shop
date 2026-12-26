@@ -1,5 +1,9 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
+import { decryptPaymentSecret } from "../utils/paymentSettings.crypto.js";
+import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
+import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -7,27 +11,10 @@ const fail = (status, message) => {
   return error;
 };
 
-const MAX_ATTEMPTS = 3;
+const runSerializablePaymentTransaction = (callback) =>
+  runSerializableTransaction(prisma, callback, { maxAttempts: 5, baseDelayMs: 40 });
 
-const runSerializableTransaction = async (callback) => {
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    try {
-      return await prisma.$transaction(callback, {
-        isolationLevel: "Serializable",
-      });
-    } catch (error) {
-      if (error?.code !== "P2034" || attempt === MAX_ATTEMPTS) {
-        throw error;
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
-
-  throw fail(503, "تراکنش پرداخت تکمیل نشد؛ وضعیت سفارش را بررسی کنید.");
-};
-
-export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null }) => {
+export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
     throw fail(400, "شناسه پرداخت معتبر نیست.");
   }
@@ -52,9 +39,12 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       amountRial: true,
       refId: true,
       merchantIdSnapshot: true,
+      merchantIdSnapshotEncrypted: true,
+      providerEnvironment: true,
       order: {
         select: {
           status: true,
+          deletedAt: true,
         },
       },
     },
@@ -72,18 +62,16 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
     };
   }
 
-  if (payment.status !== "REQUESTED") {
-    throw fail(409, "وضعیت تراکنش برای تأیید معتبر نیست؛ بررسی دستی لازم است.");
+  if (!isOnlinePaymentCallbackReady({
+    paymentStatus: payment.status,
+    orderStatus: payment.order.status,
+  })) {
+    throw fail(409, "وضعیت تراکنش یا سفارش برای تأیید پرداخت معتبر نیست؛ بررسی دستی لازم است.");
   }
 
-  if (payment.order.status !== "PENDING") {
-    throw fail(
-      409,
-      "وضعیت سفارش با تراکنش پرداخت سازگار نیست؛ بررسی دستی لازم است.",
-    );
-  }
-
-  const merchantId = payment.merchantIdSnapshot;
+  const merchantId = payment.merchantIdSnapshotEncrypted
+    ? decryptPaymentSecret(payment.merchantIdSnapshotEncrypted)
+    : payment.merchantIdSnapshot;
 
   if (typeof merchantId !== "string" || !merchantId.trim()) {
     console.error("PAYMENT MERCHANT SNAPSHOT MISSING:", {
@@ -100,10 +88,11 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
   let verification;
 
   try {
-    verification = await verifyZarinpalPayment({
+    verification = await verifyPayment({
       merchantId: merchantId.trim(),
       amountRial: payment.amountRial,
       authority: normalizedAuthority,
+      sandbox: payment.providerEnvironment ? payment.providerEnvironment === "SANDBOX" : undefined,
     });
   } catch (error) {
     console.error("ZARINPAL VERIFY ERROR:", {
@@ -115,15 +104,13 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
     throw fail(503, "نتیجه تأیید پرداخت مشخص نیست؛ سفارش لغو نشده است.");
   }
 
-  const verificationCode = Number(verification?.code);
-  const referenceId =
-    verification?.refId != null ? String(verification.refId).trim() : "";
+  const referenceId = getVerifiedZarinpalReference(verification);
 
-  if (![100, 101].includes(verificationCode) || !referenceId) {
+  if (!referenceId) {
     console.error("ZARINPAL PAYMENT NEEDS REVIEW:", {
       paymentId: payment.id,
       orderId: payment.orderId,
-      verificationCode,
+      verificationCode: Number(verification?.code),
       hasReferenceId: Boolean(referenceId),
     });
 
@@ -133,85 +120,114 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
     );
   }
 
-  return runSerializableTransaction(async (tx) => {
-    const currentPayment = await tx.payment.findUnique({
-      where: { id: payment.id },
-      include: {
-        order: {
-          select: {
-            status: true,
+  try {
+    return await runSerializablePaymentTransaction(async (tx) => {
+      const currentPayment = await tx.payment.findUnique({
+        where: { id: payment.id },
+        include: {
+          order: {
+            select: {
+              status: true,
+              deletedAt: true,
+            },
           },
         },
-      },
-    });
+      });
+  
+      if (!currentPayment) {
+        throw fail(404, "تراکنش پرداخت پیدا نشد.");
+      }
+  
+      if (currentPayment.order.deletedAt) throw fail(409, "این سفارش به تاریخچه حذف‌شده‌ها منتقل شده و پرداخت جدید برای آن پذیرفته نمی‌شود.");
 
-    if (!currentPayment) {
-      throw fail(404, "تراکنش پرداخت پیدا نشد.");
-    }
-
-    if (currentPayment.status === "PAID") {
+      if (currentPayment.status === "PAID") {
+        return {
+          status: "success",
+          orderId: currentPayment.orderId,
+          referenceId: currentPayment.refId,
+        };
+      }
+  
+      if (!isOnlinePaymentCallbackReady({
+        paymentStatus: currentPayment.status,
+        orderStatus: currentPayment.order.status,
+      })) {
+        throw fail(
+          409,
+          "درگاه پرداخت را تأیید کرده، اما وضعیت داخلی تغییر کرده است؛ بررسی دستی لازم است.",
+        );
+      }
+  
+      // refId is globally unique. Reject a reference already attached to another
+      // payment before changing the order; the database constraint remains the
+      // final guard against two concurrent callbacks claiming the same reference.
+      const referenceOwner = await tx.payment.findUnique({
+        where: { refId: referenceId },
+        select: { id: true },
+      });
+  
+      if (referenceOwner && referenceOwner.id !== currentPayment.id) {
+        throw fail(409, "شناسه پیگیری درگاه قبلاً به تراکنش دیگری اختصاص یافته است؛ بررسی دستی لازم است.");
+      }
+  
+      const orderUpdate = await tx.order.updateMany({
+        where: {
+          id: currentPayment.orderId,
+          status: "PENDING",
+          deletedAt: null,
+        },
+        data: {
+          status: "PAID",
+        },
+      });
+  
+      if (orderUpdate.count !== 1) {
+        throw fail(
+          409,
+          "پرداخت در درگاه تأیید شده، اما سفارش به‌روزرسانی نشد؛ بررسی دستی لازم است.",
+        );
+      }
+  
+      await tx.payment.update({
+        where: { id: currentPayment.id },
+        data: {
+          status: "PAID",
+          refId: referenceId,
+          verifiedAt: new Date(),
+        },
+      });
+  
+      if (auditAdminId !== null) {
+        await tx.adminAuditLog.create({
+          data: {
+            adminId: Number(auditAdminId),
+            action: "PAYMENT_RECONCILIATION",
+            targetType: "PAYMENT",
+            targetId: currentPayment.id,
+            orderId: currentPayment.orderId,
+            details: { result: "success" },
+          },
+        });
+      }
+  
       return {
         status: "success",
         orderId: currentPayment.orderId,
-        referenceId: currentPayment.refId,
+        referenceId,
       };
-    }
-
-    if (
-      currentPayment.status !== "REQUESTED" ||
-      currentPayment.order.status !== "PENDING"
-    ) {
-      throw fail(
-        409,
-        "درگاه پرداخت را تأیید کرده، اما وضعیت داخلی تغییر کرده است؛ بررسی دستی لازم است.",
-      );
-    }
-
-    const orderUpdate = await tx.order.updateMany({
-      where: {
-        id: currentPayment.orderId,
-        status: "PENDING",
-      },
-      data: {
-        status: "PAID",
-      },
-    });
-
-    if (orderUpdate.count !== 1) {
-      throw fail(
-        409,
-        "پرداخت در درگاه تأیید شده، اما سفارش به‌روزرسانی نشد؛ بررسی دستی لازم است.",
-      );
-    }
-
-    await tx.payment.update({
-      where: { id: currentPayment.id },
-      data: {
-        status: "PAID",
-        refId: referenceId,
-        verifiedAt: new Date(),
-      },
-    });
-
-    if (auditAdminId !== null) {
-      await tx.adminAuditLog.create({
-        data: {
-          adminId: Number(auditAdminId),
-          action: "PAYMENT_RECONCILIATION",
-          targetType: "PAYMENT",
-          targetId: currentPayment.id,
-          orderId: currentPayment.orderId,
-          details: { result: "success" },
-        },
       });
+  } catch (error) {
+    // A concurrent transaction can win the unique refId constraint after the
+    // lookup above. Convert that race into a safe reconciliation conflict.
+    if (error?.code === "P2002") {
+      console.error("ZARINPAL REFERENCE COLLISION:", {
+        paymentId: payment.id,
+        orderId: payment.orderId,
+      });
+      throw fail(409, "شناسه پیگیری درگاه قبلاً ثبت شده است؛ بررسی دستی لازم است.");
     }
-
-    return {
-      status: "success",
-      orderId: currentPayment.orderId,
-      referenceId,
-    };
-  });
+    throw error;
+  }
 };
 
 

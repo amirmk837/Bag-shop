@@ -1,8 +1,11 @@
+import "./light-mode-refinement.css";
+import "./micro-interactions.css";
 import Header from "./layouts/header/Header";
+import RouteErrorBoundary from "./components/RouteErrorBoundary";
 
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { trackPageView } from "./services/siteAnalyticsApi";
 import { trackAdminPageVisit } from "./services/adminAnalyticsApi";
 import DeferredMount from "./components/DeferredMount";
@@ -16,6 +19,7 @@ import CustomerOnlyRoute from "./routes/CustomerOnlyRoute";
 const Content = lazy(() => import("./layouts/content/Content"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const FaqPage = lazy(() => import("./pages/FaqPage"));
+const TermsPage = lazy(() => import("./pages/TermsPage"));
 const AdminFaqPage = lazy(() => import("./admin/pages/AdminFaqPage"));
 const AdminAboutPage = lazy(() => import("./admin/pages/AdminAboutPage"));
 const ProductInfo = lazy(() => import("./pages/productInfo/ProductInfo"));
@@ -37,6 +41,7 @@ const AdminOrders = lazy(() => import("./admin/pages/AdminOrders"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const AdminAdmins = lazy(() => import("./admin/pages/AdminAdmins"));
 const CategoryProducts = lazy(() => import("./components/CategoryProducts"));
+const CategoryDirectory = lazy(() => import("./pages/CategoryDirectory"));
 const CustomerLogin = lazy(() => import("./pages/auth/CustomerLogin"));
 const CustomerRegister = lazy(() => import("./pages/auth/CustomerRegister"));
 const Cart = lazy(() => import("./pages/Cart"));
@@ -49,6 +54,7 @@ const AdminSiteSettings = lazy(() => import("./admin/pages/AdminSiteSettings"));
 const AdminPaymentSettings = lazy(
   () => import("./admin/pages/AdminPaymentSettings"),
 );
+const AdminBankTransfers = lazy(() => import("./admin/pages/AdminBankTransfers"));
 const PaymentResult = lazy(() => import("./pages/payment/PaymentResult"));
 const MyOrders = lazy(() => import("./pages/account/MyOrders"));
 const AdminShippingMethods = lazy(
@@ -73,12 +79,24 @@ const routes = [
     element: <CategoryProducts />,
   },
   {
+    path: "/categories",
+    element: <CategoryDirectory />,
+  },
+  {
     path: "/about",
     element: <AboutPage />,
   },
   {
     path: "/faq",
     element: <FaqPage />,
+  },
+  {
+    path: "/terms",
+    element: <TermsPage />,
+  },
+  {
+    path: "/privacy",
+    element: <Navigate to="/terms" replace />,
   },
   {
     path: "/discounts",
@@ -335,6 +353,17 @@ const routes = [
   },
 
   {
+    path: "/admin/bank-transfers",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminBankTransfers />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
+  {
     path: "/admin/payment-settings",
     element: (
       <ProtectedRoute>
@@ -432,6 +461,8 @@ const routes = [
 const App = () => {
   const location = useLocation();
 
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
+
   useEffect(() => {
     if (location.pathname.startsWith("/admin")) {
       trackAdminPageVisit(location.pathname);
@@ -459,6 +490,7 @@ const App = () => {
       {!isAdminArea && <Header />}
 
       <main className="relative z-0 min-w-0 flex-1">
+        <RouteErrorBoundary key={location.pathname}>
         <Suspense
           fallback={
             <div
@@ -491,6 +523,7 @@ const App = () => {
             ))}
           </Routes>
         </Suspense>
+        </RouteErrorBoundary>
       </main>
 
       {!isAdminArea && <SupportWidgetLoader />}

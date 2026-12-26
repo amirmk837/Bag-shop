@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { reserveStock } from "./stock.service.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 
 // =========================================
 // CONSTANTS & HELPERS
@@ -30,6 +31,7 @@ const orderSelect = {
   shippingCost: true,
   shippingMethod: true,
   trackingCode: true,
+  shippingOption: { select: { trackingUrl: true } },
   shippedAt: true,
   deliveredAt: true,
   createdAt: true,
@@ -232,29 +234,16 @@ export const createCustomerOrder = async (
     throw createOrderError(400, "اطلاعات سفارش معتبر نیست.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) =>
-          createCustomerOrderInTransaction(
-            tx,
-            numericUserId,
-            numericShippingMethodId,
-            maxTotalAmount,
-          ),
-
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw createOrderError(409, "ثبت سفارش انجام نشد؛ دوباره تلاش کنید.");
+  return runSerializableTransaction(
+    prisma,
+    (tx) => createCustomerOrderInTransaction(
+      tx,
+      numericUserId,
+      numericShippingMethodId,
+      maxTotalAmount,
+    ),
+    { maxAttempts: 5 },
+  );
 };
 
 // =========================================
@@ -269,16 +258,25 @@ export const getCustomerOrders = async (userId) => {
   }
 
   return prisma.order.findMany({
-    where: { userId: numericUserId, archivedAt: null },
+    where: { userId: numericUserId, archivedAt: null, deletedAt: null },
     select: {
       ...orderSelect,
       payments: {
         orderBy: { createdAt: "desc" },
         take: 1,
         select: {
+          id: true,
+          provider: true,
           status: true,
+          bankTransferAccountId: true,
+          bankTransferBankNameSnapshot: true,
+          bankTransferAccountHolderSnapshot: true,
+          bankTransferCardNumberSnapshot: true,
           refId: true,
           verifiedAt: true,
+          bankTransferSubmission: {
+            select: { status: true, rejectionReason: true, createdAt: true, reviewedAt: true },
+          },
         },
       },
     },
@@ -306,6 +304,7 @@ export const getCustomerOrderPaymentStatus = async (userId, orderId) => {
     where: {
       id: numericOrderId,
       userId: numericUserId,
+      deletedAt: null,
     },
     select: {
       id: true,
@@ -375,10 +374,7 @@ export const createProductShippingTestOrder = async (
     throw createOrderError(400, "اطلاعات سفارش آزمایشی معتبر نیست.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
+  return runSerializableTransaction(prisma, async (tx) => {
           const address = await tx.userAddress.findUnique({
             where: { userId: numericUserId },
           });
@@ -519,20 +515,5 @@ export const createProductShippingTestOrder = async (
           });
 
           return order;
-        },
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw createOrderError(
-    409,
-    "ساخت سفارش آزمایشی انجام نشد؛ دوباره تلاش کنید.",
-  );
+  }, { maxAttempts: 5 });
 };

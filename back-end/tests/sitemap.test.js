@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildSitemapXml } from "../src/utils/sitemapXml.js";
+
+test("builds a sitemap containing public pages, categories, and products", () => {
+  const xml = buildSitemapXml({
+    siteUrl: "https://persoona.ir",
+    categories: [{ slug: "school-bags", updatedAt: new Date("2026-12-20T10:00:00Z") }],
+    products: [{ productCode: "BAG-123", updatedAt: new Date("2026-12-21T10:00:00Z") }],
+  });
+
+  assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
+  assert.match(xml, /https:\/\/persoona\.ir\//);
+  assert.match(xml, /https:\/\/persoona\.ir\/category\/school-bags/);
+  assert.match(xml, /https:\/\/persoona\.ir\/product\/BAG-123/);
+  assert.match(xml, /<lastmod>2026-12-20T10:00:00\.000Z<\/lastmod>/);
+  assert.doesNotMatch(xml, /\/admin|\/checkout|\/account/);
+});
+
+test("URL-encodes reserved characters in catalog identifiers", () => {
+  const xml = buildSitemapXml({
+    siteUrl: "https://persoona.ir",
+    categories: [{ slug: "bags&packs" }],
+    products: [{ productCode: 'A&B "Special"' }],
+  });
+
+  assert.match(xml, /category\/bags%26packs/);
+  assert.match(xml, /product\/A%26B%20%22Special%22/);
+  assert.doesNotMatch(xml, /<loc>[^<]*A&B/);
+});
+
+test("removes duplicate URLs and ignores invalid catalog entries", () => {
+  const xml = buildSitemapXml({
+    siteUrl: "https://persoona.ir",
+    categories: [{ slug: "school" }, { slug: "school" }, {}],
+    products: [{ productCode: null }, { productCode: "X-1" }],
+  });
+
+  assert.equal((xml.match(/<loc>https:\/\/persoona\.ir\/category\/school<\/loc>/g) || []).length, 1);
+  assert.equal((xml.match(/<loc>https:\/\/persoona\.ir\/product\/X-1<\/loc>/g) || []).length, 1);
+});

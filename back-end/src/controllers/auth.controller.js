@@ -8,6 +8,7 @@ import {
 } from "../services/auth.service.js";
 import { getRegistrationConflictMessage } from "../utils/registrationErrors.js";
 import { recordAdminAudit } from "../services/adminAudit.service.js";
+import { AUTH_COOKIE_NAME } from "../utils/authCookie.js";
 
 const auditAdminAuthEvent = async (user, action) => {
   if (!user || !["ADMIN", "ADMIN_STAFF"].includes(user.role)) return;
@@ -29,7 +30,7 @@ const auditAdminAuthEvent = async (user, action) => {
   }
 };
 
-const COOKIE_NAME = "auth_token";
+const COOKIE_NAME = AUTH_COOKIE_NAME;
 
 const getCookieOptions = () => ({
   httpOnly: true,

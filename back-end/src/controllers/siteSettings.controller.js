@@ -30,6 +30,46 @@ export const updateSiteSettingsController = async (req, res) => {
     }
 
     const current = await getSiteSettings();
+    const contactEmail = cleanText(req.body.contactEmail, 254) ?? current.contactEmail;
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+      await Promise.all(files.map((file) => unlink(file.path).catch(() => {})));
+      return res.status(400).json({ message: "ایمیل فروشگاه معتبر نیست." });
+    }
+    const mapUrl = cleanText(req.body.mapUrl, 2048) ?? current.mapUrl;
+    if (mapUrl) {
+      try {
+        const parsedMapUrl = new URL(mapUrl);
+        if (parsedMapUrl.protocol !== "https:" || parsedMapUrl.username || parsedMapUrl.password) throw new Error("Invalid map URL");
+      } catch {
+        await Promise.all(files.map((file) => unlink(file.path).catch(() => {})));
+        return res.status(400).json({ message: "لینک نقشه باید یک URL معتبر HTTPS باشد." });
+      }
+    }
+    if (typeof req.body.legalContent === "string" && req.body.legalContent.length > 20000) {
+      await Promise.all(files.map((file) => unlink(file.path).catch(() => {})));
+      return res.status(400).json({ message: "متن قوانین حداکثر ۲۰۰۰۰ نویسه باشد." });
+    }
+    const legalContent = cleanText(req.body.legalContent, 20000) ?? current.legalContent;
+    let storeBenefits = current.storeBenefits;
+    if (req.body.storeBenefits !== undefined) {
+      try {
+        const parsedBenefits = JSON.parse(req.body.storeBenefits);
+        if (!Array.isArray(parsedBenefits) || parsedBenefits.length > 6 || parsedBenefits.some((item) =>
+          !item || typeof item !== "object" ||
+          typeof item.icon !== "string" || item.icon.trim().length > 4 ||
+          typeof item.title !== "string" || !item.title.trim() || item.title.trim().length > 50 ||
+          typeof item.detail !== "string" || item.detail.trim().length > 100
+        )) throw new Error("Invalid benefits");
+        storeBenefits = parsedBenefits.map((item) => ({
+          icon: item.icon.trim(),
+          title: item.title.trim(),
+          detail: item.detail.trim(),
+        }));
+      } catch {
+        await Promise.all(files.map((file) => unlink(file.path).catch(() => {})));
+        return res.status(400).json({ message: "فهرست مزیت‌های فروشگاه معتبر نیست؛ حداکثر ۶ مورد با عنوان و توضیح کوتاه مجاز است." });
+      }
+    }
     const data = {
       storeName: cleanText(req.body.storeName, 80) || current.storeName,
       phone: cleanText(req.body.phone, 30) ?? current.phone,
@@ -42,6 +82,18 @@ export const updateSiteSettingsController = async (req, res) => {
       showDiscountShowcase: req.body.showDiscountShowcase === undefined
         ? current.showDiscountShowcase !== false
         : req.body.showDiscountShowcase === "true" || req.body.showDiscountShowcase === true,
+      contactEmail,
+      storeAddress: cleanText(req.body.storeAddress, 500) ?? current.storeAddress,
+      mapUrl,
+      legalContent,
+      storeBenefits,
+      legalUpdatedAt: legalContent !== current.legalContent ? new Date() : current.legalUpdatedAt,
+      showFooterSocialLinks: req.body.showFooterSocialLinks === undefined ? current.showFooterSocialLinks !== false : req.body.showFooterSocialLinks === "true" || req.body.showFooterSocialLinks === true,
+      showFooterContact: req.body.showFooterContact === undefined ? current.showFooterContact !== false : req.body.showFooterContact === "true" || req.body.showFooterContact === true,
+      showFooterTrustBadges: req.body.showFooterTrustBadges === undefined ? current.showFooterTrustBadges !== false : req.body.showFooterTrustBadges === "true" || req.body.showFooterTrustBadges === true,
+      showFooterAboutLinks: req.body.showFooterAboutLinks === undefined ? current.showFooterAboutLinks !== false : req.body.showFooterAboutLinks === "true" || req.body.showFooterAboutLinks === true,
+      showFooterShippingLinks: req.body.showFooterShippingLinks === undefined ? current.showFooterShippingLinks !== false : req.body.showFooterShippingLinks === "true" || req.body.showFooterShippingLinks === true,
+      showFooterCaption: req.body.showFooterCaption === undefined ? current.showFooterCaption !== false : req.body.showFooterCaption === "true" || req.body.showFooterCaption === true,
     };
     const logo = req.files?.logo?.[0];
     const footerLogo = req.files?.footerLogo?.[0];

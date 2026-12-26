@@ -35,6 +35,7 @@ export const getAdminOrders = async ({
   sortBy = "createdAt",
   sortOrder = "desc",
   archiveMode = "active",
+  trashMode = "active",
 } = {}) => {
   const params = new URLSearchParams({
     page: String(page),
@@ -44,6 +45,7 @@ export const getAdminOrders = async ({
     sortBy,
     sortOrder,
     archiveMode,
+    trashMode,
   });
 
   if (from) params.set("from", from);
@@ -71,7 +73,7 @@ export const getAdminOrderDetail = async (orderId) => {
   return data.order;
 };
 
-export const updateAdminOrderStatus = async (orderId, status) => {
+export const updateAdminOrderStatus = async (orderId, status, reason = "", forceOverride = false) => {
   const url = `${API_URL}/admin/orders/${encodeURIComponent(orderId)}/status`;
 
   const response = await fetch(url, {
@@ -80,7 +82,7 @@ export const updateAdminOrderStatus = async (orderId, status) => {
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, reason, forceOverride }),
   });
 
   const data = await response.json().catch(() => null);
@@ -136,3 +138,15 @@ export const resolveInventoryReturnIssue = async (issueId, payload) =>
     `${API_URL}/admin/orders/inventory-return-issues/${encodeURIComponent(issueId)}/resolve`,
     { method: "POST", body: JSON.stringify(payload) },
   );
+
+
+export const softDeleteAdminOrder = async (orderId, reason) =>
+  request(`${API_URL}/admin/orders/${encodeURIComponent(orderId)}/trash`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+
+export const restoreAdminOrderFromTrash = async (orderId) =>
+  request(`${API_URL}/admin/orders/${encodeURIComponent(orderId)}/trash/restore`, {
+    method: "POST",
+  });
