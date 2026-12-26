@@ -8,6 +8,7 @@ const fail = (status, message) => {
 
 const NOTIFICATION_PERMISSION_PREFIXES = Object.freeze({
   VIEW_ORDERS: "ORDER_",
+  MANAGE_ORDERS: "ORDER_",
   RECONCILE_PAYMENTS: "PAYMENT_",
 });
 
