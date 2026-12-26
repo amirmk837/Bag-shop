@@ -6,6 +6,7 @@ import ProductDetails from "./ProductsDetail";
 import { getProductByCode } from "../../services/api";
 import BackPage from "../../components/BackPage";
 import ProductComments from "../../components/ProductComments";
+import SeoHead from "../../components/SeoHead";
 
 const ProductInfoes = () => {
   const { id } = useParams();
@@ -110,6 +111,30 @@ const ProductInfoes = () => {
       className="w-full bg-transparent px-3 py-5 text-white sm:px-5 sm:py-7"
       dir="rtl"
     >
+      <SeoHead
+        type="product"
+        title={`${product.title || product.productCode} | ${product.brand || "کیف و کوله‌پشتی"} | Persoona`}
+        description={(product.description || `خرید ${product.title || product.productCode} از فروشگاه Persoona.`).replace(/\\s+/g, " ").trim().slice(0, 300)}
+        path={`/product/${encodeURIComponent(product.productCode)}`}
+        image={images[0]}
+        structuredData={{
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: product.title || product.productCode,
+          description: (product.description || `خرید ${product.title || product.productCode} از فروشگاه Persoona.`).replace(/\\s+/g, " ").trim().slice(0, 500),
+          sku: product.productCode,
+          ...(product.brand ? { brand: { "@type": "Brand", name: product.brand } } : {}),
+          ...(images.length ? { image: images.map((image) => new URL(image, "https://persoona.ir").href) } : {}),
+          offers: {
+            "@type": "Offer",
+            url: `https://persoona.ir/product/${encodeURIComponent(product.productCode)}`,
+            priceCurrency: "IRR",
+            price: String(Math.round(Number(product.discountedPrice > 0 && product.discountedPrice < product.price ? product.discountedPrice : product.price) * 10)),
+            availability: Number(product.count) > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            itemCondition: "https://schema.org/NewCondition"
+          }
+        }}
+      />
       <div className="mx-auto max-w-5xl">
         <div className="mb-4"><BackPage fallback="/" /></div>
         <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl sm:rounded-[32px]">
