@@ -2,7 +2,7 @@ name: Project checks
 
 on:
   push:
-    branches: [main, feature/store-redesign]
+    branches: [main, feature/store-redesign, integration/admin-notifications-bigint]
   pull_request:
     branches: [main]
 
