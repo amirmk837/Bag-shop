@@ -177,3 +177,75 @@ test("customer can add a product, create a bank-transfer order, and submit a rec
   expect(receiptWasSubmitted).toBe(true);
 });
 
+
+
+test("admin analytics displays most viewed products from the selected report range", async ({ page }) => {
+  const product = {
+    productCode: "ANALYTICS-BAG-001",
+    title: "کوله پشتی محبوب آزمایشی",
+    viewCount: 2400,
+    uniqueVisitors: 810,
+  };
+
+  await page.route("**/api/auth/me", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        user: {
+          id: 9101,
+          username: "analytics-browser-test",
+          role: "ADMIN_STAFF",
+          permissions: ["VIEW_ANALYTICS"],
+        },
+      }),
+    });
+  });
+
+  await page.route("**/api/admin/analytics/report?*", async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get("days")).toBe("30");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        rangeDays: 30,
+        summary: {
+          totalOrders: 3,
+          paidOrders: 3,
+          paidRevenue: 450000,
+          averageOrderValue: 150000,
+          newCustomers: 2,
+          totalCustomers: 12,
+        },
+        siteVisits: {
+          summary: { pageViews: 4200, uniqueVisitors: 1300 },
+          daily: [],
+        },
+        mostViewedProducts: [product],
+        orderStatuses: [{ status: "PAID", count: 3 }],
+        bestSellingProducts: [],
+      }),
+    });
+  });
+  await page.route("**/api/admin/analytics/logged-in-users?*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } }),
+    });
+  });
+  await page.route("**/api/admin/analytics/my-page-visits", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) });
+  });
+  await page.route("**/api/admin/analytics/my-activity", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) });
+  });
+
+  await page.goto("/admin/analytics");
+  await expect(page.getByRole("heading", { name: "گزارش عملکرد فروشگاه" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "محبوب‌ترین محصولات" })).toBeVisible();
+  await expect(page.getByText(product.title)).toBeVisible();
+  await expect(page.getByText(/۲٬۴۰۰ بازدید/)).toBeVisible();
+  await expect(page.getByText(/۸۱۰ بازدیدکننده یکتا/)).toBeVisible();
+});
