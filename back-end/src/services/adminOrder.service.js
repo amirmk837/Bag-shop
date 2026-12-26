@@ -1,6 +1,7 @@
 import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition } from "./orderLifecycle.rules.js";
+import { createAdminNotification } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -552,6 +553,15 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
             },
           });
 
+          await createAdminNotification(tx, {
+            eventKey: `order:${id}:status:${nextStatus}:audit:${order.status}`,
+            type: "ORDER_STATUS_CHANGED",
+            title: "وضعیت سفارش تغییر کرد",
+            message: `وضعیت سفارش ${id} از ${order.status} به ${nextStatus} تغییر کرد.`,
+            orderId: id,
+            metadata: { from: order.status, to: nextStatus, adminId: Number(adminId) },
+          });
+
           return tx.order.findUnique({
             where: { id },
             include: orderInclude,
@@ -721,6 +731,16 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
         orderId: payment.orderId,
         details: { paymentStatus: "FAILED" },
       },
+    });
+
+    await createAdminNotification(tx, {
+      eventKey: `payment:${id}:expired-unsent`,
+      type: "PAYMENT_FAILED",
+      title: "تراکنش ارسال‌نشده بسته شد",
+      message: `تراکنش ارسال‌نشده سفارش ${payment.orderId} پس از بررسی مدیر بسته شد.`,
+      orderId: payment.orderId,
+      paymentId: id,
+      metadata: { paymentStatus: "FAILED" },
     });
 
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
