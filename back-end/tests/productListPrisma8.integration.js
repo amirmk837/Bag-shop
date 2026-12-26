@@ -82,6 +82,9 @@ test("Prisma ORM 8 product list preserves Prisma 7 search, category, discount an
       ["brand-only search", { categorySlug: parentSlug, search: "Needle Brand", searchField: "brand" }],
       ["discount filter and first page sorted by BigInt discounted price", { categorySlug: parentSlug, discountedOnly: true, sortBy: "discountedPrice", sortOrder: "desc", page: 1, limit: 1 }],
       ["discount filter and second page", { categorySlug: parentSlug, discountedOnly: true, sortBy: "discountedPrice", sortOrder: "desc", page: 2, limit: 1 }],
+      ["discount percentage descending through typed SQL builder", { categorySlug: parentSlug, discountedOnly: true, sortBy: "discountPercent", sortOrder: "desc", page: 1, limit: 12 }],
+      ["discount percentage ascending through typed SQL builder", { categorySlug: parentSlug, discountedOnly: true, sortBy: "discountPercent", sortOrder: "asc", page: 1, limit: 12 }],
+      ["discount percentage search and pagination", { categorySlug: parentSlug, discountedOnly: true, search: "Needle", searchField: "title", sortBy: "discountPercent", sortOrder: "desc", page: 1, limit: 1 }],
       ["empty result pagination", { categorySlug: parentSlug, search: "no-such-product", page: 1, limit: 2 }],
     ];
 
@@ -92,17 +95,6 @@ test("Prisma ORM 8 product list preserves Prisma 7 search, category, discount an
       ]);
       assert.deepEqual(normalize(actual), normalize(expected), `Prisma 8 must preserve Prisma 7: ${label}`);
     }
-
-    await assert.rejects(
-      pilot.getProductsWithPrisma8({
-        categorySlug: parentSlug,
-        discountedOnly: true,
-        sortBy: "discountPercent",
-        page: 1,
-        limit: 12,
-      }),
-      (error) => error?.code === "PRISMA8_PILOT_UNSUPPORTED_SORT",
-    );
   } finally {
     if (created.productIds.length) {
       await prisma.product.deleteMany({ where: { id: { in: created.productIds } } });
