@@ -40,7 +40,7 @@ test("rejects non-success, malformed, and missing verification codes", () => {
 test("does not accept an empty or missing verification payload", () => {
   assert.deepEqual(getPaymentVerificationDecision(null), {
     verified: false,
-    verificationCode: 0,
+    verificationCode: Number.NaN,
     referenceId: "",
   });
   assert.equal(getPaymentVerificationDecision({}).verified, false);
