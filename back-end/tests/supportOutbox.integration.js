@@ -143,6 +143,46 @@ test("customer support tickets and follow-up messages are delivered through the 
     assert.equal(paymentNotification?.readAt, null, "Mark-all by support staff must not mark payment notifications as read.");
     assert.equal(paymentStaffPayload.items.some((item) => item.title === "درخواست پشتیبانی جدید"), false,
       "Payment-only staff must not see support notifications.");
+
+    const [supportNotificationForPaymentStaff, paymentNotificationForSupportStaff] = await Promise.all([
+      prisma.adminNotification.findFirst({
+        where: { recipientAdminId: paymentStaffId, eventKey: ticketEventKey },
+        select: { id: true, readAt: true },
+      }),
+      prisma.adminNotification.findFirst({
+        where: { recipientAdminId: adminId, eventKey: paymentEventKey },
+        select: { id: true, readAt: true },
+      }),
+    ]);
+    assert.ok(supportNotificationForPaymentStaff?.id);
+    assert.ok(paymentNotificationForSupportStaff?.id);
+
+    const crossDomainReadAttempts = await Promise.all([
+      fetch(origin + "/api/admin/notifications/" + supportNotificationForPaymentStaff.id + "/read", {
+        method: "PATCH",
+        headers: {
+          Cookie: "auth_token=" + encodeURIComponent(createAuthToken(paymentStaff)),
+          Origin: "https://persoona.test",
+        },
+      }),
+      fetch(origin + "/api/admin/notifications/" + paymentNotificationForSupportStaff.id + "/read", {
+        method: "PATCH",
+        headers: {
+          Cookie: "auth_token=" + encodeURIComponent(createAuthToken(admin)),
+          Origin: "https://persoona.test",
+        },
+      }),
+    ]);
+    const crossDomainReadResults = await Promise.all(crossDomainReadAttempts.map((response) => response.json()));
+    assert.deepEqual(crossDomainReadResults.map((result) => result.updated), [false, false],
+      "Single-read must not change notifications outside the staff member's permission scope.");
+
+    const [supportReadState, paymentReadState] = await Promise.all([
+      prisma.adminNotification.findUnique({ where: { id: supportNotificationForPaymentStaff.id }, select: { readAt: true } }),
+      prisma.adminNotification.findUnique({ where: { id: paymentNotificationForSupportStaff.id }, select: { readAt: true } }),
+    ]);
+    assert.equal(supportReadState?.readAt, null);
+    assert.equal(paymentReadState?.readAt, null);
   } finally {
     if (httpServer?.listening) await new Promise((resolve) => httpServer.close(resolve));
     const eventKeys = [
