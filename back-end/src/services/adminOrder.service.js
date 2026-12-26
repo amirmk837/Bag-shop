@@ -2,7 +2,7 @@ import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
 import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
-import { enqueueAdminNotification, notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -654,14 +654,6 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
           };
   }, { maxAttempts: 5 });
 
-  await notifyAdminsSafely({
-    eventKey: "ORDER_STATUS_CHANGED:" + result.auditId,
-    type: "ORDER",
-    title: "وضعیت سفارش تغییر کرد",
-    message: "وضعیت سفارش شماره " + result.order.id + " از " + result.previousStatus + " به " + nextStatus + " تغییر کرد.",
-    href: "/admin/orders",
-    orderId: result.order.id,
-  });
   return result.order;
 };
 
@@ -756,14 +748,6 @@ export const updateAdminOrderShipping = async (
     };
   }, { maxAttempts: 5 });
 
-  await notifyAdminsSafely({
-    eventKey: "ORDER_SHIPPING_UPDATED:" + result.auditId,
-    type: "ORDER",
-    title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
-    message: "روش ارسال و کد رهگیری سفارش شماره " + result.order.id + " ثبت یا اصلاح شد.",
-    href: "/admin/orders",
-    orderId: result.order.id,
-  });
   return result.order;
 };
 
@@ -854,15 +838,6 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
   }, { maxAttempts: 5 });
 
-  await notifyAdminsSafely({
-    eventKey: "PAYMENT_EXPIRED_UNSENT:" + result.paymentId,
-    type: "PAYMENT_FAILED",
-    title: "پرداخت ارسال‌نشده بسته شد",
-    message: "پرداخت ارسال‌نشده سفارش شماره " + result.orderId + " پس از بررسی مدیریت بسته و موجودی آزاد شد.",
-    href: "/admin/payment-reconciliation",
-    orderId: result.orderId,
-    paymentId: result.paymentId,
-  });
   return result;
 };
 
