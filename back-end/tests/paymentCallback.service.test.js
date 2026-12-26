@@ -239,3 +239,29 @@ test("alerts admins when a gateway-verified payment cannot be persisted", async 
   assert.equal(notifications.length, 1);
   assert.equal(notifications[0].eventKey, "payment:41:reconciliation-required:VERIFIED_PAYMENT_PERSISTENCE_FAILED");
 });
+
+
+test("preserves rejected callback response when the best-effort alert fails", async () => {
+  let transactionCalls = 0;
+  const prismaClient = {
+    payment: { async findUnique() { return payment; } },
+    async $transaction(callback) {
+      transactionCalls += 1;
+      return callback({});
+    },
+  };
+  const service = createPaymentCallbackService({
+    prismaClient,
+    notificationCreator: async () => { throw new Error("notification storage unavailable"); },
+  });
+
+  await assert.rejects(
+    service.handleZarinpalCallback({
+      authority: payment.authority,
+      callbackStatus: "DECLINED",
+    }),
+    (error) => error.status === 409 &&
+      error.message.includes("درگاه پرداخت را موفق اعلام نکرده"),
+  );
+  assert.equal(transactionCalls, 1, "only the isolated alert transaction should be attempted");
+});
