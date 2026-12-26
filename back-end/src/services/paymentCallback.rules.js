@@ -8,3 +8,10 @@ export const getPaymentVerificationDecision = (verification) => {
 
   return { verified, verificationCode, referenceId };
 };
+
+// A late non-OK browser redirect must not contradict a payment already
+// verified by the gateway. Only unresolved payments produce rejection events.
+export const getRejectedCallbackDecision = (payment) => ({
+  alreadyPaid: payment?.status === "PAID",
+  shouldNotify: Boolean(payment) && payment.status !== "PAID",
+});
