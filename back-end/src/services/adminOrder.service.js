@@ -341,11 +341,19 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   return {
     items: payments.map((payment) => {
       const { authority, ...safePayment } = payment;
-      const isOldEnough =
-        Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
+      const ageMinutes = Math.max(0, Math.floor((Date.now() - payment.createdAt.getTime()) / 60000));
+      const isOldEnough = ageMinutes >= 15;
 
       return {
         ...safePayment,
+        ageMinutes,
+        requiresManualReview: payment.status === "REQUESTING" && ageMinutes >= 2,
+        canVerify: payment.status === "REQUESTED" && Boolean(authority),
+        safeNextStep: payment.status === "REQUESTING"
+          ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY_OR_STOCK_RELEASE"
+          : payment.status === "REQUESTED"
+            ? "VERIFY_WITH_GATEWAY"
+            : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
         reconciliationHint:
           payment.status === "CREATED"
             ? "NOT_SENT_TO_GATEWAY_YET"
