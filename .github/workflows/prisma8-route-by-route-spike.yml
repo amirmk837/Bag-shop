@@ -93,14 +93,14 @@ jobs:
           DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate deploy
           DATABASE_URL=postgresql://ci:ci@localhost:5432/persoona_benchmark npx prisma7 migrate status
 
-      # 100k fixtures; selective predicates; compares Prisma 7, Prisma 8, and the single-query category relation candidate under concurrent read load.
+      # 200k fixtures; selective predicates; interleaved comparisons, concurrent read load through 32 readers, and mixed read/write contention through 16 readers.
       - name: Benchmark Prisma 7 versus Prisma 8 product reads
         working-directory: back-end
         shell: bash
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/persoona_benchmark
           RUN_PRISMA8_BENCHMARK: "1"
-          BENCH_FIXTURES: "100000"
+          BENCH_FIXTURES: "200000"
           BENCH_ITERATIONS: "20"
         run: |
           set -o pipefail
