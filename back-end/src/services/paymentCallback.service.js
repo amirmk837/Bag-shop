@@ -129,7 +129,7 @@ export const handleZarinpalCallback = async ({ authority, callbackStatus, auditA
       errorType: error?.name || "Error",
     });
 
-    await createAdminNotification(prisma, {
+    await notifyAdminSafely({
       eventKey: "PAYMENT_VERIFY_UNCERTAIN:" + payment.id,
       type: "PAYMENT_ATTENTION",
       title: "تأیید پرداخت نیازمند پیگیری است",
