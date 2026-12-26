@@ -113,6 +113,12 @@ jobs:
             node -e 'const fs=require("node:fs"); const p="prisma8-product-benchmark-run-${process.argv[1]}.json"; const data=JSON.parse(fs.readFileSync(p,"utf8")); console.log(JSON.stringify({repetition:Number(process.argv[1]),fixtures:data.fixtures,scenarios:data.timings?.length,concurrencyProfiles:data.concurrencyResults?.length,mixedProfiles:data.mixedReadWriteResults?.length},null,2));' "${repetition}"
           done
 
+      - name: Aggregate and validate three independent benchmark repetitions
+        working-directory: back-end
+        env:
+          BENCH_REPETITIONS: "3"
+        run: node scripts/aggregate-prisma8-benchmark.js
+
       - name: Run existing backend unit tests
         working-directory: back-end
         run: npm test
