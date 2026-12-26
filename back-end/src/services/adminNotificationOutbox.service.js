@@ -12,7 +12,7 @@ const claimBatch = async (db, workerId, batchSize) => db.$queryRaw`
   WITH candidates AS (
     SELECT "id" FROM "AdminNotificationOutbox"
     WHERE "deliveredAt" IS NULL AND "availableAt" <= NOW()
-      AND ("lockedAt" IS NULL OR "lockedAt" < NOW() - INTERVAL '60 seconds')
+      AND ("lockedAt" IS NULL OR "lockedAt" < NOW() - INTERVAL '5 minutes')
     ORDER BY "createdAt" ASC, "id" ASC
     FOR UPDATE SKIP LOCKED LIMIT ${batchSize}
   )
