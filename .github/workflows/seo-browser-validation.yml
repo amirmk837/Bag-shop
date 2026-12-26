@@ -72,3 +72,12 @@ jobs:
           PERSOONA_PRERENDER_MAX_PRODUCTS: "5000"
           PERSOONA_PRERENDER_MAX_CATEGORIES: "500"
         run: node seo-tests/prerender-sitemap.cjs
+
+      - name: Upload prerendered frontend for staging validation
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: persoona-seo-prerender-dist
+          path: front-end/dist/
+          if-no-files-found: error
+          retention-days: 7
