@@ -1,5 +1,5 @@
 import { unlink } from "node:fs/promises";
-import path from "node:path";
+import { resolveSiteUploadPath } from "../utils/siteUploadPath.js";
 import { getSiteSettings, updateSiteSettings } from "../services/siteSettings.service.js";
 import { footerCaptionSchema } from "../validators/footerCaption.validator.js";
 
@@ -105,8 +105,9 @@ export const updateSiteSettingsController = async (req, res) => {
     if (logo && current.logoUrl) replaced.push(current.logoUrl);
     if (footerLogo && current.footerLogoUrl) replaced.push(current.footerLogoUrl);
     for (const url of replaced) {
-      if (!url.startsWith("/uploads/site/")) continue;
-      await unlink(path.resolve("public", url.slice(1))).catch(() => {});
+      const previousImagePath = resolveSiteUploadPath(url);
+      if (!previousImagePath) continue;
+      await unlink(previousImagePath).catch(() => {});
     }
     return res.json({ message: "تنظیمات ظاهری سایت ذخیره شد.", data: saved });
   } catch (error) {
