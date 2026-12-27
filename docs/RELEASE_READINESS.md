@@ -6,33 +6,30 @@ Last verified: 2026-12-27
 
 - Pull request: [#43 — integrated release candidate](https://github.com/amirmk837/Bag-shop/pull/43)
 - Candidate branch: `feature/persoona-release-candidate`
-- Candidate head before this documentation refresh: `1cd4d2e892eb61c05ba66dbc0c7caf0dd72f1e04`
+- Candidate head: `f5a8cb16fb302149b5456361be7989b896327e04`
 - Target branch: `feature/persoona-completion-pass`
 - PR #43 is open, mergeable, and unmerged. No merge or deployment has been performed.
 - Production remains on the previously pinned release commit `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
-- The documentation refresh itself changes no application code, database, infrastructure, payment settings or production data. Its resulting commit must receive fresh CI before it is treated as the latest validated head.
+- PR #43 contains 54 commits ahead of its base and 49 changed files.
+- The current-head CI checks listed below validate this exact candidate SHA.
 
-## Latest completed CI evidence (before this documentation-only refresh)
+## Current-head CI evidence
 
-All three workflows passed on application candidate commit `5d1c4fccbc39265d12bb40dedc8d37017bfae09e`:
+All six GitHub Actions check runs completed successfully on exact head `f5a8cb16fb302149b5456361be7989b896327e04`:
 
-1. [Project checks — Run 52034032862](https://github.com/amirmk837/Bag-shop/actions/runs/52034032862)
-   - Frontend dependency audit, lint and production build.
-   - Playwright browser smoke.
-   - Prisma validation/generation and additive migrations on disposable PostgreSQL 16.
-   - Backend unit tests, PostgreSQL integration/concurrency tests and syntax checks.
+1. [Project checks — Run 52035661507](https://github.com/amirmk837/Bag-shop/actions/runs/52035661507)
+   - Frontend production build.
+   - Backend checks.
+   - Browser smoke tests.
 
-2. [SEO browser validation — Run 52034032849](https://github.com/amirmk837/Bag-shop/actions/runs/52034032849)
-   - Strict Staging host allowlist regression suite.
-   - Product/category SEO fixtures and read-only public Production API/sitemap checks.
-   - Sitemap-driven prerender generation and disposable Nginx `try_files` validation.
+2. [Admin notification outbox — Run 52035661503](https://github.com/amirmk837/Bag-shop/actions/runs/52035661503)
+   - Frontend checks.
+   - Backend outbox checks.
 
-3. [Admin notification outbox — Run 52034032848](https://github.com/amirmk837/Bag-shop/actions/runs/52034032848)
-   - Prisma and additive migration validation.
-   - PostgreSQL integration, concurrency, retry/replay and load tests.
-   - Frontend lint and production build.
+3. [SEO browser validation — Run 52035661497](https://github.com/amirmk837/Bag-shop/actions/runs/52035661497)
+   - SEO browser tests.
 
-A green CI result validates only the tested commit and disposable CI infrastructure. It does not prove Staging payment-provider connectivity, production data migration, or live deployment readiness. The documentation-only commits after the validated application commit must also finish their triggered CI workflows before merge.
+A green CI result validates only the tested commit and disposable CI infrastructure. It does not prove Staging payment-provider connectivity, production data migration, or live deployment readiness.
 
 ## Included in PR #43
 
@@ -42,7 +39,7 @@ A green CI result validates only the tested commit and disposable CI infrastruct
 - Product/category SEO metadata, canonical/Open Graph tags and JSON-LD.
 - Sitemap-driven static prerendering and Nginx routing verification.
 - Strict Staging origin allowlist and regression coverage.
-- Combined CI fixes for Staging host assertions and support integration-test CORS origin.
+- Staging bootstrap runbook with independent database, role, storage and secrets; Sandbox-only payment requirements; exact `PAYMENT_SETTINGS_ENCRYPTION_KEY` Base64 format (32 decoded bytes).
 
 ## Release gates
 
@@ -64,7 +61,7 @@ Follow [`docs/STAGING-ENVIRONMENT-BOOTSTRAP.md`](STAGING-ENVIRONMENT-BOOTSTRAP.m
 - [ ] Run manual read-only GitHub Actions workflow `Staging preflight` with the two exact allowed origins.
 - [ ] Record HTTP, TLS, API, sitemap and prerender results. Preflight PASS is not payment/security acceptance PASS.
 
-No Staging host, DNS, TLS, server, database, secret or deployment has been provisioned by these documentation changes.
+No Staging host, DNS, TLS, server, database, secret or deployment has been provisioned.
 
 ### 3. Staging acceptance
 
@@ -100,4 +97,4 @@ Unknown or untested payment/inventory scenarios are BLOCKED, not PASS. Never use
 
 ## Current status
 
-The consolidated application candidate has passed all three CI workflows on commit `5d1c4fccbc39265d12bb40dedc8d37017bfae09e`. PR #43 remains open and unmerged. The current documentation updates add a Staging bootstrap procedure and correct this release gate to the latest verified evidence. Fresh CI for the documentation commits must pass before merge. Remaining blockers are owner approval for integration, real isolated Staging provisioning and acceptance, Sandbox payment verification, and separately authorized Production release. CI success alone does not complete these gates.
+The exact release-candidate head `f5a8cb16fb302149b5456361be7989b896327e04` has six successful CI checks. PR #43 remains open, mergeable and unmerged. The code candidate is CI-validated, but integration approval, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
