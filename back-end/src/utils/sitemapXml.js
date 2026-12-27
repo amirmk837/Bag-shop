@@ -16,6 +16,11 @@ const formatLastModified = (value) => {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 };
 
+export const resolveSitemapCacheControl = ({ isStaging = false } = {}) =>
+  isStaging
+    ? "no-store"
+    : "public, max-age=900, stale-while-revalidate=3600";
+
 export const resolveSitemapSiteUrl = ({ frontendUrl, isStaging = false } = {}) => {
   const candidate = typeof frontendUrl === "string" ? frontendUrl.trim() : "";
 
