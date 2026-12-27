@@ -14,6 +14,9 @@ const FooterAbout = () => (
     <Link to="/terms" className={footerLinkClass}>
       قوانین و شرایط
     </Link>
+    <Link to="/privacy" className={footerLinkClass}>
+      حریم خصوصی
+    </Link>
   </nav>
 );
 
