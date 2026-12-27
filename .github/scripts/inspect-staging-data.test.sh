@@ -11,13 +11,13 @@ CANDIDATE="$TEMP_DIR/candidate"
 for area in products banners; do
   mkdir -p "$LIVE/back-end/public/uploads/$area" \
     "$CANDIDATE/back-end/public/uploads/$area"
-  printf '%s fixture\\n' "$area" > "$LIVE/back-end/public/uploads/$area/shared.webp"
+  printf '%s fixture\n' "$area" > "$LIVE/back-end/public/uploads/$area/shared.webp"
   cp "$LIVE/back-end/public/uploads/$area/shared.webp" \
     "$CANDIDATE/back-end/public/uploads/$area/shared.webp"
 done
 mkdir -p "$LIVE/front-end/dist" "$CANDIDATE/front-end/dist"
-printf '<html>live</html>\\n' > "$LIVE/front-end/dist/index.html"
-printf '<html>candidate</html>\\n' > "$CANDIDATE/front-end/dist/index.html"
+printf '<html>live</html>\n' > "$LIVE/front-end/dist/index.html"
+printf '<html>candidate</html>\n' > "$CANDIDATE/front-end/dist/index.html"
 
 output="$(STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" bash "$INSPECTOR")"
 grep -Fq 'Live persistent uploads' <<<"$output"
@@ -31,7 +31,7 @@ grep -Fq 'Directories: Live missing; Candidate missing' <<<"$output"
 
 # A Live-only asset does not prevent Candidate from safely using the Live store:
 # every Candidate path/content is already present in Live.
-printf 'live-only fixture\\n' > "$LIVE/back-end/public/uploads/products/live-only.webp"
+printf 'live-only fixture\n' > "$LIVE/back-end/public/uploads/products/live-only.webp"
 subset_output="$(STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" bash "$INSPECTOR")"
 grep -Fq 'Live-only paths: 1; Candidate-only paths: 0; content mismatches: 0' <<<"$subset_output"
 grep -Fq 'Status: CANDIDATE SUBSET OF LIVE (all Candidate files exist unchanged in Live)' <<<"$subset_output"
@@ -39,15 +39,15 @@ grep -Fq 'Status: CANDIDATE SUBSET OF LIVE (all Candidate files exist unchanged 
 # A missing optional Candidate subdirectory is safe only when Live is the
 # intended persistent source; no data is lost by reusing the Live store.
 mkdir -p "$LIVE/back-end/public/uploads/site"
-printf 'live site asset\\n' > "$LIVE/back-end/public/uploads/site/site-logo.webp"
+printf 'live site asset\n' > "$LIVE/back-end/public/uploads/site/site-logo.webp"
 site_output="$(STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" bash "$INSPECTOR")"
 grep -Fq 'Directories: Live present; Candidate missing' <<<"$site_output"
 grep -Fq 'Integrity comparison: site' <<<"$site_output"
 grep -Fq 'Status: CANDIDATE SUBSET OF LIVE (all Candidate files exist unchanged in Live)' <<<"$site_output"
 
 # Candidate-only files or content mismatches must remain blocked.
-printf 'changed candidate bytes\\n' > "$CANDIDATE/back-end/public/uploads/products/shared.webp"
-printf 'candidate-only fixture\\n' > "$CANDIDATE/back-end/public/uploads/products/candidate-only.webp"
+printf 'changed candidate bytes\n' > "$CANDIDATE/back-end/public/uploads/products/shared.webp"
+printf 'candidate-only fixture\n' > "$CANDIDATE/back-end/public/uploads/products/candidate-only.webp"
 if STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" \
    bash "$INSPECTOR" > "$TEMP_DIR/different.out" 2>&1; then
   echo "FAIL: inspector accepted Candidate-only or changed asset content."
