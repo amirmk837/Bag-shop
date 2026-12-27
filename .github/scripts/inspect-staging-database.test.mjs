@@ -73,12 +73,22 @@ test("requires independent Staging host and role pins before accepting a Postgre
 });
 
 test("rejects missing, malformed and non-PostgreSQL database URLs without echoing values", () => {
-  for (const value of ["", "not-a-url", "mysql://role:secret@localhost/persoona_staging"]) {
-    const result = parseStagingDatabaseUrl(value);
+  const identity = {
+    host: "staging-db.example.internal",
+    roleName: "persoona_staging_app"
+  };
+  const missingUrl = parseStagingDatabaseUrl("", identity);
+  assert.equal(missingUrl.ok, false);
+  assert.match(missingUrl.reason, /DATABASE_URL/);
+
+  for (const value of [
+    "not-a-url",
+    "mysql://role:secret@staging-db.example.internal/persoona_staging"
+  ]) {
+    const result = parseStagingDatabaseUrl(value, identity);
     assert.equal(result.ok, false);
     assert.equal(JSON.stringify(result).includes("secret"), false);
   }
-  assert.equal(parseStagingDatabaseUrl("").reason.includes("DATABASE_URL"), true);
 });
 
 test("matches applied Staging migration checksums and reports unapplied Candidate migrations", () => {
