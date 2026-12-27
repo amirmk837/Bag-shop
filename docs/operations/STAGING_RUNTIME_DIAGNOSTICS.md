@@ -50,6 +50,23 @@ prints only HTTP-level cache/header directives and the `listen`, `server_name`,
 directives. If Nginx configuration inspection is denied, run the diagnostic helper
 with sudo as shown above; no Nginx reload or configuration write is performed.
 
+The runtime helper also invokes .github/scripts/inspect-staging-data.sh to compare
+metadata for the live and Candidate upload roots and frontend build directories.
+It reports each path's resolved target, apparent byte size, regular-file count and
+whether the frontend index.html is present. It does not print file names, hashes,
+or contents; it does not follow symlinked files. The check is designed to expose
+missing or unexpectedly empty Candidate paths before a WorkingDirectory switch.
+A matching file count/size is not a backup or file-by-file integrity proof.
+
+Defaults:
+- Live root: /var/www/persoona-staging
+- Candidate root: /var/www/persoona-staging-candidate
+
+To compare alternate roots without editing the helper, set
+STAGING_LIVE_ROOT and/or STAGING_CANDIDATE_ROOT. Missing upload roots are
+reported as blockers rather than being created. Preserve the existing upload
+directories; do not copy, clean, rename, or symlink anything as part of this check.
+
 Interpretation:
 - A `Cache-Control` or `Expires` directive at HTTP scope may be inherited by the
   Staging API virtual host; a matching server/location directive may override it.
