@@ -6,32 +6,31 @@ Last verified: 2026-12-27
 
 - Pull request: [#43 — integrated release candidate](https://github.com/amirmk837/Bag-shop/pull/43)
 - Candidate branch: `feature/persoona-release-candidate`
-- Exact candidate head at this verification: `52fd77232186e85ec4a104296996d86cf59a5b0b`
+- Exact candidate head at this verification: `dad9c99ca9e8bca5c19bd0215db352bc91eeb420`
 - Target branch: `feature/persoona-completion-pass`
 - Target base SHA at this verification: `9afbcfee73d5cb4ccf14902545dcecbb2c8a1eb9`
 - PR #43 is OPEN, mergeable, and UNMERGED.
-- Compare result: 59 commits ahead, 0 behind; 49 changed files (+2,858 / -372).
+- Compare result: 61 commits ahead, 0 behind; 49 changed files (+2,850 / -372).
 - No review submissions or inline review threads were present at verification.
 - Squash merge is enabled for this repository. Merge still requires explicit owner approval.
 
 ## Current-head CI evidence
 
-All three workflow runs / six underlying checks completed successfully on the exact candidate SHA above:
+The three workflow runs below passed on the immediately preceding candidate commit; the documentation-only head `dad9c99ca9e8bca5c19bd0215db352bc91eeb420` has fresh CI running:
 
-1. [Project checks — Run 52037369529](https://github.com/amirmk837/Bag-shop/actions/runs/52036834489)
+1. [Project checks — Run 52037899831](https://github.com/amirmk837/Bag-shop/actions/runs/52037899831)
+   - browser-smoke — success
    - frontend — success
    - backend — success
-   - browser-smoke — success
 
-2. [Admin notification outbox — Run 52037369580](https://github.com/amirmk837/Bag-shop/actions/runs/52036834574)
-   - backend-outbox — success
+2. [Admin notification outbox — Run 52037899867](https://github.com/amirmk837/Bag-shop/actions/runs/52037899867)
    - frontend-checks — success
+   - backend-outbox — success
 
-3. [SEO browser validation — Run 52037369543](https://github.com/amirmk837/Bag-shop/actions/runs/52036834570)
+3. [SEO browser validation — Run 52037899847](https://github.com/amirmk837/Bag-shop/actions/runs/52037899847)
    - seo-browser-tests — success
 
-These results apply only to the exact SHA listed above. Any subsequent commit or merge requires fresh CI evidence.
-
+These results were independently checked on the preceding code commit. The three fresh runs for the current documentation-only head are pending; any subsequent commit or merge requires fresh CI evidence.
 ## Included in PR #43
 
 - Durable admin notification outbox with transactional event enqueueing, PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent recipient fan-out, retry/backoff, poison-event retention and graceful shutdown.
@@ -96,14 +95,15 @@ A CI simulation is not a substitute for live Staging acceptance. Untested cases 
 - No Production or Staging write, migration, payment request, merge or deployment without the appropriate explicit authorization.
 - Keep financial and audit history intact; do not delete or rewrite payment records during rollback.
 
-## Payment idempotency integration (PR #47)
-
-- Rebased payment idempotency and checkout replay-integrity changes onto the latest Release Candidate head.
-- Includes an additive unique idempotency-key migration, request fingerprints, duplicate checkout replay handling, address/shipping/cart integrity checks, and frontend submit protection.
-- PostgreSQL integration coverage includes concurrent bank-transfer retries, mocked Zarinpal request replay, callback replay, Outbox event uniqueness and concurrent cancellation stock release.
-- PR #47 head: `484e1c9f0c2506088a8aff78e842aeac79aad787` (superseded by later commits on that branch if any).
-- [PR #47](https://github.com/amirmk837/Bag-shop/pull/47) is draft and requires fresh CI on its exact current head. No payment-idempotency change is merged or deployed.
-
 ## Current status
 
-The integrated candidate and payment idempotency changes have passed their respective CI suites on their tested commits. PR #43 and PR #47 remain unmerged. The next gates are conflict-free integration, fresh CI on the exact combined head, isolated Staging provisioning and acceptance (including Sandbox payment verification), then separately authorized Production release. CI success alone does not complete these gates.
+The candidate code is validated on the preceding code SHA; fresh CI for the latest documentation-only head is pending. PR #43 remains open, mergeable and unmerged. Integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
+
+## Payment idempotency integration (PR #47)
+
+- Adds an additive unique payment idempotency-key migration and request fingerprints.
+- Protects Zarinpal and bank-transfer checkout retries with address, shipping, cart, variant, quantity and server-side price replay-integrity checks.
+- Adds synchronous frontend submit protection and session-scoped idempotency keys.
+- PostgreSQL integration coverage includes concurrent bank-transfer retries, mocked Zarinpal request replay, duplicate callback handling, Outbox event uniqueness and concurrent cancellation stock release.
+- PR #47 head tested: `6382ecde8fea6c5cfbc3bd3bc6c57022c48e0f46`; Project Checks run `52037858349` passed frontend, backend/PostgreSQL integration and browser-smoke jobs.
+- This PR head is three commits behind the current RC and had a documentation conflict; this commit synchronizes the readiness document with the current RC. Fresh CI is required after synchronization. No payment-idempotency change is merged or deployed.
