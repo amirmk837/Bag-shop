@@ -100,13 +100,15 @@ The runtime helper also invokes `.github/scripts/inspect-staging-upload-mapping.
 This second check resolves both `public/uploads` roots, compares their filesystem
 device/inode identity, reports whether the Candidate root is a symlink, and
 checks read/write/search access for the configured service account when the
-diagnostic is running as that same account (default: `deploy`). It does not create
-a file to test write access; it uses permission access checks only. Expected
+diagnostic is running as that same account (default: `deploy`) and reads the
+effective mount options with `findmnt` to reject read-only mounts. It does not
+create a file to test write access; it uses permission and mount-mode checks only. Expected
 pre-cutover state is `SEPARATE DIRECTORIES` and is a cutover blocker, even though
 the diagnostic itself can complete successfully. After an explicitly approved
 mapping, the required result is `SAME UNDERLYING DIRECTORY` and
-`Permission result: PASS`. `NOT VERIFIED` means the diagnostic was not run as the
-service account and cannot prove that account's permissions. Neither mapping
+`Permission result: PASS` (rwx access plus a read-write mount). `NOT VERIFIED`
+means the diagnostic was not run as the service account and cannot prove that
+account's permissions; a read-only or unrecognized mount mode is also blocked. Neither mapping
 identity nor file checksums prove backup recoverability.
 
 Defaults:
