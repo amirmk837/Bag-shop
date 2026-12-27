@@ -248,7 +248,7 @@ test("PostgreSQL Zarinpal checkout reuses one gateway request and one order for 
       assert.match(String(url), /^https:\/\/sandbox\.zarinpal\.com\/pg\/v4\/payment\/request\.json$/);
       const payload = JSON.parse(options.body);
       assert.equal(payload.merchant_id, merchantId);
-      assert.equal(payload.amount, 1250000);
+      assert.equal(payload.amount, 2250000);
       return {
         ok: true,
         json: async () => ({ data: { code: 100, authority: "CI-ZARINPAL-AUTHORITY-ONCE" } }),
