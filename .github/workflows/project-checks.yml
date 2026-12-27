@@ -180,8 +180,11 @@ jobs:
           bash -n .github/scripts/inspect-staging-nginx-sitemap.test.sh
           bash -n .github/scripts/inspect-staging-data.sh
           bash -n .github/scripts/inspect-staging-data.test.sh
+          bash -n .github/scripts/inspect-staging-upload-mapping.sh
+          bash -n .github/scripts/inspect-staging-upload-mapping.test.sh
           bash .github/scripts/inspect-staging-nginx-sitemap.test.sh
           bash .github/scripts/inspect-staging-data.test.sh
+          bash .github/scripts/inspect-staging-upload-mapping.test.sh
           node --test .github/scripts/staging-runtime-diagnostics-workflow.test.mjs
           node --test .github/scripts/dependency-review-policy.test.mjs
           node --test .github/scripts/staging-preflight-workflow.test.mjs
