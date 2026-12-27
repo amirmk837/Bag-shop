@@ -73,8 +73,8 @@ jobs:
           fi
 
           database_identity_missing=()
-          [[ -n "$STAGING_DATABASE_HOST" ]] || database_identity_missing+=(STAGING_DATABASE_HOST)
-          [[ -n "$STAGING_DATABASE_ROLE" ]] || database_identity_missing+=(STAGING_DATABASE_ROLE)
+          [[ -n "${STAGING_DATABASE_HOST:-}" ]] || database_identity_missing+=(STAGING_DATABASE_HOST)
+          [[ -n "${STAGING_DATABASE_ROLE:-}" ]] || database_identity_missing+=(STAGING_DATABASE_ROLE)
 
           if (( ${#database_identity_missing[@]} > 0 )); then
             {
