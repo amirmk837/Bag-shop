@@ -100,6 +100,14 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
       "Reusing a key with a different shipping method must conflict.",
     );
 
+    await prisma.shippingMethod.update({ where: { id: shippingMethodId }, data: { price: 26000 } });
+    await assert.rejects(
+      startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
+      (error) => error?.status === 409,
+      "Reusing a key after the selected shipping price changes must conflict.",
+    );
+    await prisma.shippingMethod.update({ where: { id: shippingMethodId }, data: { price: 25000 } });
+
     await prisma.userAddress.update({
       where: { userId },
       data: { addressLine: "Changed after checkout" },
