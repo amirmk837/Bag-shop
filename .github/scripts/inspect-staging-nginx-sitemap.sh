@@ -71,7 +71,7 @@ awk -v target="$TARGET_SERVER_NAME" '
 
       if (!collecting && line ~ /^[[:space:]]*server_name[[:space:]]/) {
         server_name_directives++
-        sub(/^[[:space:]]*server_name[[:space:]]+/, "", line)
+        sub(/^[[:space:]]*server_name([[:space:]]+|$)/, "", line)
         names = line
         collecting = 1
       } else if (collecting) {
