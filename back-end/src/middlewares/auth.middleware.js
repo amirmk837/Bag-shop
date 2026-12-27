@@ -46,7 +46,7 @@ export const requireAuth = async (req, res, next) => {
     const payload = verifyToken(token);
 
     const subject = payload?.sub;
-    if (typeof subject !== "string" || !/^[1-9]\\d*$/.test(subject)) {
+    if (typeof subject !== "string" || !/^[1-9]\d*$/.test(subject)) {
       return res.status(401).json({
         message: "توکن نامعتبر یا منقضی شده است.",
       });
