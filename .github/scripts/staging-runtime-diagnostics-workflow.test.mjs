@@ -18,6 +18,11 @@ const mappingInspectorPath = path.resolve(
   ".github/scripts/inspect-staging-upload-mapping.sh"
 );
 const mappingInspector = fs.readFileSync(mappingInspectorPath, "utf8");
+const databaseInspectorPath = path.resolve(
+  process.cwd(),
+  ".github/scripts/inspect-staging-database.mjs"
+);
+const databaseInspector = fs.readFileSync(databaseInspectorPath, "utf8");
 
 test("Staging diagnostics is restricted to the Candidate branch and repository owner", () => {
   assert.match(workflow, /feature\/persoona-completion-pass/);
@@ -94,6 +99,22 @@ test("runtime diagnostics invokes the persistent upload mapping inspector", () =
   assert.ok(runtimeInspector.includes("STAGING_SERVICE_USER="));
 });
 
+test("runtime diagnostics invokes the fail-closed read-only database inspector", () => {
+  assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
+  assert.match(runtimeInspector, /STAGING_APP_DIR="\\$APP_DIR_REAL" STAGING_API_SERVICE="\\$SERVICE" node/);
+  assert.match(workflow, /inspect-staging-database\\.mjs/);
+  assert.match(databaseInspector, /EXPECTED_STAGING_DATABASE = "persoona_staging"/);
+  assert.match(databaseInspector, /KNOWN_PRODUCTION_ROLE = "persoona_app"/);
+  assert.match(databaseInspector, /no connection was attempted/);
+  assert.match(databaseInspector, /BEGIN TRANSACTION READ ONLY/);
+  assert.match(databaseInspector, /ROLLBACK/);
+  assert.match(databaseInspector, /transaction_read_only/);
+  assert.match(databaseInspector, /checksumMismatchNames/);
+  assert.match(databaseInspector, /pendingNames/);
+  assert.match(databaseInspector, /connection details and secret values are withheld/);
+  assert.doesNotMatch(databaseInspector, /\\b(?:INSERT\\s+INTO|UPDATE\\s+\\w+\\s+SET|DELETE\\s+FROM|TRUNCATE|DROP\\s+TABLE|ALTER\\s+TABLE|CREATE\\s+TABLE|GRANT\\s+|REVOKE\\s+)/i);
+});
+
 test("upload mapping inspection is read-only and verifies underlying directory identity", () => {
   assert.match(mappingInspector, /readlink -f/);
   assert.match(mappingInspector, /stat -Lc '%d:%i'/);
@@ -138,7 +159,8 @@ test("only the four allowlisted read-only helpers are transferred and executed",
     "inspect-staging-runtime.sh",
     "inspect-staging-nginx-sitemap.sh",
     "inspect-staging-data.sh",
-    "inspect-staging-upload-mapping.sh"
+    "inspect-staging-upload-mapping.sh",
+    "inspect-staging-database.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
   }
