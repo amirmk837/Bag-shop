@@ -144,6 +144,38 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
     });
     assert.equal(shippingNotifications.length, 1, "An order shipping update must notify admins once.");
 
+    // A real cancellation with reserved product/color inventory must release stock exactly once,
+    // even when two administrators attempt the same transition concurrently.
+    const cancellationAttempts = await Promise.allSettled([
+      updateAdminOrderStatus(orderId, "CANCELLED", adminId, "CI exact-once cancellation stock test"),
+      updateAdminOrderStatus(orderId, "CANCELLED", adminId, "CI competing cancellation attempt"),
+    ]);
+    assert.equal(cancellationAttempts.filter((result) => result.status === "fulfilled").length, 1,
+      "Exactly one concurrent cancellation may succeed.");
+    assert.equal(cancellationAttempts.filter((result) => result.status === "rejected").length, 1,
+      "The competing cancellation must be rejected.");
+    const [cancelledOrder, cancelledProduct, cancelledColor, cancellationAudits] = await Promise.all([
+      prisma.order.findUnique({ where: { id: orderId }, select: { status: true, stockReleasedAt: true, cancellationReason: true } }),
+      prisma.product.findUnique({ where: { id: productId }, select: { count: true } }),
+      prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "Black" } }, select: { count: true } }),
+      prisma.adminAuditLog.count({ where: { orderId, action: "ORDER_STATUS_CHANGED", details: { path: ["to"], equals: "CANCELLED" } } }),
+    ]);
+    assert.equal(cancelledOrder.status, "CANCELLED");
+    assert.ok(cancelledOrder.stockReleasedAt);
+    assert.ok(cancelledOrder.cancellationReason);
+    assert.equal(cancelledProduct.count, 4, "Cancellation must release the reserved product units exactly once.");
+    assert.equal(cancelledColor.count, 4, "Cancellation must release the reserved color units exactly once.");
+    assert.equal(cancellationAudits, 1, "Only the winning cancellation may create an audit event.");
+    const cancellationAudit = await prisma.adminAuditLog.findFirst({
+      where: { orderId, action: "ORDER_STATUS_CHANGED", details: { path: ["to"], equals: "CANCELLED" } },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    const cancellationEventKey = "ORDER_STATUS_CHANGED:" + cancellationAudit.id;
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "order-cancellation-stock-test", eventKey: cancellationEventKey });
+    assert.equal(await prisma.adminNotificationOutbox.count({ where: { eventKey: cancellationEventKey, deliveredAt: { not: null } } }), 1,
+      "The winning cancellation must enqueue and deliver one durable admin notification.");
+
     // Cancelling an order with an abandoned, unsubmitted bank transfer must
     // expire the payment and enqueue its dedicated notification atomically.
     const expiredTransferOrder = await prisma.order.create({

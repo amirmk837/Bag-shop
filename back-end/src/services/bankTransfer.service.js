@@ -9,6 +9,8 @@ import { releaseStock } from "./stock.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
 import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, isBankTransferReviewReady } from "../utils/paymentWorkflow.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { validatePaymentIdempotencyKey, createPaymentRequestFingerprint } from "../utils/paymentIdempotency.js";
+import { isCheckoutReplayCompatible } from "../utils/checkoutReplayIntegrity.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const withSerializableRetry = (operation, maxAttempts = 5) =>
@@ -135,13 +137,35 @@ export const updateBankTransferAccount = async (accountId, input, adminId) => {
   });
 };
 
-export const startBankTransferOrder = async (userId, shippingMethodId, requestedAccountId) => {
+export const startBankTransferOrder = async (userId, shippingMethodId, requestedAccountId, rawIdempotencyKey) => {
   const uid = positiveId(userId), shippingId = positiveId(shippingMethodId);
   const selectedAccountId = requestedAccountId == null || requestedAccountId === "" ? null : positiveId(requestedAccountId);
   if (!uid || !shippingId || (requestedAccountId != null && requestedAccountId !== "" && !selectedAccountId)) throw fail(400, "اطلاعات سفارش یا حساب مقصد معتبر نیست.");
-  const result = await withSerializableRetry(async (tx) => {
+  const idempotencyKey = validatePaymentIdempotencyKey(rawIdempotencyKey);
+  const requestFingerprint = createPaymentRequestFingerprint({ userId: uid, provider: "BANK_TRANSFER", shippingMethodId: shippingId, accountId: selectedAccountId });
+  let result;
+  try {
+  result = await withSerializableRetry(async (tx) => {
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
+
+    const existingPayment = await tx.payment.findUnique({
+      where: { idempotencyKey },
+      include: { order: { include: { items: true } } },
+    });
+    if (existingPayment) {
+      if (existingPayment.requestFingerprint !== requestFingerprint || existingPayment.provider !== "BANK_TRANSFER" ||
+          !(await isCheckoutReplayCompatible(tx, uid, existingPayment.order))) {
+        throw fail(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
+      }
+      const amount = Number(existingPayment.order.totalAmount);
+      return {
+        paymentId: existingPayment.id, orderId: existingPayment.orderId, amountToman: amount,
+        accountId: existingPayment.bankTransferAccountId, bankName: existingPayment.bankTransferBankNameSnapshot,
+        accountHolder: existingPayment.bankTransferAccountHolderSnapshot, cardNumber: existingPayment.bankTransferCardNumberSnapshot,
+        receiptDeadlineAt: new Date(existingPayment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
+      };
+    }
 
     const activeRequestCount = await tx.payment.count({
       where: {
@@ -175,6 +199,8 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
         bankTransferBankNameSnapshot: account.bankName,
         bankTransferAccountHolderSnapshot: account.accountHolder,
         bankTransferCardNumberSnapshot: account.cardNumber,
+        idempotencyKey,
+        requestFingerprint,
       },
       select: { id: true, orderId: true, amountRial: true, createdAt: true },
     });
@@ -199,6 +225,25 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       receiptDeadlineAt: new Date(payment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
     };
   });
+  } catch (error) {
+    if (error?.code !== "P2002") throw error;
+    const existingPayment = await prisma.payment.findUnique({
+      where: { idempotencyKey },
+      include: { order: { include: { items: true } } },
+    });
+    if (!existingPayment) throw error;
+    if (existingPayment.requestFingerprint !== requestFingerprint || existingPayment.provider !== "BANK_TRANSFER" ||
+        !(await isCheckoutReplayCompatible(prisma, uid, existingPayment.order))) {
+      throw fail(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
+    }
+    const amount = Number(existingPayment.order.totalAmount);
+    result = {
+      paymentId: existingPayment.id, orderId: existingPayment.orderId, amountToman: amount,
+      accountId: existingPayment.bankTransferAccountId, bankName: existingPayment.bankTransferBankNameSnapshot,
+      accountHolder: existingPayment.bankTransferAccountHolderSnapshot, cardNumber: existingPayment.bankTransferCardNumberSnapshot,
+      receiptDeadlineAt: new Date(existingPayment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
+    };
+  }
 
   return result;
 };
