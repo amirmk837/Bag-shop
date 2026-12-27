@@ -2,6 +2,9 @@
 name: Staging preflight
 
 on:
+  push:
+    branches:
+      - feature/persoona-completion-pass
   workflow_dispatch:
     inputs:
       frontend_url:
@@ -37,15 +40,15 @@ jobs:
 
       - name: Validate target URLs and reject Production
         env:
-          FRONTEND_URL: ${{ inputs.frontend_url }}
-          BACKEND_URL: ${{ inputs.backend_url }}
+          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
         run: |
           set -euo pipefail
           node .github/scripts/staging-preflight.mjs
 
       - name: Check frontend availability
         env:
-          FRONTEND_URL: ${{ inputs.frontend_url }}
+          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
         run: |
           set -euo pipefail
 
@@ -73,7 +76,7 @@ jobs:
 
       - name: Check backend and products API
         env:
-          BACKEND_URL: ${{ inputs.backend_url }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
         run: |
           set -euo pipefail
 
@@ -127,7 +130,7 @@ jobs:
 
       - name: Validate Staging sitemap
         env:
-          BACKEND_URL: ${{ inputs.backend_url }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
         run: |
           set -euo pipefail
 
@@ -155,8 +158,8 @@ jobs:
 
       - name: Validate prerendered product and category pages
         env:
-          FRONTEND_URL: ${{ inputs.frontend_url }}
-          BACKEND_URL: ${{ inputs.backend_url }}
+          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
         run: |
           set -euo pipefail
 
