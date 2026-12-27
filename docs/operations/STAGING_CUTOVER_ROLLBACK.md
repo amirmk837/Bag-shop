@@ -69,9 +69,12 @@ made. This does not justify changing Production.
    restorable Candidate-upload snapshot is verified, an approved cutover may
    atomically rename the Candidate `uploads` directory to a unique preserved
    sibling backup, then create a symlink at the original Candidate path to the Live
-   upload root. Verify the symlink target and service-user read/write permissions
-   before restarting the service. Keep the preserved sibling backup and original
-   Live store until acceptance sign-off. If any step fails before activation, remove
+   upload root. Before restarting the service, run
+   .github/scripts/inspect-staging-upload-mapping.sh as deploy and require
+   SAME UNDERLYING DIRECTORY plus Permission result: PASS. The pre-cutover
+   result should say SEPARATE DIRECTORIES; do not treat that as a successful
+   mapping. Keep the preserved sibling backup and original Live store until
+   acceptance sign-off. If any step fails before activation, remove
    only the newly created symlink (never recursively delete its target) and restore
    the preserved Candidate directory to its original path. Never copy over either
    non-empty tree. Any later Candidate-only file, content mismatch or symlink blocks
@@ -126,8 +129,11 @@ approves this Staging-only operation.
    directory as a recoverable backup and exposes all Live assets—including the two
    Live-only files—to the Candidate service. Never move or copy the Live upload
    store. Verify `readlink -f` for the Candidate root and each application
-   subdirectory; verify the service user can read/write the intended store. Keep
-   the Candidate backup until Staging acceptance and rollback sign-off.
+   subdirectory, then run .github/scripts/inspect-staging-upload-mapping.sh as
+   deploy; require SAME UNDERLYING DIRECTORY and Permission result: PASS. Do not
+   restart the service if permissions are NOT VERIFIED or the two roots still
+   report as separate. Keep the Candidate backup until Staging acceptance and
+   rollback sign-off.
 
 3. Confirm Candidate dependencies and build state: backend `npm ci`, Prisma Client
    generation/validation as required, frontend Staging build with the exact two
