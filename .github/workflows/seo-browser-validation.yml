@@ -5,6 +5,7 @@ on:
     branches:
       - feature/persoona-product-seo
       - feature/persoona-seo-prerender
+      - feature/persoona-payment-outbox-final-rc2
   pull_request:
     branches:
       - feature/persoona-completion-pass
