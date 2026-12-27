@@ -1,22 +1,23 @@
 # CodeQL security triage
 
 **Current candidate branch:** `feature/persoona-completion-pass`  
-**Latest CodeQL-analyzed code commit:** `381334a4ca5e46f0915a8b3c58e4eb6a988f3375`  
-**Current PR head:** `a13e4c5d7f957eec34911e552495717f5167a9fc` (the later PR-head update is documentation/metadata; the latest code-bearing change was tested at the commit above).  
-**Latest CodeQL result:** **0 findings**. The SARIF artifact for PR run [52141152997](https://github.com/amirmk837/Bag-shop/actions/runs/52141152997) — artifact `17989370102` — was downloaded and inspected; `javascript.sarif` contains zero results.
+**Latest CodeQL-analyzed commit:** `99a45d2a964fbad0f3e10422c9eb8082685a2d6b`  
+**Current PR head:** `99a45d2a964fbad0f3e10422c9eb8082685a2d6b`  
+**Latest CodeQL result:** **0 findings**. The SARIF artifact for PR run [52144064045](https://github.com/amirmk837/Bag-shop/actions/runs/52144064045), artifact `17989858000`, was downloaded and inspected; `javascript.sarif` contains zero results.
 
 ## Latest validation — 27 December 2026
 
-- Project checks PR run [52141152987](https://github.com/amirmk837/Bag-shop/actions/runs/52141152987): PASS.
-- Admin notification Outbox PR run [52141153009](https://github.com/amirmk837/Bag-shop/actions/runs/52141153009): PASS.
-- SEO browser validation PR run [52141153002](https://github.com/amirmk837/Bag-shop/actions/runs/52141153002): PASS.
-- CodeQL security analysis PR run [52141152997](https://github.com/amirmk837/Bag-shop/actions/runs/52141152997): PASS; SARIF artifact contains **0 results**.
-- Push validations for the same code-bearing commit: Project checks [52141148065](https://github.com/amirmk837/Bag-shop/actions/runs/52141148065) PASS; CodeQL [52141147946](https://github.com/amirmk837/Bag-shop/actions/runs/52141147946) PASS.
-- The independent live Staging preflight [52141147934](https://github.com/amirmk837/Bag-shop/actions/runs/52141147934) remains **blocked** by the live sitemap response returning the Production cache policy instead of the required Staging `no-store` policy and marker. This is a runtime/deployment discrepancy, not a CodeQL finding.
+- Project checks PR run [52144063921](https://github.com/amirmk837/Bag-shop/actions/runs/52144063921): PASS. This includes the new Nginx diagnostic syntax checks and the fixture test proving that only allowlisted HTTP/Staging API cache directives are emitted.
+- Project checks Push run [52144057746](https://github.com/amirmk837/Bag-shop/actions/runs/52144057746): PASS.
+- Admin notification Outbox PR run [52144064001](https://github.com/amirmk837/Bag-shop/actions/runs/52144064001): PASS.
+- SEO browser validation PR run [52144063936](https://github.com/amirmk837/Bag-shop/actions/runs/52144063936): PASS.
+- CodeQL security analysis PR run [52144064045](https://github.com/amirmk837/Bag-shop/actions/runs/52144064045): PASS; SARIF artifact contains **0 results**.
+- CodeQL security analysis Push run [52144057540](https://github.com/amirmk837/Bag-shop/actions/runs/52144057540): PASS.
+- Live Staging preflight [52144057538](https://github.com/amirmk837/Bag-shop/actions/runs/52144057538): **BLOCKED** at the Sitemap cache-policy check. The response is HTTP 200 from nginx but still returns `Cache-Control: public, max-age=900, stale-while-revalidate=3600`; `no-store` is absent, so the policy-marker and canonical checks do not run.
 
 ## Historical PR annotations
 
-The six CodeQL inline review threads currently visible on PR #51 were checked individually: all six are marked **resolved** and **outdated**. They comprise the historical missing-rate-limiting annotation on the bank-transfer upload integration path and five user-controlled-bypass annotations in the authentication controller. They are not active unresolved review threads on the current diff. The latest zero-result SARIF independently confirms that the analyzed code-bearing commit has no CodeQL results; no alert dismissal or query suppression was used to obtain that result.
+The six historical CodeQL inline review threads on PR #51 were checked individually: all are marked **resolved** and **outdated**. They comprise the missing-rate-limiting annotation on the bank-transfer upload integration path and five user-controlled-bypass annotations in the authentication controller. They are not active unresolved review threads on the current diff. The latest zero-result SARIF independently confirms that the analyzed commit has no CodeQL results; no alert dismissal or query suppression was used to obtain that result.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
 
