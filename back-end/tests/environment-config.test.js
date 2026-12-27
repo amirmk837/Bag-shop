@@ -25,14 +25,32 @@ function loadConfig(overrides = {}) {
 }
 
 test("production keeps Zarinpal sandbox disabled by default", () => {
-  const result = loadConfig({ ZARINPAL_SANDBOX: "false" });
+  const result = loadConfig({
+    PORT: "5000",
+    FRONTEND_ORIGINS: "https://persoona.ir",
+    FRONTEND_URL: "https://persoona.ir",
+    PAYMENT_CALLBACK_URL: "https://persoona.ir/api/payments/callback",
+    ZARINPAL_SANDBOX: "false",
+  });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout.trim()), {
     nodeEnv: "production",
     isStaging: false,
     sandbox: false,
-    origins: ["https://staging.persoona.ir"],
+    origins: ["https://persoona.ir"],
   });
+});
+
+test("production cannot use the dedicated Staging API port without explicit Staging mode", () => {
+  const result = loadConfig({
+    PORT: "5001",
+    FRONTEND_ORIGINS: "https://persoona.ir",
+    FRONTEND_URL: "https://persoona.ir",
+    PAYMENT_CALLBACK_URL: "https://persoona.ir/api/payments/callback",
+    ZARINPAL_SANDBOX: "false",
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /PORT=5001 is reserved for isolated Staging/);
 });
 
 test("production rejects sandbox unless explicit Staging mode is enabled", () => {
