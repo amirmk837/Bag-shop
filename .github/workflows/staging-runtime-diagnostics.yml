@@ -243,6 +243,7 @@ jobs:
             .github/scripts/inspect-staging-nginx-sitemap.sh \
             .github/scripts/inspect-staging-data.sh \
             .github/scripts/inspect-staging-upload-mapping.sh \
+            .github/scripts/inspect-staging-database.mjs \
             "$target:$remote_tmp/"
 
           {
