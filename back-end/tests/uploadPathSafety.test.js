@@ -10,6 +10,8 @@ import {
 
 const productsDirectory = path.resolve("public", "uploads", "products");
 const footerTrustDirectory = path.resolve("public", "uploads", "footer-trust");
+const bannersDirectory = path.resolve("public", "uploads", "banners");
+const siteDirectory = path.resolve("public", "uploads", "site");
 
 test("accepts a Multer file whose destination, filename and path agree", () => {
   const file = {
@@ -40,6 +42,18 @@ test("rejects traversal and separator characters in uploaded filenames", () => {
     };
 
     assert.throws(() => resolveUploadedFilePath(file), /filename is invalid/);
+  }
+});
+
+test("accepts the configured banner and site upload directories", () => {
+  for (const directory of [bannersDirectory, siteDirectory]) {
+    const file = {
+      destination: directory,
+      filename: "site-image.webp",
+      path: path.join(directory, "site-image.webp"),
+    };
+
+    assert.equal(resolveUploadedFilePath(file), file.path);
   }
 });
 

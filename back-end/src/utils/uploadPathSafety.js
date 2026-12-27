@@ -3,6 +3,8 @@ import path from "node:path";
 
 const UPLOAD_DIRECTORIES = Object.freeze({
   products: path.resolve("public", "uploads", "products"),
+  banners: path.resolve("public", "uploads", "banners"),
+  site: path.resolve("public", "uploads", "site"),
   footerTrust: path.resolve("public", "uploads", "footer-trust"),
 });
 

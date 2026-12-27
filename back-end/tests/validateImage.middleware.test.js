@@ -7,14 +7,15 @@ import { validateUploadedImages } from "../src/middlewares/validateImage.middlew
 import { handleUploadError } from "../src/middlewares/uploadError.middleware.js";
 
 const uploadDirectory = path.resolve("public", "uploads", "products");
+const bannerUploadDirectory = path.resolve("public", "uploads", "banners");
 
-const createUploadedFile = async ({ originalname, mimetype, content }) => {
-  await mkdir(uploadDirectory, { recursive: true });
+const createUploadedFile = async ({ originalname, mimetype, content, destination = uploadDirectory }) => {
+  await mkdir(destination, { recursive: true });
   const filename = `test-${crypto.randomUUID()}-${originalname.replace(/[^A-Za-z0-9._-]/g, "-")}`;
-  const filePath = path.join(uploadDirectory, filename);
+  const filePath = path.join(destination, filename);
   await writeFile(filePath, content);
   return {
-    destination: uploadDirectory,
+    destination,
     filename,
     path: filePath,
     originalname,
@@ -133,11 +134,13 @@ test("cleans up partially uploaded banner files after a Multer limit error", asy
       originalname: "desktop.webp",
       mimetype: "image/webp",
       content: Buffer.from("partial desktop"),
+      destination: bannerUploadDirectory,
     }),
     createUploadedFile({
       originalname: "mobile.webp",
       mimetype: "image/webp",
       content: Buffer.from("partial mobile"),
+      destination: bannerUploadDirectory,
     }),
   ]);
 
