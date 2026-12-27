@@ -114,6 +114,22 @@ jobs:
           printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
           chmod 600 "$key_file" "$known_hosts_file"
 
+          # A public-key fingerprint is safe to report and lets the operator
+          # compare the configured GitHub Actions identity with authorized_keys.
+          if ! key_fingerprint="$(ssh-keygen -y -f "$key_file" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk 'NR == 1 {print $2}')"; then
+            echo "ERROR: STAGING_SSH_PRIVATE_KEY could not be parsed as an unencrypted SSH private key."
+            exit 2
+          fi
+          if [[ "$key_fingerprint" != SHA256:* ]]; then
+            echo "ERROR: unable to derive the SSH public-key fingerprint from STAGING_SSH_PRIVATE_KEY."
+            exit 2
+          fi
+          {
+            echo "Configured SSH login user: $STAGING_SSH_USER"
+            echo "GitHub Actions SSH public-key fingerprint: $key_fingerprint"
+            echo "Compare this SHA256 fingerprint with the target account's authorized_keys entries."
+          } | tee -a "$report"
+
           if ! derived_fingerprint="$(ssh-keygen -y -f "$key_file" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')"; then
             echo "ERROR: STAGING_SSH_PRIVATE_KEY is not a readable, unencrypted OpenSSH private key."
             exit 2
