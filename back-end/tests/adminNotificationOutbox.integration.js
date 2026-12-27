@@ -44,21 +44,23 @@ test("admin notification fan-out excludes inactive and soft-deleted administrato
   };
 
   try {
-    const [inactiveAdmin, deletedAdmin, activeAdmin] = await Promise.all([
-      prisma.user.create({
-        data: { username: inactiveUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: false },
-        select: { id: true },
-      }),
-      prisma.user.create({
-        data: { username: deletedUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: true, deletedAt: new Date() },
-        select: { id: true },
-      }),
-      prisma.user.create({
-        data: { username: activeUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: true, deletedAt: null },
-        select: { id: true },
-      }),
-    ]);
-    createdUsers.push(inactiveAdmin.id, deletedAdmin.id, activeAdmin.id);
+    const inactiveAdmin = await prisma.user.create({
+      data: { username: inactiveUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: false },
+      select: { id: true },
+    });
+    createdUsers.push(inactiveAdmin.id);
+
+    const deletedAdmin = await prisma.user.create({
+      data: { username: deletedUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: true, deletedAt: new Date() },
+      select: { id: true },
+    });
+    createdUsers.push(deletedAdmin.id);
+
+    const activeAdmin = await prisma.user.create({
+      data: { username: activeUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    createdUsers.push(activeAdmin.id);
 
     await createAdminNotification(prisma, payload);
     const recipients = await prisma.adminNotification.findMany({
