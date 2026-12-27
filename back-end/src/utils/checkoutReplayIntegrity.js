@@ -19,6 +19,13 @@ export const isCheckoutReplayCompatible = async (tx, userId, order) => {
     recipientName:true, recipientPhone:true, province:true, city:true, addressLine:true, postalCode:true, plateNumber:true, unitNumber:true,
   }});
   if (JSON.stringify(normalizeAddress(address)) !== JSON.stringify(normalizeOrderAddress(order))) return false;
+  // Shipping prices and activation can change after checkout. Never replay a key against a changed delivery price.
+  if (!order.shippingMethodId) return false;
+  const shippingMethod = await tx.shippingMethod.findUnique({
+    where: { id: order.shippingMethodId },
+    select: { id: true, price: true, isActive: true },
+  });
+  if (!shippingMethod?.isActive || BigInt(shippingMethod.price) !== BigInt(order.shippingCost ?? 0)) return false;
   const cart = await tx.cart.findUnique({ where: { userId }, select: { items: { select: {
     productId:true, color:true, quantity:true, product:{select:{price:true,discountedPrice:true}},
   }}}});
