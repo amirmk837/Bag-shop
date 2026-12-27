@@ -11,6 +11,7 @@ test("builds a sitemap containing public pages, categories, and products", () =>
 
   assert.match(xml, /<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
   assert.match(xml, /https:\/\/persoona\.ir\//);
+  assert.match(xml, /https:\/\/persoona\.ir\/privacy/);
   assert.match(xml, /https:\/\/persoona\.ir\/category\/school-bags/);
   assert.match(xml, /https:\/\/persoona\.ir\/product\/BAG-123/);
   assert.match(xml, /<lastmod>2026-12-20T10:00:00\.000Z<\/lastmod>/);
