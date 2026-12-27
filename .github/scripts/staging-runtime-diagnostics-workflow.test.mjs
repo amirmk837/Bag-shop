@@ -253,6 +253,8 @@ test("operational capability audit is read-only and reports Staging backup/cutov
   );
   const audit = fs.readFileSync(auditPath, "utf8");
   assert.match(audit, /sudo -n -l/);
+  assert.match(audit, /NOPASSWD:\[\[:space:\]\]\+ALL/);
+  assert.doesNotMatch(audit, /\\\\\)[[:space:]]+ALL/);
   assert.match(audit, /STAGING_API_RESTART_RULE/);
   assert.match(audit, /NGINX_TEST_RULE/);
   assert.match(audit, /NGINX_RELOAD_RULE/);

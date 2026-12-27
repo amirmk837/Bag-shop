@@ -321,6 +321,15 @@ export async function inspectStagingDatabase(options = {}) {
       return 1;
     }
 
+    const privilegeResult = await client.query(
+      "SELECT rolcreatedb AS can_create_database FROM pg_roles WHERE rolname = current_user"
+    );
+    const canCreateDatabase = privilegeResult.rows[0]?.can_create_database === true;
+    console.log(
+      "Staging database role can create an isolated restore-test database: " +
+      (canCreateDatabase ? "YES" : "NO") + "."
+    );
+
     const tableResult = await client.query(
       "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS present"
     );

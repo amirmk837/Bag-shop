@@ -203,6 +203,8 @@ test("Sandbox payment database readiness requires encrypted Merchant ID and exac
 
 test("database inspection is read-only and does not print or log connection details", () => {
   assert.match(script, /BEGIN TRANSACTION READ ONLY/);
+  assert.match(script, /rolcreatedb AS can_create_database/);
+  assert.match(script, /isolated restore-test database/);
   assert.match(script, /SET LOCAL statement_timeout/);
   assert.match(script, /ROLLBACK/);
   assert.match(script, /DATABASE_URL/);

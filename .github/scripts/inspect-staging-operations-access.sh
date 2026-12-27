@@ -44,10 +44,10 @@ rule_present() {
 }
 
 if [[ "$sudo_query_ok" == "true" ]]; then
-  if rule_present 'NOPASSWD:[[:space:]]+ALL([[:space:],]|$)|\)[[:space:]]+ALL([[:space:],]|$)'; then
-    echo "SUDO_UNRESTRICTED_RULE: yes (review before granting operational automation)"
+  if rule_present 'NOPASSWD:[[:space:]]+ALL([[:space:],]|$)'; then
+    echo "SUDO_PASSWORDLESS_ALL_RULE: yes (review before granting operational automation)"
   else
-    echo "SUDO_UNRESTRICTED_RULE: no matching unrestricted rule detected"
+    echo "SUDO_PASSWORDLESS_ALL_RULE: no matching unrestricted rule detected"
   fi
 
   if rule_present 'NOPASSWD:.*systemctl[[:space:]]+restart[[:space:]]+persoona-staging-api(\.service)?([[:space:],]|$)'; then
