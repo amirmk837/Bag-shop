@@ -2,54 +2,99 @@
 
 Last verified: 2026-12-27
 
-## Current candidate
+## Current release candidate
 
-- Integration branch: `feature/persoona-completion-pass`
-- Latest verified integration commit: `d2614aed00e594e945c5b67268fa387000c02b65`
-- Latest CI: [Run 52020262015](https://github.com/amirmk837/Bag-shop/actions/runs/52020262015) — backend, frontend, and browser-smoke jobs all passed.
-- Production remains on the previously pinned release. This branch has not been deployed.
+- Pull request: [#43 — integrated release candidate](https://github.com/amirmk837/Bag-shop/pull/43)
+- Candidate branch: `feature/persoona-release-candidate`
+- Candidate commit: `3d2f06d0f1a66d857d61e94655d190f2b42df539`
+- Target branch: `feature/persoona-completion-pass`
+- Branch comparison: 50 commits ahead, 0 behind; PR is mergeable.
+- PR remains open and unmerged. No deployment or Staging mutation has been performed.
+- Production remains on the previously pinned release commit `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
 
-## Completed and CI-verified
+## Latest-head validation
 
-- Core backend/frontend checks, Prisma validation and additive migrations on disposable PostgreSQL.
-- Admin order/payment notification UI and lifecycle event coverage.
-- Analytics report now exposes and displays most-viewed products; browser smoke asserts the section and rendered metrics.
-- Outbox implementation is prepared in PR #35, with its own successful PostgreSQL concurrency/load-test workflow.
-- Product/category SEO metadata is prepared in PR #24; sitemap-driven prerendering and disposable-Nginx routing are prepared in dependent PR #25.
+All three workflows passed on the exact candidate commit above:
 
-## Integration queue (no automatic merges)
+1. [Project checks — Run 52033798391](https://github.com/amirmk837/Bag-shop/actions/runs/52033798391)
+   - Frontend production dependency audit, lint and build.
+   - Playwright browser smoke against production preview.
+   - Prisma validation/generation and all migrations on disposable PostgreSQL 16.
+   - Backend unit tests, PostgreSQL integration/concurrency tests and JavaScript syntax checks.
 
-1. Review and integrate PR #35 (transactional notification outbox) into the integration branch; rerun the full integration workflow.
-2. Review and integrate PR #24, then PR #25 in dependency order; rerun their latest-head workflows against the updated base.
-3. Reconcile the 18 commits by which `main` is ahead of the integration branch. Do not bulk-merge or cherry-pick blindly: compare each change with the existing implementation and retain only missing, compatible functionality.
-4. Produce one frozen release-candidate commit and run the full CI suite plus a migration-from-production-schema rehearsal on a disposable database.
-5. Validate the exact build and migrations on dedicated Staging, including checkout in payment sandbox, bank-transfer review, admin RBAC, notifications, SEO/prerender output, uploads, and rollback.
-6. Obtain explicit release approval, take a fresh verified backup, then deploy with an atomic/blue-green switch and post-deploy health checks. Keep the previous release available for immediate rollback.
+2. [SEO browser validation — Run 52033798406](https://github.com/amirmk837/Bag-shop/actions/runs/52033798406)
+   - Strict Staging host allowlist regression suite.
+   - Product/category SEO fixtures and read-only validation against public Production API.
+   - Sitemap-driven prerender generation from public read-only data.
+   - Disposable Nginx `try_files` routing validation.
+   - Uploaded artifact: `persoona-seo-prerender-dist`, artifact ID `17945281920`, 8,528,929 bytes, expires 2027-01-03.
 
-## Mandatory safety gates
+3. [Admin notification outbox — Run 52033798456](https://github.com/amirmk837/Bag-shop/actions/runs/52033798456)
+   - Prisma and additive migration validation.
+   - PostgreSQL integration, concurrency, retry/replay and load tests.
+   - Frontend lint and production build.
 
-- No production or staging writes, migrations, payment requests, merges, or deployments without explicit authorization.
-- No destructive schema operations; migrations must remain additive and be rehearsed against a production-schema copy.
-- Never retry an ambiguous payment-provider request automatically. Reconcile uncertain payment states before changing order or inventory state.
-- Confirm backup integrity and rollback procedure before any production switch.
-- Verify the exact commit SHA, artifact checksum, environment origins, and migration status at every release boundary.
+A green CI result proves the tested code against disposable CI infrastructure; it does not prove Staging payment-provider connectivity, production data migration, or live deployment readiness.
 
+## Included in PR #43
 
-## Branch synchronization gate (checked 2026-12-27)
+- Durable admin notification outbox: transactional event enqueueing, PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent recipient fan-out, retries/backoff, poison-event retention and graceful shutdown.
+- Admin order/payment/support lifecycle notifications and reconciliation workflow.
+- Public popular-products analytics endpoint with bounded ranges and limits, in-stock filtering, parameterized SQL and safe BigInt JSON serialization.
+- Product/category SEO metadata, canonical/Open Graph tags and JSON-LD.
+- Sitemap-driven static prerendering and Nginx routing verification.
+- Strict Staging origin allowlist and regression coverage.
+- Combined CI fixes for stale Staging host assertions and the support integration test CORS origin.
 
-The open feature PRs have successful CI on their recorded heads, but their source branches have drifted from their target branches. Re-run CI after synchronization; do not treat the earlier green checks as validation of a future merge commit.
+## Remaining release gates
 
-| PR | Target | Current source-branch drift | Required next action |
-|---|---|---:|---|
-| #35 transactional outbox | `feature/persoona-completion-pass` | 4 target commits not in source branch | Synchronize with latest integration head, then rerun outbox PostgreSQL concurrency workflow. |
-| #24 SEO metadata | `feature/persoona-completion-pass` | 5 target commits not in source branch | Synchronize with latest integration head, then rerun SEO browser/build workflow. |
-| #25 SEO prerender | `feature/persoona-product-seo` | 8 target commits not in source branch | Synchronize with latest PR #24 head, then rerun prerender and Nginx validation. |
+### 1. Integration approval
 
-Comments documenting these exact head/base SHAs and required validation were added to PRs #24, #25, and #35. PR #27 remains a duplicate staging-allowlist hardening change already covered by PR #25; defer closing it until the dependent change is integrated.
+- [ ] Obtain explicit owner approval to merge PR #43 into `feature/persoona-completion-pass`.
+- [ ] Merge only PR #43 as the consolidated integration candidate; do not separately merge superseded component PRs #24, #25 or #35.
+- [ ] Re-run full CI on the resulting integration commit and record its exact SHA.
 
-## Remaining validation
+### 2. Isolated Staging environment
 
-- Staging environment access and end-to-end validation are not yet confirmed.
-- Payment gateway sandbox flow and callback reconciliation must be exercised in Staging.
-- PRs #24, #25, and #35 remain separate review/integration steps; passing CI does not mean they are merged.
-- Production deployment and post-deploy monitoring remain outstanding.
+- [ ] Confirm DNS and TLS for `staging.persoona.ir` and `staging-api.persoona.ir`.
+- [ ] Provision a separate Staging process, PostgreSQL database and role, upload/private-file storage, JWT secret and encryption key.
+- [ ] Ensure Staging has no access to Production database, credentials, private uploads or live payment merchant configuration.
+- [ ] Set `STAGING_ENVIRONMENT=true`, `ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false` only in the isolated Staging service.
+- [ ] Run the manual read-only GitHub Actions workflow `Staging preflight` with the exact two allowed HTTPS origins.
+- [ ] Record HTTP, TLS, API, sitemap and prerender checks. A preflight PASS is not a payment or security acceptance PASS.
+
+### 3. Staging acceptance
+
+Run and record the scenarios in `docs/STAGING-RELEASE-GATE.md`:
+
+- [ ] Product browsing, cart, checkout, shipping and order creation.
+- [ ] Zarinpal Sandbox request, callback, verification, duplicate callback and uncertain payment reconciliation.
+- [ ] Bank-transfer receipt upload, private access control, approval, rejection and resubmission.
+- [ ] Inventory reservation/release, cancellation, archive and concurrent last-unit purchase.
+- [ ] Admin RBAC, audit records, notification delivery, retry and duplicate prevention.
+- [ ] Product/category SEO and prerendered HTML through the actual Staging Nginx.
+- [ ] Mobile and desktop RTL browser checks, console/network errors and Lighthouse evidence.
+- [ ] Backup and restore rehearsal for the Staging database.
+
+Any unknown or untested payment/inventory scenario is BLOCKED, not PASS. Do not use real payment requests.
+
+### 4. Production release
+
+- [ ] Obtain separate explicit authorization for Production migration and deployment.
+- [ ] Review every pending migration as additive and rehearse it against a disposable copy of the Production schema.
+- [ ] Take a fresh verified PostgreSQL backup and test its restore before release.
+- [ ] Verify artifact checksum, target commit SHA, environment variables, callback URL and migration status.
+- [ ] Deploy with an atomic/blue-green switch and preserve the previous release for immediate rollback.
+- [ ] Run post-deploy health checks and monitor API errors, order/payment transitions, stock consistency and notification delivery.
+
+## Non-negotiable safety rules
+
+- Never run `migrate reset`, `prisma db push`, destructive DDL or an unreviewed data rewrite.
+- Never point Staging to Production database, uploads, JWT/encryption secrets or live payment credentials.
+- Never automatically retry an ambiguous payment-provider request; reconcile it before changing order or stock state.
+- No Production or Staging write, migration, payment request, merge or deployment without the appropriate explicit authorization.
+- Keep financial and audit history intact; do not delete or rewrite payment records during rollback.
+
+## Current status
+
+The consolidated candidate has passed all latest-head CI workflows and is mergeable. The remaining blockers are owner approval for integration, actual isolated Staging provisioning and acceptance, Sandbox payment verification, and a separately authorized Production release. CI success alone does not complete these gates.
