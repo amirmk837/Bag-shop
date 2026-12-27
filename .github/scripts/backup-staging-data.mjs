@@ -358,7 +358,7 @@ async function main() {
     console.log("SYSTEMD_UNIT_SNAPSHOT=PASS");
     console.log("NGINX_EFFECTIVE_CONFIG_SNAPSHOT=" + nginxSnapshot);
     console.log("DATABASE_RESTORE_REHEARSAL=" + (db.canCreateDatabase ? "NOT_RUN" : "BLOCKED_ROLE_LACKS_CREATEDB"));
-    console.log("BACKUP_DIRECTORY=" + backupDirectory);
+    console.log("BACKUP_DIRECTORY_NAME=" + path.basename(backupDirectory));
     console.log("BACKUP_DIRECTORY_MODE=0700; BACKUP_FILES_MODE=0600");
     console.log("No application service, Nginx configuration, database contents, or upload source files were changed.");
   } finally {

@@ -87,6 +87,7 @@ jobs:
           STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
           STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}
           STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}
+          STAGING_BACKUP_TRIGGER: ${{ github.event.head_commit.message }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -272,7 +273,6 @@ jobs:
             /tmp/persoona-staging-diagnostics.*) ;;
             *) echo "ERROR: unsafe temporary path."; exit 2 ;;
           esac
-          trap 'rm -rf -- "$tmp"' EXIT
           chmod 600 "$tmp/staging-database-identity"
           mapfile -t database_identity < "$tmp/staging-database-identity"
           export STAGING_EXPECTED_DATABASE_HOST="${database_identity[0]:-}"
@@ -302,10 +302,58 @@ jobs:
           remote_status=${PIPESTATUS[0]}
           set -e
 
+          if [[ "$remote_status" -eq 0 &&
+                "$STAGING_BACKUP_TRIGGER" == "ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]" ]]; then
+            echo "Exact Staging backup marker confirmed; creating protected Staging-only backups." | tee -a "$report"
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              .github/scripts/backup-staging-data.mjs \
+              "$target:$remote_tmp/"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash -s -- '$remote_tmp' '$GITHUB_SHA'" 2>&1 | tee -a "$report" <<'REMOTE_BACKUP'
+          set -Eeuo pipefail
+          set +x
+          tmp="$1"
+          source_sha="$2"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe Staging backup temporary path."; exit 2 ;;
+          esac
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: invalid Staging backup source revision."
+            exit 2
+          }
+          chmod 600 "$tmp/staging-database-identity"
+          mapfile -t identities < "$tmp/staging-database-identity"
+          [[ "${#identities[@]}" -eq 2 ]] || {
+            echo "ERROR: independent Staging database identity pins are incomplete."
+            exit 2
+          }
+          export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
+          export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
+          export STAGING_BACKUP_SOURCE_SHA="$source_sha"
+          unset identities
+          [[ "$(id -un)" == "deploy" ]] || {
+            echo "ERROR: backup execution identity is not the Staging deploy account."
+            exit 2
+          }
+          node "$tmp/backup-staging-data.mjs"
+          REMOTE_BACKUP
+            backup_status=${PIPESTATUS[0]}
+            set -e
+            if (( backup_status != 0 )); then
+              echo "ERROR: Staging backup helper failed; no cutover or service change was attempted." | tee -a "$report"
+              exit "$backup_status"
+            fi
+          else
+            echo "No exact backup marker or read-only diagnostics did not pass; no backup was executed." | tee -a "$report"
+          fi
+
           {
             echo
             echo "Remote diagnostic exit status: $remote_status"
-            echo "No checkout, service, Nginx config, database, or payment state was changed."
+            echo "No application checkout, service, Nginx config, database contents, or source upload files were changed; optional private backup artifacts remain on Staging only."
           } >> "$report"
 
           exit "$remote_status"

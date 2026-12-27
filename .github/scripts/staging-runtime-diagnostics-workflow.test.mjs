@@ -207,13 +207,14 @@ test("workflow handles missing one-time SSH secrets without exposing their value
   assert.match(workflow, /set \+x/);
 });
 
-test("only the five allowlisted read-only helpers are transferred and executed", () => {
+test("only read-only inspectors and the exact-marker Staging backup helper are transferred", () => {
   for (const helper of [
     "inspect-staging-runtime.sh",
     "inspect-staging-nginx-sitemap.sh",
     "inspect-staging-data.sh",
     "inspect-staging-upload-mapping.sh",
-    "inspect-staging-database.mjs"
+    "inspect-staging-database.mjs",
+    "backup-staging-data.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
   }
@@ -222,6 +223,12 @@ test("only the five allowlisted read-only helpers are transferred and executed",
   assert.match(workflow, /STAGING_EXPECT_PROCESS_CWD_INSIDE=false/);
   assert.match(workflow, /STAGING_LIVE_ROOT=\/var\/www\/persoona-staging/);
   assert.match(workflow, /STAGING_CANDIDATE_ROOT=\/var\/www\/persoona-staging-candidate/);
+  assert.match(workflow, /STAGING_BACKUP_TRIGGER: \$\{\{ github\.event\.head_commit\.message \}\}/);
+  assert.match(workflow, /ops\(staging\): create protected data backups \[RUN-STAGING-DATA-BACKUP\]/);
+  assert.match(workflow, /if \[\[ "\$remote_status" -eq 0 &&/);
+  assert.match(workflow, /node "\$tmp\/backup-staging-data\.mjs"/);
+  assert.match(workflow, /No exact backup marker or read-only diagnostics did not pass; no backup was executed/);
+  assert.doesNotMatch(workflow, /workflow_dispatch[\s\S]*backup-staging-data/);
 });
 
 test("remote temporary cleanup is restricted to its generated diagnostic directory", () => {
@@ -236,7 +243,7 @@ test("workflow cannot deploy, restart services, or mutate the live database", ()
   assert.doesNotMatch(workflow, /git\s+(reset|clean|checkout|switch)\b/i);
   assert.doesNotMatch(workflow, /prisma\s+migrate|prisma\s+db\s+push|dropdb|createdb/i);
   assert.doesNotMatch(workflow, /deploy\s+--force|rsync\s+.*--delete/i);
-  assert.match(workflow, /No checkout, service, Nginx config, database, or payment state was changed/);
+  assert.match(workflow, /No application checkout, service, Nginx config, database contents, or source upload files were changed/);
 });
 
 test("sanitized diagnostic artifact is retained even when diagnostics fail", () => {
