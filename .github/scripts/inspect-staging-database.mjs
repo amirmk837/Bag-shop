@@ -42,16 +42,16 @@ export function parseStagingDatabaseUrl(rawUrl, expectedIdentity = {}) {
   let databaseName;
   let roleName;
   try {
-    databaseName = decodeURIComponent(parsed.pathname.replace(/^\\/+/, ""));
+    databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
     roleName = decodeURIComponent(parsed.username);
   } catch {
     return { ok: false, reason: "DATABASE_URL contains invalid encoded identity fields" };
   }
 
-  let actualHost = parsed.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
-  let expectedHost = String(expectedHostRaw).trim().toLowerCase().replace(/^\\[|\\]$/g, "");
-  actualHost = actualHost.replace(/\\.$/, "");
-  expectedHost = expectedHost.replace(/\\.$/, "");
+  let actualHost = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  let expectedHost = String(expectedHostRaw).trim().toLowerCase().replace(/^\[|\]$/g, "");
+  actualHost = actualHost.replace(/\.$/, "");
+  expectedHost = expectedHost.replace(/\.$/, "");
 
   const isValidHost = (host) => {
     if (!host || /[^a-z0-9.:-]/i.test(host) || host.includes("..")) return false;
