@@ -2,47 +2,75 @@
 
 Last verified: 2026-12-27 (UTC)
 
-## Current verification addendum — source head 1b1e03a9
+## Current verification addendum — authoritative source status for PR head 1c7381b5
 
-PR #51 remains OPEN and **Draft**. Source head: 1b1e03a9a30716c8cd1cf839809ec77f302eb978. PR metadata: 1,174 commits, 336 files (+30,050 / -4,264). The diff still requires deliberate human review. The main branch remains unprotected.
+This section supersedes earlier CI/head snapshots below. The application/source head for this report is 1c7381b54920d95d803c214f41487386d7ae3dae.
 
-### Automated validation
+- PR #51 is OPEN and remains **Draft**; base: main; no merge is authorized.
+- PR metadata: 1,176 commits, 337 changed files (+30,097 / -4,264). This remains a very large consolidated diff and requires deliberate human review.
+- The main branch is still unprotected (protected=false). Branch protection and required review/checks remain outstanding.
 
-All source-head workflows passed:
-- [Project checks — PR 52124079633](https://github.com/amirmk837/Bag-shop/actions/runs/52124079633): backend migration gate, Prisma validation/generation, disposable PostgreSQL migrations, unit/integration/concurrency tests, frontend lint/build, Staging build and browser smoke all PASS.
-- [Project checks — Push 52124074930](https://github.com/amirmk837/Bag-shop/actions/runs/52124074930): PASS.
-- [SEO browser validation — PR 52124079579](https://github.com/amirmk837/Bag-shop/actions/runs/52124079579): PASS; fixture SEO, read-only Production API, sitemap prerender and Nginx routing.
-- [Admin notification Outbox — PR 52124079652](https://github.com/amirmk837/Bag-shop/actions/runs/52124079652): PASS.
-- [CodeQL — PR 52124079665](https://github.com/amirmk837/Bag-shop/actions/runs/52124079665): PASS; SARIF artifact 17982221593 reports zero findings.
-- [CodeQL — Push 52124075074](https://github.com/amirmk837/Bag-shop/actions/runs/52124075074): PASS.
+### CI evidence on this candidate
 
-### Production migration-history gate
+All four PR workflows and core Push workflows completed successfully on this source head:
 
-The CI migration gate is pinned to last known Production source commit 657a7ad95faf0d0cdc26d3b336db054b0a0ab277. Its manifest .github/migration-baseline.json contains 58 Production migration-directory files (57 migration SQL files plus migration_lock.toml); the manifest's Git blob SHA is pinned in the checker.
+1. [Project checks — PR run 52124703507](https://github.com/amirmk837/Bag-shop/actions/runs/52124703507): **success**.
+   - Migration safety gate: **12/12 dedicated tests passed**.
+   - Pinned Production baseline: 58 files checked with no missing/modified entries; exactly four new migration SQL files were scanned.
+   - Candidate migrations applied only to disposable PostgreSQL 16 CI.
+   - Backend unit tests: **181 passed, 0 failed**.
+   - PostgreSQL integration/concurrency tests: **18 passed, 0 failed**.
+   - Frontend dependency audit, lint, production build and isolated Staging build — success.
+   - Browser smoke and Staging host-isolation — success.
+2. [Project checks — Push run 52124698408](https://github.com/amirmk837/Bag-shop/actions/runs/52124698408): **success**.
+3. [SEO browser validation — PR run 52124703408](https://github.com/amirmk837/Bag-shop/actions/runs/52124703408): **success**; SEO fixtures, read-only Production API, sitemap prerender and Nginx routing passed.
+4. [Admin notification Outbox — PR run 52124703470](https://github.com/amirmk837/Bag-shop/actions/runs/52124703470): **success**.
+5. [CodeQL — PR run 52124703414](https://github.com/amirmk837/Bag-shop/actions/runs/52124703414): **success**; SARIF artifact 17982157000 reports **zero findings**.
+6. [CodeQL — Push run 52124698464](https://github.com/amirmk837/Bag-shop/actions/runs/52124698464): **success**.
 
-The gate compares paths and blob SHAs in the current Git tree, so it does not depend on the Production commit being an ancestor of the Candidate branch. It fails on missing/modified historical files, unexpected migration-directory files, an altered manifest, or new SQL containing DROP, TRUNCATE, DELETE FROM, UPDATE ... SET, column type rewrites, SET NOT NULL, NOT NULL without default, CREATE OR REPLACE, procedural SQL or stored functions/procedures.
+### Production migration-history safety gate
 
-The verified Candidate has all 58 baseline files unchanged and exactly four new SQL files:
+The CI migration gate is pinned to the last known Production source commit 657a7ad95faf0d0cdc26d3b336db054b0a0ab277.
+
+- The baseline file .github/migration-baseline.json contains 58 Production migration-directory files: 57 migration SQL files plus migration_lock.toml.
+- The Git blob SHA of the manifest is pinned in .github/scripts/check-additive-migrations.mjs. Editing the baseline manifest without intentionally changing the pin fails CI.
+- The gate compares file paths and blob SHAs in the current Git tree. It does not rely on the Production commit being an ancestor of the Candidate branch.
+- Any missing or changed historical migration file fails CI. New files are accepted only in the timestamped migration.sql path format.
+- New SQL is statically rejected for DROP, TRUNCATE, DELETE FROM, UPDATE ... SET (including CTE updates), existing-column type rewrites, SET NOT NULL, adding NOT NULL without a default, CREATE OR REPLACE, procedural DO/EXECUTE blocks, and stored function/procedure definitions.
+- Unit tests cover allowed additive DDL, empty compatibility migrations, comments/string literals/quoted identifiers, destructive operations, data rewrites, CTE-based updates, changed/deleted history, invalid paths, altered manifests and fail-closed behavior.
+
+The latest Project checks run 52124703507 confirms 12/12 dedicated gate tests passed. The manifest comparison found all 58 baseline files unchanged and exactly four new Candidate migration SQL files:
+
 1. 20261111090000_add_product_specifications — intentionally empty compatibility migration.
-2. 20261226190000_add_admin_notifications.
-3. 20261226203000_add_admin_notification_outbox.
-4. 20261227030000_add_payment_idempotency.
+2. 20261226190000_add_admin_notifications — additive notification table and indexes.
+3. 20261226203000_add_admin_notification_outbox — additive durable Outbox table and indexes.
+4. 20261227030000_add_payment_idempotency — nullable Payment idempotency fields and unique index.
 
-The gate passed on both Project checks Push 52124074930 and PR 52124079633. The same run applied migrations only to disposable PostgreSQL 16 CI and passed backend unit/integration/concurrency tests. Tests cover additive SQL, destructive patterns, comments/strings/quoted identifiers, altered/deleted history, invalid paths and fail-closed behavior.
+The same CI run applied those candidate migrations to disposable PostgreSQL 16 and passed backend unit/integration/concurrency tests.
 
-This is a static safeguard, not a full PostgreSQL parser or proof of zero lock contention. It cannot determine production row counts, index build duration, actual _prisma_migrations history/checksums or backup validity. Those remain separate release gates. See [Migration safety gate](operations/MIGRATION_SAFETY_GATE.md).
+The gate is a conservative static SQL safeguard, not a full PostgreSQL parser or proof of zero lock contention. It cannot determine production row counts, index build duration, table rewrite cost, lock acquisition time, live _prisma_migrations state/checksums or backup validity. Those remain separate Staging/Production release gates. Baseline refresh is permitted only after an explicitly verified Production release; never regenerate it from main or a feature branch.
 
-### Prisma alignment
+Permanent operating instructions: [Migration safety gate](operations/MIGRATION_SAFETY_GATE.md).
 
-The backend pins prisma, @prisma/client and @prisma/adapter-pg to exact 7.10.1. Alignment run [52122301195](https://github.com/amirmk837/Bag-shop/actions/runs/52122301195) passed npm ci, exact package checks, Prisma validation/generation, disposable DB migrations, unit tests and PostgreSQL integration/concurrency. Artifact 17981246651 includes package files and SHA-256 checksums. Prisma 8 is a separate Major upgrade and is not included in this Release; see [Prisma release status](https://www.prisma.io/docs/orm/release-status).
+### Prisma ORM 7 alignment
 
-### Live Staging — BLOCKED
+The backend pins prisma, @prisma/client and @prisma/adapter-pg to exact version 7.10.1. Related Prisma runtime/driver packages are aligned in the lockfile. [Prisma dependency alignment run 52122301195](https://github.com/amirmk837/Bag-shop/actions/runs/52122301195) passed npm ci, exact package checks, Prisma validation/generation, disposable PostgreSQL migrations, unit tests and PostgreSQL integration/concurrency tests. Artifact 17981246651 contains the exact package files and SHA-256 checksums. Prisma 8 is a separate Major upgrade and deliberately not included in this Release; see [Prisma release status](https://www.prisma.io/docs/orm/release-status).
 
-The latest [Staging preflight 52124074920](https://github.com/amirmk837/Bag-shop/actions/runs/52124074920) failed only at the product/category prerender-origin assertion. Frontend root, Backend root, Products API and Sitemap returned HTTP 200, but the live API still emitted https://persoona.ir/product/11 instead of https://staging.persoona.ir/product/11. Source fixes and Staging Build are CI-verified, but the live Staging service has not yet been updated and/or its effective FRONTEND_URL remains mismatched. No Staging deployment or runtime configuration change was performed.
+### Live Staging — still BLOCKED
 
-### Release decision
+The latest [Staging preflight run 52124698466](https://github.com/amirmk837/Bag-shop/actions/runs/52124698466) failed only at the product/category prerender-origin assertion:
 
-**NOT READY for merge or Production release.** PAY-01..PAY-10 Sandbox acceptance, read-only live migration-history/checksum comparison, infrastructure isolation verification, Production callback confirmation, topology review, backup/restore rehearsal, branch protection and human review remain outstanding. No Production deployment, live migration, restart, DNS/firewall change, live payment or Production configuration change was performed. PR #51 remains Draft.
+- Staging Frontend root, Backend root, Products API and Sitemap all returned HTTP 200.
+- The live API still emitted https://persoona.ir/product/11 instead of https://staging.persoona.ir/product/11.
+- Source fixes are present and covered by CI: the backend Sitemap derives its origin from validated FRONTEND_URL; Frontend canonical/SEO uses VITE_SITE_ORIGIN; the Staging Vite build fails closed unless exact Frontend and API origins are supplied.
+- The running Staging service has not yet been updated to the corrected source and/or its effective Staging environment remains mismatched. The Preflight output alone cannot distinguish an old deployed backend from an incorrect runtime FRONTEND_URL; verify the deployed SHA and effective non-secret environment in Staging before changing anything.
+- No Staging deployment, runtime configuration change or database operation was performed.
+
+### Current release decision
+
+**NOT READY for merge or Production release.** Automated repository code validation, including the migration safety gate and Prisma 7.10.1 alignment, is PASS. Live Staging SEO Preflight remains FAIL/BLOCKED. PAY-01..PAY-10 Sandbox acceptance, read-only live migration-history/checksum comparison, infrastructure isolation verification, Production callback confirmation, topology review, backup/restore rehearsal, branch protection and human review remain outstanding.
+
+No Production deployment, migration, restart, DNS/firewall change, live payment request, or Production configuration change was performed. PR #51 remains Draft.
 
 ---
 

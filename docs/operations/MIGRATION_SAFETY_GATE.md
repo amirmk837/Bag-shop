@@ -4,23 +4,25 @@ Last verified: 27 December 2026 (UTC)
 
 ## Pinned baseline
 
-- Last known Production source: 657a7ad95faf0d0cdc26d3b336db054b0a0ab277.
+- Last known Production source commit: 657a7ad95faf0d0cdc26d3b336db054b0a0ab277.
 - Snapshot file: .github/migration-baseline.json.
-- Snapshot contents: 58 files from back-end/prisma/migrations (57 migration SQL files and migration_lock.toml).
+- Snapshot contains 58 files from back-end/prisma/migrations: 57 migration SQL files plus migration_lock.toml.
 - The Git blob SHA of the manifest is pinned in .github/scripts/check-additive-migrations.mjs.
 
-The Candidate branch has a different commit graph from that Production commit. The gate therefore compares paths and blob SHAs in the current Git tree against the manifest; it does not require the Production commit to be an ancestor.
+The Candidate has a different commit graph from that Production commit. The gate therefore compares file paths and blob SHAs in the current Git tree to the manifest; it does not depend on Production being an ancestor.
 
 ## CI enforcement
 
-The Backend job in Project checks runs these commands before installing Backend dependencies:
+The Backend job in Project checks runs the tests and safety gate before installing backend dependencies:
 
 ~~~sh
 node --test .github/scripts/check-additive-migrations.test.mjs
 node .github/scripts/check-additive-migrations.mjs
 ~~~
 
-CI rejects missing or modified baseline files, an altered manifest, unexpected paths under the migration directory, and new SQL containing DROP, TRUNCATE, DELETE FROM, UPDATE ... SET, existing-column type rewrites, SET NOT NULL, NOT NULL without a default, CREATE OR REPLACE, procedural DO/EXECUTE or stored function/procedure definitions.
+CI fails if a baseline migration file is missing or changed, the pinned manifest is modified, or an unexpected file is added under the migration directory. New files must use the timestamped migration.sql path format.
+
+New SQL is statically rejected for DROP, TRUNCATE, DELETE FROM, UPDATE ... SET (including CTE updates), existing-column type rewrites, SET NOT NULL, adding NOT NULL without a default, CREATE OR REPLACE, procedural DO/EXECUTE or stored function/procedure definitions.
 
 Allowed patterns include new tables, nullable columns, indexes, foreign keys, NOT NULL columns with a default and intentionally empty compatibility migrations.
 
@@ -34,11 +36,11 @@ Never edit or delete a deployed migration to resolve drift. Add a new migration.
 
 ## Verified CI evidence — 27 December 2026
 
-On Candidate source head 1b1e03a9a30716c8cd1cf839809ec77f302eb978:
-- [Project checks Push 52124074930](https://github.com/amirmk837/Bag-shop/actions/runs/52124074930) — PASS.
-- [Project checks PR 52124079633](https://github.com/amirmk837/Bag-shop/actions/runs/52124079633) — PASS.
-
-CI confirmed all 58 baseline files unchanged and exactly four new SQL migration files. All four passed the static gate. The same Project checks run applied migrations only to disposable PostgreSQL 16 and passed backend unit and PostgreSQL integration/concurrency tests.
+On Candidate source head 1c7381b54920d95d803c214f41487386d7ae3dae:
+- [Project checks — Push 52124698408](https://github.com/amirmk837/Bag-shop/actions/runs/52124698408): success.
+- [Project checks — PR 52124703507](https://github.com/amirmk837/Bag-shop/actions/runs/52124703507): success.
+- Migration gate tests: 12/12 passed.
+- The manifest confirmed 58 historical files unchanged and exactly four new migration SQL files. The same CI run applied migrations only to disposable PostgreSQL 16 and passed unit/integration/concurrency tests.
 
 ## Limitations
 
