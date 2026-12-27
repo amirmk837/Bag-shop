@@ -121,11 +121,17 @@ jobs:
       RUN_DB_INTEGRATION_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: back-end/package-lock.json
+      - name: Guard migration history and additive SQL
+        run: |
+          node --test .github/scripts/check-additive-migrations.test.mjs
+          node .github/scripts/check-additive-migrations.mjs
       - name: Install backend dependencies
         working-directory: back-end
         run: npm ci
