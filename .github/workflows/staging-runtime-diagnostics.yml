@@ -255,6 +255,7 @@ jobs:
             .github/scripts/inspect-staging-upload-mapping.sh \
             .github/scripts/inspect-staging-database.mjs \
             .github/scripts/inspect-staging-operations-access.sh \
+            .github/scripts/verify-staging-backup.mjs \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
@@ -298,6 +299,7 @@ jobs:
           STAGING_LIVE_ROOT=/var/www/persoona-staging \
           STAGING_CANDIDATE_ROOT=/var/www/persoona-staging-candidate \
             bash "$tmp/inspect-staging-runtime.sh"
+          node "$tmp/verify-staging-backup.mjs"
           REMOTE_DIAGNOSTICS
           remote_status=${PIPESTATUS[0]}
           set -e
