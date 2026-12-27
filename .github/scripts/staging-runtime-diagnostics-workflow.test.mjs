@@ -13,6 +13,11 @@ const runtimeInspectorPath = path.resolve(
   ".github/scripts/inspect-staging-runtime.sh"
 );
 const runtimeInspector = fs.readFileSync(runtimeInspectorPath, "utf8");
+const mappingInspectorPath = path.resolve(
+  process.cwd(),
+  ".github/scripts/inspect-staging-upload-mapping.sh"
+);
+const mappingInspector = fs.readFileSync(mappingInspectorPath, "utf8");
 
 test("Staging diagnostics is restricted to the Candidate branch and repository owner", () => {
   assert.match(workflow, /feature\/persoona-completion-pass/);
@@ -37,6 +42,25 @@ test("runtime diagnostics reports active Live checkout identity without exposing
   assert.match(runtimeInspector, /names and contents withheld/);
   assert.match(runtimeInspector, /Process cwd is inside the configured Live Staging root/);
   assert.match(runtimeInspector, /printf '%s\\n' "\$live_status" \| awk/);
+});
+
+test("runtime diagnostics invokes the persistent upload mapping inspector", () => {
+  assert.ok(runtimeInspector.includes("inspect-staging-upload-mapping.sh"));
+  assert.ok(runtimeInspector.includes("STAGING_LIVE_UPLOAD_ROOT="));
+  assert.ok(runtimeInspector.includes("STAGING_CANDIDATE_UPLOAD_ROOT="));
+  assert.ok(runtimeInspector.includes("STAGING_SERVICE_USER="));
+});
+
+test("upload mapping inspection is read-only and verifies underlying directory identity", () => {
+  assert.match(mappingInspector, /readlink -f/);
+  assert.match(mappingInspector, /stat -Lc '%d:%i'/);
+  assert.match(mappingInspector, /SAME UNDERLYING DIRECTORY/);
+  assert.match(mappingInspector, /SEPARATE DIRECTORIES/);
+  assert.match(mappingInspector, /STAGING_SERVICE_USER/);
+  assert.match(mappingInspector, /-r/);
+  assert.match(mappingInspector, /-w/);
+  assert.match(mappingInspector, /-x/);
+  assert.doesNotMatch(mappingInspector, /(^|[[:space:]])(mkdir|rmdir|rm|mv|cp|ln|touch|install)[[:space:]]/m);
 });
 
 test("workflow has read-only GitHub permissions and pinned SSH host verification", () => {
