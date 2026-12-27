@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import test from "node:test";
 
 import { createRateLimiter } from "../src/middlewares/rateLimit.middleware.js";
+import { limitAdminManagementMutations } from "../src/middlewares/adminRouteRateLimits.middleware.js";
 
 const createResponse = () => ({
   statusCode: 200,
@@ -98,4 +99,28 @@ test("custom identity keys isolate authenticated admin buckets on a shared IP", 
   assert.equal(second.statusCode, 200);
   assert.equal(firstRetry.statusCode, 429);
   assert.equal(nextCalls, 2);
+});
+
+
+test("admin management mutation limiter enforces its per-admin budget", () => {
+  const firstAdminId = crypto.randomInt(100_000, 900_000);
+  const secondAdminId = firstAdminId + 1;
+  const createRequest = (id) => ({
+    ip: "192.0.2.30",
+    socket: { remoteAddress: "192.0.2.30" },
+    user: { id },
+  });
+  const firstAdminResponses = Array.from({ length: 11 }, createResponse);
+  const secondAdminResponse = createResponse();
+  let nextCalls = 0;
+
+  firstAdminResponses.forEach((response) =>
+    limitAdminManagementMutations(createRequest(firstAdminId), response, () => { nextCalls += 1; }),
+  );
+  limitAdminManagementMutations(createRequest(secondAdminId), secondAdminResponse, () => { nextCalls += 1; });
+
+  assert.equal(firstAdminResponses.slice(0, 10).every((response) => response.statusCode === 200), true);
+  assert.equal(firstAdminResponses[10].statusCode, 429);
+  assert.equal(secondAdminResponse.statusCode, 200);
+  assert.equal(nextCalls, 11);
 });
