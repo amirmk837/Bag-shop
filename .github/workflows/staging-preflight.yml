@@ -266,7 +266,7 @@ jobs:
               throw new Error(`${route} is missing a title`);
             }
 
-            const canonicalTag = html.match(/<link\\b[^>]*>/gi)
+            const canonicalTag = html.match(/<link\b[^>]*>/gi)
               ?.find((tag) => {
                 const rel = getAttribute(tag, "rel");
                 return rel?.toLowerCase() === "canonical";
