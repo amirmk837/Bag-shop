@@ -6,7 +6,7 @@ Last verified: 2026-12-27 (UTC)
 
 - Pull request: [#51 — Release Persoona integrated completion candidate](https://github.com/amirmk837/Bag-shop/pull/51)
 - Candidate branch: `feature/persoona-completion-pass`
-- Code-bearing candidate SHA verified for this report: `ff5e44a97962b10eb69db83612c74fdaa7a56e2f`
+- Code-bearing candidate SHA verified for this report: `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`
 - Target branch: `main`
 - PR #51 is OPEN and remains **Draft**. GitHub currently reports it as mergeable, but it is not approved for merge while the release gates below remain open.
 - Last known Production source commit: `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
@@ -15,30 +15,25 @@ Last verified: 2026-12-27 (UTC)
 
 ## CI evidence on the exact code-bearing candidate
 
-The code-bearing candidate SHA is `ff5e44a97962b10eb69db83612c74fdaa7a56e2f`. The three required pull-request workflows completed successfully on this exact SHA:
+The code-bearing candidate SHA is `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`. The three required pull-request workflows completed successfully on this exact SHA:
 
-1. [Project checks — run 52112908052](https://github.com/amirmk837/Bag-shop/actions/runs/52112902118)
-   - backend unit tests — success
-   - PostgreSQL integration and concurrency tests — success
+1. [Project checks — run 52114336030](https://github.com/amirmk837/Bag-shop/actions/runs/52114336030)
+   - backend unit tests and PostgreSQL integration/concurrency tests — success
    - frontend lint/build — success
    - browser-smoke — success
    - Staging host-isolation policy — success
 
-2. [Admin notification outbox checks — run 52112908064](https://github.com/amirmk837/Bag-shop/actions/runs/52112902130)
+2. [Admin notification outbox checks — run 52114336031](https://github.com/amirmk837/Bag-shop/actions/runs/52114336031)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [CodeQL security analysis — run 52112908028](https://github.com/amirmk837/Bag-shop/actions/runs/52112902336)
+3. [CodeQL security analysis — run 52114336044](https://github.com/amirmk837/Bag-shop/actions/runs/52114336044)
    - analysis and SARIF upload — success
+   - SARIF artifact `17977334474` contains **zero CodeQL results**.
 
-The CodeQL SARIF for this exact SHA contains **6 findings, all `js/user-controlled-bypass`** (five Login/Register validation branches and one missing-cookie guard in `requireAuth`). There are zero `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` results and no other rule IDs. The callback Status finding is absent after the controller stopped reading and forwarding the browser-supplied `Status` query and the callback service stopped branching on it. The six auth-related findings remain visible; none was dismissed or suppressed. The authentication code now rejects non-object bodies, non-string credential fields, returns HTTP 400 for invalid registration input, requires canonical positive-decimal JWT subjects and accepts only numeric safe-integer tokenVersion claims. PostgreSQL integration tests exercise these cases plus forged roles, wrong passwords, duplicate/malformed cookies, tampered signatures, revocation and inactive accounts.
+The six `js/user-controlled-bypass` findings reported on the previous code-bearing SHA were removed by changing the authentication control flow, not by suppressing or dismissing alerts. Login/Register controllers now always delegate to the existing service-layer validators rather than gating service invocation on user-controlled field conditions. `requireAuth` always invokes the JWT verifier, passing an empty token when no valid cookie is present; the verifier rejects it and the middleware returns HTTP 401. Integration tests cover malformed bodies, wrong credential types, invalid registration values, missing/duplicate/malformed/tampered cookies, strict JWT subject/tokenVersion claims, forged roles, revoked sessions and inactive users.
 
-
-## CI evidence on the current PR head
-
-The current PR head at this verification is `b3ff6ba71ba2570ea2ffa8b3f3ac1ef12711e41b` (documentation-only follow-up after the code-bearing candidate). All three PR workflows also passed on that exact head: Project checks run `52113316269`, Outbox run `52113316231` and CodeQL run `52113316239`. The SARIF artifact still contains six `js/user-controlled-bypass` findings and no other rule IDs.
-
-An intermediate branch commit `f7df2de` temporarily introduced an over-escaped JWT subject matcher; PostgreSQL integration tests exposed valid sessions receiving HTTP 401. The matcher was corrected in `ff5e44a`, canonical-claim negative tests were added, and all Project checks, PostgreSQL integration/concurrency tests and Outbox tests passed on the corrected candidate. The intermediate commit was not merged or deployed.
+The SARIF contains no `js/user-controlled-bypass`, `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule results. This result is tied to the exact SHA above; any later code changes require fresh CodeQL validation.
 
 ## Candidate scope and payment guarantees
 

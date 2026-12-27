@@ -1,8 +1,8 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `ff5e44a97962b10eb69db83612c74fdaa7a56e2f`  
-**Result count:** 6 findings, all `js/user-controlled-bypass`. `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
+**Reviewed SARIF:** commit `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`  
+**Result count:** 0 CodeQL results. The six previous `js/user-controlled-bypass` findings are absent from this SARIF, as are `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race`.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
 
@@ -22,29 +22,30 @@ Tests in `tests/uploadPathSafety.test.js` cover path traversal, mismatched paths
 
 Private bank-transfer receipts are intentionally uploaded from an in-memory request buffer. MIME/signature, byte count and maximum size are checked first; the filename is generated with `crypto.randomUUID()`; the directory is canonicalized; the file is opened with exclusive creation and restrictive permissions; and a partially written file is removed on failure.
 
-## `js/user-controlled-bypass` (6 findings)
+## `js/user-controlled-bypass` — no results on candidate `352d8d4`
 
-These findings point to conditions involving request values, but the reviewed request values do not directly establish a privileged identity or a paid order:
+The previous SARIF on `ff5e44a` contained six findings from this rule: five on Login/Register controller validation branches and one on the missing-cookie guard. The follow-up refactor removed those user-controlled branch gates without removing input validation or weakening authentication:
 
-- `controllers/auth.controller.js`: five findings are attached to the request-driven Login/Register validation branches. Both controllers now reject non-object bodies and non-string/blank credential fields before calling the service. Login still goes through `loginUser`, which loads the account from PostgreSQL, checks active/deleted state and compares the password with bcrypt before a token can be issued. Registration service validation errors now carry HTTP 400; the create operation explicitly fixes role to `USER`, permissions to `[]`, and active/deleted state server-side. The JWT/token is not created from client-supplied privilege fields.
-- `middlewares/auth.middleware.js`: the remaining finding is attached to the missing-cookie guard. The cookie is uniquely parsed and the JWT signature is verified by `verifyToken`; subject must be a canonical positive decimal string, tokenVersion must be a non-negative safe integer, and both are checked against the database. Inactive/deleted accounts are rejected. Privileges are derived from the database-loaded user, not request-supplied JWT role/permission claims.
-- The previous callback finding is no longer present. The callback controller no longer reads or forwards the browser's `Status` query, and `handleZarinpalCallback` no longer accepts or branches on that value. A callback authority is always checked by server-side Verify.
+- `controllers/auth.controller.js` normalizes a non-object request body to an empty object, then always calls `loginUser` or `registerUser`. It no longer uses request-field conditions to decide whether the authentication/registration service is invoked.
+- `services/auth.service.js` remains the single validation boundary. `loginUser` checks that identifier and password are strings and non-empty before querying PostgreSQL; it loads the account, rejects inactive/deleted users and compares the submitted password with the stored bcrypt hash. `registerUser` validates username type/length, phone format and password policy before database writes, and fixes the new account role to `USER` with no admin permissions. Invalid registration input returns HTTP 400.
+- `middlewares/auth.middleware.js` always calls `verifyToken(token ?? "")`. An absent, duplicate or malformed cookie therefore reaches the JWT verifier as an empty token and is rejected through the existing JWT-error handler with HTTP 401. Only a verified token proceeds to canonical subject/tokenVersion checks and database identity loading.
 
-The six remaining alerts are still visible and are not suppressed. The authentication paths have negative-test coverage, but they remain subject to manual review; do not treat the SARIF count alone as proof that every flow is harmless.
+The six prior findings are absent from the SARIF for exact candidate `352d8d4`. No alert was dismissed or suppressed; this is a code-flow refactor and re-analysis result. The CodeQL result count is zero for this SARIF.
 
-### Negative-test coverage for the reviewed flows
+### Negative-test coverage
 
 - `tests/authSecurity.integration.js` exercises the real registration and login controllers against the disposable PostgreSQL CI database. It submits forged `role`, `permissions`, `isActive` and `tokenVersion` fields and asserts that the stored account remains `USER` with no admin permissions; a wrong password returns 401 without issuing a cookie.
 - The same integration test signs a valid JWT whose role claim says `ADMIN` for that customer account. `requireAuth` must reload the account from PostgreSQL, restore the actual `USER` role, and the privileged permission middleware must return 403.
-- The integration test also rejects non-object request bodies, non-string credentials, invalid registration username/phone/password values, duplicate authentication cookies, malformed percent-encoding, a tampered signature, a revoked token version and an inactive account. It signs otherwise-valid JWTs with coercible but non-canonical subjects (`1e0`, hexadecimal, whitespace and leading-zero forms) and a string `tokenVersion`; all must return 401 before a protected route is reached.
-- `tests/jwtTokens.test.js` now explicitly rejects JWTs with an untrusted issuer, audience or signing algorithm, in addition to signature tampering and weak secrets.
-- `tests/paymentLifecycle.integration.js` verifies that even when the browser supplies `Status=NOK`, the server still invokes Verify. A provider-confirmed response with a valid reference pays the order; a negative Verify response without a reference and an ambiguous timeout both leave payment/order pending.
+- The test also rejects null/array bodies, non-string credentials, invalid username/phone/password values, a missing cookie, duplicate authentication cookies, malformed percent-encoding, a tampered signature, revoked tokenVersion and an inactive account.
+- It signs otherwise-valid JWTs with coercible but non-canonical subjects (`1e0`, hexadecimal, whitespace and leading-zero forms) and a string `tokenVersion`; all must return 401 before a protected route is reached.
+- `tests/jwtTokens.test.js` rejects JWTs with an untrusted issuer, audience or signing algorithm, in addition to signature tampering and weak secrets.
+- `tests/paymentLifecycle.integration.js` verifies that browser-supplied `Status` cannot suppress Verify or override a rejected Verify response. These are CI tests with an injected verifier; they are not a real Zarinpal Sandbox transaction.
 
-The tests passed on code-bearing candidate `ff5e44a` (PostgreSQL auth-security integration, malformed request payload regressions and strict JWT claim regressions: `ok`; JWT issuer/audience/algorithm: `ok`; authenticated-account limiter isolation: `ok`; global Express limiter integration: `ok`; callback Status bypass regression: `ok`). The SARIF on this candidate contains 6 findings, all `js/user-controlled-bypass`; no `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the six remaining alerts.
+Project checks passed on candidate `352d8d4`, including Backend unit tests, PostgreSQL integration/concurrency tests, frontend lint/build, browser smoke and Staging host-isolation policy. The separate Outbox workflow and CodeQL workflow also passed. The CodeQL SARIF artifact for this exact SHA contains zero results. No Production deployment, database migration or live payment test is included in this work.
 
 ## `js/missing-rate-limiting` — resolved in reviewed SARIF
 
-The CodeQL SARIF for reviewed candidate `1a6512e` contains **zero** `js/missing-rate-limiting` results. The previous 67 findings were produced because the global API budget was implemented only with the project's custom middleware, which the CodeQL query did not model.
+The CodeQL SARIF for current candidate `352d8d4` contains **zero results**, including zero `js/missing-rate-limiting`. The previous 67 rate-limiting findings were produced because the global API budget was implemented only with the project's custom middleware, which the CodeQL query did not model.
 
 The global guards now use `express-rate-limit@8.7.6`, a middleware modeled by CodeQL:
 - `/api`: 1,200 requests per IP per 15 minutes.
@@ -62,15 +63,20 @@ Regression coverage:
 
 **Operational limitation:** both `express-rate-limit`'s default memory store and the project's identity-aware custom limiter are process-local. The current backend starts one Node.js listener and the known systemd deployment is a single API service; this matches the current topology but the counters reset on restart. Any future multi-replica deployment needs a shared store (for example Redis) and explicit trusted-proxy/IP configuration. Do not describe the current limits as cluster-wide.
 
-The reviewed SARIF has no `js/missing-rate-limiting` findings. The separate six `js/user-controlled-bypass` findings remain visible and are handled in the preceding section; they have not been dismissed.
+The SARIF for candidate `352d8d4` has no `js/missing-rate-limiting` findings and no other results. The six prior `js/user-controlled-bypass` findings are absent after the documented auth control-flow refactor; no alert dismissal or suppression was used.
 
 ## `js/file-system-race` — resolved in reviewed SARIF
 
-The earlier test-only finding in `tests/bankTransferUpload.integration.js` identified a separate `stat(path)` followed by `readFile(path)` sequence. The integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported) and obtains metadata and content from that same file handle. The finding is absent from the SARIF for commit `1a6512e`.
+The earlier test-only finding in `tests/bankTransferUpload.integration.js` identified a separate `stat(path)` followed by `readFile(path)` sequence. The integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported) and obtains metadata and content from that same file handle. The finding is absent from the zero-result SARIF for commit `352d8d4`.
 
 ## Validation
 
-Project checks, CodeQL and Admin notification outbox checks succeeded on code-bearing candidate `ff5e44a` (Project checks PR run `52112902118`; CodeQL PR run `52112902336`; Outbox PR run `52112902130`). Backend unit tests and PostgreSQL integration/concurrency tests completed successfully, as did frontend lint/build, browser smoke and the Staging host-isolation policy job. The new auth request-shape and canonical JWT claim regression tests passed in the PostgreSQL integration suite. SARIF for exact SHA `ff5e44a` contains 6 results, all `js/user-controlled-bypass`: five are the Login/Register validation branches and one is the cookie-presence guard in `requireAuth`. There are zero `js/missing-rate-limiting` findings and no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs. These six findings remain visible and are not suppressed or dismissed. No Production deployment, database migration or live payment test is included in this work.
+All three required workflows succeeded on exact code-bearing candidate `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`:
+- Project checks: run `52114336030` — Backend, PostgreSQL integration/concurrency, frontend lint/build, browser smoke and Staging host-isolation policy all succeeded.
+- Admin notification outbox checks: run `52114336031` — backend-outbox and frontend-checks succeeded.
+- CodeQL security analysis: run `52114336044` — analysis and SARIF upload succeeded; the SARIF artifact contains **zero results**.
+
+The auth integration tests cover invalid request shapes, service-layer input validation, missing/duplicate/malformed/tampered cookies, canonical JWT claim formats, forged role claims, revoked sessions and inactive users. No Production deployment, database migration or live payment test is included in this work.
 
 ## Follow-up route-level controls (candidate `2a8917a`)
 
@@ -110,7 +116,7 @@ The `fe38582` hardening pass extends per-user/per-admin budgets to the remaining
 
 Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The code-bearing implementation at `ff5e44a` includes the global `express-rate-limit` middleware, per-admin payment-settings controls, callback Status-independent Verify and canonical JWT subject/tokenVersion validation. The SARIF was freshly generated on the exact code-bearing SHA `ff5e44a`.
 
-The global `express-rate-limit` store and the per-account custom limiter are process-local. `server.js` starts one Node.js listener and the known systemd deployment is one API service; this matches the current topology but counters reset on restart. A future multi-replica deployment requires a shared store such as Redis. The six remaining `js/user-controlled-bypass` findings are not dismissed and remain under manual review.
+The global `express-rate-limit` store and the per-account custom limiter are process-local. `server.js` starts one Node.js listener and the known systemd deployment is one API service; this matches the current topology but counters reset on restart. A future multi-replica deployment requires a shared store such as Redis. The prior six `js/user-controlled-bypass` findings are absent from the latest candidate SARIF after the authentication control-flow refactor; no dismissals or suppressions were applied.
 
 ## File-system race follow-up
 
