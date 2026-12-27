@@ -1,7 +1,7 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
- **Reviewed SARIF:** commit `5e417cdfc1fe4f9df818f3aed4192aa9e7996c3d`  
+**Reviewed SARIF:** commit `b98d929c133b80ecbe4d7e544d2b7141f8729ba2`  
 **Result count:** 74 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`). `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
@@ -40,7 +40,7 @@ These are assessed as likely data-flow false positives based on the current code
 - `tests/jwtTokens.test.js` now explicitly rejects JWTs with an untrusted issuer, audience or signing algorithm, in addition to signature tampering and weak secrets.
 - `tests/paymentLifecycle.integration.js` already verifies that a browser-supplied `NOK` callback does not invoke Verify (zero calls), that a Verify timeout stays pending, and that a negative Verify code without a reference cannot change either payment or order to `PAID`.
 
-The tests passed in the Backend Project checks on candidate `5e417cdf` (PostgreSQL integration subtest: `ok`; JWT issuer/audience/algorithm subtest: `ok`). The refreshed SARIF on this same candidate still contains 74 findings: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the seven alerts.
+The tests passed in the Backend Project checks on candidate `b98d929` (PostgreSQL auth-security integration: `ok`; JWT issuer/audience/algorithm: `ok`; authenticated-account limiter isolation: `ok`). The SARIF on this same candidate contains 74 findings: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the seven alerts.
 
 ## `js/missing-rate-limiting` (67 findings)
 
@@ -79,11 +79,11 @@ The CodeQL results remain because its query does not infer the project's custom 
 
 ## `js/file-system-race` — resolved in reviewed SARIF
 
-The earlier test-only finding in `tests/bankTransferUpload.integration.js` identified a separate `stat(path)` followed by `readFile(path)` sequence. The integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported) and obtains metadata and content from that same file handle. The finding is absent from the SARIF for commit `2a8917a`.
+The earlier test-only finding in `tests/bankTransferUpload.integration.js` identified a separate `stat(path)` followed by `readFile(path)` sequence. The integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported) and obtains metadata and content from that same file handle. The finding is absent from the SARIF for commit `b98d929`.
 
 ## Validation
 
-Project checks, CodeQL and Admin notification outbox checks succeeded on candidate `5e417cdf` (Project checks PR run `52108336088`; CodeQL PR run `52108335985`; Outbox PR run `52108335977`). Backend unit tests and PostgreSQL integration tests completed with zero failures and zero skipped tests. The refreshed SARIF contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` result was present. No production deployment, database migration or live payment test is included in this work.
+Project checks, CodeQL and Admin notification outbox checks succeeded on candidate `b98d929` (Project checks PR run `52109380490`; CodeQL PR run `52109380493`; Outbox PR run `52109380452`). Backend unit tests and PostgreSQL integration tests completed with zero failures and zero skipped tests. The authenticated-account limiter isolation test and PostgreSQL auth-security integration test both reported `ok`. SARIF contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule ID was present. No production deployment, database migration or live payment test is included in this work.
 
 ## Follow-up route-level controls (candidate `2a8917a`)
 
@@ -110,7 +110,7 @@ The following additional per-admin-identity limits are applied after authenticat
 
 These route budgets are keyed by the authenticated admin user ID, with a client-IP fallback if the authenticated identity is unexpectedly unavailable. They complement (rather than replace) the global 1,200/15-minute API budget and 600/15-minute `/api/admin` budget. Existing stricter limits for payment settings, footer trust badges, site settings, login, registration, payments, bank-transfer submission and support messages remain in place.
 
-## Additional authenticated-route budgets (candidate `fe38582`)
+## Additional authenticated-route budgets (through candidate `26e96c0`)
 
 The `fe38582` hardening pass extends per-user/per-admin budgets to the remaining high-impact authenticated routes. Limits are applied only after authentication and the relevant permission checks:
 - analytics and dashboard reads: 120/15m per admin;
@@ -121,7 +121,7 @@ The `fe38582` hardening pass extends per-user/per-admin budgets to the remaining
 - customer administration reads: 120/15m; updates/deletions: 30/15m;
 - customer bank-transfer status reads: 60/15m; private receipt reads: 30/15m per authenticated customer.
 
-The latest feedback pass (candidate `26e96c0`) adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance.
+Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The latest candidate `b98d929` changes only this security documentation.
 
 The limiter remains process-local; these controls do not provide cross-replica enforcement. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. The follow-on security tests passed on candidate `5e417cdf`; Project checks PR run `52108336088`, CodeQL PR run `52108335985` and Outbox PR run `52108335977` all succeeded. SARIF for `5e417cdf` contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The additional route guards do not change the CodeQL count because the query does not model this custom middleware. The alerts remain visible and are not suppressed.
 
