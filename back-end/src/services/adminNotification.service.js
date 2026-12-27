@@ -66,7 +66,10 @@ export const createAdminNotification = async (db, notification) => {
       ORDER BY "id" ASC
       FOR SHARE
     `;
-    if (!recipients.length) return 0;
+    if (!recipients.length) {
+      // Keep durable outbox events pending until at least one active admin can receive them.
+      throw new Error("No active admin recipients are available for notification delivery.");
+    }
     const result = await tx.adminNotification.createMany({
       data: recipients.map(({ id }) => ({
         eventKey: payload.eventKey,
