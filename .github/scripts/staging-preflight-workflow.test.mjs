@@ -44,7 +44,7 @@ test("prerender validation runs from the captured sitemap rather than refetching
 
 test("the canonical link parser uses a word-boundary regex", () => {
   const prerender = step("Validate prerendered product and category pages");
-  assert.match(prerender, /html\.match\(\/<link\\b\[\^\>\]\*\>\/gi\)/);
+  assert.ok(prerender.includes("html.match(/<link\\b[^>]*>/gi)"));
 });
 
 test("Sitemap policy is still a hard failure after prerender diagnostics", () => {
