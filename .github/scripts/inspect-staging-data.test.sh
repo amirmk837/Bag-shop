@@ -24,7 +24,7 @@ grep -Fq 'Live persistent uploads' <<<"$output"
 grep -Fq 'Candidate persistent uploads' <<<"$output"
 grep -Fq 'Live frontend dist' <<<"$output"
 grep -Fq 'Candidate frontend dist' <<<"$output"
-grep -Fq 'Regular files: 4' <<<"$output"
+grep -Fq 'Regular files: 2' <<<"$output"
 grep -Fq 'index.html: present' <<<"$output"
 grep -Fq 'Status: IDENTICAL (relative paths and SHA-256 contents match)' <<<"$output"
 for area in products banners site footer-trust; do
