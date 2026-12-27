@@ -18,16 +18,16 @@ Last verified: 2026-12-27
 
 All three workflow runs / six underlying jobs completed successfully on the exact candidate SHA above:
 
-1. [Project checks — Run 52037899831](https://github.com/amirmk837/Bag-shop/actions/runs/52037553931)
+1. [Project checks — Run 52037899831](https://github.com/amirmk837/Bag-shop/actions/runs/52037899831)
    - browser-smoke — success
    - frontend — success
    - backend — success
 
-2. [Admin notification outbox — Run 52037899867](https://github.com/amirmk837/Bag-shop/actions/runs/52037554033)
+2. [Admin notification outbox — Run 52037899867](https://github.com/amirmk837/Bag-shop/actions/runs/52037899867)
    - frontend-checks — success
    - backend-outbox — success
 
-3. [SEO browser validation — Run 52037899847](https://github.com/amirmk837/Bag-shop/actions/runs/52037553945)
+3. [SEO browser validation — Run 52037899847](https://github.com/amirmk837/Bag-shop/actions/runs/52037899847)
    - seo-browser-tests — success
 
 These results were re-fetched from GitHub Actions for PR head `a80ef55d5b9697c6ce282389eb79e3058b46ce08`; all six jobs were independently checked and reported `completed/success`. Any subsequent commit or merge requires fresh CI evidence.
