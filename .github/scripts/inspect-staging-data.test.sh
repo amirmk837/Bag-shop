@@ -11,13 +11,13 @@ CANDIDATE="$TEMP_DIR/candidate"
 for area in products banners site footer-trust; do
   mkdir -p "$LIVE/back-end/public/uploads/$area" \
     "$CANDIDATE/back-end/public/uploads/$area"
-  printf '%s fixture\\n' "$area" > "$LIVE/back-end/public/uploads/$area/shared.webp"
+  printf '%s fixture\n' "$area" > "$LIVE/back-end/public/uploads/$area/shared.webp"
   cp "$LIVE/back-end/public/uploads/$area/shared.webp" \
     "$CANDIDATE/back-end/public/uploads/$area/shared.webp"
 done
 mkdir -p "$LIVE/front-end/dist" "$CANDIDATE/front-end/dist"
-printf '<html>live</html>\\n' > "$LIVE/front-end/dist/index.html"
-printf '<html>candidate</html>\\n' > "$CANDIDATE/front-end/dist/index.html"
+printf '<html>live</html>\n' > "$LIVE/front-end/dist/index.html"
+printf '<html>candidate</html>\n' > "$CANDIDATE/front-end/dist/index.html"
 
 output="$(STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" bash "$INSPECTOR")"
 grep -Fq 'Live persistent uploads' <<<"$output"
@@ -33,8 +33,8 @@ done
 
 # Deliberately introduce both a missing/extra relative path and a content
 # mismatch. The report must quantify these differences without naming files.
-printf 'changed candidate bytes\\n' > "$CANDIDATE/back-end/public/uploads/products/shared.webp"
-printf 'candidate-only fixture\\n' > "$CANDIDATE/back-end/public/uploads/products/candidate-only.webp"
+printf 'changed candidate bytes\n' > "$CANDIDATE/back-end/public/uploads/products/shared.webp"
+printf 'candidate-only fixture\n' > "$CANDIDATE/back-end/public/uploads/products/candidate-only.webp"
 if STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" \
    bash "$INSPECTOR" > "$TEMP_DIR/different.out" 2>&1; then
   echo "FAIL: inspector accepted non-identical upload trees."
