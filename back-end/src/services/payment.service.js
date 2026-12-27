@@ -6,6 +6,7 @@ import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
 import { notifyAdminsSafely } from "./adminNotification.service.js";
 import { validatePaymentIdempotencyKey, createPaymentRequestFingerprint } from "../utils/paymentIdempotency.js";
+import { isCheckoutReplayCompatible } from "../utils/checkoutReplayIntegrity.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -72,11 +73,12 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
 
           const existingPayment = await tx.payment.findUnique({
             where: { idempotencyKey },
-            include: { order: true },
+            include: { order: { include: { items: true } } },
           });
           if (existingPayment) {
-            if (existingPayment.requestFingerprint !== requestFingerprint) {
-              throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش دیگری استفاده شده است.");
+            if (existingPayment.requestFingerprint !== requestFingerprint ||
+                !(await isCheckoutReplayCompatible(tx, userId, existingPayment.order))) {
+              throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
             }
             return {
               order: existingPayment.order,
@@ -140,8 +142,9 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
         include: { order: true },
       });
       if (existingPayment) {
-        if (existingPayment.requestFingerprint !== requestFingerprint) {
-          throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش دیگری استفاده شده است.");
+        if (existingPayment.requestFingerprint !== requestFingerprint ||
+            !(await isCheckoutReplayCompatible(prisma, userId, existingPayment.order))) {
+          throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
         }
         return {
           order: existingPayment.order,
