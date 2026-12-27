@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
-import { notifyAdminsSafely } from "./adminNotification.service.js";
+import { enqueueAdminNotification } from "./adminNotification.service.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { releaseStock } from "./stock.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
@@ -178,6 +178,20 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       },
       select: { id: true, orderId: true, amountRial: true, createdAt: true },
     });
+    await tx.adminNotificationOutbox.update({
+      where: { eventKey: "ORDER_CREATED:" + order.id },
+      data: {
+        payload: {
+          eventKey: "ORDER_CREATED:" + order.id,
+          type: "ORDER",
+          title: "سفارش جدید با کارت‌به‌کارت ثبت شد",
+          message: "سفارش شماره " + order.id + " با روش کارت‌به‌کارت ثبت شد.",
+          href: "/admin/orders",
+          orderId: order.id,
+          paymentId: payment.id,
+        },
+      },
+    });
     return {
       paymentId: payment.id, orderId: order.id, amountToman: amount,
       accountId: account.id, bankName: account.bankName,
@@ -186,15 +200,6 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
     };
   });
 
-  await notifyAdminsSafely({
-    eventKey: "ORDER_CREATED:" + result.orderId,
-    type: "ORDER",
-    title: "سفارش جدید با کارت‌به‌کارت ثبت شد",
-    message: "سفارش شماره " + result.orderId + " با روش کارت‌به‌کارت ثبت شد.",
-    href: "/admin/orders",
-    orderId: result.orderId,
-    paymentId: result.paymentId,
-  });
   return result;
 };
 
@@ -249,20 +254,20 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
       await tx.adminAuditLog.create({
         data: { action: "BANK_TRANSFER_SUBMITTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: submission.id, orderId: payment.order.id, details: { paymentId: pid, userId: uid, amountRial: payment.amountRial } },
       });
+      await enqueueAdminNotification(tx, {
+        eventKey: "BANK_TRANSFER_RECEIPT:" + submission.id,
+        type: "PAYMENT_REVIEW",
+        title: "رسید کارت‌به‌کارت جدید ثبت شد",
+        message: "رسید پرداخت سفارش شماره " + payment.order.id + " برای بررسی مدیریت ارسال شد.",
+        href: "/admin/bank-transfers",
+        orderId: payment.order.id,
+        paymentId: pid,
+      });
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
     });
     if (previousReceiptStorageKey && previousReceiptStorageKey !== file.filename) {
       await fs.unlink(path.join(PRIVATE_RECEIPT_DIR, path.basename(previousReceiptStorageKey))).catch(() => {});
     }
-    await notifyAdminsSafely({
-      eventKey: "BANK_TRANSFER_RECEIPT:" + result.id,
-      type: "PAYMENT_REVIEW",
-      title: "رسید کارت‌به‌کارت جدید ثبت شد",
-      message: "رسید پرداخت سفارش شماره " + result.orderId + " برای بررسی مدیریت ارسال شد.",
-      href: "/admin/bank-transfers",
-      orderId: result.orderId,
-      paymentId: pid,
-    });
     return result;
   } catch (error) {
     await fs.unlink(file.path).catch(() => {});
@@ -357,19 +362,19 @@ export const expireUnsubmittedBankTransfers = async () => {
           details: { reason: "NO_RECEIPT_AFTER_15_MINUTES", restoredCartItems, unavailableItems },
         },
       });
+      await enqueueAdminNotification(tx, {
+        eventKey: "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + payment.id,
+        type: "PAYMENT_FAILED",
+        title: "درخواست کارت‌به‌کارت منقضی شد",
+        message: "به‌دلیل ارسال‌نشدن رسید در مهلت مقرر، پرداخت سفارش شماره " + payment.orderId + " منقضی و سفارش لغو شد.",
+        href: "/admin/bank-transfers",
+        orderId: payment.orderId,
+        paymentId: payment.id,
+      });
       return { paymentId: payment.id, orderId: payment.orderId };
     });
     if (expired) {
       expiredCount += 1;
-      await notifyAdminsSafely({
-        eventKey: "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + expired.paymentId,
-        type: "PAYMENT_FAILED",
-        title: "درخواست کارت‌به‌کارت منقضی شد",
-        message: "به‌دلیل ارسال‌نشدن رسید در مهلت مقرر، پرداخت سفارش شماره " + expired.orderId + " منقضی و سفارش لغو شد.",
-        href: "/admin/bank-transfers",
-        orderId: expired.orderId,
-        paymentId: expired.paymentId,
-      });
     }
   }
   return { expiredCount };
@@ -485,20 +490,21 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
       if (order.count !== 1) throw fail(409, "وضعیت سفارش هم‌زمان تغییر کرده است.");
     }
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
+    const event = {
+      eventKey: "BANK_TRANSFER_REVIEWED:" + sid,
+      type: decision === "APPROVE" ? "PAYMENT_SUCCESS" : "PAYMENT_FAILED",
+      title: decision === "APPROVE" ? "پرداخت کارت‌به‌کارت تأیید شد" : "رسید کارت‌به‌کارت رد شد",
+      message: decision === "APPROVE"
+        ? "پرداخت سفارش شماره " + submission.payment.order.id + " توسط مدیریت تأیید شد."
+        : "رسید پرداخت سفارش شماره " + submission.payment.order.id + " رد شد و نیازمند پیگیری مشتری است.",
+      href: "/admin/bank-transfers",
+      orderId: submission.payment.order.id,
+      paymentId: submission.paymentId,
+    };
+    await enqueueAdminNotification(tx, event);
     return { submissionId: sid, paymentId: submission.paymentId, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
   });
 
-  await notifyAdminsSafely({
-    eventKey: "BANK_TRANSFER_REVIEWED:" + result.submissionId,
-    type: decision === "APPROVE" ? "PAYMENT_SUCCESS" : "PAYMENT_FAILED",
-    title: decision === "APPROVE" ? "پرداخت کارت‌به‌کارت تأیید شد" : "رسید کارت‌به‌کارت رد شد",
-    message: decision === "APPROVE"
-      ? "پرداخت سفارش شماره " + result.orderId + " توسط مدیریت تأیید شد."
-      : "رسید پرداخت سفارش شماره " + result.orderId + " رد شد و نیازمند پیگیری مشتری است.",
-    href: "/admin/bank-transfers",
-    orderId: result.orderId,
-    paymentId: result.paymentId,
-  });
   return result;
 };
 
