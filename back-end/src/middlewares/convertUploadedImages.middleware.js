@@ -1,6 +1,11 @@
 import sharp from "sharp";
 import fs from "node:fs/promises";
 import path from "node:path";
+import {
+  assertRegularUploadedFile,
+  removeUploadedFile,
+  resolveGeneratedUploadPath,
+} from "../utils/uploadPathSafety.js";
 
 const MAX_INPUT_PIXELS = 40_000_000;
 const MAX_OUTPUT_EDGE = 2400;
@@ -16,10 +21,11 @@ export const convertUploadedImagesToWebp = async (req, res, next) => {
   const temporaryPaths = [];
   try {
     for (const file of files) {
-      const parsed = path.parse(file.path);
-      const outputPath = path.join(parsed.dir, `${parsed.name}.optimized.webp`);
-      temporaryPaths.push(outputPath);
-      const result = await sharp(file.path, {
+      const originalPath = await assertRegularUploadedFile(file);
+      const outputPath = resolveGeneratedUploadPath(file, ".optimized.webp");
+      const finalPath = resolveGeneratedUploadPath(file, ".webp");
+      temporaryPaths.push({ destination: file.destination, filename: path.basename(outputPath), path: outputPath });
+      const result = await sharp(originalPath, {
         limitInputPixels: MAX_INPUT_PIXELS,
         failOn: "error",
         animated: false,
@@ -38,15 +44,12 @@ export const convertUploadedImagesToWebp = async (req, res, next) => {
         throw new Error("تصویر خروجی معتبر نیست.");
       }
 
-      const finalName = `${parsed.name}.webp`;
-      const finalPath = path.join(parsed.dir, finalName);
-      const originalPath = file.path;
+      const finalName = path.basename(finalPath);
       await fs.rename(outputPath, finalPath);
       if (originalPath !== finalPath) await fs.unlink(originalPath);
 
       file.filename = finalName;
       file.path = finalPath;
-      file.destination = parsed.dir;
       file.mimetype = "image/webp";
       file.size = result.size;
       file.webp = { width: result.width, height: result.height };
@@ -54,9 +57,9 @@ export const convertUploadedImagesToWebp = async (req, res, next) => {
     }
     return next();
   } catch (error) {
-    await Promise.all(files.map((file) => fs.unlink(file.path).catch(() => {})));
-    await Promise.all(converted.map((file) => fs.unlink(file.path).catch(() => {})));
-    await Promise.all(temporaryPaths.map((filePath) => fs.unlink(filePath).catch(() => {})));
+    await Promise.all(files.map((file) => removeUploadedFile(file).catch(() => {})));
+    await Promise.all(converted.map((file) => removeUploadedFile(file).catch(() => {})));
+    await Promise.all(temporaryPaths.map((file) => removeUploadedFile(file).catch(() => {})));
     return res.status(400).json({
       success: false,
       message: "پردازش تصویر ناموفق بود. فایل تصویر معتبر و غیرمتحرک ارسال کنید.",

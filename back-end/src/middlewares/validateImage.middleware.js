@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { assertRegularUploadedFile, removeUploadedFile } from "../utils/uploadPathSafety.js";
 import path from "node:path";
 
 const detectImageType = (buffer) => {
@@ -58,7 +59,8 @@ export const validateUploadedImages = async (req, res, next) => {
 
   try {
     for (const file of files) {
-      const buffer = await fs.readFile(file.path);
+      const safePath = await assertRegularUploadedFile(file);
+      const buffer = await fs.readFile(safePath);
       const detectedType = detectImageType(buffer.subarray(0, 4096));
       const expectedFormat = IMAGE_FORMATS[detectedType];
       const extension = path.extname(file.originalname || "").toLowerCase();
@@ -83,7 +85,7 @@ export const validateUploadedImages = async (req, res, next) => {
     }
     return next();
   } catch (error) {
-    await Promise.all(files.map((item) => fs.unlink(item.path).catch(() => {})));
+    await Promise.all(files.map((item) => removeUploadedFile(item).catch(() => {})));
     return res.status(400).json({
       success: false,
       message: error.message || "بررسی محتوای تصویر ناموفق بود.",

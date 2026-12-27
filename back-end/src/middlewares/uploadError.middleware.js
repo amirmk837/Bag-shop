@@ -1,4 +1,4 @@
-import fs from "node:fs/promises";
+import { removeUploadedFile } from "../utils/uploadPathSafety.js";
 
 const UPLOAD_ERROR_MESSAGES = {
   LIMIT_FILE_SIZE: "حجم تصویر نباید بیشتر از ۵ مگابایت باشد.",
@@ -17,7 +17,7 @@ const removePartialUploads = async (req) => {
   await Promise.all(
     files
       .filter((file) => typeof file?.path === "string")
-      .map((file) => fs.unlink(file.path).catch(() => {})),
+      .map((file) => removeUploadedFile(file).catch(() => {})),
   );
 };
 

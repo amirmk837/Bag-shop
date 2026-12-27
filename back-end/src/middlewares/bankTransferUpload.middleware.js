@@ -23,13 +23,25 @@ export const receivePrivateBankTransferReceipt = (req, res, next) => {
     if (!req.file?.buffer) return res.status(400).json({ success: false, message: "تصویر رسید بانکی الزامی است." });
     const mime = detectBankTransferReceiptMime(req.file.buffer);
     if (!mime || mime !== req.file.mimetype) return res.status(400).json({ success: false, message: "محتوای فایل با نوع تصویر ارسالی مطابقت ندارد." });
+    if (!Buffer.isBuffer(req.file.buffer) || req.file.buffer.length < 1 || req.file.buffer.length > 5 * 1024 * 1024 || req.file.size !== req.file.buffer.length) {
+      return res.status(400).json({ success: false, message: "محتوای رسید معتبر نیست." });
+    }
     const extension = ({ "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/avif": ".avif" })[mime];
     const filename = `${crypto.randomUUID()}${extension}`;
     try {
       await fs.mkdir(privateReceiptDirectory, { recursive: true, mode: 0o700 });
       await fs.chmod(privateReceiptDirectory, 0o700);
-      const filePath = path.join(privateReceiptDirectory, filename);
-      await fs.writeFile(filePath, req.file.buffer, { flag: "wx", mode: 0o600 });
+      const canonicalDirectory = await fs.realpath(privateReceiptDirectory);
+      const filePath = path.resolve(canonicalDirectory, filename);
+      if (path.dirname(filePath) !== canonicalDirectory || path.basename(filePath) !== filename) {
+        throw new Error("Private receipt path escaped its storage directory.");
+      }
+      const handle = await fs.open(filePath, "wx", 0o600);
+      try {
+        await handle.writeFile(req.file.buffer);
+      } finally {
+        await handle.close();
+      }
       req.privateReceiptFile = { filename, path: filePath, size: req.file.size, mimetype: mime };
       req.file.buffer = undefined;
       return next();

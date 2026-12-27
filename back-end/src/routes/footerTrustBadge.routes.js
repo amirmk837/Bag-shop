@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
@@ -14,6 +15,7 @@ import {
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
+import { removeUploadedFile } from "../utils/uploadPathSafety.js";
 
 const router = express.Router();
 
@@ -39,7 +41,7 @@ const upload = multer({
 
       callback(
         null,
-        `trust-${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`,
+        `trust-${crypto.randomUUID()}${extension}`,
       );
     },
   }),
@@ -68,7 +70,7 @@ const uploadImage = (req, res, next) => {
 
     // Multer may already have written the file before a later multipart error.
     if (typeof req.file?.path === "string") {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+      await removeUploadedFile(req.file).catch(() => {});
     }
 
     if (error.code === "LIMIT_FILE_SIZE") {
