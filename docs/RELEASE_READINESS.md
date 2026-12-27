@@ -1,6 +1,29 @@
-# Persoona Release Readiness
+## Latest verification — PR head 984056a1492a986784b5ac3c9b15474956a3e18f
 
-Last verified: 2026-12-27 (UTC)
+This is the authoritative update for the current Staging-origin investigation and supersedes older snapshots below.
+
+- PR #51 remains OPEN and Draft. No merge, deployment, runtime edit, service restart, or live database operation was performed.
+- Current PR metadata: 1,187 commits; 339 changed files (+30,387 / -4,264). This remains a broad candidate requiring a complete human review.
+- Code hardening:
+  - Production-mode backend startup now rejects the dedicated Staging API port 5001 unless `STAGING_ENVIRONMENT=true`.
+  - Sitemap URL resolution no longer falls back to the Production hostname when the explicit Staging mode is enabled.
+  - Added an environment-config regression test for a production process attempting to use port 5001 without explicit Staging mode.
+  - Added a read-only Staging runtime inspection script and operator guide. Its process-environment output is allowlisted; mismatched values are redacted; secret values and EnvironmentFiles are never dumped.
+  - Staging preflight now requests the sitemap with a unique run query parameter plus no-cache request headers, and reports only selected non-sensitive cache response headers.
+- CI on this exact PR head:
+  1. [Project checks — PR run 52138714885](https://github.com/amirmk837/Bag-shop/actions/runs/52138714885): **success**. Frontend lint/build, isolated Staging build, backend unit tests, PostgreSQL integration/concurrency, disposable-database migrations, migration safety gate, browser smoke and diagnostic helper syntax all passed.
+  2. [Project checks — Push run 52138708563](https://github.com/amirmk837/Bag-shop/actions/runs/52138708563): **success**.
+  3. [Admin notification Outbox — PR run 52138714876](https://github.com/amirmk837/Bag-shop/actions/runs/52138714876): **success**.
+  4. [SEO browser validation — PR run 52138714865](https://github.com/amirmk837/Bag-shop/actions/runs/52138714865): **success**.
+  5. [CodeQL — PR run 52138714873](https://github.com/amirmk837/Bag-shop/actions/runs/52138714873): **success**; SARIF artifact 17987018274 was uploaded.
+  6. [CodeQL — Push run 52138708560](https://github.com/amirmk837/Bag-shop/actions/runs/52138708560): **success**.
+- Live Staging remains BLOCKED: [cache-busted preflight run 52138708501](https://github.com/amirmk837/Bag-shop/actions/runs/52138708501) obtained HTTP 200 for the Sitemap, but the product/category assertion still found `https://persoona.ir/product/11` instead of the Staging origin. The response headers showed nginx/1.26.3 and `Cache-Control: public, max-age=900, stale-while-revalidate=3600`; no `Age` or cache-vendor hit header was present. Because a unique query and request no-cache headers still returned the Production URL, an ordinary stale intermediary cache is less likely, but not mathematically excluded.
+- GitHub Actions can test the public HTTP behavior and repository source, but it cannot read the live systemd process's `/proc/<pid>/environ`, deployed checkout state, or in-memory Node runtime without an authorized Staging-host runner/SSH path. The repository-side diagnostic is prepared; identifying the exact live runtime cause still requires that host-level read-only observation. No secrets need to be shared.
+
+**Release decision: NOT READY.** Source hardening and CI are PASS; Staging runtime origin remains a blocker. Do not mark the candidate ready for merge or Production release until the runtime is reconciled and Staging preflight passes. Payment Sandbox acceptance, live migration/checksum verification, branch protection, human review, and remaining release controls are still outstanding.
+
+---
+
 
 ## Current verification addendum — authoritative source status for PR head 1c7381b5
 
