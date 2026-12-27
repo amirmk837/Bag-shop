@@ -6,28 +6,36 @@ Last verified: 2026-12-27
 
 - Pull request: [#43 — integrated release candidate](https://github.com/amirmk837/Bag-shop/pull/43)
 - Candidate branch: `feature/persoona-release-candidate`
-- Candidate head: `f5a8cb16fb302149b5456361be7989b896327e04`
+- Candidate head with completed CI: `a07ca084912ed8cfdb04c9d3bd893db3284de223`
 - Target branch: `feature/persoona-completion-pass`
 - PR #43 is open, mergeable, and unmerged. No merge or deployment has been performed.
 - Production remains on the previously pinned release commit `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
-- PR #43 contains 54 commits ahead of its base and 49 changed files.
-- The current-head CI checks listed below validate this exact candidate SHA.
+- PR #43 currently contains 55 commits and 49 changed files.
+- The six checks below passed on the exact candidate SHA above. This evidence must not be attributed to any later commit without fresh checks.
 
 ## Current-head CI evidence
 
-All six GitHub Actions check runs completed successfully on exact head `f5a8cb16fb302149b5456361be7989b896327e04`:
+All six GitHub Actions check runs completed successfully on exact head `a07ca084912ed8cfdb04c9d3bd893db3284de223`:
 
-1. [Project checks — Run 52035661507](https://github.com/amirmk837/Bag-shop/actions/runs/52035661507)
+1. [Project checks — Run 52035956606](https://github.com/amirmk837/Bag-shop/actions/runs/52035956606)
    - Frontend production build.
    - Backend checks.
    - Browser smoke tests.
 
-2. [Admin notification outbox — Run 52035661503](https://github.com/amirmk837/Bag-shop/actions/runs/52035661503)
+2. [Admin notification outbox — Run 52035956641](https://github.com/amirmk837/Bag-shop/actions/runs/52035956641)
    - Frontend checks.
    - Backend outbox checks.
 
-3. [SEO browser validation — Run 52035661497](https://github.com/amirmk837/Bag-shop/actions/runs/52035661497)
-   - SEO browser tests.
+3. [SEO browser validation — Run 52035956713](https://github.com/amirmk837/Bag-shop/actions/runs/52035956713)
+   - SEO browser tests and static HTML generation from the public sitemap (read-only).
+   - Nginx installation and prerendered route validation through `try_files`.
+   - Successful upload of the generated frontend artifact.
+
+SEO artifact:
+- Name: `persoona-seo-prerender-dist`
+- Size: 8,529,126 bytes.
+- SHA-256: `459de11f681d0bf739abb56525f4584eea4e7a869baeb33818ed3cf2b79d8ac8`
+- [Workflow artifacts](https://github.com/amirmk837/Bag-shop/actions/runs/52035956713); retention expires 2027-01-03.
 
 A green CI result validates only the tested commit and disposable CI infrastructure. It does not prove Staging payment-provider connectivity, production data migration, or live deployment readiness.
 
@@ -97,4 +105,4 @@ Unknown or untested payment/inventory scenarios are BLOCKED, not PASS. Never use
 
 ## Current status
 
-The exact release-candidate head `f5a8cb16fb302149b5456361be7989b896327e04` has six successful CI checks. PR #43 remains open, mergeable and unmerged. The code candidate is CI-validated, but integration approval, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
+The exact candidate head `a07ca084912ed8cfdb04c9d3bd893db3284de223` has six successful CI checks, including Nginx `try_files` validation and a retained prerender artifact. PR #43 remains open, mergeable and unmerged. The code candidate is CI-validated, but integration approval, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
