@@ -3,11 +3,12 @@
 Use this procedure when the public Staging sitemap returns Production URLs or
 when the Staging preflight fails its origin check.
 
-The helper is read-only. It inspects Git metadata, the Staging systemd process, and
-only an explicit allowlist of non-secret process environment values. It never reads
-or prints `DATABASE_URL`, JWT secrets, payment encryption keys, API tokens, or
-other unlisted environment variables. It does not edit files, run migrations,
-restart services, or send payment requests.
+The helper is read-only. It inspects Git metadata, the Staging systemd process, an
+explicit allowlist of non-secret process environment values, and narrowly filtered
+Nginx directives for the Staging API virtual host. It never prints `DATABASE_URL`,
+JWT secrets, payment encryption keys, API tokens, arbitrary environment values,
+raw Nginx configuration, upstream targets, or unrelated virtual-host blocks. It
+does not edit files, run migrations, restart services, or send payment requests.
 
 ## Run on the Staging host
 
@@ -21,6 +22,10 @@ From the repository checkout:
 ```sh
 cd /var/www/persoona-staging
 bash .github/scripts/inspect-staging-runtime.sh
+
+# The combined runtime helper also runs this Nginx-only inspection.
+# To inspect that component separately:
+bash .github/scripts/inspect-staging-nginx-sitemap.sh
 ```
 
 The process environment under `/proc` may only be readable by the service owner
@@ -35,6 +40,28 @@ sudo STAGING_APP_DIR=/var/www/persoona-staging \
 
 Do not use `systemctl show -p Environment`, `printenv`, `env`, or dump the
 systemd EnvironmentFile: those can expose credentials and encryption material.
+
+The runtime helper also invokes `.github/scripts/inspect-staging-nginx-sitemap.sh`.
+That component runs `nginx -T` read-only but filters its output before display. It
+prints only HTTP-level cache/header directives and the `listen`, `server_name`,
+`location`, cache and relevant response-header directives from the exact
+`staging-api.persoona.ir` server block. It does not print raw configuration,
+`proxy_pass` upstream targets, credentials, unrelated virtual hosts or arbitrary
+directives. If Nginx configuration inspection is denied, run the diagnostic helper
+with sudo as shown above; no Nginx reload or configuration write is performed.
+
+Interpretation:
+- A `Cache-Control` or `Expires` directive at HTTP scope may be inherited by the
+  Staging API virtual host; a matching server/location directive may override it.
+- A `proxy_hide_header` or `fastcgi_hide_header` line can suppress an upstream
+  response header. The filtered output helps identify these cases.
+- If the matching Nginx configuration contains no relevant cache/header directive,
+  compare the public response with the Backend's expected policy; the public header
+  may be supplied by the running application or another proxy layer. Configuration
+  text alone does not prove which process serves the live public response.
+
+The filter is covered by a shell fixture test that verifies unrelated virtual hosts,
+upstream targets and arbitrary configuration text are not printed.
 
 ## Expected Staging process values
 
