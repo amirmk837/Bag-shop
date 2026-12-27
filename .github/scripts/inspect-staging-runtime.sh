@@ -29,11 +29,25 @@ if [[ ! -d "$APP_DIR" ]]; then
 fi
 
 APP_DIR_REAL="$(readlink -f "$APP_DIR")"
+EXPECTED_CHECKOUT_SHA="${STAGING_EXPECT_CHECKOUT_SHA:-}"
 
 section "Staging checkout (metadata only)"
 if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
+  actual_checkout_sha="$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
   printf 'Checkout: %s\n' "$APP_DIR_REAL"
-  printf 'Git SHA:  %s\n' "$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
+  printf 'Git SHA:  %s\n' "$actual_checkout_sha"
+  if [[ -n "$EXPECTED_CHECKOUT_SHA" ]]; then
+    if [[ ! "$EXPECTED_CHECKOUT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "ERROR: expected Candidate SHA from GitHub Actions is invalid."
+      failures=$((failures + 1))
+    elif [[ "$actual_checkout_sha" == "$EXPECTED_CHECKOUT_SHA" ]]; then
+      echo "PASS: Candidate checkout matches the exact GitHub Actions commit."
+    else
+      printf 'FAIL: Candidate checkout SHA mismatch (actual %s; expected %s).\n' \
+        "$actual_checkout_sha" "$EXPECTED_CHECKOUT_SHA"
+      failures=$((failures + 1))
+    fi
+  fi
   printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
   checkout_status="$(git -C "$APP_DIR_REAL" status --porcelain --untracked-files=all)"
   if [[ -z "$checkout_status" ]]; then
