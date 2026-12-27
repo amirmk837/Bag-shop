@@ -1,21 +1,23 @@
 # CodeQL security triage
 
 **Candidate branch:** `feature/persoona-completion-pass`  
-**Analyzed PR head:** `285403f5f87862636e3e426ac39fa8dfadd6587b`  
-**Latest CodeQL PR run:** [52146779744](https://github.com/amirmk837/Bag-shop/actions/runs/52146779744), SARIF artifact `17989704602`, downloaded and inspected: **0 findings**.  
-**Latest CodeQL Push run:** [52146773904](https://github.com/amirmk837/Bag-shop/actions/runs/52146773904): success.
+**Analyzed PR head:** `bd19cddc8dc99bbc3ef1ef01c01ffba2a70f1639`  
+**Latest CodeQL PR run:** [52147649134](https://github.com/amirmk837/Bag-shop/actions/runs/52147649134), SARIF artifact `17989874882`, downloaded and inspected: **0 findings**.  
+**Latest CodeQL Push run:** [52147643309](https://github.com/amirmk837/Bag-shop/actions/runs/52147643309): success.
 
 ## Latest validation — 27 December 2026
 
-- Project checks PR run [52146779743](https://github.com/amirmk837/Bag-shop/actions/runs/52146779743): PASS, including runtime/Nginx/asset diagnostic helper checks.
-- Admin notification Outbox PR run [52146779795](https://github.com/amirmk837/Bag-shop/actions/runs/52146779795): PASS.
-- SEO browser validation PR run [52146779833](https://github.com/amirmk837/Bag-shop/actions/runs/52146779833): PASS.
-- CodeQL PR run [52146779744](https://github.com/amirmk837/Bag-shop/actions/runs/52146779744): PASS; the downloaded SARIF contains **0 results**.
-- CodeQL Push run [52146773904](https://github.com/amirmk837/Bag-shop/actions/runs/52146773904): PASS.
-- Staging preflight run [52146773961](https://github.com/amirmk837/Bag-shop/actions/runs/52146773961): BLOCKED by missing `Cache-Control: no-store` and missing `X-Persoona-Sitemap-Policy: staging-no-store-v1` on the live Sitemap response.
-- SSH-based Staging diagnostic workflow [52146773922](https://github.com/amirmk837/Bag-shop/actions/runs/52146773922): completed with SSH inspection skipped because required repository Secrets are absent; no live host was contacted.
+- Project checks PR run [52147648884](https://github.com/amirmk837/Bag-shop/actions/runs/52147648884): PASS, including runtime dependency audits and Staging diagnostic fixture tests.
+- Admin notification Outbox PR run [52147648915](https://github.com/amirmk837/Bag-shop/actions/runs/52147648915): PASS.
+- SEO browser validation PR run [52147648944](https://github.com/amirmk837/Bag-shop/actions/runs/52147648944): PASS.
+- CodeQL PR run [52147649134](https://github.com/amirmk837/Bag-shop/actions/runs/52147649134): PASS; SARIF artifact contains **0 results**.
+- CodeQL Push run [52147643309](https://github.com/amirmk837/Bag-shop/actions/runs/52147643309): PASS.
+- Live Staging preflight [52147643373](https://github.com/amirmk837/Bag-shop/actions/runs/52147643373): BLOCKED by missing `Cache-Control: no-store` and missing `X-Persoona-Sitemap-Policy: staging-no-store-v1` on the live Sitemap response.
+- SSH-based Staging diagnostic [52147643393](https://github.com/amirmk837/Bag-shop/actions/runs/52147643393): workflow completed with SSH inspection skipped because required repository Secrets are not configured; no live host was contacted.
 
 ## Historical PR annotations
+
+
 
 
 
