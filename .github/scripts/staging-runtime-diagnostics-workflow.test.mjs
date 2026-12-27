@@ -35,12 +35,17 @@ test("runtime diagnostics allow only the known generated Staging env file", () =
   assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
 
-test("remote diagnostics rejects a Candidate checkout that differs from the exact triggering commit", () => {
-  assert.match(workflow, /GITHUB_EXPECTED_SHA='\$GITHUB_SHA' bash -s --/);
-  assert.match(workflow, /STAGING_EXPECT_CHECKOUT_SHA="\$GITHUB_EXPECTED_SHA"/);
-  assert.match(runtimeInspector, /STAGING_EXPECT_CHECKOUT_SHA/);
-  assert.match(runtimeInspector, /Candidate checkout SHA mismatch/);
-  assert.match(runtimeInspector, /Candidate checkout matches the exact GitHub Actions commit/);
+test("remote diagnostics pins both application source trees to the exact triggering commit", () => {
+  assert.match(workflow, /git rev-parse "\$GITHUB_SHA:back-end"/);
+  assert.match(workflow, /git rev-parse "\$GITHUB_SHA:front-end"/);
+  assert.match(workflow, /GITHUB_EXPECTED_BACKEND_TREE_SHA=/);
+  assert.match(workflow, /GITHUB_EXPECTED_FRONTEND_TREE_SHA=/);
+  assert.match(workflow, /STAGING_EXPECT_BACKEND_TREE_SHA="\$GITHUB_EXPECTED_BACKEND_TREE_SHA"/);
+  assert.match(workflow, /STAGING_EXPECT_FRONTEND_TREE_SHA="\$GITHUB_EXPECTED_FRONTEND_TREE_SHA"/);
+  assert.match(runtimeInspector, /STAGING_EXPECT_BACKEND_TREE_SHA/);
+  assert.match(runtimeInspector, /STAGING_EXPECT_FRONTEND_TREE_SHA/);
+  assert.match(runtimeInspector, /Candidate Frontend and Backend source trees match the exact GitHub Actions commit/);
+  assert.match(runtimeInspector, /Candidate Frontend\/Backend source trees do not match/);
 });
 
 test("runtime diagnostics reports active Live checkout identity without exposing local paths or contents", () => {
