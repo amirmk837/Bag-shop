@@ -29,6 +29,7 @@ if (process.env.NODE_ENV === "development") {
     "/shipping-test/products",
     requireAuth,
     requireCustomer,
+    limitCustomerOrderCreation,
     createProductShippingTestOrderController,
   );
 }
