@@ -40,3 +40,12 @@ The tools reject mixed-origin sitemap entries rather than silently dropping them
 
 These changes prepare the application build and checks; they do not deploy to Staging
 or change any live server configuration.
+
+
+## Sitemap cache policy
+
+The API sends `Cache-Control: no-store` in Staging so a previously cached
+Production-origin sitemap cannot persist after a Staging correction. Production
+retains its existing `public, max-age=900, stale-while-revalidate=3600` policy.
+The Staging preflight explicitly checks the `no-store` response directive as
+well as the product/category URL origins.
