@@ -35,7 +35,7 @@ test("runtime diagnostics allow only the known generated Staging env file", () =
   assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
 
-test("remote diagnostics pins deployed application source and migration trees to the exact triggering commit", () => {
+test("remote diagnostics pins deployed application source and runtime build inputs to the exact triggering commit", () => {
   for (const sourcePath of [
     "back-end/src",
     "back-end/prisma",
@@ -44,7 +44,12 @@ test("remote diagnostics pins deployed application source and migration trees to
     "back-end/package.json",
     "back-end/package-lock.json",
     "back-end/prisma.config.ts",
-    "front-end"
+    "front-end/src",
+    "front-end/public",
+    "front-end/index.html",
+    "front-end/vite.config.js",
+    "front-end/package.json",
+    "front-end/package-lock.json"
   ]) {
     assert.ok(workflow.includes(`$GITHUB_SHA:${sourcePath}`), `Missing expected source fingerprint: ${sourcePath}`);
   }
@@ -56,7 +61,12 @@ test("remote diagnostics pins deployed application source and migration trees to
     "BACKEND_PACKAGE_BLOB_SHA",
     "BACKEND_LOCK_BLOB_SHA",
     "BACKEND_PRISMA_CONFIG_BLOB_SHA",
-    "FRONTEND_TREE_SHA"
+    "FRONTEND_SRC_TREE_SHA",
+    "FRONTEND_PUBLIC_TREE_SHA",
+    "FRONTEND_INDEX_BLOB_SHA",
+    "FRONTEND_VITE_CONFIG_BLOB_SHA",
+    "FRONTEND_PACKAGE_BLOB_SHA",
+    "FRONTEND_LOCK_BLOB_SHA"
   ]) {
     assert.ok(workflow.includes(`GITHUB_EXPECT_${name}=`), `Missing remote fingerprint: ${name}`);
     assert.ok(workflow.includes(`STAGING_EXPECT_${name}=`), `Missing helper fingerprint: ${name}`);
@@ -65,6 +75,7 @@ test("remote diagnostics pins deployed application source and migration trees to
   assert.match(runtimeInspector, /Candidate source matches exact GitHub/);
   assert.match(runtimeInspector, /Candidate source differs from exact GitHub/);
   assert.match(runtimeInspector, /refusing partial verification/);
+  assert.doesNotMatch(workflow, /GITHUB_SHA:front-end["' ]/);
 });
 
 test("runtime diagnostics reports active Live checkout identity without exposing local paths or contents", () => {
