@@ -4,16 +4,16 @@ This runbook is the release gate for the payment subsystem. It distinguishes aut
 
 ## Current verified baseline
 
-- Consolidated candidate: PR #48, branch `feature/persoona-payment-outbox-final-rc2`.
-- Candidate commit at the last recorded CI run: `eec2d6a5afd9a960ecd7159cdcd30e240aff865a`.
-- Project Checks, Admin Notification Outbox Checks, and SEO browser validation passed on that commit.
+- Integrated release candidate: `feature/persoona-completion-pass`.
+- Verified integrated commit: `2dd6c9ce08b533cb4b597ad5f053ecae7a41af78`.
+- Post-merge project checks and CodeQL completed successfully on the integrated commit.
 - Backend integration tests run against disposable PostgreSQL 16 in CI.
 - Zarinpal HTTP calls in CI are not a real provider transaction. No real Sandbox request, redirect, callback, or Verify round-trip is claimed by this document.
 
 ## Environment isolation — mandatory
 
 1. Use a dedicated Staging API and Staging database. Never point this procedure at Production.
-2. Staging must set `IS_STAGING=true`, `NODE_ENV=production`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, and `PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback`.
+2. Staging must set `STAGING_ENVIRONMENT=true`, `NODE_ENV=production`, `PORT=5001`, `TRUST_PROXY=true`, `ZARINPAL_SANDBOX=true`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, `FRONTEND_URL=https://staging.persoona.ir`, `FRONTEND_ORIGINS=https://staging.persoona.ir`, and `PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback`. `DATABASE_URL` must target the dedicated `persoona_staging` database. `PAYMENT_SETTINGS_ENCRYPTION_KEY` must be a dedicated, valid 32-byte Base64 key. Use separate Staging JWT/database/storage secrets; never reuse Production secrets.
 3. Configure a dedicated Sandbox Merchant ID through the authenticated admin payment-settings screen. Do not put credentials in source control, CI variables, chat, shell history, or screenshots.
 4. Confirm the settings API reports `environment=SANDBOX`, `status=READY`, `serverPolicyAllows=true`, and the exact Staging callback URL before enabling the provider.
 5. Confirm Production remains isolated: Production live payment enablement requires the explicit server-side `ZARINPAL_LIVE_PAYMENTS_ALLOWED=true` gate; never set this for Sandbox acceptance.
