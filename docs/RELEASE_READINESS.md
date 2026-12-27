@@ -10,12 +10,14 @@ Last verified: 2026-12-27 (UTC)
 - Target branch: `main`
 - PR #51 is OPEN and remains **Draft**. GitHub currently reports it as mergeable, but it is not approved for merge while the release gates below remain open.
 - Last known Production source commit: `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
-- The owner has previously authorized the planned final release and live-payment activation. That authorization does not waive the Staging, database, security, backup or rollback gates below.
+- Engineering work on this candidate does not authorize Production deployment, Production migrations/configuration changes or live-payment activation. Those actions require separate explicit approval after the release gates below are evidenced as PASS.
 - No Production deployment, live payment request, Production migration or Production configuration change was performed during this review.
 
-## CI evidence on the exact candidate head
+## CI evidence on the exact code-bearing candidate
 
 The following PR workflows completed successfully on code-bearing candidate `db7defa1ce728f8f4d365331e15a6752713ba013`:
+
+The current PR head `95ef6b00c01f815734598c010d408883f61c262d` updates the CodeQL triage document only. Its CI/CodeQL revalidation is separate and must finish successfully before this document is treated as current evidence for the PR head.
 
 1. [Project checks — run 52110695142](https://github.com/amirmk837/Bag-shop/actions/runs/52110695142)
    - backend — success
@@ -61,7 +63,7 @@ The monetary `INTEGER` to `BIGINT` conversion is also part of the existing deplo
 
 ## Security and infrastructure constraints
 
-- The project-specific per-admin/per-account limiter stores counters in an in-process `Map`; `express-rate-limit` global IP budgets also use their default in-memory store. Both reset on process restart and are not shared across replicas. The current backend starts one Node.js listener and the known systemd deployment is a single API service; this matches the currently known topology but is not cluster-wide enforcement. A future multi-replica deployment requires a shared store (such as Redis) and explicit trusted-proxy/IP configuration. `server.js` starts one Node.js listener; the current deployment is documented as one systemd API service. This supports the currently known single-process topology, but is not a distributed limiter. Any future multi-replica deployment requires a shared store (such as Redis) and explicit trusted-proxy/IP configuration.
+- The project-specific per-admin/per-account limiter stores counters in an in-process `Map`; `express-rate-limit` global IP budgets also use their default in-memory store. Both reset on process restart and are not shared across replicas. The current backend starts one Node.js listener and the known systemd deployment is a single API service; this matches the currently known topology but is not cluster-wide enforcement. A future multi-replica deployment requires a shared store (such as Redis) and explicit trusted-proxy/IP configuration.
 - Staging must use its dedicated process, `persoona_staging` database, role, uploads/private storage, JWT secret and 32-byte payment-encryption key. It must run on port `5001`, with `STAGING_ENVIRONMENT=true`, `ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`.
 - Staging callback is pinned to `https://staging-api.persoona.ir/api/payments/callback`; Staging cannot select Production.
 - Production callback must resolve to the exact application route `/api/payments/callback` over HTTPS. The previously recorded Production environment value was the site root URL; re-check the live environment fallback and persisted admin setting before any live enablement. Do not share secrets or a full Merchant ID when recording this evidence.
@@ -77,6 +79,8 @@ The monetary `INTEGER` to `BIGINT` conversion is also part of the existing deplo
 - [ ] Run the [Staging preflight workflow](https://github.com/amirmk837/Bag-shop/actions/workflows/staging-preflight.yml) with the exact Staging frontend/API origins.
 
 ### 2. Staging operational acceptance
+
+The manual Staging preflight workflow checks only the two allowlisted HTTPS origins, frontend/API availability, products API JSON, sitemap and prerendered product/category pages. It performs no SSH operation, database query, credential inspection, payment request or deployment. Passing it is not evidence that the Staging database, role, storage, encryption key or payment provider configuration is isolated; verify those separately using the release-gate checklist.
 
 Execute and record all PAY-01 through PAY-10 cases in [Payment Operational Acceptance](operations/PAYMENT_OPERATIONAL_ACCEPTANCE.md), and all relevant browser/operational cases in [Staging Release Gate](STAGING-RELEASE-GATE.md):
 
