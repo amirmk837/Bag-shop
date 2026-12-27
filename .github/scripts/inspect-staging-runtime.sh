@@ -284,6 +284,20 @@ else
   failures=$((failures + 1))
 fi
 
+section "Staging database identity and migration history (read-only)"
+DATABASE_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-database.mjs"
+if [[ -f "$DATABASE_INSPECTOR" ]]; then
+  if STAGING_APP_DIR="$APP_DIR_REAL" STAGING_API_SERVICE="$SERVICE" node "$DATABASE_INSPECTOR"; then
+    echo "PASS: Staging database identity and migration history were inspected read-only."
+  else
+    echo "FAIL: Staging database identity or migration history needs review."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Database diagnostic helper is missing: $DATABASE_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
 section "Result"
 if (( failures == 0 )); then
   echo "PASS: selected checkout metadata and allowlisted Staging runtime values match the documented expectations."
