@@ -122,6 +122,7 @@ export default function Checkout() {
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [transferSession, setTransferSession] = useState(null);
   const transferDetailsRef = useRef(null);
+  const placingOrderLockRef = useRef(false);
   const [copiedCardNumber, setCopiedCardNumber] = useState(false);
   const [transferNow, setTransferNow] = useState(0);
   const [receiptFile, setReceiptFile] = useState(null);
@@ -391,7 +392,7 @@ export default function Checkout() {
   };
 
   const handlePlaceOrder = async () => {
-    if (placingOrder) return;
+    if (placingOrderLockRef.current || placingOrder) return;
 
     setError("");
     setSuccess("");
@@ -410,6 +411,7 @@ export default function Checkout() {
         setError("ابتدا آدرس، روش ارسال و سبد خرید را بررسی کنید.");
         return;
       }
+      placingOrderLockRef.current = true;
       setPlacingOrder(true);
       try {
         const result = await startBankTransfer({ shippingMethodId: selectedShippingMethod.id, accountId: selectedBankAccountId });
@@ -418,6 +420,7 @@ export default function Checkout() {
       } catch (err) {
         setError(getErrorMessage(err, "ایجاد سفارش کارت‌به‌کارت ناموفق بود."));
       } finally {
+        placingOrderLockRef.current = false;
         setPlacingOrder(false);
       }
       return;
@@ -445,6 +448,7 @@ export default function Checkout() {
       return;
     }
 
+    placingOrderLockRef.current = true;
     setPlacingOrder(true);
 
     try {
@@ -486,6 +490,7 @@ export default function Checkout() {
       window.location.assign(parsedUrl.href);
     } catch (err) {
       setError(getErrorMessage(err, "شروع فرایند پرداخت با خطا مواجه شد."));
+      placingOrderLockRef.current = false;
       setPlacingOrder(false);
     }
   };
