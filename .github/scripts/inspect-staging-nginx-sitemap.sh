@@ -182,5 +182,5 @@ awk -v target="$TARGET_SERVER_NAME" '
     printf "Matched Staging server blocks: %d\n", matched
   }
 
-'"$NGINX_DUMP"
+' "$NGINX_DUMP"
 echo "NOTE: directives shown are configuration text only; they do not prove which proxy process currently serves public traffic."
