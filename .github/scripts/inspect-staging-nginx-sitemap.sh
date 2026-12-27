@@ -123,7 +123,12 @@ awk -v target="$TARGET_SERVER_NAME" '
     }
     for (i = 1; i <= count; i++) {
       line = lines[i]
-      if (is_relevant(line)) printf "  %s\n", line
+      if (is_relevant(line)) {
+        printf "  %s\\n", line
+      } else if (line ~ /^[[:space:]]*proxy_pass[[:space:]]/) {
+        # Confirm the route exists without disclosing the upstream address.
+        printf "  proxy_pass <upstream redacted>;\\n"
+      }
     }
   }
 
