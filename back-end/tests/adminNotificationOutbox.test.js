@@ -95,3 +95,37 @@ test("dispatcher schedules retry and releases lease after fan-out failure", asyn
   assert.ok(retryData.availableAt instanceof Date);
   assert.equal(retryData.lastError, "Error");
 });
+
+test("dispatcher retains an event when no active admin recipients exist", async () => {
+  let retryData;
+  let delivered = false;
+  let transactionCount = 0;
+  const db = {
+    $transaction: async (operation) => {
+      transactionCount += 1;
+      if (transactionCount === 1) return operation({
+        $queryRaw: async () => [{ id: event.id }],
+        adminNotificationOutbox: {
+          updateMany: async () => ({ count: 1 }),
+          findMany: async () => [{ ...event, attempts: event.attempts + 1 }],
+        },
+      });
+      return operation({ $queryRaw: async () => [] });
+    },
+    adminNotificationOutbox: {
+      updateMany: async ({ data }) => {
+        if (data.deliveredAt) delivered = true;
+        else retryData = data;
+        return { count: 1 };
+      },
+    },
+  };
+
+  const result = await dispatchAdminNotificationOutboxBatch({ db, workerId: "no-recipient-worker" });
+  assert.deepEqual(result, { claimed: 1, delivered: 0, retried: 1, failed: 1 });
+  assert.equal(delivered, false);
+  assert.equal(retryData.lastError, "Error:NO_ACTIVE_ADMIN_RECIPIENTS");
+  assert.equal(retryData.lockedAt, null);
+  assert.equal(retryData.lockedBy, null);
+  assert.ok(retryData.availableAt instanceof Date);
+});
