@@ -49,3 +49,9 @@ Production-origin sitemap cannot persist after a Staging correction. Production
 retains its existing `public, max-age=900, stale-while-revalidate=3600` policy.
 The Staging preflight explicitly checks the `no-store` response directive as
 well as the product/category URL origins.
+
+The Sitemap response also exposes the non-sensitive
+`X-Persoona-Sitemap-Policy: staging-no-store-v1` marker in Staging. The preflight
+requires both this marker and `Cache-Control: no-store`, providing an explicit
+runtime signal that the Candidate's Staging Sitemap policy is active. Production
+uses the separate `production-cache-v1` marker.
