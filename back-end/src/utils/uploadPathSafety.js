@@ -87,7 +87,7 @@ export const resolveGeneratedUploadPath = (file, suffix) => {
   const sourcePath = resolveUploadedFilePath(file);
   const directory = getUploadDirectory(file.destination);
 
-  if (typeof suffix !== "string" || !/^(?:\\.[A-Za-z0-9_-]+)+$/.test(suffix)) {
+  if (suffix !== ".webp" && suffix !== ".optimized.webp") {
     throw new Error("Generated upload suffix is invalid.");
   }
 
