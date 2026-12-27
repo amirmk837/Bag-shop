@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
@@ -39,7 +40,7 @@ const upload = multer({
 
       callback(
         null,
-        `trust-${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`,
+        `trust-${crypto.randomUUID()}${extension}`,
       );
     },
   }),
