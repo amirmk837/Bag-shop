@@ -4,7 +4,7 @@ on:
     branches: [feature/persoona-completion-pass]
     paths: [.github/workflows/prisma-7-alignment.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
   resolve-and-verify:
     runs-on: ubuntu-latest
@@ -60,6 +60,31 @@ jobs:
       - name: Run PostgreSQL integration and concurrency tests
         working-directory: back-end
         run: npm run test:integration
+      - name: Commit verified Prisma 7.10.1 dependency files to this candidate branch
+        env:
+          GH_BRANCH: ${{ github.ref_name }}
+        run: |
+          cp back-end/package.json "$RUNNER_TEMP/aligned-package.json"
+          cp back-end/package-lock.json "$RUNNER_TEMP/aligned-package-lock.json"
+          git fetch origin "$GH_BRANCH"
+          remote_sha="$(git rev-parse FETCH_HEAD)"
+          if ! git diff --quiet "$GITHUB_SHA" "$remote_sha" -- back-end/package.json back-end/package-lock.json; then
+            echo "Package files changed on the remote branch during CI; refusing to overwrite them."
+            exit 1
+          fi
+          git checkout --detach "$remote_sha"
+          cp "$RUNNER_TEMP/aligned-package.json" back-end/package.json
+          cp "$RUNNER_TEMP/aligned-package-lock.json" back-end/package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add back-end/package.json back-end/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Prisma dependency files are already aligned."
+            exit 0
+          fi
+          git commit -m "chore(prisma): align Prisma ORM 7.10.1 dependencies"
+          git push origin "HEAD:refs/heads/$GH_BRANCH"
+
       - name: Record lockfile checksums
         working-directory: back-end
         run: sha256sum package.json package-lock.json > prisma-7.10.1-alignment.sha256
