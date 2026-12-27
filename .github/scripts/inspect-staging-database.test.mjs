@@ -4,7 +4,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   parseStagingDatabaseUrl,
-  reconcileMigrationHistory
+  reconcileMigrationHistory,
+  summarizePaymentSandboxSettings
 } from "./inspect-staging-database.mjs";
 
 const scriptPath = fileURLToPath(new URL("./inspect-staging-database.mjs", import.meta.url));
@@ -165,6 +166,39 @@ test("ignores rolled-back history rows when identifying the currently applied mi
   assert.equal(result.ok, true);
   assert.equal(result.rolledBackCount, 1);
   assert.deepEqual(result.pendingNames, ["20260101000000_existing"]);
+});
+
+test("Sandbox payment database readiness requires encrypted Merchant ID and exact Staging isolation", () => {
+  const ready = summarizePaymentSandboxSettings({
+    provider: "ZARINPAL",
+    environment: "SANDBOX",
+    encrypted_merchant_present: true,
+    callback_matches: true,
+    enabled: true
+  });
+  assert.equal(ready.ready, true);
+
+  for (const override of [
+    { provider: "OTHER" },
+    { environment: "PRODUCTION" },
+    { encrypted_merchant_present: false },
+    { callback_matches: false },
+    { enabled: false }
+  ]) {
+    const result = summarizePaymentSandboxSettings({
+      provider: "ZARINPAL",
+      environment: "SANDBOX",
+      encrypted_merchant_present: true,
+      callback_matches: true,
+      enabled: true,
+      ...override
+    });
+    assert.equal(result.ready, false);
+  }
+
+  const missing = summarizePaymentSandboxSettings(null);
+  assert.equal(missing.settingsRowPresent, false);
+  assert.equal(missing.ready, false);
 });
 
 test("database inspection is read-only and does not print or log connection details", () => {

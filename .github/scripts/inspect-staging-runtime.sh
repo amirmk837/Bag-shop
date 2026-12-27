@@ -224,6 +224,37 @@ check_runtime_env() {
   fi
 }
 
+check_payment_encryption_key() {
+  local encoded decoded_size canonical
+  encoded="$(read_runtime_env PAYMENT_SETTINGS_ENCRYPTION_KEY)"
+  if [[ "$encoded" == "__UNSET__" || -z "$encoded" ]]; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY is missing (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if [[ ! "$encoded" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY is not canonical Base64 for 32 bytes (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if ! decoded_size="$(printf '%s' "$encoded" | base64 --decode 2>/dev/null | wc -c | tr -d '[:space:]')"; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY could not be decoded (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if ! canonical="$(printf '%s' "$encoded" | base64 --decode 2>/dev/null | base64 | tr -d '\r\n')"; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY could not be validated (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if [[ "$decoded_size" == "32" && "$canonical" == "$encoded" ]]; then
+    echo "PASS PAYMENT_SETTINGS_ENCRYPTION_KEY is a valid 32-byte Base64 key (value redacted)."
+  else
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY must decode to exactly 32 bytes (secret value redacted)."
+    failures=$((failures + 1))
+  fi
+}
+
 check_runtime_env NODE_ENV "production"
 check_runtime_env STAGING_ENVIRONMENT "true"
 check_runtime_env PORT "5001"
@@ -232,6 +263,7 @@ check_runtime_env FRONTEND_ORIGINS "https://staging.persoona.ir"
 check_runtime_env ZARINPAL_SANDBOX "true"
 check_runtime_env ZARINPAL_LIVE_PAYMENTS_ALLOWED "false"
 check_runtime_env PAYMENT_CALLBACK_URL "https://staging-api.persoona.ir/api/payments/callback"
+check_payment_encryption_key
 
 section "Nginx Sitemap and Cache policy (sanitized directives only)"
 NGINX_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-nginx-sitemap.sh"

@@ -182,6 +182,18 @@ export function reconcileMigrationHistory(candidateMigrations, databaseRows) {
   };
 }
 
+export function summarizePaymentSandboxSettings(row) {
+  const checks = {
+    settingsRowPresent: Boolean(row),
+    providerIsZarinpal: row?.provider === "ZARINPAL",
+    sandboxEnvironment: row?.environment === "SANDBOX",
+    encryptedMerchantPresent: row?.encrypted_merchant_present === true,
+    stagingCallbackMatches: row?.callback_matches === true,
+    enabled: row?.enabled === true
+  };
+  return { ...checks, ready: Object.values(checks).every(Boolean) };
+}
+
 function getServiceMainPid(serviceName) {
   const output = execFileSync(
     "systemctl",
@@ -315,6 +327,38 @@ export async function inspectStagingDatabase(options = {}) {
     if (tableResult.rows[0]?.present !== true) {
       console.log("BLOCKED: public._prisma_migrations is not present in the dedicated Staging database.");
       return 1;
+    }
+
+    const paymentTableResult = await client.query(
+      'SELECT to_regclass(\'public."PaymentSettings"\') IS NOT NULL AS present'
+    );
+    if (paymentTableResult.rows[0]?.present === true) {
+      const paymentSettingsResult = await client.query(
+        'SELECT provider, environment::text AS environment, ' +
+        'COALESCE("merchantIdCiphertext" IS NOT NULL AND "merchantIdCiphertext" <> \'\', false) AS encrypted_merchant_present, ' +
+        'COALESCE("callbackUrl" = $1, false) AS callback_matches, ' +
+        'COALESCE("isEnabled", false) AS enabled ' +
+        'FROM public."PaymentSettings" WHERE id = 1',
+        ["https://staging-api.persoona.ir/api/payments/callback"]
+      );
+      const paymentSummary = summarizePaymentSandboxSettings(paymentSettingsResult.rows[0] ?? null);
+      console.log(
+        "Sandbox payment database configuration: " + (paymentSummary.ready ? "READY" : "NOT READY") +
+        "; settings_row=" + paymentSummary.settingsRowPresent +
+        "; provider=" + paymentSummary.providerIsZarinpal +
+        "; sandbox_environment=" + paymentSummary.sandboxEnvironment +
+        "; encrypted_merchant_present=" + paymentSummary.encryptedMerchantPresent +
+        "; staging_callback_matches=" + paymentSummary.stagingCallbackMatches +
+        "; enabled=" + paymentSummary.enabled + "."
+      );
+      if (!paymentSummary.ready) {
+        const missing = Object.entries(paymentSummary)
+          .filter(([key, value]) => key !== "ready" && value !== true)
+          .map(([key]) => key);
+        console.log("Sandbox payment database configuration needs attention: " + missing.join(", ") + ". Merchant ID contents were not selected or printed.");
+      }
+    } else {
+      console.log("Sandbox payment database configuration: NOT READY; PaymentSettings table is missing.");
     }
 
     const historyResult = await client.query(

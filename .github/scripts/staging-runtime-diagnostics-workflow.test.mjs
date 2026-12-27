@@ -99,6 +99,23 @@ test("runtime diagnostics invokes the persistent upload mapping inspector", () =
   assert.ok(runtimeInspector.includes("STAGING_SERVICE_USER="));
 });
 
+test("runtime diagnostics validates the payment encryption key without revealing it", () => {
+  assert.match(runtimeInspector, /check_payment_encryption_key/);
+  assert.match(runtimeInspector, /PAYMENT_SETTINGS_ENCRYPTION_KEY/);
+  assert.match(runtimeInspector, /valid 32-byte Base64 key/);
+  assert.match(runtimeInspector, /secret value redacted/);
+  assert.match(runtimeInspector, /value redacted/);
+});
+
+test("database diagnostics reports only sanitized Staging Sandbox setting flags", () => {
+  assert.match(databaseInspector, /summarizePaymentSandboxSettings/);
+  assert.match(databaseInspector, /public\."PaymentSettings"/);
+  assert.match(databaseInspector, /encrypted_merchant_present/);
+  assert.match(databaseInspector, /callback_matches/);
+  assert.match(databaseInspector, /Merchant ID contents were not selected or printed/);
+  assert.doesNotMatch(databaseInspector, /SELECT[^\n]*merchantId["'\s,]/i);
+});
+
 test("runtime diagnostics invokes the fail-closed read-only database inspector with independent identity pins", () => {
   assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
   assert.match(runtimeInspector, /STAGING_APP_DIR="\$APP_DIR_REAL" STAGING_API_SERVICE="\$SERVICE" node/);
