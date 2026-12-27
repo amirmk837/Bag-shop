@@ -24,7 +24,7 @@ set +e
   }
 
   function is_relevant(line) {
-    return line ~ /^[[:space:]]*(listen|server_name|location)[[:space:]]/ ||
+    return line ~ /^[[:space:]]*(listen|server_name|location|root|alias|try_files|index)[[:space:]]/ ||
       line ~ /^[[:space:]]*add_header[[:space:]]+(Cache-Control|Expires|X-Persoona-Sitemap-Policy)([[:space:]]|$)/ ||
       line ~ /^[[:space:]]*(proxy_hide_header|fastcgi_hide_header)[[:space:]]+(Cache-Control|X-Persoona-Sitemap-Policy)([[:space:]]|$)/ ||
       line ~ /^[[:space:]]*expires[[:space:]]/ ||
