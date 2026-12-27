@@ -5,7 +5,7 @@ import babel from "@rolldown/plugin-babel";
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "VITE_");
+  const env = loadEnv(mode, ".", "VITE_");
 
   if (mode === "staging") {
     if (env.VITE_SITE_ORIGIN !== "https://staging.persoona.ir") {
