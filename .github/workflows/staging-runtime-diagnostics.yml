@@ -43,6 +43,8 @@ jobs:
           STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
           STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
           STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+          STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}
+          STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}
         run: |
           set -Eeuo pipefail
           set +x
