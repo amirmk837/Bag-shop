@@ -10,31 +10,66 @@ import {
 const scriptPath = fileURLToPath(new URL("./inspect-staging-database.mjs", import.meta.url));
 const script = fs.readFileSync(scriptPath, "utf8");
 
-test("accepts only the dedicated Staging PostgreSQL database and a non-Production role", () => {
+test("requires independent Staging host and role pins before accepting a PostgreSQL URL", () => {
   const valid = parseStagingDatabaseUrl(
-    "postgresql://staging_role:private-value@127.0.0.1:5432/persoona_staging?schema=public"
+    "postgresql://persoona_staging_app:private-value@staging-db.example.internal:5432/persoona_staging?schema=public",
+    { host: "staging-db.example.internal", roleName: "persoona_staging_app" }
   );
   assert.equal(valid.ok, true);
   assert.equal(valid.databaseName, "persoona_staging");
-  assert.equal(valid.configuredRoleIsNonProduction, true);
+  assert.equal(valid.configuredHostMatchesIndependentPin, true);
+  assert.equal(valid.configuredRoleMatchesIndependentPin, true);
+  assert.equal(new URL(valid.connectionString).searchParams.has("schema"), false);
+
+  const missingPins = parseStagingDatabaseUrl(
+    "postgresql://persoona_staging_app:private-value@staging-db.example.internal:5432/persoona_staging"
+  );
+  assert.equal(missingPins.ok, false);
+  assert.match(missingPins.reason, /no connection was attempted/);
+
+  const hostMismatch = parseStagingDatabaseUrl(
+    "postgresql://persoona_staging_app:private-value@production-db.example.internal:5432/persoona_staging",
+    { host: "staging-db.example.internal", roleName: "persoona_staging_app" }
+  );
+  assert.equal(hostMismatch.ok, false);
+  assert.match(hostMismatch.reason, /host does not match/);
+  assert.match(hostMismatch.reason, /no connection was attempted/);
+
+  const roleMismatch = parseStagingDatabaseUrl(
+    "postgresql://persoona_app:private-value@staging-db.example.internal:5432/persoona_staging",
+    { host: "staging-db.example.internal", roleName: "persoona_staging_app" }
+  );
+  assert.equal(roleMismatch.ok, false);
+  assert.match(roleMismatch.reason, /role does not match/);
+  assert.match(roleMismatch.reason, /no connection was attempted/);
 
   const productionDatabase = parseStagingDatabaseUrl(
-    "postgresql://staging_role:private-value@127.0.0.1:5432/persoona"
+    "postgresql://persoona_staging_app:private-value@staging-db.example.internal:5432/persoona",
+    { host: "staging-db.example.internal", roleName: "persoona_staging_app" }
   );
   assert.equal(productionDatabase.ok, false);
   assert.match(productionDatabase.reason, /no connection was attempted/);
 
-  const productionRole = parseStagingDatabaseUrl(
-    "postgresql://persoona_app:private-value@127.0.0.1:5432/persoona_staging"
+  const productionRolePin = parseStagingDatabaseUrl(
+    "postgresql://persoona_app:private-value@staging-db.example.internal:5432/persoona_staging",
+    { host: "staging-db.example.internal", roleName: "persoona_app" }
   );
-  assert.equal(productionRole.ok, false);
-  assert.match(productionRole.reason, /no connection was attempted/);
+  assert.equal(productionRolePin.ok, false);
+  assert.match(productionRolePin.reason, /no connection was attempted/);
 
   const otherSchema = parseStagingDatabaseUrl(
-    "postgresql://staging_role:private-value@127.0.0.1:5432/persoona_staging?schema=tenant"
+    "postgresql://persoona_staging_app:private-value@staging-db.example.internal:5432/persoona_staging?schema=tenant",
+    { host: "staging-db.example.internal", roleName: "persoona_staging_app" }
   );
   assert.equal(otherSchema.ok, false);
   assert.match(otherSchema.reason, /no connection was attempted/);
+
+  const invalidHostPin = parseStagingDatabaseUrl(
+    "postgresql://persoona_staging_app:private-value@staging-db.example.internal:5432/persoona_staging",
+    { host: "staging-db.example.internal;touch /tmp/pwned", roleName: "persoona_staging_app" }
+  );
+  assert.equal(invalidHostPin.ok, false);
+  assert.match(invalidHostPin.reason, /no connection was attempted/);
 });
 
 test("rejects missing, malformed and non-PostgreSQL database URLs without echoing values", () => {
