@@ -29,31 +29,70 @@ if [[ ! -d "$APP_DIR" ]]; then
 fi
 
 APP_DIR_REAL="$(readlink -f "$APP_DIR")"
-EXPECTED_BACKEND_TREE_SHA="${STAGING_EXPECT_BACKEND_TREE_SHA:-}"
-EXPECTED_FRONTEND_TREE_SHA="${STAGING_EXPECT_FRONTEND_TREE_SHA:-}"
+EXPECTED_SOURCE_TREE_VARS=(
+  STAGING_EXPECT_BACKEND_SRC_TREE_SHA
+  STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA
+  STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA
+  STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA
+  STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA
+  STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA
+  STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_TREE_SHA
+)
+
+check_candidate_source_tree() {
+  local rel_path="$1"
+  local expected="$2"
+  local label="$3"
+  local actual
+
+  if [[ ! "$expected" =~ ^[0-9a-f]{40}$ ]]; then
+    printf 'FAIL: expected Git tree/blob identifier for %s is missing or invalid.\n' "$label"
+    failures=$((failures + 1))
+    return
+  fi
+
+  if ! actual="$(git -C "$APP_DIR_REAL" rev-parse "HEAD:$rel_path" 2>/dev/null)"; then
+    printf 'FAIL: Candidate source path is missing: %s.\n' "$label"
+    failures=$((failures + 1))
+    return
+  fi
+
+  if [[ "$actual" == "$expected" ]]; then
+    printf 'PASS: Candidate source matches exact GitHub %s.\n' "$label"
+  else
+    printf 'FAIL: Candidate source differs from exact GitHub %s (actual %s; expected %s).\n' \
+      "$label" "$actual" "$expected"
+    failures=$((failures + 1))
+  fi
+}
 
 section "Staging checkout (metadata only)"
 if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
   actual_checkout_sha="$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
   printf 'Checkout: %s\n' "$APP_DIR_REAL"
   printf 'Git SHA:  %s\n' "$actual_checkout_sha"
-  if [[ -n "$EXPECTED_BACKEND_TREE_SHA" || -n "$EXPECTED_FRONTEND_TREE_SHA" ]]; then
-    if [[ ! "$EXPECTED_BACKEND_TREE_SHA" =~ ^[0-9a-f]{40}$ ||
-          ! "$EXPECTED_FRONTEND_TREE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-      echo "ERROR: expected Frontend/Backend source-tree identifiers from GitHub Actions are invalid."
+
+  expected_source_tree_count=0
+  for expected_var in "${EXPECTED_SOURCE_TREE_VARS[@]}"; do
+    if [[ -n "${!expected_var:-}" ]]; then
+      expected_source_tree_count=$((expected_source_tree_count + 1))
+    fi
+  done
+
+  if (( expected_source_tree_count > 0 )); then
+    if (( expected_source_tree_count != ${#EXPECTED_SOURCE_TREE_VARS[@]} )); then
+      echo "ERROR: incomplete GitHub application source fingerprint set; refusing partial verification."
       failures=$((failures + 1))
     else
-      actual_backend_tree_sha="$(git -C "$APP_DIR_REAL" rev-parse 'HEAD:back-end')"
-      actual_frontend_tree_sha="$(git -C "$APP_DIR_REAL" rev-parse 'HEAD:front-end')"
-      printf 'Backend source tree SHA:  %s\n' "$actual_backend_tree_sha"
-      printf 'Frontend source tree SHA: %s\n' "$actual_frontend_tree_sha"
-      if [[ "$actual_backend_tree_sha" == "$EXPECTED_BACKEND_TREE_SHA" &&
-            "$actual_frontend_tree_sha" == "$EXPECTED_FRONTEND_TREE_SHA" ]]; then
-        echo "PASS: Candidate Frontend and Backend source trees match the exact GitHub Actions commit."
-      else
-        echo "FAIL: Candidate Frontend/Backend source trees do not match the exact GitHub Actions commit."
-        failures=$((failures + 1))
-      fi
+      check_candidate_source_tree "back-end/src" "$STAGING_EXPECT_BACKEND_SRC_TREE_SHA" "Backend application source"
+      check_candidate_source_tree "back-end/prisma" "$STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA" "Backend Prisma schema/migrations"
+      check_candidate_source_tree "back-end/public" "$STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA" "Backend tracked public assets"
+      check_candidate_source_tree "back-end/server.js" "$STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA" "Backend server entrypoint"
+      check_candidate_source_tree "back-end/package.json" "$STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA" "Backend dependency manifest"
+      check_candidate_source_tree "back-end/package-lock.json" "$STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA" "Backend dependency lockfile"
+      check_candidate_source_tree "back-end/prisma.config.ts" "$STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA" "Backend Prisma configuration"
+      check_candidate_source_tree "front-end" "$STAGING_EXPECT_FRONTEND_TREE_SHA" "Frontend application source"
     fi
   fi
   printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
