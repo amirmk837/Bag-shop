@@ -59,11 +59,16 @@ made. This does not justify changing Production.
    resolves under the Candidate backend source tree. Before activation, the Candidate
    `back-end/public/uploads` path must resolve to the preserved persistent Staging
    upload store (for example through an explicitly reviewed mount or symlink).
-   Compare the four subdirectories used by the app: `products`, `banners`, `site`
-   and `footer-trust`. Do not replace a non-empty Candidate path or create a symlink
-   until its current contents and target are understood. Verify permissions for
-   service user `deploy`. A directory byte/file count is not a backup or integrity
-   proof.
+   Compare the complete trees and the four app subdirectories: `products`,
+   `banners`, `site` and `footer-trust`. The read-only inventory now compares
+   relative paths and SHA-256 contents but prints only counts, never filenames,
+   hashes or asset contents. Candidate may safely reuse the Live store only when
+   every Candidate file exists unchanged in Live and neither tree contains
+   symlinks. Live-only files are preserved by that mapping; any Candidate-only
+   file, content mismatch or symlink blocks the operation and requires a separate
+   reconciliation plan. Do not replace or create a symlink over a non-empty
+   Candidate path before this check. Verify permissions for service user `deploy`.
+   A checksum comparison is not a restorable backup.
 4. **Backups and restore:** obtain a verified, restorable backup/snapshot of the
    Staging database and the persistent upload store. Securely preserve the current
    systemd unit/drop-ins and Staging Nginx configuration for rollback. Do not expose
@@ -77,11 +82,17 @@ made. This does not justify changing Production.
    Staging database step after backup/restore verification; never reset the database
    or use `prisma db push`.
 6. **Nginx isolation:** inspect the complete Staging frontend and API virtual hosts
-   with an authorized operator. Confirm the frontend `root` and upload `alias`
-   belong only to `staging.persoona.ir`, API proxy remains limited to
-   `staging-api.persoona.ir`, and Production virtual hosts are unchanged. The
-   filtered diagnostic is an aid, not a substitute for reviewing the complete
-   configuration when editing it.
+   with an authorized operator. Confirm the frontend `root` belongs only to
+   `staging.persoona.ir` and the API vhost proxies `staging-api.persoona.ir`
+   to the Staging backend. In this application, `front-end/src/services/api.js`
+   prefixes relative `/uploads/...` image paths with the API origin, and
+   `back-end/src/app.js` serves `/uploads` through Express from
+   `public/uploads`. Therefore an upload `alias` in the frontend vhost is **not**
+   expected; do not add one just to compensate for the old WorkingDirectory.
+   Confirm the API route reaches the correct Staging process, the public response
+   headers match the Candidate policy after activation, and Production virtual
+   hosts are unchanged. The filtered diagnostic redacts upstream targets and is
+   an aid, not a substitute for reviewing the complete configuration when editing it.
 7. **Rollback decision:** identify the operator authorized to switch the service,
    the exact old WorkingDirectory and frontend root, the secured config backup
    locations, the database restore point, and the decision threshold for rollback.
