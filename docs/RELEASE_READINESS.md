@@ -1,3 +1,20 @@
+## Latest Staging SSH, runtime and Nginx permission diagnosis — 27 Dec 2026
+
+- PR #51 remains OPEN and Draft. Current Candidate head: `d89cefaddaaa11e148ab8aa3697768cd72106c42`. No merge or deployment has occurred.
+- The encrypted SSH key is now unlocked by the separately stored `STAGING_SSH_PRIVATE_KEY_PASSPHRASE`. GitHub Actions derived fingerprint `SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc`, matching the pinned Staging authorized key; SSH authentication succeeded.
+- Read-only runtime facts: Candidate checkout `/var/www/persoona-staging-candidate` is at `a13e4c5d7f957eec34911e552495717f5167a9fc` and has one untracked file, `front-end/.env.staging` (preserve it). `persoona-staging-api` is active (PID observed: `491202`), but its process CWD is the old checkout `/var/www/persoona-staging/back-end`, not Candidate.
+- All eight allowlisted Staging process values pass, including production-mode Node, explicit Staging flag, port 5001, Staging origins, Zarinpal Sandbox enabled, live payments disabled, and the Staging callback URL.
+- Live/Candidate Upload roots and frontend Dist roots all exist and contain non-empty `index.html`. Metadata differs: live uploads 32 files / 5,841,116 bytes vs Candidate 30 files / 5,776,884 bytes; live Dist 116 files / 9,097,503 bytes vs Candidate 117 files / 9,106,395 bytes. Counts are not an integrity proof; do not copy, delete, or overwrite either tree. Preserve both.
+- Nginx inspection failed because the SSH user `deploy` cannot run `nginx -T` as itself, and passwordless `sudo -n <nginx-path> -T` is not authorized. The apparent “no matching server block” message was caused by the empty dump after that command failure; **it does not prove that the virtual hosts are absent**. The helper now explicitly tries the narrowly scoped read-only sudo command, falls back safely, and reports the permission blocker. Host-isolation CI test passed.
+- Latest Staging preflight still fails independently: live Sitemap emits the Production origin `https://persoona.ir/product/11` and public cache policy instead of Staging `no-store` plus its policy marker. No Nginx, application, or sitemap configuration was changed.
+- [Project checks](https://github.com/amirmk837/Bag-shop/actions/runs/52159516680) passed on this head, including the updated Staging host-isolation regression tests. SEO, Outbox and CodeQL checks for this head are still being validated.
+- Next operational dependency: a server administrator must grant the SSH account only the exact `nginx -T` command via a validated sudoers drop-in (procedure in [STAGING_RUNTIME_DIAGNOSTICS.md](operations/STAGING_RUNTIME_DIAGNOSTICS.md)); then rerun read-only diagnostics. This is not permission for deployment or Nginx reload.
+- No checkout, upload, service, Nginx, database, payment, or Production state was modified.
+
+**Release decision: NOT READY.** Staging Nginx visibility and Sitemap behavior, upload integrity/persistent path mapping, backup/restore, live migration-history review, actual Zarinpal Sandbox acceptance, branch protection, and full human review remain independent release gates.
+
+---
+
 ## Exact-head CI verification — Candidate 76b1543039c00ce10a34968d30cbfabbc17dbc0e (27 Dec 2026)
 
 - PR #51 remains OPEN and Draft. Exact-head PR checks all pass: Project Checks [52158085094](https://github.com/amirmk837/Bag-shop/actions/runs/52158085094), Admin notification Outbox [52158085108](https://github.com/amirmk837/Bag-shop/actions/runs/52158085108), SEO browser validation [52158085097](https://github.com/amirmk837/Bag-shop/actions/runs/52158085097), and CodeQL [52158085180](https://github.com/amirmk837/Bag-shop/actions/runs/52158085180). Push Project Checks [52158079777](https://github.com/amirmk837/Bag-shop/actions/runs/52158079777) also pass.
