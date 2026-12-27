@@ -567,3 +567,13 @@ GitHub Actions was re-queried for the exact current PR head; results are separat
 - Governance remains open: `main` is unprotected with required checks enforcement off; PR #51 has no APPROVED human review and remains OPEN / Draft.
 
 **Decision: NOT READY for Staging acceptance or release.** Before proceeding, obtain the independently trusted DB host and dedicated Staging role values from the hosting/database control plane, configure only the two GitHub Actions secrets, and rerun the read-only migration audit. Then complete verified DB/Upload backup and restore, approved reversible Upload mapping and Candidate activation, green Sitemap preflight, real Zarinpal Sandbox acceptance, branch protection and approved human review.
+
+
+---
+
+## Independent Staging DB identity pins supplied — awaiting exact-head recheck (28 Dec 2026)
+
+- The operator confirmed that GitHub Actions repository secrets `STAGING_DATABASE_HOST` and `STAGING_DATABASE_ROLE` have now been created.
+- The values were independently cross-checked against the active Staging service process environment and PostgreSQL metadata: database `persoona_staging`, connection host `127.0.0.1`, login role `persoona_staging_app`; PostgreSQL reports `listen_addresses=localhost`, and the active Staging connection uses that role. Secret values are intentionally not repeated here.
+- This confirms the intended pin values at the source, but GitHub Actions secret storage cannot be read back. The next exact-head read-only diagnostics run must confirm that the secrets are present, that the pinned identity matches the active process, and that the migration checksums still match before this gate can be marked PASS.
+- No database write/migration, backup/restore, upload mutation, service restart, Nginx edit/reload, Sandbox payment or Production operation is authorized or performed by this documentation update.
