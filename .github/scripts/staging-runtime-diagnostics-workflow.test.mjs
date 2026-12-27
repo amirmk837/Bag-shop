@@ -36,7 +36,7 @@ test("runtime diagnostics reports active Live checkout identity without exposing
   assert.match(runtimeInspector, /git -C "\$LIVE_ROOT_REAL" status --porcelain=v1 --untracked-files=all/);
   assert.match(runtimeInspector, /names and contents withheld/);
   assert.match(runtimeInspector, /Process cwd is inside the configured Live Staging root/);
-  assert.doesNotMatch(runtimeInspector, /printf '%s\\n' "\$live_status"/);
+  assert.match(runtimeInspector, /printf '%s\\n' "\$live_status" \| awk/);
 });
 
 test("workflow has read-only GitHub permissions and pinned SSH host verification", () => {
