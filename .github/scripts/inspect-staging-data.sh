@@ -16,36 +16,39 @@ compare_tree_contents() {
   local common="$COMPARE_TEMP/common.names"
   local rel live_hash candidate_hash
   local live_files candidate_files common_files live_only_count candidate_only_count
-  local changed=0 live_links candidate_links live_dir_state candidate_dir_state
+  local changed=0 live_links candidate_links
+  local live_status candidate_status
 
   printf '\n--- Integrity comparison: %s ---\n' "$label"
-  if [[ -d "$live_dir" ]]; then
-    live_dir_state="present"
+  live_status="missing"
+  candidate_status="missing"
+  [[ -d "$live_dir" ]] && live_status="present"
+  [[ -d "$candidate_dir" ]] && candidate_status="present"
+  printf 'Directories: Live %s; Candidate %s\n' "$live_status" "$candidate_status"
+
+  if [[ "$live_status" == "present" ]]; then
     if ! find "$live_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list"; then
       echo "Status: BLOCKED (Live file-path inventory failed)"
       failures=$((failures + 1))
       return
     fi
   else
-    live_dir_state="missing (treated as empty)"
     : > "$live_list"
   fi
 
-  if [[ -d "$candidate_dir" ]]; then
-    candidate_dir_state="present"
+  if [[ "$candidate_status" == "present" ]]; then
     if ! find "$candidate_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
       echo "Status: BLOCKED (Candidate file-path inventory failed)"
       failures=$((failures + 1))
       return
     fi
   else
-    candidate_dir_state="missing (treated as empty)"
     : > "$candidate_list"
   fi
 
-  if ! comm -z -23 "$live_list" "$candidate_list" > "$live_only" ||
-     ! comm -z -13 "$live_list" "$candidate_list" > "$candidate_only" ||
-     ! comm -z -12 "$live_list" "$candidate_list" > "$common"; then
+  if ! LC_ALL=C comm -z -23 "$live_list" "$candidate_list" > "$live_only" ||
+     ! LC_ALL=C comm -z -13 "$live_list" "$candidate_list" > "$candidate_only" ||
+     ! LC_ALL=C comm -z -12 "$live_list" "$candidate_list" > "$common"; then
     echo "Status: BLOCKED (relative-path comparison failed)"
     failures=$((failures + 1))
     return
@@ -71,23 +74,23 @@ compare_tree_contents() {
 
   live_links=0
   candidate_links=0
-  if [[ -d "$live_dir" ]]; then
+  if [[ "$live_status" == "present" ]]; then
     live_links="$(find "$live_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
   fi
-  if [[ -d "$candidate_dir" ]]; then
+  if [[ "$candidate_status" == "present" ]]; then
     candidate_links="$(find "$candidate_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
   fi
 
-  printf 'Directory roots: Live %s; Candidate %s\n' "$live_dir_state" "$candidate_dir_state"
   printf 'Live files: %s; Candidate files: %s; shared paths: %s\n' "$live_files" "$candidate_files" "$common_files"
   printf 'Live-only paths: %s; Candidate-only paths: %s; content mismatches: %s\n' "$live_only_count" "$candidate_only_count" "$changed"
   printf 'Symlinks: Live %s; Candidate %s\n' "$live_links" "$candidate_links"
   echo "No filenames, file hashes, or file contents are printed."
 
-  if (( live_only_count > 0 || candidate_only_count > 0 || changed > 0 ||
-        live_links > 0 || candidate_links > 0 )); then
-    echo "Status: DIFFERENT (preserve both trees; manual merge/reconciliation is required)"
+  if (( candidate_only_count > 0 || changed > 0 || live_links > 0 || candidate_links > 0 )); then
+    echo "Status: DIFFERENT (Candidate has unique or changed content; preserve both trees)"
     failures=$((failures + 1))
+  elif (( live_only_count > 0 )); then
+    echo "Status: CANDIDATE SUBSET OF LIVE (all Candidate files exist unchanged in Live)"
   else
     echo "Status: IDENTICAL (relative paths and SHA-256 contents match)"
   fi
