@@ -40,3 +40,36 @@ export const limitAdminUserMutations = createAdminRouteLimiter("user-mutations",
 // Customer-owned transfer status and private-receipt reads.
 export const limitCustomerBankTransferStatus = createAdminRouteLimiter("customer-bank-transfer-status", 60);
 export const limitCustomerBankTransferReceipt = createAdminRouteLimiter("customer-bank-transfer-receipt", 30);
+
+
+// Authenticated customer/session limits use the same per-account isolation,
+// with an IP fallback if middleware order is accidentally misconfigured.
+const accountIdentity = (req) => {
+  const accountId = Number(req.user?.id);
+  if (Number.isSafeInteger(accountId) && accountId > 0) return `account:${accountId}`;
+  return `ip:${req.ip || req.socket?.remoteAddress || "unknown"}`;
+};
+
+export const createAuthenticatedRouteLimiter = (scope, max, windowMs = 15 * 60 * 1000) => {
+  if (typeof scope !== "string" || !scope.trim()) {
+    throw new Error("محدوده محدودسازی مسیر احراز هویت‌شده معتبر نیست.");
+  }
+  return createRateLimiter({
+    windowMs,
+    max,
+    scope: `authenticated-route:${scope}`,
+    keyGenerator: accountIdentity,
+  });
+};
+
+export const limitCustomerCartReads = createAuthenticatedRouteLimiter("customer-cart-reads", 180);
+export const limitCustomerCartMutations = createAuthenticatedRouteLimiter("customer-cart-mutations", 60);
+export const limitCustomerOrderReads = createAuthenticatedRouteLimiter("customer-order-reads", 120);
+export const limitCustomerOrderCreation = createAuthenticatedRouteLimiter("customer-order-creation", 10);
+export const limitCustomerSessionReads = createAuthenticatedRouteLimiter("customer-session-reads", 120);
+export const limitCustomerSessionMutations = createAuthenticatedRouteLimiter("customer-session-mutations", 30);
+export const limitCustomerAddressReads = createAuthenticatedRouteLimiter("customer-address-reads", 60);
+export const limitCustomerAddressWrites = createAuthenticatedRouteLimiter("customer-address-writes", 20);
+export const limitCustomerSupportReads = createAuthenticatedRouteLimiter("customer-support-reads", 60);
+export const limitAdminFeedbackReads = createAdminRouteLimiter("feedback-reads", 120);
+export const limitAdminFeedbackMutations = createAdminRouteLimiter("feedback-mutations", 60);
