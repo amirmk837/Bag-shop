@@ -135,14 +135,19 @@ jobs:
           set -euo pipefail
 
           sitemap="$(mktemp)"
-          trap 'rm -f "$sitemap"' EXIT
+          headers="$(mktemp)"
+          trap 'rm -f "$sitemap" "$headers"' EXIT
 
+          sitemap_url="$BACKEND_URL/api/seo/sitemap.xml?preflight=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
           status="$(curl --silent --show-error \
             --connect-timeout 10 \
             --max-time 30 \
+            --header 'Cache-Control: no-cache, no-store' \
+            --header 'Pragma: no-cache' \
+            --dump-header "$headers" \
             --output "$sitemap" \
             --write-out '%{http_code}' \
-            "$BACKEND_URL/api/seo/sitemap.xml")"
+            "$sitemap_url")"
 
           if [ "$status" != "200" ]; then
             echo "Sitemap returned HTTP $status"
@@ -154,7 +159,16 @@ jobs:
             exit 1
           }
 
-          echo "PASS: Staging sitemap returned HTTP 200."
+          echo "Sitemap cache diagnostics (non-sensitive response headers):"
+          awk '{
+            key = tolower($1)
+            if ($1 ~ /^HTTP\// || key == "age:" || key == "cache-control:" ||
+                key == "etag:" || key == "last-modified:" || key == "server:" ||
+                key == "via:" || key == "x-cache:" || key == "cf-cache-status:" ||
+                key == "x-served-by:") print
+          }' "$headers"
+
+          echo "PASS: Staging sitemap returned HTTP 200 using a cache-busted URL."
 
       - name: Validate prerendered product and category pages
         env:
@@ -166,10 +180,13 @@ jobs:
           sitemap="$(mktemp)"
           trap 'rm -f "$sitemap"' EXIT
 
+          sitemap_url="$BACKEND_URL/api/seo/sitemap.xml?preflight=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
           curl --silent --show-error --fail \
             --connect-timeout 10 \
             --max-time 30 \
-            "$BACKEND_URL/api/seo/sitemap.xml" \
+            --header 'Cache-Control: no-cache, no-store' \
+            --header 'Pragma: no-cache' \
+            "$sitemap_url" \
             --output "$sitemap"
 
           node --input-type=module - "$sitemap" "$FRONTEND_URL" <<'NODE'
