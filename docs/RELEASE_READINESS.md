@@ -1,3 +1,16 @@
+## Latest Staging access and preflight status — Candidate head 9526400bd15a7b8ffafb262e4ced446afb4b3f90 (27 Dec 2026)
+
+- PR #51 remains OPEN and Draft, with 1,266 commits and 350 changed files. No merge or deployment has been performed.
+- The four required SSH repository Secrets (STAGING_SSH_HOST, STAGING_SSH_USER, STAGING_SSH_PRIVATE_KEY, and STAGING_SSH_KNOWN_HOSTS) are now present. Runtime diagnostic run [52157976079](https://github.com/amirmk837/Bag-shop/actions/runs/52157976079) confirmed that the private key is passphrase-protected, while the optional STAGING_SSH_PRIVATE_KEY_PASSPHRASE secret is empty. The workflow exited before connecting; **no SSH session or host inspection occurred**.
+- The workflow now supports the optional passphrase secret, decrypts only the temporary runner copy, removes temporary key material on failure, and checks the derived public-key fingerprint against the pinned Staging authorized-key fingerprint before attempting SSH. The runbook documents the optional secret. The repository owner must set STAGING_SSH_PRIVATE_KEY_PASSPHRASE in GitHub Actions Secrets; never send it in chat.
+- Latest Staging preflight [run 52157976028](https://github.com/amirmk837/Bag-shop/actions/runs/52157976028) still FAILS: frontend and Products API respond HTTP 200, but the live Sitemap returns Cache-Control: public, max-age=900, stale-while-revalidate=3600, omits X-Persoona-Sitemap-Policy: staging-no-store-v1, and includes the Production URL https://persoona.ir/product/11.
+- Candidate CI and PR checks triggered by the subsequent workflow/documentation commits were still running when this note was written; do not treat queued or in-progress checks as PASS.
+- No Staging checkout, service, Nginx, database, upload, payment, or Production state has been changed.
+
+**Decision: NOT READY.** The next live-host gate is the one-time passphrase Secret configuration, followed by a successful read-only SSH diagnostic. The independent Staging Sitemap policy/origin failure, backup/restore and migration-history review, real Zarinpal Sandbox acceptance, main branch protection and full human PR approval remain blockers.
+
+---
+
 ## Latest repository security and governance review — Candidate head `57968a29715318eebc1f3510ac3d19a30105b0b9` (27 Dec 2026)
 
 - PR #51 remains OPEN and Draft at exact head `57968a29715318eebc1f3510ac3d19a30105b0b9`. Its current size is 1,258 commits, 350 changed files, +31,945 / -4,264 lines. The broad diff still requires complete human review; no merge is approved.
