@@ -152,12 +152,10 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     const concurrentResults = await Promise.all([
       handleZarinpalCallback({
         authority: concurrent.authority,
-        callbackStatus: "OK",
         verifyPayment: concurrentVerifyPayment,
       }),
       handleZarinpalCallback({
         authority: concurrent.authority,
-        callbackStatus: "OK",
         verifyPayment: concurrentVerifyPayment,
       }),
     ]);
@@ -188,7 +186,6 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     await assert.rejects(
       handleZarinpalCallback({
         authority: collision.authority,
-        callbackStatus: "OK",
         verifyPayment: async () => ({
           code: 100,
           refId: "CI-ZARINPAL-REFERENCE-001",
@@ -205,35 +202,41 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(collisionPayment.refId, null);
     assert.equal(collisionOrder.status, "PENDING");
 
-    // A browser-supplied non-OK callback status must never invoke Verify or mutate financial state.
+    // The browser's Status query is not authoritative. Even when it says
+    // NOK, the server must call Zarinpal Verify and follow the provider result.
     const callbackNotOk = await createOrderAndPayment({
-      label: "CALLBACK-NOT-OK",
+      label: "CALLBACK-NOK-PROVIDER-OK",
       provider: "ZARINPAL",
       paymentStatus: "REQUESTED",
     });
-    let skippedVerificationCalls = 0;
-    await assert.rejects(
-      handleZarinpalCallback({
-        authority: callbackNotOk.authority,
-        callbackStatus: "NOK",
-        verifyPayment: async () => {
-          skippedVerificationCalls += 1;
-          return { code: 100, refId: "CI-MUST-NOT-BE-USED" };
-        },
-      }),
-      (error) => error?.status === 409,
-      "A non-OK browser callback must not be treated as payment confirmation.",
-    );
-    assert.equal(skippedVerificationCalls, 0, "Verify must not run for a non-OK callback.");
-    const [notOkPayment, notOkOrder] = await Promise.all([
+    let verificationDespiteNokCalls = 0;
+    const nokCallbackResult = await handleZarinpalCallback({
+      authority: callbackNotOk.authority,
+      callbackStatus: "NOK",
+      verifyPayment: async ({ authority, amountRial }) => {
+        verificationDespiteNokCalls += 1;
+        assert.equal(authority, callbackNotOk.authority);
+        assert.equal(amountRial, 1250000);
+        return { code: 100, refId: "CI-CALLBACK-STATUS-IGNORED" };
+      },
+    });
+    assert.equal(nokCallbackResult.status, "success");
+    assert.equal(nokCallbackResult.referenceId, "CI-CALLBACK-STATUS-IGNORED");
+    assert.equal(verificationDespiteNokCalls, 1, "A browser-supplied NOK status must not skip server-side Verify.");
+    const [verifiedDespiteNokPayment, verifiedDespiteNokOrder] = await Promise.all([
       prisma.payment.findUnique({ where: { id: callbackNotOk.paymentId }, select: { status: true, refId: true, verifiedAt: true } }),
       prisma.order.findUnique({ where: { id: callbackNotOk.orderId }, select: { status: true } }),
     ]);
-    assert.equal(notOkPayment.status, "REQUESTED");
-    assert.equal(notOkPayment.refId, null);
-    assert.equal(notOkPayment.verifiedAt, null);
-    assert.equal(notOkOrder.status, "PENDING");
-    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "PAYMENT_CALLBACK_NOT_OK:" + callbackNotOk.paymentId });
+    assert.equal(verifiedDespiteNokPayment.status, "PAID");
+    assert.equal(verifiedDespiteNokPayment.refId, "CI-CALLBACK-STATUS-IGNORED");
+    assert.ok(verifiedDespiteNokPayment.verifiedAt);
+    assert.equal(verifiedDespiteNokOrder.status, "PAID");
+    assert.equal(
+      await prisma.adminNotificationOutbox.count({ where: { eventKey: `PAYMENT_PAID:${callbackNotOk.paymentId}` } }),
+      1,
+      "A provider-confirmed payment must create one durable success event regardless of browser callback Status.",
+    );
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "PAYMENT_PAID:" + callbackNotOk.paymentId });
 
     // A Verify timeout is an unknown result, never a successful payment.
     const verifyUncertain = await createOrderAndPayment({
@@ -244,7 +247,6 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     await assert.rejects(
       handleZarinpalCallback({
         authority: verifyUncertain.authority,
-        callbackStatus: "OK",
         verifyPayment: async () => {
           throw new Error("CI simulated gateway timeout");
         },
@@ -272,7 +274,6 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     await assert.rejects(
       handleZarinpalCallback({
         authority: unverified.authority,
-        callbackStatus: "OK",
         verifyPayment: async () => ({ code: -1, ref_id: "" }),
       }),
       (error) => error?.status === 409,

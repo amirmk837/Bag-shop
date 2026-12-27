@@ -83,14 +83,11 @@ export const zarinpalCallbackController = async (req, res) => {
   try {
     authority =
       typeof req.query.Authority === "string" ? req.query.Authority.trim() : "";
-    const callbackStatus =
-      typeof req.query.Status === "string" ? req.query.Status.trim() : "";
-
     if (!authority) {
       return redirectToResult(res, "error");
     }
 
-    const result = await handleZarinpalCallback({ authority, callbackStatus });
+    const result = await handleZarinpalCallback({ authority });
 
     return redirectToResult(res, result.status, result.orderId);
   } catch (error) {

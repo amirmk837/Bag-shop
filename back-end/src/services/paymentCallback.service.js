@@ -15,36 +15,16 @@ const fail = (status, message) => {
 const runSerializablePaymentTransaction = (callback) =>
   runSerializableTransaction(prisma, callback, { maxAttempts: 5, baseDelayMs: 40 });
 
-export const handleZarinpalCallback = async ({ authority, callbackStatus, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
+export const handleZarinpalCallback = async ({ authority, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
     throw fail(400, "شناسه پرداخت معتبر نیست.");
   }
 
   const normalizedAuthority = authority.trim();
 
-  // Status برگشتی فقط برای تشخیص مسیر callback است؛
-  // وضعیت پرداخت صرفاً با Verify معتبر می‌شود.
-  if (callbackStatus !== "OK") {
-    const pendingPayment = await prisma.payment.findUnique({
-      where: { authority: normalizedAuthority },
-      select: { id: true, orderId: true },
-    });
-    if (pendingPayment) {
-      await enqueueAdminNotificationSafely({
-        eventKey: "PAYMENT_CALLBACK_NOT_OK:" + pendingPayment.id,
-        type: "PAYMENT_ATTENTION",
-        title: "بازگشت ناموفق از درگاه پرداخت",
-        message: "درگاه برای سفارش شماره " + pendingPayment.orderId + " بازگشت موفق اعلام نکرد؛ وضعیت مالی هنوز باید بررسی شود.",
-        href: "/admin/payment-reconciliation",
-        orderId: pendingPayment.orderId,
-        paymentId: pendingPayment.id,
-      });
-    }
-    throw fail(
-      409,
-      "درگاه پرداخت را موفق اعلام نکرده است؛ وضعیت سفارش و موجودی برای بررسی حفظ شده‌اند.",
-    );
-  }
+  // The browser's callback Status query is untrusted and must never decide
+  // whether a payment is verified. Always ask Zarinpal for the authoritative
+  // result using the stored authority, amount and merchant snapshot.
 
   const payment = await prisma.payment.findUnique({
     where: { authority: normalizedAuthority },
@@ -328,7 +308,6 @@ export const reconcileRequestedPaymentById = async (paymentId, adminId) => {
 
   return handleZarinpalCallback({
     authority: payment.authority,
-    callbackStatus: "OK",
     auditAdminId: normalizedAdminId,
   });
 };
