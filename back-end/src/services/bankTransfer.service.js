@@ -222,7 +222,7 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
     if (error?.code === "P2002") {
       const existingPayment = await prisma.payment.findUnique({
         where: { idempotencyKey },
-        include: { order: { select: { id: true, totalAmount: true } } },
+        include: { order: { include: { items: true } } },
       });
       if (existingPayment) {
         if (existingPayment.requestFingerprint !== requestFingerprint ||
