@@ -140,6 +140,20 @@ test("workflow has read-only GitHub permissions and pinned SSH host verification
   assert.doesNotMatch(workflow, /accept-new/);
 });
 
+test("workflow passes independent database pins only through the protected temporary directory", () => {
+  const runtimeStep = workflow.split("      - name: Run read-only diagnostics on Staging")[1] || "";
+  assert.match(runtimeStep, /STAGING_DATABASE_HOST: \$\{\{ secrets\.STAGING_DATABASE_HOST \}\}/);
+  assert.match(runtimeStep, /STAGING_DATABASE_ROLE: \$\{\{ secrets\.STAGING_DATABASE_ROLE \}\}/);
+  assert.match(runtimeStep, /database_identity_file=/);
+  assert.match(runtimeStep, /chmod 600 .*database_identity_file/);
+  assert.match(runtimeStep, /scp[\s\S]*database_identity_file[\s\S]*staging-database-identity/);
+  assert.match(runtimeStep, /mapfile -t database_identity/);
+  assert.match(runtimeStep, /export STAGING_EXPECTED_DATABASE_HOST=/);
+  assert.match(runtimeStep, /export STAGING_EXPECTED_DATABASE_ROLE=/);
+  assert.doesNotMatch(runtimeStep, /ssh[^\n]*STAGING_DATABASE_HOST=/);
+  assert.doesNotMatch(runtimeStep, /echo[^\n]*STAGING_DATABASE_(HOST|ROLE)/);
+});
+
 test("workflow handles missing one-time SSH secrets without exposing their values", () => {
   for (const secret of [
     "STAGING_SSH_HOST",
