@@ -1,3 +1,17 @@
+## Latest verification — Candidate head `ab1deb3d7295e6e9ef9eda8aa75915481f7b53a2` (27 Dec 2026)
+
+- PR #51 remains **OPEN / Draft**, targeting `main`. At this snapshot it contains 1,257 commits, 350 changed files, +31,931 / -4,264 lines. The large integration diff still requires full human review; no merge or deployment is approved.
+- Exact-head push Project checks [run 52149426978](https://github.com/amirmk837/Bag-shop/actions/runs/52149426978) and push CodeQL [run 52149427002](https://github.com/amirmk837/Bag-shop/actions/runs/52149427002): **PASS**.
+- Exact-head PR Project checks [run 52149434334](https://github.com/amirmk837/Bag-shop/actions/runs/52149434334), CodeQL [run 52149434342](https://github.com/amirmk837/Bag-shop/actions/runs/52149434342), SEO browser validation [run 52149434355](https://github.com/amirmk837/Bag-shop/actions/runs/52149434355), and Admin notification Outbox [run 52149434320](https://github.com/amirmk837/Bag-shop/actions/runs/52149434320): **PASS**. Backend unit/integration, frontend lint/build, isolated Staging build, browser smoke and the new diagnostic workflow regression suites are included in the Project checks.
+- Staging preflight [run 52149427006](https://github.com/amirmk837/Bag-shop/actions/runs/52149427006): **FAIL**. Frontend, backend root, Products API and Sitemap HTTP 200 checks pass. The response still sends `Cache-Control: public, max-age=900, stale-while-revalidate=3600` and omits `X-Persoona-Sitemap-Policy: staging-no-store-v1`. The independent prerender validation also fails because the Sitemap contains `https://persoona.ir/product/11` instead of the Staging frontend origin. The final policy gate fails as designed.
+- GitHub-hosted read-only runtime diagnostics [run 52149426991](https://github.com/amirmk837/Bag-shop/actions/runs/52149426991) completed its workflow successfully, but the SSH execution step was **SKIPPED**. The four required repository Secrets are all absent: `STAGING_SSH_HOST`, `STAGING_SSH_USER`, `STAGING_SSH_PRIVATE_KEY`, and `STAGING_SSH_KNOWN_HOSTS`. Artifact [17991916966](https://github.com/amirmk837/Bag-shop/actions/runs/52149426991/artifacts/17991916966) records the skip; no live SSH connection, runtime inspection, Nginx inspection or asset inventory was performed. A skipped diagnostic is not evidence that the host passed.
+- Repository metadata and the branch-protection runbook still report `main` as unprotected; the owner must apply and verify the documented rule in GitHub Settings → Branches. This remains a separate merge blocker.
+- The next operational dependency is one-time, least-privilege SSH Secret configuration by the repository owner, followed by the read-only diagnostics run. Do not send private keys or secret values in chat. After the diagnostics, review the live/Candidate process path, Nginx directives and Upload/Dist footprints before considering a Staging-only cutover.
+
+**Decision: NOT READY.** All source CI and CodeQL controls pass on this Candidate snapshot. Staging remains blocked on Production-origin Sitemap URLs, missing no-store/marker headers, absent live runtime diagnostics, unprotected `main`, full human PR review, verified backup/restore and migration-history/checksum review, and real Zarinpal Sandbox acceptance. No server, systemd, Nginx, database, payment or Production state was changed.
+
+---
+
 ## Latest main branch protection diagnosis — 27 December 2026
 
 - GitHub branch metadata confirms `main` currently has `protected: false`; the repository Rulesets endpoint returns an empty list.
