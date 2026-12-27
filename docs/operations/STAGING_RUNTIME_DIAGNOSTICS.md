@@ -27,7 +27,8 @@ trap 'rm -rf "$tmp"' EXIT
 git archive origin/feature/persoona-completion-pass \
   .github/scripts/inspect-staging-runtime.sh \
   .github/scripts/inspect-staging-nginx-sitemap.sh \
-  .github/scripts/inspect-staging-data.sh | tar -x -C "$tmp"
+  .github/scripts/inspect-staging-data.sh \
+  .github/scripts/inspect-staging-upload-mapping.sh | tar -x -C "$tmp"
 STAGING_APP_DIR=/var/www/persoona-staging-candidate \
 STAGING_API_SERVICE=persoona-staging-api \
 STAGING_EXPECT_PROCESS_CWD_INSIDE=false \
@@ -83,31 +84,44 @@ intentionally redacts that address. If Nginx configuration inspection is denied,
 run the diagnostic helper with sudo as shown above; no Nginx reload or
 configuration write is performed.
 
-The runtime helper also invokes .github/scripts/inspect-staging-data.sh to compare
-the live and Candidate upload trees. It reports each root's resolved target, apparent
-byte size, regular-file count and whether the frontend index.html is present. For
-the four upload areas used by the application (products, banners, site and
-footer-trust), it builds NUL-safe relative-path manifests and compares SHA-256
-content hashes for every shared regular file. It reports only aggregate counts:
-Live-only paths, Candidate-only paths, content mismatches and symlink counts.
-It never prints filenames, hashes or file contents and does not follow symlinked
-files. This distinguishes a Candidate tree that is a content-identical subset of
-Live from Candidate-only or modified files that require reconciliation. A safe
-subset result still does not map Candidate storage to the persistent Live store;
-that path mapping must be reviewed separately before activation. File integrity
-comparison also does not prove backup recoverability.
+The runtime helper also invokes \`.github/scripts/inspect-staging-data.sh\` to
+compare the live and Candidate upload trees. It reports each root's resolved
+target, apparent byte size, regular-file count and whether the frontend
+\`index.html\` is present. For the four application upload areas (\`products\`,
+\`banners\`, \`site\` and \`footer-trust\`), it builds NUL-safe relative-path manifests
+and compares SHA-256 content hashes for every shared regular file. It reports
+only aggregate counts: Live-only paths, Candidate-only paths, content mismatches
+and symlink counts. It never prints filenames, hashes or file contents and does
+not follow symlinked files. A Candidate subset result means every Candidate
+file exists unchanged in Live; it does not by itself prove the application paths
+use the same storage directory.
+
+The runtime helper also invokes \`.github/scripts/inspect-staging-upload-mapping.sh\`.
+This second check resolves both \`public/uploads\` roots, compares their filesystem
+device/inode identity, reports whether the Candidate root is a symlink, and
+checks read/write/search access for the configured service account when the
+diagnostic is running as that same account (default: \`deploy\`). It does not create
+a file to test write access; it uses permission access checks only. Expected
+pre-cutover state is \`SEPARATE DIRECTORIES\` and is a cutover blocker, even though
+the diagnostic itself can complete successfully. After an explicitly approved
+mapping, the required result is \`SAME UNDERLYING DIRECTORY\` and
+\`Permission result: PASS\`. \`NOT VERIFIED\` means the diagnostic was not run as the
+service account and cannot prove that account's permissions. Neither mapping
+identity nor file checksums prove backup recoverability.
 
 Defaults:
 - Live root: /var/www/persoona-staging
 - Candidate root: /var/www/persoona-staging-candidate
 
 To compare alternate roots without editing the helper, set
-STAGING_LIVE_ROOT and/or STAGING_CANDIDATE_ROOT. Missing top-level uploads roots
+\`STAGING_LIVE_ROOT\` and/or \`STAGING_CANDIDATE_ROOT\`. Missing top-level uploads roots
 are reported as blockers rather than being created. An optional application upload
 area missing on both sides is treated as empty; if it exists on only one side, its
-file manifest is compared and any Live-only content is reported. The diagnostic
-does not create directories or change symlinks. Preserve the existing upload
-directories; do not copy, clean, rename, or symlink anything as part of this check.
+file manifest is compared and any Live-only content is reported. The mapping
+helper accepts \`STAGING_LIVE_UPLOAD_ROOT\`, \`STAGING_CANDIDATE_UPLOAD_ROOT\` and
+\`STAGING_SERVICE_USER\` overrides. Both helpers are read-only: they do not
+create directories, change symlinks, write probe files, or rename/copy/delete assets.
+Preserve existing paths while running them.
 
 Interpretation:
 - A `Cache-Control` or `Expires` directive at HTTP scope may be inherited by the
@@ -199,7 +213,7 @@ share only the helper's output; never attach an EnvironmentFile or secret dump.
 
 The repository now includes
 `.github/workflows/staging-runtime-diagnostics.yml`. It can execute the same
-three reviewed diagnostic helpers from GitHub Actions against the existing
+four reviewed diagnostic helpers from GitHub Actions against the existing
 Candidate and live Staging paths. It is triggered by pushes to
 `feature/persoona-completion-pass` or manually from the Actions page.
 
