@@ -1,7 +1,7 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
- **Reviewed SARIF:** commit `fabd5fe7cac84509554b59ddeeef1bcaad3beea9`  
+ **Reviewed SARIF:** commit `fe385829c70a8480a185aa5c7b24ca9225fc33ca`  
 **Result count:** 74 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`). `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
@@ -88,7 +88,7 @@ The following additional per-admin-identity limits are applied after authenticat
 
 These route budgets are keyed by the authenticated admin user ID, with a client-IP fallback if the authenticated identity is unexpectedly unavailable. They complement (rather than replace) the global 1,200/15-minute API budget and 600/15-minute `/api/admin` budget. Existing stricter limits for payment settings, footer trust badges, site settings, login, registration, payments, bank-transfer submission and support messages remain in place.
 
-## Additional authenticated-route budgets (candidate after `fabd5fe`)
+## Additional authenticated-route budgets (candidate `fe38582`)
 
 The latest hardening pass extends per-user/per-admin budgets to the remaining high-impact authenticated routes. Limits are applied only after authentication and the relevant permission checks:
 - analytics and dashboard reads: 120/15m per admin;
@@ -99,7 +99,7 @@ The latest hardening pass extends per-user/per-admin budgets to the remaining hi
 - customer administration reads: 120/15m; updates/deletions: 30/15m;
 - customer bank-transfer status reads: 60/15m; private receipt reads: 30/15m per authenticated customer.
 
-The limiter remains process-local; these controls do not provide cross-replica enforcement. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. The next candidate requires fresh Project checks and CodeQL before its counts can be recorded.
+The limiter remains process-local; these controls do not provide cross-replica enforcement. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. Project checks and CodeQL succeeded on candidate `fe38582` (Project checks PR run `52107714134`; CodeQL PR run `52107714105`). Its SARIF contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The additional route guards do not change the CodeQL count because the query does not model this custom middleware. The alerts remain visible and are not suppressed.
 
 ## File-system race follow-up
 
