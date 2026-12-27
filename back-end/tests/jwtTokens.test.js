@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import jwt from "jsonwebtoken";
 import { createAuthToken, verifyToken } from "../src/utils/jwtTokens.js";
 
 const withJwtSecret = (run) => {
@@ -52,4 +53,35 @@ test("rejects tampered tokens and secrets shorter than 32 bytes", () => {
     if (previous === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previous;
   }
+});
+
+
+test("rejects tokens with an untrusted issuer, audience, or signing algorithm", () => {
+  withJwtSecret(() => {
+    const secret = process.env.JWT_SECRET;
+    const claims = { sub: "42", tokenVersion: 0 };
+
+    const wrongIssuer = jwt.sign(claims, secret, {
+      algorithm: "HS256",
+      expiresIn: "1h",
+      issuer: "attacker-controlled-issuer",
+      audience: "bag-shop-client",
+    });
+    const wrongAudience = jwt.sign(claims, secret, {
+      algorithm: "HS256",
+      expiresIn: "1h",
+      issuer: "bag-shop-api",
+      audience: "attacker-controlled-audience",
+    });
+    const wrongAlgorithm = jwt.sign(claims, secret, {
+      algorithm: "HS384",
+      expiresIn: "1h",
+      issuer: "bag-shop-api",
+      audience: "bag-shop-client",
+    });
+
+    assert.throws(() => verifyToken(wrongIssuer));
+    assert.throws(() => verifyToken(wrongAudience));
+    assert.throws(() => verifyToken(wrongAlgorithm));
+  });
 });
