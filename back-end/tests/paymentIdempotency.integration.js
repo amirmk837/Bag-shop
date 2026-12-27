@@ -158,3 +158,169 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
     await prisma.$disconnect();
   }
 });
+
+
+test("PostgreSQL Zarinpal checkout reuses one gateway request and one order for an idempotent retry", {
+  skip: !enabled,
+  timeout: 30000,
+}, async () => {
+  assert.equal(process.env.NODE_ENV, "test", "Integration tests must run in NODE_ENV=test.");
+  const databaseUrl = new URL(process.env.DATABASE_URL || "");
+  assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname), "Refusing remote database.");
+  assert.equal(databaseUrl.pathname, "/persoona_test", "Restricted to disposable persoona_test.");
+
+  process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY = Buffer.alloc(32, 17).toString("base64");
+  const [{ default: prisma }, { startCustomerPayment }, { encryptPaymentSecret }] = await Promise.all([
+    import("../src/config/prisma.js"),
+    import("../src/services/payment.service.js"),
+    import("../src/utils/paymentSettings.crypto.js"),
+  ]);
+
+  const suffix = crypto.randomUUID();
+  const username = `ci-zarinpal-idempotency-${suffix}`;
+  const productCode = `CI-ZARINPAL-${suffix}`;
+  const shippingName = `CI Zarinpal Shipping ${suffix}`;
+  const idempotencyKey = crypto.randomUUID();
+  const merchantId = "12345678-1234-1234-1234-123456789abc";
+  const originalSettings = await prisma.paymentSettings.findUnique({ where: { id: 1 } });
+  const originalFetch = globalThis.fetch;
+  let userId, productId, shippingMethodId, orderId, paymentId;
+  let gatewayRequestCount = 0;
+
+  try {
+    const user = await prisma.user.create({
+      data: { username, passwordHash: "ci-only-not-a-real-password", role: "USER" },
+      select: { id: true },
+    });
+    userId = user.id;
+
+    const [product, shipping] = await Promise.all([
+      prisma.product.create({
+        data: { productCode, title: "Zarinpal idempotency integration product", brand: "CI", count: 5, price: 100000n, images: [] },
+        select: { id: true },
+      }),
+      prisma.shippingMethod.create({
+        data: { name: shippingName, price: 25000, isActive: true },
+        select: { id: true },
+      }),
+    ]);
+    productId = product.id;
+    shippingMethodId = shipping.id;
+
+    await Promise.all([
+      prisma.userAddress.create({
+        data: {
+          userId, recipientName: "CI Customer", recipientPhone: "09120000000",
+          province: "تهران", city: "تهران", addressLine: "Disposable Zarinpal address",
+          postalCode: "1111111111",
+        },
+      }),
+      prisma.productColorStock.create({ data: { productId, color: "Black", count: 5 } }),
+    ]);
+    await prisma.cart.create({
+      data: { userId, items: { create: [{ productId, quantity: 2, color: "Black" }] } },
+    });
+
+    await prisma.paymentSettings.upsert({
+      where: { id: 1 },
+      create: {
+        id: 1, provider: "ZARINPAL", merchantId: null,
+        merchantIdCiphertext: encryptPaymentSecret(merchantId),
+        environment: "SANDBOX", callbackUrl: "http://localhost/api/payments/callback",
+        isEnabled: true,
+      },
+      update: {
+        provider: "ZARINPAL", merchantId: null,
+        merchantIdCiphertext: encryptPaymentSecret(merchantId),
+        environment: "SANDBOX", callbackUrl: "http://localhost/api/payments/callback",
+        isEnabled: true,
+      },
+    });
+
+    globalThis.fetch = async (url, options) => {
+      gatewayRequestCount += 1;
+      assert.match(String(url), /^https:\/\/sandbox\.zarinpal\.com\/pg\/v4\/payment\/request\.json$/);
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.merchant_id, merchantId);
+      assert.equal(payload.amount, 1250000);
+      return {
+        ok: true,
+        json: async () => ({ data: { code: 100, authority: "CI-ZARINPAL-AUTHORITY-ONCE" } }),
+      };
+    };
+
+    const first = await startCustomerPayment(userId, shippingMethodId, idempotencyKey);
+    orderId = first.orderId;
+    const payment = await prisma.payment.findUnique({
+      where: { idempotencyKey },
+      select: { id: true, status: true, authority: true },
+    });
+    assert.ok(payment);
+    paymentId = payment.id;
+    assert.equal(payment.status, "REQUESTED");
+    assert.equal(payment.authority, "CI-ZARINPAL-AUTHORITY-ONCE");
+
+    const replay = await startCustomerPayment(userId, shippingMethodId, idempotencyKey);
+    assert.equal(replay.orderId, first.orderId);
+    assert.equal(replay.paymentUrl, "https://sandbox.zarinpal.com/pg/StartPay/CI-ZARINPAL-AUTHORITY-ONCE");
+    assert.equal(gatewayRequestCount, 1, "An idempotent retry must reuse the saved authority without another gateway request.");
+
+    const [orders, payments, stock, orderEvent, requestingEvent, requestedEvent] = await Promise.all([
+      prisma.order.count({ where: { userId } }),
+      prisma.payment.count({ where: { idempotencyKey } }),
+      prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "Black" } }, select: { count: true } }),
+      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `ORDER_CREATED:${orderId}` } }),
+      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `PAYMENT_REQUESTING:${paymentId}` } }),
+      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `PAYMENT_REQUESTED:${paymentId}` } }),
+    ]);
+    assert.equal(orders, 1);
+    assert.equal(payments, 1);
+    assert.equal(stock.count, 3, "Stock must be reserved once despite the retry.");
+    assert.ok(orderEvent, "Order creation must retain its transactional outbox event.");
+    assert.equal(orderEvent.payload.paymentId, paymentId);
+    assert.ok(requestingEvent, "The payment-requesting transition must be enqueued.");
+    assert.ok(requestedEvent, "The payment-requested transition must be enqueued.");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (orderId) {
+      await prisma.adminNotificationOutbox.deleteMany({
+        where: { eventKey: { in: [
+          `ORDER_CREATED:${orderId}`,
+          ...(paymentId ? [`PAYMENT_REQUESTING:${paymentId}`, `PAYMENT_REQUESTED:${paymentId}`] : []),
+        ] } },
+      });
+      await prisma.payment.deleteMany({ where: { orderId } });
+      await prisma.order.deleteMany({ where: { id: orderId } });
+    }
+    if (userId) {
+      await prisma.cart.deleteMany({ where: { userId } });
+      await prisma.userAddress.deleteMany({ where: { userId } });
+    }
+    if (productId) {
+      await prisma.productColorStock.deleteMany({ where: { productId } });
+      await prisma.product.deleteMany({ where: { id: productId } });
+    }
+    if (shippingMethodId) await prisma.shippingMethod.deleteMany({ where: { id: shippingMethodId } });
+    if (originalSettings) {
+      await prisma.paymentSettings.upsert({
+        where: { id: 1 },
+        create: {
+          id: 1, provider: originalSettings.provider, merchantId: originalSettings.merchantId,
+          merchantIdCiphertext: originalSettings.merchantIdCiphertext,
+          environment: originalSettings.environment, callbackUrl: originalSettings.callbackUrl,
+          isEnabled: originalSettings.isEnabled,
+        },
+        update: {
+          provider: originalSettings.provider, merchantId: originalSettings.merchantId,
+          merchantIdCiphertext: originalSettings.merchantIdCiphertext,
+          environment: originalSettings.environment, callbackUrl: originalSettings.callbackUrl,
+          isEnabled: originalSettings.isEnabled,
+        },
+      });
+    } else {
+      await prisma.paymentSettings.deleteMany({ where: { id: 1 } });
+    }
+    if (userId) await prisma.user.deleteMany({ where: { id: userId } });
+    await prisma.$disconnect();
+  }
+});
