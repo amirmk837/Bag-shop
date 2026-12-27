@@ -3,6 +3,12 @@ set -Eeuo pipefail
 
 APP_DIR="${STAGING_APP_DIR:-/var/www/persoona-staging}"
 SERVICE="${STAGING_API_SERVICE:-persoona-staging-api}"
+EXPECT_PROCESS_CWD_INSIDE="${STAGING_EXPECT_PROCESS_CWD_INSIDE:-true}"
+
+if [[ "$EXPECT_PROCESS_CWD_INSIDE" != "true" && "$EXPECT_PROCESS_CWD_INSIDE" != "false" ]]; then
+  echo "ERROR: STAGING_EXPECT_PROCESS_CWD_INSIDE must be true or false."
+  exit 2
+fi
 
 section() {
   printf '\n=== %s ===\n' "$1"
@@ -61,11 +67,17 @@ PROCESS_EXE="$(readlink -f "/proc/$MAIN_PID/exe" 2>/dev/null || true)"
 printf 'Process cwd:  %s\n' "${PROCESS_CWD:-<unavailable>}"
 printf 'Process exe:  %s\n' "${PROCESS_EXE:-<unavailable>}"
 
+PROCESS_CWD_MATCHES_CHECKOUT=false
 if [[ -n "$PROCESS_CWD" && "$PROCESS_CWD" == "$APP_DIR_REAL"/* ]]; then
-  echo "Process cwd is inside the Staging checkout."
+  PROCESS_CWD_MATCHES_CHECKOUT=true
+  echo "Process cwd is inside the selected Staging checkout."
 else
-  echo "WARNING: Process cwd is not inside the configured Staging checkout."
-  failures=$((failures + 1))
+  if [[ "$EXPECT_PROCESS_CWD_INSIDE" == "false" ]]; then
+    echo "INFO: Process cwd is outside the selected Candidate checkout (expected for non-activated Candidate inspection)."
+  else
+    echo "WARNING: Process cwd is not inside the configured Staging checkout."
+    failures=$((failures + 1))
+  fi
 fi
 
 section "Effective process environment (strict allowlist; secrets are never read or printed)"
@@ -137,7 +149,10 @@ fi
 
 section "Result"
 if (( failures == 0 )); then
-  echo "PASS: checkout and runtime metadata match the documented Staging expectations."
+  echo "PASS: selected checkout metadata and allowlisted Staging runtime values match the documented expectations."
+  if [[ "$PROCESS_CWD_MATCHES_CHECKOUT" == "false" ]]; then
+    echo "NOTE: the active service is NOT using this selected Candidate checkout; this diagnostic does not activate or deploy it."
+  fi
   echo "NOTE: Git metadata does not cryptographically prove which JavaScript files are already loaded in memory."
   exit 0
 fi
