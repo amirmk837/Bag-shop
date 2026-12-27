@@ -25,7 +25,7 @@ router.get("/sitemap.xml", async (_req, res) => {
     ]);
 
     const siteUrl = resolveSitemapSiteUrl({
-      frontendUrl: config.FRONTEND_URL || "https://persoona.ir",
+      frontendUrl: config.FRONTEND_URL || (config.IS_STAGING ? "" : "https://persoona.ir"),
       isStaging: config.IS_STAGING,
     });
     const xml = buildSitemapXml({ siteUrl, products, categories });
