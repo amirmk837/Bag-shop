@@ -1,3 +1,18 @@
+## Latest Staging runtime and cutover status — 27 December 2026
+
+- Current PR #51 head: `285403f5f87862636e3e426ac39fa8dfadd6587b`; PR remains OPEN and Draft, with 1,238 commits, 346 files (+31,603 / -4,264).
+- [Project checks — PR run 52146779743](https://github.com/amirmk837/Bag-shop/actions/runs/52146779743): PASS. [Push run 52146773891](https://github.com/amirmk837/Bag-shop/actions/runs/52146773891): PASS. The PR Project job includes the read-only diagnostics syntax and fixture tests.
+- [SEO browser validation — PR run 52146779833](https://github.com/amirmk837/Bag-shop/actions/runs/52146779833): PASS. [Admin notification Outbox — PR run 52146779795](https://github.com/amirmk837/Bag-shop/actions/runs/52146779795): PASS.
+- [CodeQL — PR run 52146779744](https://github.com/amirmk837/Bag-shop/actions/runs/52146779744): PASS; SARIF artifact `17989704602` was downloaded and inspected and contains **0 results**. [Push CodeQL run 52146773904](https://github.com/amirmk837/Bag-shop/actions/runs/52146773904): PASS.
+- [GitHub-hosted Staging runtime diagnostics — run 52146773922](https://github.com/amirmk837/Bag-shop/actions/runs/52146773922): workflow completed but the SSH step was **SKIPPED** because the four required repository Secrets are not configured. Artifact `17990838378` confirms that no SSH connection was attempted. This is not a successful live-host diagnosis.
+- [Staging preflight — run 52146773961](https://github.com/amirmk837/Bag-shop/actions/runs/52146773961): FAIL. The public Sitemap returned HTTP 200 but both Staging policy headers are absent: `Cache-Control: no-store` and `X-Persoona-Sitemap-Policy: staging-no-store-v1`. The returned cache policy remains `public, max-age=900, stale-while-revalidate=3600`.
+- The filtered Nginx inspector now covers both `staging-api.persoona.ir` cache/header directives and `staging.persoona.ir` frontend `root`/upload `alias`. The read-only asset inventory covers Live and Candidate Upload and frontend Dist footprints. Fixture tests pass; live results are still uncollected.
+- [Staging Cutover and Rollback Runbook](operations/STAGING_CUTOVER_ROLLBACK.md) records the verified single-instance topology, mandatory upload preservation, DB backup/migration-history gates, Staging-only activation sequence and rollback. It explicitly does not claim zero downtime; the existing Staging config pins the backend to port 5001.
+
+**Release decision: NOT READY.** No server connection, Staging deployment, service restart, Nginx reload, live migration, payment request or Production change has occurred. The read-only GitHub workflow needs a deliberately configured, least-privilege Staging SSH identity and pinned host key before it can retrieve live diagnostics. Keep PR #51 Draft until the live runtime, persistent upload paths, backup/restore and migration-history gates are verified.
+
+---
+
 ## Latest Staging cutover planning — 27 December 2026
 
 - Added [Staging Cutover and Rollback Runbook](operations/STAGING_CUTOVER_ROLLBACK.md), grounded in the operator-confirmed systemd topology and the Candidate source.
