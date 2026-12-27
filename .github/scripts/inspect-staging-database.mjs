@@ -5,13 +5,27 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isIP } from "node:net";
 
 const EXPECTED_STAGING_DATABASE = "persoona_staging";
 const KNOWN_PRODUCTION_ROLE = "persoona_app";
 
-export function parseStagingDatabaseUrl(rawUrl) {
+export function parseStagingDatabaseUrl(rawUrl, expectedIdentity = {}) {
   if (typeof rawUrl !== "string" || rawUrl.length === 0) {
     return { ok: false, reason: "DATABASE_URL is not present in the active service environment" };
+  }
+
+  const expectedHostRaw = expectedIdentity.host ?? "";
+  const expectedRole = expectedIdentity.roleName ?? "";
+
+  // These identity pins must come from separately configured repository
+  // secrets, not from DATABASE_URL itself. Missing pins fail closed before
+  // any PostgreSQL network connection is attempted.
+  if (!expectedHostRaw || !expectedRole) {
+    return {
+      ok: false,
+      reason: "independent Staging database host and role identity pins are not configured; no connection was attempted"
+    };
   }
 
   let parsed;
@@ -28,20 +42,61 @@ export function parseStagingDatabaseUrl(rawUrl) {
   let databaseName;
   let roleName;
   try {
-    databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+    databaseName = decodeURIComponent(parsed.pathname.replace(/^\\/+/, ""));
     roleName = decodeURIComponent(parsed.username);
   } catch {
     return { ok: false, reason: "DATABASE_URL contains invalid encoded identity fields" };
   }
 
-  // Fail closed before opening a network connection. Never probe an unknown
-  // database or the known Production database from this diagnostics workflow.
+  let actualHost = parsed.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  let expectedHost = String(expectedHostRaw).trim().toLowerCase().replace(/^\\[|\\]$/g, "");
+  actualHost = actualHost.replace(/\\.$/, "");
+  expectedHost = expectedHost.replace(/\\.$/, "");
+
+  const isValidHost = (host) => {
+    if (!host || /[^a-z0-9.:-]/i.test(host) || host.includes("..")) return false;
+    if (isIP(host) !== 0) return true;
+    if (host.length > 253 || host.startsWith(".") || host.endsWith(".")) return false;
+    return host.split(".").every((label) =>
+      label.length > 0 &&
+      label.length <= 63 &&
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)
+    );
+  };
+
+  if (!isValidHost(expectedHost)) {
+    return {
+      ok: false,
+      reason: "independent Staging database host pin is missing or invalid; no connection was attempted"
+    };
+  }
+  if (actualHost !== expectedHost) {
+    return {
+      ok: false,
+      reason: "DATABASE_URL host does not match the independently pinned Staging database host; no connection was attempted"
+    };
+  }
+
+  if (!/^[A-Za-z_][A-Za-z0-9_.-]{0,62}$/.test(expectedRole)) {
+    return {
+      ok: false,
+      reason: "independent Staging database role pin is missing or invalid; no connection was attempted"
+    };
+  }
   if (databaseName !== EXPECTED_STAGING_DATABASE) {
     return { ok: false, reason: "configured database name is not the dedicated Staging database; no connection was attempted" };
   }
-  if (!roleName || roleName === KNOWN_PRODUCTION_ROLE) {
-    return { ok: false, reason: "configured role is missing or matches the known Production role; no connection was attempted" };
+  if (
+    !roleName ||
+    roleName === KNOWN_PRODUCTION_ROLE ||
+    roleName !== expectedRole
+  ) {
+    return {
+      ok: false,
+      reason: "DATABASE_URL role does not match the independently pinned non-Production Staging role; no connection was attempted"
+    };
   }
+
   const configuredSchema = parsed.searchParams.get("schema");
   if (configuredSchema && configuredSchema !== "public") {
     return { ok: false, reason: "configured database schema is not the expected public schema; no connection was attempted" };
@@ -56,7 +111,9 @@ export function parseStagingDatabaseUrl(rawUrl) {
     ok: true,
     connectionString: pgUrl.toString(),
     databaseName,
-    configuredRoleIsNonProduction: true
+    connectionRoleName: roleName,
+    configuredHostMatchesIndependentPin: true,
+    configuredRoleMatchesIndependentPin: true
   };
 }
 
@@ -184,7 +241,10 @@ export async function inspectStagingDatabase(options = {}) {
     return 1;
   }
 
-  const target = parseStagingDatabaseUrl(rawDatabaseUrl);
+  const target = parseStagingDatabaseUrl(rawDatabaseUrl, {
+    host: options.expectedHost ?? process.env.STAGING_EXPECTED_DATABASE_HOST,
+    roleName: options.expectedRoleName ?? process.env.STAGING_EXPECTED_DATABASE_ROLE
+  });
   if (!target.ok) {
     console.log("BLOCKED: " + target.reason + ".");
     return 1;
@@ -222,8 +282,7 @@ export async function inspectStagingDatabase(options = {}) {
 
     if (
       identity.database_name !== EXPECTED_STAGING_DATABASE ||
-      !identity.role_name ||
-      identity.role_name === KNOWN_PRODUCTION_ROLE ||
+      identity.role_name !== target.connectionRoleName ||
       identity.transaction_read_only !== "on"
     ) {
       console.log("BLOCKED: connected database identity or read-only transaction does not satisfy the Staging safety checks.");
