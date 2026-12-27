@@ -1,4 +1,5 @@
 import test from "node:test";
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
@@ -17,7 +18,7 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
     import("../src/services/adminOrder.service.js"),
   ]);
 
-  const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const suffix = `${process.pid}-${Date.now()}-${crypto.randomUUID()}`;
   const createdOrderIds = [];
   const createdProductIds = [];
   const createdPaymentIds = [];

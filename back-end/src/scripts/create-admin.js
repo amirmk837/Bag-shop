@@ -24,7 +24,7 @@ const createAdmin = async () => {
   });
 
   if (existingUser) {
-    console.log("User " + username + " already exists.");
+    console.log("Admin account already exists.");
     return;
   }
 

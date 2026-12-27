@@ -1,4 +1,5 @@
 import test from "node:test";
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
@@ -24,7 +25,7 @@ test("PostgreSQL checkout-to-payment-to-archive flow reserves and releases stock
     import("../src/services/orderLifecycle.service.js"),
   ]);
 
-  const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const suffix = `${process.pid}-${Date.now()}-${crypto.randomUUID()}`;
   const username = `ci-e2e-customer-${suffix}`;
   const adminUsername = `ci-e2e-admin-${suffix}`;
   const productCode = `CI-E2E-${suffix}`;

@@ -23,7 +23,7 @@ const createAdmin = async () => {
   });
 
   if (existingUser) {
-    console.log("User " + username + " از قبل وجود دارد.");
+    console.log("حساب مدیر از قبل وجود دارد.");
     return;
   }
 

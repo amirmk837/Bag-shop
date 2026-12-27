@@ -1,4 +1,5 @@
 import test from "node:test";
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
@@ -19,7 +20,7 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
     import("../src/services/adminNotificationOutbox.service.js"),
   ]);
 
-  const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const suffix = `${process.pid}-${Date.now()}-${crypto.randomUUID()}`;
   let adminId;
   let productId;
   let orderId;

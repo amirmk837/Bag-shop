@@ -1,4 +1,5 @@
 import test from "node:test";
+import crypto from "node:crypto";
 import assert from "node:assert/strict";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
@@ -17,7 +18,7 @@ test("PostgreSQL expires unsubmitted bank transfers after 15 minutes and restore
     import("../src/services/bankTransfer.service.js"),
   ]);
 
-  const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const suffix = `${process.pid}-${Date.now()}-${crypto.randomUUID()}`;
   let userId;
   let productId;
   let orderId;
