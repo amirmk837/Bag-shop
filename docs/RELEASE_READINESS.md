@@ -98,3 +98,12 @@ A CI simulation is not a substitute for live Staging acceptance. Untested cases 
 ## Current status
 
 The candidate code is CI-validated on the exact SHA recorded above: all three workflows and all six jobs succeeded. PR #43 remains open, mergeable and unmerged. Integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
+
+## Payment idempotency integration (PR #47)
+
+- Adds an additive unique payment idempotency-key migration and request fingerprints.
+- Protects Zarinpal and bank-transfer checkout retries with address, shipping, cart, variant, quantity and server-side price replay-integrity checks.
+- Adds synchronous frontend submit protection and session-scoped idempotency keys.
+- PostgreSQL integration coverage includes concurrent bank-transfer retries, mocked Zarinpal request replay, duplicate callback handling, Outbox event uniqueness and concurrent cancellation stock release.
+- PR #47 head tested: `6382ecde8fea6c5cfbc3bd3bc6c57022c48e0f46`; Project Checks run `52037858349` passed frontend, backend/PostgreSQL integration and browser-smoke jobs.
+- This PR head is three commits behind the current RC and had a documentation conflict; this commit synchronizes the readiness document with the current RC. Fresh CI is required after synchronization. No payment-idempotency change is merged or deployed.
