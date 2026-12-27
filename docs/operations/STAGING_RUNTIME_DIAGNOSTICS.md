@@ -76,20 +76,29 @@ uploads are not routed to an unintended directory. If Nginx configuration inspec
 with sudo as shown above; no Nginx reload or configuration write is performed.
 
 The runtime helper also invokes .github/scripts/inspect-staging-data.sh to compare
-metadata for the live and Candidate upload roots and frontend build directories.
-It reports each path's resolved target, apparent byte size, regular-file count and
-whether the frontend index.html is present. It does not print file names, hashes,
-or contents; it does not follow symlinked files. The check is designed to expose
-missing or unexpectedly empty Candidate paths before a WorkingDirectory switch.
-A matching file count/size is not a backup or file-by-file integrity proof.
+the live and Candidate upload trees. It reports each root's resolved target, apparent
+byte size, regular-file count and whether the frontend index.html is present. For
+the four upload areas used by the application (products, banners, site and
+footer-trust), it builds NUL-safe relative-path manifests and compares SHA-256
+content hashes for every shared regular file. It reports only aggregate counts:
+Live-only paths, Candidate-only paths, content mismatches and symlink counts.
+It never prints filenames, hashes or file contents and does not follow symlinked
+files. This distinguishes a Candidate tree that is a content-identical subset of
+Live from Candidate-only or modified files that require reconciliation. A safe
+subset result still does not map Candidate storage to the persistent Live store;
+that path mapping must be reviewed separately before activation. File integrity
+comparison also does not prove backup recoverability.
 
 Defaults:
 - Live root: /var/www/persoona-staging
 - Candidate root: /var/www/persoona-staging-candidate
 
 To compare alternate roots without editing the helper, set
-STAGING_LIVE_ROOT and/or STAGING_CANDIDATE_ROOT. Missing upload roots are
-reported as blockers rather than being created. Preserve the existing upload
+STAGING_LIVE_ROOT and/or STAGING_CANDIDATE_ROOT. Missing top-level uploads roots
+are reported as blockers rather than being created. An optional application upload
+area missing on both sides is treated as empty; if it exists on only one side, its
+file manifest is compared and any Live-only content is reported. The diagnostic
+does not create directories or change symlinks. Preserve the existing upload
 directories; do not copy, clean, rename, or symlink anything as part of this check.
 
 Interpretation:
