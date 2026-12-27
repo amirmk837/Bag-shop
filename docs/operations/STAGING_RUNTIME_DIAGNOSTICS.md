@@ -142,9 +142,14 @@ environment or a possibly stale EnvironmentFile:
 | `ZARINPAL_LIVE_PAYMENTS_ALLOWED` | `false` |
 | `PAYMENT_CALLBACK_URL` | `https://staging-api.persoona.ir/api/payments/callback` |
 
-The script also reports the Staging checkout SHA/branch/dirty state, the systemd
-main PID and unit path, the process working directory, and executable path. It
-does not print the unit's Environment or ExecStart values. On a mismatch it reports only that the value differs or is unset; it never echoes arbitrary runtime values.
+The script reports the selected Candidate checkout SHA/branch/dirty state, the
+systemd main PID and unit path, the process working directory, and executable
+path. It also reports the Live checkout SHA/branch and only aggregate counts of
+tracked changes and untracked paths; Live filenames and contents are never
+printed. This makes the code-bearing Live checkout distinguishable from the
+Candidate directory while preserving the original dirty/untracked state. It does
+not print the unit's Environment or ExecStart values. On a mismatch it reports
+only that the value differs or is unset; it never echoes arbitrary runtime values.
 
 ## Interpret the result
 
