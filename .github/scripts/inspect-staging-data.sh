@@ -5,6 +5,76 @@ LIVE_ROOT="${STAGING_LIVE_ROOT:-/var/www/persoona-staging}"
 CANDIDATE_ROOT="${STAGING_CANDIDATE_ROOT:-/var/www/persoona-staging-candidate}"
 failures=0
 
+compare_tree_contents() {
+  local label="$1"
+  local live_dir="$2"
+  local candidate_dir="$3"
+  local live_list="$COMPARE_TEMP/live.names"
+  local candidate_list="$COMPARE_TEMP/candidate.names"
+  local live_only="$COMPARE_TEMP/live-only.names"
+  local candidate_only="$COMPARE_TEMP/candidate-only.names"
+  local common="$COMPARE_TEMP/common.names"
+  local rel live_hash candidate_hash
+  local live_files candidate_files common_files live_only_count candidate_only_count
+  local changed=0 live_links candidate_links
+
+  printf '\\n--- Integrity comparison: %s ---\\n' "$label"
+  if [[ ! -d "$live_dir" || ! -d "$candidate_dir" ]]; then
+    echo "Status: BLOCKED (one or both directories are missing)"
+    failures=$((failures + 1))
+    return
+  fi
+
+  if ! find "$live_dir" -type f -printf '%P\\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list" ||
+     ! find "$candidate_dir" -type f -printf '%P\\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
+    echo "Status: BLOCKED (file-path inventory failed)"
+    failures=$((failures + 1))
+    return
+  fi
+
+  if ! comm -z -23 "$live_list" "$candidate_list" > "$live_only" ||
+     ! comm -z -13 "$live_list" "$candidate_list" > "$candidate_only" ||
+     ! comm -z -12 "$live_list" "$candidate_list" > "$common"; then
+    echo "Status: BLOCKED (relative-path comparison failed)"
+    failures=$((failures + 1))
+    return
+  fi
+
+  live_files="$(tr -cd '\\000' < "$live_list" | wc -c | tr -d '[:space:]')"
+  candidate_files="$(tr -cd '\\000' < "$candidate_list" | wc -c | tr -d '[:space:]')"
+  common_files="$(tr -cd '\\000' < "$common" | wc -c | tr -d '[:space:]')"
+  live_only_count="$(tr -cd '\\000' < "$live_only" | wc -c | tr -d '[:space:]')"
+  candidate_only_count="$(tr -cd '\\000' < "$candidate_only" | wc -c | tr -d '[:space:]')"
+
+  while IFS= read -r -d '' rel; do
+    if ! live_hash="$(sha256sum < "$live_dir/$rel" | awk '{print $1}')" ||
+       ! candidate_hash="$(sha256sum < "$candidate_dir/$rel" | awk '{print $1}')"; then
+      echo "Status: BLOCKED (one or more file checksums could not be calculated)"
+      failures=$((failures + 1))
+      return
+    fi
+    if [[ "$live_hash" != "$candidate_hash" ]]; then
+      changed=$((changed + 1))
+    fi
+  done < "$common"
+
+  live_links="$(find "$live_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+  candidate_links="$(find "$candidate_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+
+  printf 'Live files: %s; Candidate files: %s; shared paths: %s\\n' "$live_files" "$candidate_files" "$common_files"
+  printf 'Live-only paths: %s; Candidate-only paths: %s; content mismatches: %s\\n' "$live_only_count" "$candidate_only_count" "$changed"
+  printf 'Symlinks: Live %s; Candidate %s\\n' "$live_links" "$candidate_links"
+  echo "No filenames, file hashes, or file contents are printed."
+
+  if (( live_only_count > 0 || candidate_only_count > 0 || changed > 0 ||
+        live_links > 0 || candidate_links > 0 )); then
+    echo "Status: DIFFERENT (preserve both trees; manual merge/reconciliation is required)"
+    failures=$((failures + 1))
+  else
+    echo "Status: IDENTICAL (relative paths and SHA-256 contents match)"
+  fi
+}
+
 report_tree() {
   local label="$1"
   local path="$2"
@@ -63,7 +133,7 @@ report_tree() {
   fi
 }
 
-echo "Read-only Staging asset inventory. No filenames or file contents are printed."
+echo "Read-only Staging asset inventory and SHA-256 comparison. No filenames, file hashes, or file contents are printed."
 echo "Live root:      $LIVE_ROOT"
 echo "Candidate root: $CANDIDATE_ROOT"
 
@@ -72,10 +142,20 @@ report_tree "Candidate persistent uploads" "$CANDIDATE_ROOT/back-end/public/uplo
 report_tree "Live frontend dist" "$LIVE_ROOT/front-end/dist" frontend
 report_tree "Candidate frontend dist" "$CANDIDATE_ROOT/front-end/dist" frontend
 
+COMPARE_TEMP="$(mktemp -d "${TMPDIR:-/tmp}/persoona-upload-compare.XXXXXX")"
+trap 'rm -rf -- "$COMPARE_TEMP"' EXIT
+compare_tree_contents "Complete upload trees" \
+  "$LIVE_ROOT/back-end/public/uploads" "$CANDIDATE_ROOT/back-end/public/uploads"
+for upload_area in products banners site footer-trust; do
+  compare_tree_contents "$upload_area" \
+    "$LIVE_ROOT/back-end/public/uploads/$upload_area" \
+    "$CANDIDATE_ROOT/back-end/public/uploads/$upload_area"
+done
+
 printf '\nResult: '
 if (( failures == 0 )); then
   echo "PASS: all four asset roots exist and frontend builds contain a non-empty index.html."
-  echo "NOTE: matching counts do not prove file-by-file equality or backup recoverability."
+  echo "NOTE: matching asset trees do not prove backup recoverability."
   exit 0
 fi
 
