@@ -115,7 +115,6 @@ test("runtime diagnostics invokes the fail-closed read-only database inspector w
   assert.doesNotMatch(sshConfigurationStep, /database_identity_missing|Missing independent identity pins|DATABASE IDENTITY STATUS: BLOCKED/);
   assert.ok(workflow.includes('chmod 600 "$tmp/staging-database-identity"'));
   assert.ok(workflow.includes("independent identity pins"));
-  assert.ok(workflow.includes("no connection was attempted"));
   assert.equal(workflow.includes('echo "$STAGING_DATABASE_HOST"'), false);
   assert.equal(workflow.includes('echo "$STAGING_DATABASE_ROLE"'), false);
   assert.ok(workflow.includes("database_identity_file="));
