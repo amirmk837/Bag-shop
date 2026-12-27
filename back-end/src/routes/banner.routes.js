@@ -14,6 +14,7 @@ import {
 
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
+import { handleUploadError } from "../middlewares/uploadError.middleware.js";
 import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
 
 const router = express.Router();
@@ -79,12 +80,7 @@ const uploadBannerImages = (req, res, next) => {
     { name: "desktopImage", maxCount: 1 },
     { name: "mobileImage", maxCount: 1 },
   ])(req, res, (error) => {
-    if (error) {
-      return res.status(400).json({
-        message: error.message || "آپلود تصاویر بنر ناموفق بود.",
-      });
-    }
-
+    if (error) return handleUploadError(error, req, res, next);
     next();
   });
 };
