@@ -1,17 +1,23 @@
-## Latest Staging SSH, runtime and Nginx permission diagnosis — 27 Dec 2026
+## Latest verified Staging runtime and persistent upload diagnosis — 28 Dec 2026
 
-- PR #51 remains OPEN and Draft. Current Candidate head: `d89cefaddaaa11e148ab8aa3697768cd72106c42`. No merge or deployment has occurred.
-- The encrypted SSH key is now unlocked by the separately stored `STAGING_SSH_PRIVATE_KEY_PASSPHRASE`. GitHub Actions derived fingerprint `SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc`, matching the pinned Staging authorized key; SSH authentication succeeded.
-- Read-only runtime facts: Candidate checkout `/var/www/persoona-staging-candidate` is at `a13e4c5d7f957eec34911e552495717f5167a9fc` and has one untracked file, `front-end/.env.staging` (preserve it). `persoona-staging-api` is active (PID observed: `491202`), but its process CWD is the old checkout `/var/www/persoona-staging/back-end`, not Candidate.
-- All eight allowlisted Staging process values pass, including production-mode Node, explicit Staging flag, port 5001, Staging origins, Zarinpal Sandbox enabled, live payments disabled, and the Staging callback URL.
-- Live/Candidate Upload roots and frontend Dist roots all exist and contain non-empty `index.html`. Metadata differs: live uploads 32 files / 5,841,116 bytes vs Candidate 30 files / 5,776,884 bytes; live Dist 116 files / 9,097,503 bytes vs Candidate 117 files / 9,106,395 bytes. Counts are not an integrity proof; do not copy, delete, or overwrite either tree. Preserve both.
-- Nginx inspection failed because the SSH user `deploy` cannot run `nginx -T` as itself, and passwordless `sudo -n <nginx-path> -T` is not authorized. The apparent “no matching server block” message was caused by the empty dump after that command failure; **it does not prove that the virtual hosts are absent**. The helper now explicitly tries the narrowly scoped read-only sudo command, falls back safely, and reports the permission blocker. Host-isolation CI test passed.
-- Latest Staging preflight still fails independently: live Sitemap emits the Production origin `https://persoona.ir/product/11` and public cache policy instead of Staging `no-store` plus its policy marker. No Nginx, application, or sitemap configuration was changed.
-- [Project checks](https://github.com/amirmk837/Bag-shop/actions/runs/52159516680) passed on this head, including the updated Staging host-isolation regression tests. SEO, Outbox and CodeQL checks for this head are still being validated.
-- Next operational dependency: a server administrator must grant the SSH account only the exact `nginx -T` command via a validated sudoers drop-in (procedure in [STAGING_RUNTIME_DIAGNOSTICS.md](operations/STAGING_RUNTIME_DIAGNOSTICS.md)); then rerun read-only diagnostics. This is not permission for deployment or Nginx reload.
-- No checkout, upload, service, Nginx, database, payment, or Production state was modified.
+- PR #51 remains OPEN and Draft at Candidate head `3de1060ea52b3d7ecaaacdd70a54e9e3eb8ec433` (1,310 commits; 350 changed files). No merge or deployment occurred.
+- Read-only Staging runtime diagnostics [run 52173920874](https://github.com/amirmk837/Bag-shop/actions/runs/52173920874): **PASS**. The SSH passphrase secret is configured; the private-key fingerprint matches the pinned Staging authorized key and the SSH connection succeeds.
+- Live systemd service `persoona-staging-api` is active (PID `491202`) but still runs from `/var/www/persoona-staging/back-end`, not the Candidate checkout `/var/www/persoona-staging-candidate`. Candidate source files are clean except for the expected generated, public `front-end/.env.staging` file. All eight allowlisted runtime values pass, including the Staging origins, port 5001, Sandbox enabled and live payments disabled.
+- Nginx inspection now parses the full `nginx -T` output, including separately emitted include files and multiline server names. It found both Staging hostnames; the API vhost has a proxy route (upstream redacted), and the frontend HTTPS vhost root is the existing Live `front-end/dist`. The filtered output showed no Nginx Cache-Control/policy override in those matched Staging blocks. No Nginx config was changed or reloaded.
+- Asset integrity comparison used relative paths and SHA-256 but printed only counts:
+  - Complete uploads: Live **32**, Candidate **30**; 30 shared paths, 2 Live-only, 0 Candidate-only, 0 content mismatches, 0 symlinks. **Candidate is a content-identical subset of Live.**
+  - `products`: Live 28, Candidate 27; 1 Live-only, no Candidate-only or content mismatch.
+  - `banners`: 3 files on each side, identical.
+  - `site`: Live directory contains 1 file; Candidate directory is absent.
+  - `footer-trust`: Live directory exists but is empty; Candidate directory is absent.
+  These results mean the existing Live upload store contains every Candidate asset unchanged. A future Candidate WorkingDirectory can use the Live store without losing Candidate files, but only after a separately approved Staging cutover plan and verified backup. No symlink, copy, rename or file mutation has been performed.
+- Frontend image URL normalization sends relative `/uploads/...` paths to the API origin, and the backend Express app serves `/uploads` from `public/uploads`. Therefore the frontend vhost does **not** need a separate upload alias; do not add one to compensate for the old WorkingDirectory. The runbook now records this architecture.
+- Staging preflight [run 52173920836](https://github.com/amirmk837/Bag-shop/actions/runs/52173920836): **FAIL**. Frontend and Products API return HTTP 200, but the live Sitemap still returns public cache policy, omits `Cache-Control: no-store` and `X-Persoona-Sitemap-Policy: staging-no-store-v1`, and includes the Production URL `https://persoona.ir/product/11`. The observed service CWD explains why the Candidate sitemap implementation is not active.
+- Exact-head Project Checks, CodeQL, SEO and Outbox workflows for this Candidate were still running when this snapshot was recorded; queued/in-progress checks are not PASS. The prior code-bearing Candidate passed 184/184 backend unit tests and 18/18 PostgreSQL integration tests, but exact-head checks must finish.
+- No Staging checkout, service, Nginx, database, upload, payment, or Production state was modified.
 
-**Release decision: NOT READY.** Staging Nginx visibility and Sitemap behavior, upload integrity/persistent path mapping, backup/restore, live migration-history review, actual Zarinpal Sandbox acceptance, branch protection, and full human review remain independent release gates.
+**Release decision: NOT READY.** The SSH/runtime and upload-integrity diagnosis now passes. Remaining gates: activate the Candidate on Staging only after backup/restore and live migration-history/checksum review; then require the live Sitemap preflight to pass. Real Zarinpal Sandbox acceptance, `main` branch protection, complete human PR review and approval also remain mandatory. No Production operation is approved or performed.
+
 
 ---
 
