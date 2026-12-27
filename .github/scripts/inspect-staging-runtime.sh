@@ -123,9 +123,15 @@ section "Nginx Sitemap and Cache policy (sanitized directives only)"
 NGINX_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-nginx-sitemap.sh"
 if [[ -f "$NGINX_INSPECTOR" ]]; then
   if bash "$NGINX_INSPECTOR"; then
-    echo "PASS: sanitized Nginx inspection completed."
+    echo "PASS: Staging API Nginx inspection completed."
   else
-    echo "FAIL: Nginx configuration could not be inspected or the Staging API server block was not found."
+    echo "FAIL: Staging API Nginx configuration could not be inspected."
+    failures=$((failures + 1))
+  fi
+  if STAGING_NGINX_SERVER_NAME=staging.persoona.ir bash "$NGINX_INSPECTOR"; then
+    echo "PASS: Staging frontend Nginx inspection completed."
+  else
+    echo "FAIL: Staging frontend Nginx configuration could not be inspected."
     failures=$((failures + 1))
   fi
 else
