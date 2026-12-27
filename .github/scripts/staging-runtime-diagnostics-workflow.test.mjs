@@ -60,6 +60,9 @@ test("upload mapping inspection is read-only and verifies underlying directory i
   assert.match(mappingInspector, /-r/);
   assert.match(mappingInspector, /-w/);
   assert.match(mappingInspector, /-x/);
+  assert.match(mappingInspector, /findmnt -n -o OPTIONS --target/);
+  assert.match(mappingInspector, /READ-ONLY/);
+  assert.match(mappingInspector, /READ-WRITE/);
   assert.doesNotMatch(mappingInspector, /(^|\\s)(mkdir|rmdir|rm|mv|cp|ln|touch|install)\\s/m);
 });
 
