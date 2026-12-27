@@ -26,7 +26,7 @@ cat > "$TEMP_DIR/nginx" <<'FAKE_NGINX'
 set -euo pipefail
 [[ "${1:-}" == "-T" ]] || exit 2
 if [[ -n "${FAKE_NGINX_CALL_LOG:-}" ]]; then
-  printf '%s\\n' "${FAKE_NGINX_EXECUTION_CONTEXT:-current-user}" >> "$FAKE_NGINX_CALL_LOG"
+  printf '%s\n' "${FAKE_NGINX_EXECUTION_CONTEXT:-current-user}" >> "$FAKE_NGINX_CALL_LOG"
 fi
 cat <<'NGINX_CONFIG'
 # configuration file /etc/nginx/nginx.conf:
