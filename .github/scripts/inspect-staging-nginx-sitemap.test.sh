@@ -28,7 +28,21 @@ http {
 
     server {
         listen 443 ssl;
+        server_name staging.persoona.ir;
+        root /var/www/persoona-staging/front-end/dist;
+        index index.html;
+        location /uploads/ {
+            alias /var/www/persoona-staging/back-end/public/uploads/;
+        }
+        location / {
+            try_files $uri /index.html;
+        }
+    }
+
+    server {
+        listen 443 ssl;
         server_name persoona.ir;
+        root PRODUCTION_FRONTEND_ROOT;
         add_header Cache-Control "PRODUCTION_ONLY_SHOULD_NOT_APPEAR";
     }
 }
