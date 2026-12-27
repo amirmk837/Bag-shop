@@ -87,6 +87,12 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
     assert.equal(cartItems, 0, "The successful checkout must clear the cart exactly once.");
 
     await assert.rejects(
+      startBankTransferOrder(userId, shippingMethodId, accountId + 100000, idempotencyKey),
+      (error) => error?.status === 409,
+      "Reusing a key with a different destination bank account must conflict before account lookup.",
+    );
+
+    await assert.rejects(
       startBankTransferOrder(userId, secondShippingMethodId, accountId, idempotencyKey),
       (error) => error?.status === 409,
       "Reusing a key with a different shipping method must conflict.",
