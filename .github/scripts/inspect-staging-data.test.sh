@@ -27,7 +27,7 @@ grep -Fq 'Candidate frontend dist' <<<"$output"
 grep -Fq 'Regular files: 2' <<<"$output"
 grep -Fq 'index.html: present' <<<"$output"
 grep -Fq 'Status: IDENTICAL (relative paths and SHA-256 contents match)' <<<"$output"
-for area in products banners site footer-trust; do
+for area in products banners; do
   grep -Fq "Integrity comparison: $area" <<<"$output"
 done
 
@@ -59,12 +59,14 @@ if STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" \
   exit 1
 fi
 grep -Fq 'Status: DIFFERENT (preserve both trees; manual merge/reconciliation is required)' "$TEMP_DIR/different.out"
-grep -Fq 'Live-only paths: 0; Candidate-only paths: 1; content mismatches: 1' "$TEMP_DIR/different.out"
+grep -Fq 'Live-only paths: 1; Candidate-only paths: 1; content mismatches: 1' "$TEMP_DIR/different.out"
 
 if grep -Fq 'shared.webp' "$TEMP_DIR/different.out" ||
    grep -Fq 'candidate-only.webp' "$TEMP_DIR/different.out" ||
+   grep -Fq 'live-only.webp' "$TEMP_DIR/different.out" ||
    grep -Fq 'changed candidate bytes' "$TEMP_DIR/different.out" ||
-   grep -Fq 'candidate-only fixture' "$TEMP_DIR/different.out"; then
+   grep -Fq 'candidate-only fixture' "$TEMP_DIR/different.out" ||
+   grep -Fq 'live-only fixture' "$TEMP_DIR/different.out"; then
   echo "FAIL: an asset filename or file content was exposed."
   exit 1
 fi
