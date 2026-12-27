@@ -69,11 +69,19 @@ prints only HTTP-level cache/header directives and allowlisted `listen`,
 relevant response-header directives from the exact Staging API and Staging
 frontend server blocks (`staging-api.persoona.ir` and `staging.persoona.ir`).
 It does not print raw configuration,
-`proxy_pass` API upstream targets, credentials, unrelated virtual hosts or arbitrary
-directives. The frontend check makes the effective `root` and upload `alias`
-visible so the Staging frontend is not accidentally left on the old build and
-uploads are not routed to an unintended directory. If Nginx configuration inspection is denied, run the diagnostic helper
-with sudo as shown above; no Nginx reload or configuration write is performed.
+API upstream addresses, credentials, unrelated virtual hosts or arbitrary
+directives. For a matching API server block it reports that a `proxy_pass`
+directive exists, but redacts its target. For the frontend server block it
+reports the effective `root` and relevant routing directives. Do not expect
+an upload `alias` in the frontend virtual host: the frontend normalizes
+`/uploads/...` image URLs to `VITE_API_URL`'s origin, and the API process
+serves them through `express.static("public/uploads")` relative to its
+WorkingDirectory. The API virtual host therefore needs to proxy `/uploads/`
+requests to the Staging API process as well as API routes. Verify the actual
+upstream target through an authorized operator review; the diagnostic
+intentionally redacts that address. If Nginx configuration inspection is denied,
+run the diagnostic helper with sudo as shown above; no Nginx reload or
+configuration write is performed.
 
 The runtime helper also invokes .github/scripts/inspect-staging-data.sh to compare
 the live and Candidate upload trees. It reports each root's resolved target, apparent
