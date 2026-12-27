@@ -51,6 +51,9 @@ jobs:
       - name: Validate Prisma schema and generate client
         working-directory: back-end
         run: npx prisma validate && npx prisma generate
+      - name: Apply migrations to disposable CI database
+        working-directory: back-end
+        run: npx prisma migrate deploy
       - name: Run backend unit tests
         working-directory: back-end
         run: npm test
