@@ -87,11 +87,12 @@ test("workflow handles missing one-time SSH secrets without exposing their value
   assert.match(workflow, /set \+x/);
 });
 
-test("only the three allowlisted read-only helpers are transferred and executed", () => {
+test("only the four allowlisted read-only helpers are transferred and executed", () => {
   for (const helper of [
     "inspect-staging-runtime.sh",
     "inspect-staging-nginx-sitemap.sh",
-    "inspect-staging-data.sh"
+    "inspect-staging-data.sh",
+    "inspect-staging-upload-mapping.sh"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
   }
