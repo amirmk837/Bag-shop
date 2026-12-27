@@ -21,6 +21,13 @@ export const resolveSitemapCacheControl = ({ isStaging = false } = {}) =>
     ? "no-store"
     : "public, max-age=900, stale-while-revalidate=3600";
 
+export const resolveSitemapPolicyHeaders = ({ isStaging = false } = {}) => ({
+  "Cache-Control": resolveSitemapCacheControl({ isStaging }),
+  "X-Persoona-Sitemap-Policy": isStaging
+    ? "staging-no-store-v1"
+    : "production-cache-v1",
+});
+
 export const resolveSitemapSiteUrl = ({ frontendUrl, isStaging = false } = {}) => {
   const candidate = typeof frontendUrl === "string" ? frontendUrl.trim() : "";
 
