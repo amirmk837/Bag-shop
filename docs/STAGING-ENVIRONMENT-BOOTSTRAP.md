@@ -45,10 +45,10 @@ PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback
 ZARINPAL_SANDBOX=true
 ZARINPAL_LIVE_PAYMENTS_ALLOWED=false
 JWT_SECRET=<unique-random-staging-secret>
-<ENCRYPTION_KEY_VARIABLE>=<independent-32-byte-staging-key>
+PAYMENT_SETTINGS_ENCRYPTION_KEY=<independent-32-byte-base64-staging-key>
 ```
 
-نکته: نام دقیق متغیر کلید رمزنگاری را از تنظیمات نسخه کاندیدا استخراج کنید؛ `<ENCRYPTION_KEY_VARIABLE>` عمداً placeholder است و نباید به‌عنوان نام متغیر واقعی ثبت شود. Merchant Sandbox نیز باید فقط از Secret Store خوانده شود.
+نکته: `PAYMENT_SETTINGS_ENCRYPTION_KEY` باید Base64 استانداردِ دقیقاً ۳۲ بایت باشد (پس از decode طول آن ۳۲ بایت شود). کلید باید مستقل از Production تولید و فقط از Secret Store تزریق شود. Merchant Sandbox نیز باید فقط از Secret Store خوانده شود.
 
 Guardهای برنامه باید startup را در صورت هرکدام از این موارد متوقف کنند:
 - نام DB غیر از `persoona_staging` یا پورت غیر از `5001`.
