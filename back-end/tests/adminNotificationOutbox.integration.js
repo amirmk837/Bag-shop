@@ -10,6 +10,24 @@ const safeDatabase = process.env.NODE_ENV === "test" &&
   ["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname) &&
   databaseUrl.pathname === "/persoona_test";
 
+test("outbox fan-out remains retryable when no active admin recipients exist", async () => {
+  const db = {
+    $transaction: async (callback) => callback({
+      $queryRaw: async () => [],
+    }),
+  };
+  await assert.rejects(
+    () => createAdminNotification(db, {
+      eventKey: "OUTBOX_NO_RECIPIENTS_TEST",
+      type: "ORDER",
+      title: "No active recipients",
+      message: "The event must remain retryable until an admin can receive it.",
+      href: "/admin/orders",
+    }),
+    /No active admin recipients/,
+  );
+});
+
 test("outbox transaction rollback and concurrent dispatch are safe", { skip: !safeDatabase, timeout: 30000 }, async (t) => {
   const eventKey = "OUTBOX_INTEGRATION:" + (await import("node:crypto")).randomUUID();
   const username = "outbox-test-" + (await import("node:crypto")).randomUUID();
