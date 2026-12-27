@@ -133,10 +133,12 @@ approves this Staging-only operation.
    service, expect a possible short API interruption and check service health
    immediately. Do not start a second copy.
 6. Change only the `staging.persoona.ir` frontend Nginx root to
-   `/var/www/persoona-staging-candidate/front-end/dist`, keeping its current TLS,
-   routing and upload rules except for explicitly approved Staging-path changes.
-   Leave the API and Production virtual hosts untouched. Run `nginx -t`; reload
-   Nginx only if the configuration test succeeds.
+   `/var/www/persoona-staging-candidate/front-end/dist`, keeping its current TLS
+   and SPA routing. Do not add or move an upload alias to this host: image URLs are
+   served from the API origin. Leave the Staging API proxy and all Production
+   virtual hosts untouched unless a separate, reviewed Staging-only correction is
+   explicitly approved. Run `nginx -t`; reload Nginx only if the configuration
+   test succeeds.
 7. Run the full GitHub Actions Staging preflight. Require HTTP 200 for frontend,
    backend and Products API, `Cache-Control: no-store`, marker
    `X-Persoona-Sitemap-Policy: staging-no-store-v1`, Staging-only product/category
