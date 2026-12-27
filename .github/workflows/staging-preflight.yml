@@ -129,14 +129,15 @@ jobs:
           NODE
 
       - name: Validate Staging sitemap
+        id: sitemap
         env:
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
         run: |
           set -euo pipefail
 
-          sitemap="$(mktemp)"
+          sitemap="$RUNNER_TEMP/staging-sitemap.xml"
           headers="$(mktemp)"
-          trap 'rm -f "$sitemap" "$headers"' EXIT
+          trap 'rm -f "$headers"' EXIT
 
           sitemap_url="$BACKEND_URL/api/seo/sitemap.xml?preflight=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
           status="$(curl --silent --show-error \
@@ -168,50 +169,40 @@ jobs:
                 key == "x-served-by:" || key == "x-persoona-sitemap-policy:") print
           }' "$headers"
 
-          # Evaluate both headers independently. A missing policy marker points to
-          # an old app process or a proxy that strips the marker; a present marker
-          # with the wrong Cache-Control points to a header override downstream.
-          header_failures=0
+          # Record policy failures now, but keep the sitemap available for the
+          # independent prerender checks below. The final gate still fails this job.
+          policy_failures=0
 
           if awk 'tolower($1) == "cache-control:" && tolower($0) ~ /no-store/ { found=1 } END { exit !found }' "$headers"; then
             echo "PASS: Sitemap Cache-Control contains no-store."
           else
             echo "FAIL: Staging sitemap must send Cache-Control: no-store."
-            header_failures=$((header_failures + 1))
+            policy_failures=$((policy_failures + 1))
           fi
 
           if grep -Fqi 'X-Persoona-Sitemap-Policy: staging-no-store-v1' "$headers"; then
             echo "PASS: Candidate Staging Sitemap policy marker is present."
           else
             echo "FAIL: Staging API does not expose the Candidate Sitemap policy marker; deployed code or proxy headers may be outdated."
-            header_failures=$((header_failures + 1))
+            policy_failures=$((policy_failures + 1))
           fi
 
-          if (( header_failures > 0 )); then
-            echo "Sitemap response header diagnostics found $header_failures policy failure(s)."
-            exit 1
-          fi
-
-          echo "PASS: Staging sitemap returned HTTP 200 and both policy headers are correct."
+          echo "policy_failures=$([[ "$policy_failures" -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Sitemap XML is available; policy enforcement is deferred until the independent prerender checks complete."
 
       - name: Validate prerendered product and category pages
+        id: prerender
         env:
           FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
         run: |
           set -euo pipefail
 
-          sitemap="$(mktemp)"
-          trap 'rm -f "$sitemap"' EXIT
-
-          sitemap_url="$BACKEND_URL/api/seo/sitemap.xml?preflight=${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
-          curl --silent --show-error --fail \
-            --connect-timeout 10 \
-            --max-time 30 \
-            --header 'Cache-Control: no-cache, no-store' \
-            --header 'Pragma: no-cache' \
-            "$sitemap_url" \
-            --output "$sitemap"
+          sitemap="$RUNNER_TEMP/staging-sitemap.xml"
+          if [ ! -s "$sitemap" ]; then
+            echo "Staging sitemap artifact is missing or empty."
+            exit 1
+          fi
 
           node --input-type=module - "$sitemap" "$FRONTEND_URL" <<'NODE'
           import fs from "node:fs";
@@ -275,7 +266,7 @@ jobs:
               throw new Error(`${route} is missing a title`);
             }
 
-            const canonicalTag = html.match(/<link\b[^>]*>/gi)
+            const canonicalTag = html.match(/<link\\b[^>]*>/gi)
               ?.find((tag) => {
                 const rel = getAttribute(tag, "rel");
                 return rel?.toLowerCase() === "canonical";
@@ -298,6 +289,13 @@ jobs:
 
           console.log("All prerender checks passed.");
           NODE
+
+      - name: Enforce Staging sitemap cache policy
+        if: always() && steps.sitemap.outputs.policy_failures == 'true'
+        run: |
+          echo "FAIL: Sitemap policy requirements were not met."
+          echo "Review the cache headers above; prerender diagnostics were still executed."
+          exit 1
 
       - name: Report validation scope
         if: always()
