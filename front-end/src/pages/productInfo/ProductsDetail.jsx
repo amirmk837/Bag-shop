@@ -157,7 +157,7 @@ const ProductDetails = ({ product }) => {
         </div>
 
         {/* قیمت */}
-        <div className="mt-6 sm:mt-7">
+        <div className="mt-6 mb-8 sm:mt-7 sm:mb-10">
           <span className="text-sm font-medium text-slate-400">
             {hasValidDiscount ? "قیمت پس از تخفیف" : "قیمت"}
           </span>
@@ -179,14 +179,25 @@ const ProductDetails = ({ product }) => {
           </p>
         </div>
 
+        {/* افزودن به سبد */}
+        <div className="relative">
+          <AddToCartButton
+            productCode={product.productCode}
+            productTitle={product.title}
+            productImage={product.images?.[0]}
+            color={selectedColor}
+            requireColor={colors.length > 0}
+          />
+        </div>
+
         {/* توضیحات */}
         <div
           className="
-            mb-6 mt-6 rounded-2xl
+            mb-3 mt-6 rounded-2xl
             border border-white/[0.07]
             bg-gradient-to-br from-white/[0.055] to-white/[0.02]
             p-4 shadow-inner
-            sm:mb-10 sm:mt-10 sm:p-6
+            sm:mb-4 sm:mt-10 sm:p-6
           "
         >
           <div className="mb-3 flex items-center gap-2">
@@ -202,17 +213,7 @@ const ProductDetails = ({ product }) => {
           </p>
         </div>
 
-        {/* افزودن به سبد */}
-        <div className="relative">
-          <AddToCartButton
-            productCode={product.productCode}
-            productTitle={product.title}
-            productImage={product.images?.[0]}
-            color={selectedColor}
-            requireColor={colors.length > 0}
-          />
-        </div>
-      </div>
+</div>
     </div>
   );
 };
