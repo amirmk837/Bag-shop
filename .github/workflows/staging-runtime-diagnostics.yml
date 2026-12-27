@@ -287,6 +287,7 @@ jobs:
             *) echo "ERROR: unsafe temporary path."; exit 2 ;;
           esac
           trap 'rm -rf -- "$tmp"' EXIT
+          chmod 600 "$tmp/staging-database-identity"
           mapfile -t database_identity < "$tmp/staging-database-identity"
           export STAGING_EXPECTED_DATABASE_HOST="${database_identity[0]:-}"
           export STAGING_EXPECTED_DATABASE_ROLE="${database_identity[1]:-}"
