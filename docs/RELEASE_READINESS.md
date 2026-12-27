@@ -1,3 +1,15 @@
+## Exact-head CI verification — Candidate 76b1543039c00ce10a34968d30cbfabbc17dbc0e (27 Dec 2026)
+
+- PR #51 remains OPEN and Draft. Exact-head PR checks all pass: Project Checks [52158085094](https://github.com/amirmk837/Bag-shop/actions/runs/52158085094), Admin notification Outbox [52158085108](https://github.com/amirmk837/Bag-shop/actions/runs/52158085108), SEO browser validation [52158085097](https://github.com/amirmk837/Bag-shop/actions/runs/52158085097), and CodeQL [52158085180](https://github.com/amirmk837/Bag-shop/actions/runs/52158085180). Push Project Checks [52158079777](https://github.com/amirmk837/Bag-shop/actions/runs/52158079777) also pass.
+- Exact PR Project job results: backend unit tests **184/184**, PostgreSQL integration/concurrency tests **18/18**, migration-history/additive-SQL guard **12/12**, disposable PostgreSQL migrations pass, frontend lint/build pass, isolated Staging frontend build pass, Playwright browser smoke pass, and frontend/backend runtime dependency audits report **0 vulnerabilities**.
+- The CodeQL job log reports **0 SARIF findings**; artifact [17995182783](https://github.com/amirmk837/Bag-shop/actions/runs/52158085180/artifacts/17995182783) is retained for seven days. The result is tied to this exact Candidate SHA.
+- Live Staging gates are still red and independent of CI: preflight [52158079820](https://github.com/amirmk837/Bag-shop/actions/runs/52158079820) fails because the Sitemap returns the Production origin and lacks the Staging no-store policy headers. Runtime diagnostics [52158079906](https://github.com/amirmk837/Bag-shop/actions/runs/52158079906) fail before SSH because the configured private key is passphrase-protected and the optional STAGING_SSH_PRIVATE_KEY_PASSPHRASE secret is empty. No connection or host inspection occurred.
+- No Staging/Production deployment, service restart, Nginx change, database migration, upload mutation, or payment request occurred.
+
+**Decision: NOT READY.** Source CI and CodeQL are green on this exact SHA. Live Staging, passphrase Secret setup/read-only diagnostics, Sitemap policy/origin, backup/restore, live migration checksums, Zarinpal Sandbox acceptance, main branch protection and complete human approval remain outstanding.
+
+---
+
 ## Latest Staging access and preflight status — Candidate head 9526400bd15a7b8ffafb262e4ced446afb4b3f90 (27 Dec 2026)
 
 - PR #51 remains OPEN and Draft, with 1,266 commits and 350 changed files. No merge or deployment has been performed.
