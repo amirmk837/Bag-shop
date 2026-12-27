@@ -30,7 +30,7 @@ test("PostgreSQL backup environment keeps credentials out of process arguments",
   assert.equal(env.PGPASSWORD, "very-secret!");
   assert.equal(env.PGSSLMODE, "require");
 
-  const args = buildPgDumpArgs("/var/tmp/persoona-staging-backup/staging-database.dump");
+  const args = buildPgDumpArgs("/home/deploy/persoona-staging-backups/staging-database.dump");
   assert.ok(args.includes("--no-password"));
   assert.ok(args.includes("--format=custom"));
   assert.equal(args.some((value) => value.includes("very-secret")), false);
@@ -41,7 +41,7 @@ test("backup helper is restricted to Staging paths and private non-root backups"
   const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/backup-staging-data.mjs"), "utf8");
   assert.match(script, /\/var\/www\/persoona-staging\/back-end\/public\/uploads/);
   assert.match(script, /\/var\/www\/persoona-staging-candidate\/back-end\/public\/uploads/);
-  assert.match(script, /\/var\/tmp/);
+  assert.match(script, /\/home\/deploy\/persoona-staging-backups/);
   assert.match(script, /process\.getuid\?\.\(\) === 0/);
   assert.match(script, /process\.umask\(0o077\)/);
   assert.match(script, /fs\.mkdirSync\(backupDirectory, \{ mode: 0o700 \}\)/);

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
@@ -11,7 +12,7 @@ const SERVICE = "persoona-staging-api.service";
 const LIVE_UPLOAD_ROOT = "/var/www/persoona-staging/back-end/public/uploads";
 const CANDIDATE_UPLOAD_ROOT = "/var/www/persoona-staging-candidate/back-end/public/uploads";
 const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
-const BACKUP_PARENT = "/var/tmp";
+const BACKUP_PARENT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DB = "persoona_staging";
 const REQUIRED_RUNTIME = {
   NODE_ENV: "production",
@@ -232,6 +233,20 @@ async function main() {
     throw new Error("Staging database size could not be established.");
   }
 
+  const homeDirectory = os.homedir();
+  const homeStat = fs.lstatSync(homeDirectory);
+  if (!homeStat.isDirectory() || homeStat.isSymbolicLink() || homeStat.uid !== process.getuid()) {
+    throw new Error("Dedicated Staging service-account home directory is not trusted.");
+  }
+  fs.accessSync(homeDirectory, fs.constants.W_OK | fs.constants.X_OK);
+  if (!fs.existsSync(BACKUP_PARENT)) {
+    fs.mkdirSync(BACKUP_PARENT, { mode: 0o700 });
+  }
+  const backupParentStat = fs.lstatSync(BACKUP_PARENT);
+  if (!backupParentStat.isDirectory() || backupParentStat.isSymbolicLink() || backupParentStat.uid !== process.getuid()) {
+    throw new Error("Private backup parent is not owned by the Staging service account.");
+  }
+  fs.chmodSync(BACKUP_PARENT, 0o700);
   fs.accessSync(BACKUP_PARENT, fs.constants.W_OK | fs.constants.X_OK);
   const fsInfo = fs.statfsSync(BACKUP_PARENT);
   const freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize);

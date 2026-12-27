@@ -15,7 +15,7 @@ concurrency:
 jobs:
   backup:
     name: Create Staging-only protected backup point
-    if: github.actor == github.repository_owner && github.ref == 'refs/heads/feature/persoona-completion-pass' && github.event.head_commit.message == 'ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]'
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/feature/persoona-completion-pass'
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Configure pinned Staging SSH
+        if: github.event.head_commit.message == 'ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]'
         id: ssh
         shell: bash
         env:
@@ -116,6 +117,7 @@ jobs:
           echo "Pinned Staging SSH identity validated; secret values withheld."
 
       - name: Create protected Staging backup files
+        if: github.event.head_commit.message == 'ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]'
         shell: bash
         env:
           SSH_KEY: ${{ steps.ssh.outputs.key_file }}
@@ -180,3 +182,7 @@ jobs:
           [[ "$(id -un)" == "deploy" ]] || { echo "ERROR: remote identity is not the dedicated deploy user."; exit 2; }
           node "$tmp/backup-staging-data.mjs"
           REMOTE_BACKUP
+
+      - name: Skip non-backup commits
+        if: github.event.head_commit.message != 'ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]'
+        run: echo "No backup marker found; no SSH session or Staging action was performed."
