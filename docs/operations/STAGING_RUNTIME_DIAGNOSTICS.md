@@ -172,3 +172,64 @@ This runbook is diagnostic only. It does not authorize Staging deployment,
 service restart, environment-file edits, database access, migrations, live
 payment actions, or any Production operation. Preserve the output locally and
 share only the helper's output; never attach an EnvironmentFile or secret dump.
+
+## Run the read-only diagnostics through GitHub Actions
+
+The repository now includes
+`.github/workflows/staging-runtime-diagnostics.yml`. It can execute the same
+three reviewed diagnostic helpers from GitHub Actions against the existing
+Candidate and live Staging paths. It is triggered by pushes to
+`feature/persoona-completion-pass` or manually from the Actions page.
+
+The workflow is deliberately **diagnostics-only**. It does not check out or
+replace the live application, edit Nginx or systemd configuration, restart a
+service, access the database, run migrations, or send payment requests. It
+copies only the three helper scripts into a uniquely named temporary directory
+under `/tmp`, executes them as the configured SSH user, and removes that
+specific temporary directory. The report is uploaded as a GitHub Actions
+artifact for seven days, including when the remote diagnostic exits with an
+error. The job is restricted to the repository owner and Candidate branch,
+uses read-only GitHub token permissions, and requires strict SSH host-key
+verification from a pinned `known_hosts` value. It never uses `ssh-keyscan`
+or disables host-key checks.
+
+### One-time GitHub repository secrets
+
+For remote execution, configure these secrets once under
+**Repository → Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Value |
+| --- | --- |
+| `STAGING_SSH_HOST` | Staging server hostname or IPv4 address |
+| `STAGING_SSH_USER` | SSH account permitted to read the Staging checkout, process metadata, Nginx configuration and asset directory metadata |
+| `STAGING_SSH_PRIVATE_KEY` | Private key for that SSH account; never commit it or put it in a workflow variable |
+| `STAGING_SSH_KNOWN_HOSTS` | Pinned host-key line(s) for the Staging host, obtained from a trusted server/hosting control plane |
+
+An optional `STAGING_SSH_PORT` secret can override port 22. For a non-default
+port, the pinned host entry must use the OpenSSH `[hostname]:port` format.
+Do not obtain the trusted host key from an unverified network response. The
+workflow validates that the pinned entry matches the configured hostname/port
+before connecting.
+
+The SSH account should have the minimum read permissions required by these
+checks. The runtime environment inspection reads only the explicit non-secret
+allowlist documented above; it never dumps the EnvironmentFile or arbitrary
+process environment. Nginx inspection filters `nginx -T` output before display.
+If the SSH account cannot read a required process/configuration path, the report
+will show that limitation rather than attempting privilege escalation.
+
+If all four required secrets are absent, the workflow reports
+`SKIPPED — SSH credentials are not configured` and exits without connecting.
+A partially configured set fails closed and reports only the names of missing
+secret keys, never their values. Once configured, every push to the Candidate
+branch starts the read-only diagnostic automatically; the report appears under
+the run's **Artifacts** section as
+`staging-runtime-diagnostics-<run-id>`.
+
+This is a one-time credential configuration, not a recurring terminal task.
+The GitHub connector cannot create or read repository Actions secrets, and this
+workflow does not attempt to infer or retrieve credentials from the server.
+
+**Safety boundary:** enabling this workflow authorizes only the described
+read-only inspection. It does not authorize or implement Staging deployment,
+systemd/Nginx changes, database migrations, payments, or any Production action.
