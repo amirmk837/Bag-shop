@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateBackupManifest } from "./verify-staging-backup.mjs";
+import { validateBackupManifest, sameFileSnapshot } from "./verify-staging-backup.mjs";
 
 const sourceCommit = "32d49efb9f7eb5a70523392ebd5175681800e66e";
 const backupDirectory = "/home/deploy/persoona-staging-backups/persoona-staging-backup-20261227T235638Z-32d49efb9f7e-e2e389";
@@ -97,4 +97,17 @@ test("rejects a backup manifest that implies an unverified restore",()=>{
     "persoona-staging-backup-20261227T235638Z-32d49efb9f7e-e2e389",
     backupDirectory
   ).ok,false);
+});
+
+test("upload restore rehearsal comparison checks exact relative paths, sizes, and hashes",()=>{
+  const expected=[
+    {path:"products/11.webp",size:64,sha256:"a".repeat(64)},
+    {path:"banners/home.webp",size:128,sha256:"b".repeat(64)}
+  ];
+  assert.equal(sameFileSnapshot(expected,structuredClone(expected)),true);
+  assert.equal(sameFileSnapshot(expected,[...expected].reverse()),false);
+  assert.equal(sameFileSnapshot(expected,[
+    {path:"products/11.webp",size:64,sha256:"a".repeat(64)},
+    {path:"banners/home.webp",size:127,sha256:"b".repeat(64)}
+  ]),false);
 });

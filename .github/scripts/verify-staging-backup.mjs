@@ -77,6 +77,72 @@ async function hashFile(filePath) {
   return hash.digest("hex");
 }
 
+export function sameFileSnapshot(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+async function snapshotDirectory(root) {
+  const rootStat = fs.lstatSync(root);
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+    throw new Error("Upload restore-test root is not a real directory.");
+  }
+  const files = [];
+  async function walk(current, relative) {
+    const entries = fs.readdirSync(current, {withFileTypes:true})
+      .sort((a,b)=>a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      const absolute = path.join(current,entry.name);
+      const rel = relative ? relative + "/" + entry.name : entry.name;
+      const stat = fs.lstatSync(absolute);
+      if (stat.isSymbolicLink()) throw new Error("Upload restore-test contains a symbolic link.");
+      if (stat.isDirectory()) await walk(absolute,rel);
+      else if (stat.isFile()) files.push({path:rel,size:stat.size,sha256:await hashFile(absolute)});
+      else throw new Error("Upload restore-test contains a non-regular filesystem entry.");
+    }
+  }
+  await walk(root,"");
+  return files;
+}
+
+async function restoreAndCompareUploads(archivePath, sourceRoot, backupDirectory, expectedCount) {
+  const sourceBefore = await snapshotDirectory(sourceRoot);
+  if (sourceBefore.length !== expectedCount) {
+    throw new Error("Current Staging upload source count differs from the protected snapshot.");
+  }
+
+  const temporary = path.join(
+    backupDirectory,
+    ".restore-check-" + crypto.randomBytes(6).toString("hex")
+  );
+  if (!temporary.startsWith(backupDirectory + "/.restore-check-") || fs.existsSync(temporary)) {
+    throw new Error("Upload restore-test path failed its guard.");
+  }
+  fs.mkdirSync(temporary,{mode:0o700});
+  try {
+    try {
+      execFileSync("tar",["-xzf",archivePath,"-C",temporary],{
+        stdio:["ignore","ignore","ignore"],timeout:120000
+      });
+    } catch {
+      throw new Error("Upload archive extraction failed.");
+    }
+    const restoredRoot=path.join(temporary,"uploads");
+    const restored=await snapshotDirectory(restoredRoot);
+    const sourceAfter=await snapshotDirectory(sourceRoot);
+    if (!sameFileSnapshot(sourceBefore,sourceAfter) ||
+        !sameFileSnapshot(sourceBefore,restored)) {
+      throw new Error("Upload archive restore did not reproduce the unchanged Staging source tree.");
+    }
+    return restored.length;
+  } finally {
+    const resolvedBackup=fs.realpathSync(backupDirectory);
+    const resolvedTemporary=fs.realpathSync(temporary);
+    if (resolvedTemporary.startsWith(resolvedBackup + "/.restore-check-")) {
+      fs.rmSync(resolvedTemporary,{recursive:true,force:true});
+    }
+  }
+}
+
 function requirePrivateOwnedFile(filePath, expectedUid) {
   const stat = fs.lstatSync(filePath);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== expectedUid ||
@@ -153,10 +219,24 @@ async function verifyLatestBackup() {
   for (const name of ["live-uploads.tar.gz","candidate-uploads.tar.gz"]) {
     const listing = runArchiveListing("tar",["-tzf",path.join(latest.full,name)]);
     const paths = listing.split(/\r?\n/).filter(Boolean);
-    if (paths.length === 0 || paths.some(item=>item.startsWith("/") || item.split("/").includes(".."))) {
+    if (paths.length === 0 || paths.some(item=>item.startsWith("/") ||
+        item.split("/").includes("..") || !(item === "uploads" || item.startsWith("uploads/")))) {
       throw new Error("Upload archive contains an empty or unsafe path list.");
     }
   }
+
+  const liveRestored=await restoreAndCompareUploads(
+    path.join(latest.full,"live-uploads.tar.gz"),
+    "/var/www/persoona-staging/back-end/public/uploads",
+    latest.full,
+    manifest.uploads.live.fileCount
+  );
+  const candidateRestored=await restoreAndCompareUploads(
+    path.join(latest.full,"candidate-uploads.tar.gz"),
+    "/var/www/persoona-staging-candidate/back-end/public/uploads",
+    latest.full,
+    manifest.uploads.candidate.fileCount
+  );
 
   console.log("BACKUP_VERIFY_STATUS=PASS");
   console.log("BACKUP_DIRECTORY_NAME="+latest.name);
@@ -164,6 +244,8 @@ async function verifyLatestBackup() {
   console.log("DATABASE_ARCHIVE_STRUCTURE=PASS; TOC entries="+restoreEntries);
   console.log("LIVE_UPLOAD_ARCHIVE_STRUCTURE=PASS; files="+manifest.uploads.live.fileCount);
   console.log("CANDIDATE_UPLOAD_ARCHIVE_STRUCTURE=PASS; files="+manifest.uploads.candidate.fileCount);
+  console.log("UPLOAD_RESTORE_REHEARSAL=PASS; Live files="+liveRestored+"; Candidate files="+candidateRestored);
+  console.log("RESTORE_TEST_TEMP_CLEANUP=PASS; source upload trees unchanged");
   console.log("PRIVATE_PERMISSIONS=PASS; directories=0700; files=0600");
   console.log("DATABASE_RESTORE_REHEARSAL=NOT_RUN; Staging role lacks CREATEDB.");
 }
