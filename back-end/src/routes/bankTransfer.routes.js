@@ -9,6 +9,7 @@ import {
 } from "../controllers/bankTransfer.controller.js";
 
 const router = express.Router();
+const limitPublicBankTransferReads = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 120, scope: "public-bank-transfer-reads" });
 const userRateLimitKey = (action) => (req) =>
   req.user?.id ? `user:${req.user.id}:${action}` : `ip:${req.ip || req.socket?.remoteAddress || "unknown"}:${action}`;
 
@@ -25,8 +26,8 @@ const limitReceipt = createRateLimiter({
   keyGenerator: userRateLimitKey("receipt"),
 });
 
-router.get("/accounts", getActiveBankTransferAccounts);
-router.get("/settings", getBankTransferSettingsController);
+router.get("/accounts", limitPublicBankTransferReads, getActiveBankTransferAccounts);
+router.get("/settings", limitPublicBankTransferReads, getBankTransferSettingsController);
 router.post("/start", requireAuth, limitStart, startBankTransferOrderController);
 router.post("/payments/:paymentId/receipt", requireAuth, limitReceipt, receivePrivateBankTransferReceipt, submitBankTransferReceiptController);
 router.get("/payments/:paymentId/status", requireAuth, limitCustomerBankTransferStatus, getCustomerBankTransferStatusController);
