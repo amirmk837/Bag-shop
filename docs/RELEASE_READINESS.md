@@ -6,7 +6,7 @@ Last verified: 2026-12-27 (UTC)
 
 - Pull request: [#51 — Release Persoona integrated completion candidate](https://github.com/amirmk837/Bag-shop/pull/51)
 - Candidate branch: `feature/persoona-completion-pass`
-- Candidate head verified for this report: `f24702a1a44aad9a64917d0ec8fe1feae727b70a`
+- Candidate head verified for this report: `1cef3d2bf0b31f764cd4fdaea93397d25e40082e`
 - Target branch: `main`
 - PR #51 is OPEN and remains **Draft**. GitHub currently reports it as mergeable, but it is not approved for merge while the release gates below remain open.
 - Last known Production source commit: `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
@@ -15,21 +15,21 @@ Last verified: 2026-12-27 (UTC)
 
 ## CI evidence on the exact candidate head
 
-The following PR workflows completed successfully on `f24702a1a44aad9a64917d0ec8fe1feae727b70a`:
+The following PR workflows completed successfully on `1cef3d2bf0b31f764cd4fdaea93397d25e40082e`:
 
-1. [Project checks — run 52108605218](https://github.com/amirmk837/Bag-shop/actions/runs/52108605218)
+1. [Project checks — run 52109690007](https://github.com/amirmk837/Bag-shop/actions/runs/52108605218)
    - backend — success
    - frontend — success
    - browser-smoke — success
 
-2. [Admin notification outbox checks — run 52108605203](https://github.com/amirmk837/Bag-shop/actions/runs/52108605203)
+2. [Admin notification outbox checks — run 52109690009](https://github.com/amirmk837/Bag-shop/actions/runs/52108605203)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [CodeQL security analysis — run 52108605245](https://github.com/amirmk837/Bag-shop/actions/runs/52108605245)
+3. [CodeQL security analysis — run 52109690060](https://github.com/amirmk837/Bag-shop/actions/runs/52108605245)
    - analysis — success
 
-The CodeQL SARIF artifact for the same head contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`. No `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` results were present. These alerts were not dismissed. The route-level and global controls, remaining topology limitation and manual triage are recorded in [CODEQL_TRIAGE.md](security/CODEQL_TRIAGE.md). A later code commit requires fresh CI and SARIF review.
+The CodeQL SARIF artifact for the same head contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`. No other CodeQL rule IDs were present. No `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` results were present. These alerts were not dismissed. The route-level and global controls, remaining topology limitation and manual triage are recorded in [CODEQL_TRIAGE.md](security/CODEQL_TRIAGE.md). A later code commit requires fresh CI and SARIF review.
 
 ## Candidate scope and payment guarantees
 
@@ -60,7 +60,7 @@ The monetary `INTEGER` to `BIGINT` conversion is also part of the existing deplo
 
 ## Security and infrastructure constraints
 
-- The custom rate limiter stores counters in an in-process `Map`; it is not shared across replicas and resets on process restart. Confirm the actual Production process topology. If multiple API replicas are used, a shared store and trusted proxy/IP configuration are required before claiming distributed rate limiting.
+- The custom rate limiter stores counters in an in-process `Map`; it is not shared across replicas and resets on process restart. `server.js` starts one Node.js listener; the current deployment is documented as one systemd API service. This supports the currently known single-process topology, but is not a distributed limiter. Any future multi-replica deployment requires a shared store (such as Redis) and explicit trusted-proxy/IP configuration.
 - Staging must use its dedicated process, `persoona_staging` database, role, uploads/private storage, JWT secret and 32-byte payment-encryption key. It must run on port `5001`, with `STAGING_ENVIRONMENT=true`, `ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`.
 - Staging callback is pinned to `https://staging-api.persoona.ir/api/payments/callback`; Staging cannot select Production.
 - Production callback must resolve to the exact application route `/api/payments/callback` over HTTPS. The previously recorded Production environment value was the site root URL; re-check the live environment fallback and persisted admin setting before any live enablement. Do not share secrets or a full Merchant ID when recording this evidence.
