@@ -34,7 +34,7 @@ test("the mounted express-rate-limit middleware protects every API route in its 
 
     assert.equal(first.status, 200);
     assert.equal(second.status, 429);
-    assert.ok(second.headers.get("ratelimit"));
+    assert.ok(Number(second.headers.get("retry-after")) >= 1);
     assert.deepEqual(await second.json(), {
       success: false,
       message: "rate limited",
