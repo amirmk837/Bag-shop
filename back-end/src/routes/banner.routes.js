@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
@@ -48,9 +49,7 @@ const storage = multer.diskStorage({
       return callback(new Error("فرمت تصویر مجاز نیست."));
     }
 
-    const uniqueName = `banner-${Date.now()}-${Math.round(
-      Math.random() * 1e9,
-    )}${extension}`;
+    const uniqueName = `banner-${crypto.randomUUID()}${extension}`;
 
     callback(null, uniqueName);
   },

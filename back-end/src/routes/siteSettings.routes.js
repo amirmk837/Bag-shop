@@ -1,4 +1,6 @@
 import express from "express";
+import { resolveSiteUploadPath } from "../utils/siteUploadPath.js";
+import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
@@ -37,10 +39,8 @@ const upload = multer({
     destination: (_req, _file, callback) => callback(null, uploadDir),
     filename: (_req, file, callback) => {
       const extension = extensions[file.mimetype];
-      callback(
-        null,
-        `site-${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`,
-      );
+      if (!extension) return callback(new Error("فرمت تصویر مجاز نیست."));
+      callback(null, `site-${crypto.randomUUID()}${extension}`);
     },
   }),
   fileFilter: (_req, file, callback) =>
@@ -69,10 +69,11 @@ router.get("/favicon", async (_req, res) => {
   try {
     const settings = await getSiteSettings();
     const logoUrl = settings.logoUrl;
-    if (!logoUrl || !logoUrl.startsWith("/uploads/site/")) return res.sendStatus(404);
+    const faviconPath = resolveSiteUploadPath(logoUrl);
+    if (!faviconPath) return res.sendStatus(404);
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    res.type(path.extname(logoUrl));
-    return res.sendFile(path.resolve("public", logoUrl.slice(1)));
+    res.type(path.extname(faviconPath));
+    return res.sendFile(faviconPath);
   } catch (error) {
     console.error("Site favicon error:", error);
     return res.sendStatus(500);
