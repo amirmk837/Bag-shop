@@ -57,7 +57,7 @@ export const startPaymentController = async (req, res) => {
       });
     }
 
-    const result = await startCustomerPayment(userId, numericShippingMethodId);
+    const result = await startCustomerPayment(userId, numericShippingMethodId, req.get("Idempotency-Key"));
 
     return res.status(200).json({
       orderId: result.orderId,
