@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import test from "node:test";
 
 import { createRateLimiter } from "../src/middlewares/rateLimit.middleware.js";
-import { limitAdminManagementMutations, createAuthenticatedRouteLimiter } from "../src/middlewares/adminRouteRateLimits.middleware.js";
+import { limitAdminManagementMutations, limitAdminPaymentSettingsReads, limitAdminPaymentSettingsUpdates, limitAdminPaymentSecretReveals, createAuthenticatedRouteLimiter } from "../src/middlewares/adminRouteRateLimits.middleware.js";
 
 const createResponse = () => ({
   statusCode: 200,
@@ -150,4 +150,32 @@ test("authenticated route limiter isolates account buckets and rejects repeated 
   assert.equal(secondAccount.statusCode, 200);
   assert.equal(firstAccountRetry.statusCode, 429);
   assert.equal(nextCalls, 2);
+});
+
+test("payment settings budgets are enforced per authenticated admin", () => {
+  const firstAdminId = crypto.randomInt(100_000, 900_000);
+  const secondAdminId = firstAdminId + 1;
+  const createRequest = (id) => ({
+    ip: "192.0.2.50",
+    socket: { remoteAddress: "192.0.2.50" },
+    user: { id },
+  });
+
+  const settingsRead = createResponse();
+  const settingsUpdate = createResponse();
+  const firstAdminReveals = Array.from({ length: 6 }, createResponse);
+  const secondAdminReveal = createResponse();
+
+  limitAdminPaymentSettingsReads(createRequest(firstAdminId), settingsRead, () => {});
+  limitAdminPaymentSettingsUpdates(createRequest(firstAdminId), settingsUpdate, () => {});
+  firstAdminReveals.forEach((response) =>
+    limitAdminPaymentSecretReveals(createRequest(firstAdminId), response, () => {}),
+  );
+  limitAdminPaymentSecretReveals(createRequest(secondAdminId), secondAdminReveal, () => {});
+
+  assert.equal(settingsRead.statusCode, 200);
+  assert.equal(settingsUpdate.statusCode, 200);
+  assert.equal(firstAdminReveals.slice(0, 5).every((response) => response.statusCode === 200), true);
+  assert.equal(firstAdminReveals[5].statusCode, 429);
+  assert.equal(secondAdminReveal.statusCode, 200);
 });
