@@ -218,7 +218,7 @@ EnvironmentFile or secret dump.
 
 The repository now includes
 `.github/workflows/staging-runtime-diagnostics.yml`. It can execute the same
-four reviewed diagnostic helpers from GitHub Actions against the existing
+five reviewed diagnostic helpers from GitHub Actions against the existing
 Candidate and live Staging paths. It is triggered by pushes to
 `feature/persoona-completion-pass` or manually from the Actions page.
 
@@ -229,16 +229,20 @@ copies only the five reviewed helper scripts into a uniquely named temporary
 directory under `/tmp`, executes them as the configured SSH user, and removes
 that specific temporary directory. The database helper first reads the active
 service's `DATABASE_URL` without printing it. Before connecting, it requires
-the database name to be exactly `persoona_staging`, rejects the known
-Production role `persoona_app`, and accepts only the `public` schema. It then
-uses the Candidate's installed PostgreSQL driver and performs only
-`BEGIN TRANSACTION READ ONLY`, bounded `SELECT` queries, and `ROLLBACK`.
-It compares every applied `_prisma_migrations` checksum against the Candidate
-migration SQL files and reports unapplied Candidate migrations without
-applying them. Connection strings, hostnames, usernames and passwords are
-never printed. This check does not verify backup/restore validity or prove
-that Production credentials, encryption keys, storage or database host are
-independent; those remain separate release gates. The report is uploaded as a GitHub Actions
+independent host and role pins from `STAGING_DATABASE_HOST` and
+`STAGING_DATABASE_ROLE`, the exact database name `persoona_staging`, a role
+other than the known Production role `persoona_app`, and the `public` schema.
+Missing or mismatched pins fail closed before any PostgreSQL connection. The
+pins are transferred in a mode-0600 file into a mode-0700 remote temporary
+directory, read into the helper environment, and removed; they are not placed
+in SSH command arguments or printed. The helper uses the Candidate's installed
+PostgreSQL driver and performs only `BEGIN TRANSACTION READ ONLY`, bounded
+`SELECT` queries, and `ROLLBACK`. It compares every applied
+`_prisma_migrations` checksum against the Candidate migration SQL files and
+reports unapplied Candidate migrations without applying them. Connection
+strings, hostnames, usernames and passwords are never printed. This check does
+not verify backup/restore validity or prove Production encryption keys or
+storage are independent; those remain separate release gates. The report is uploaded as a GitHub Actions
 artifact for seven days, including when the remote diagnostic exits with an
 error. The job is restricted to the repository owner and Candidate branch,
 uses read-only GitHub token permissions, and requires strict SSH host-key
@@ -272,6 +276,8 @@ For remote execution, configure these secrets once under
 | `STAGING_SSH_PRIVATE_KEY` | Complete private-key file contents for that SSH account; never commit it or put it in a workflow variable |
 | `STAGING_SSH_PRIVATE_KEY_PASSPHRASE` | **Optional.** Passphrase for an encrypted private key; store it separately from the private-key secret |
 | `STAGING_SSH_KNOWN_HOSTS` | Pinned host-key line(s) for the Staging host, obtained from a trusted server/hosting control plane |
+| `STAGING_DATABASE_HOST` | Exact Staging PostgreSQL hostname, independently obtained from the trusted hosting/database control plane |
+| `STAGING_DATABASE_ROLE` | Exact dedicated Staging database role, independently verified and not `persoona_app` |
 
 An optional `STAGING_SSH_PORT` secret can override port 22. For a non-default
 port, the pinned host entry must use the OpenSSH `[hostname]:port` format.
@@ -311,11 +317,15 @@ Validate it with
 Do not grant `deploy` unrestricted sudo access. The workflow must be rerun
 after this narrowly scoped permission is approved and installed.
 
-If all four required secrets are absent, the workflow reports
+If all four SSH secrets are absent, the workflow reports
 `SKIPPED — SSH credentials are not configured` and exits without connecting.
-A partially configured set fails closed and reports only the names of missing
-secret keys, never their values. Once configured, every push to the Candidate
-branch starts the read-only diagnostic automatically; the report appears under
+A partially configured SSH set fails closed and reports only the names of
+missing SSH secret keys, never their values. The database identity pins are
+separately required for the database sub-check: if either is missing or does
+not match the active service's URL, the helper reports BLOCKED without opening
+a PostgreSQL connection; the remaining read-only host diagnostics still run.
+Once configured, every push to the Candidate branch starts the read-only
+diagnostic automatically; the report appears under
 the run's **Artifacts** section as
 `staging-runtime-diagnostics-<run-id>`.
 
