@@ -1,8 +1,8 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `2f50c722160d85c5cc9fe0ceef19a0ab81228c0c`  
-**Result count:** 75 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`, 1 `js/file-system-race`).
+**Reviewed SARIF:** commit `2a8917a6564faa3d85342234bf80e6df4736b4b3`  
+**Result count:** 74 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`). `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
 
@@ -48,15 +48,15 @@ The CodeQL results remain because its query does not infer the project's custom 
 
 **Operational limitation:** the current limiter stores buckets in a bounded in-process `Map`. Limits are per running Node.js process and are not shared across replicas or restarts. A multi-instance deployment requires a shared store (for example Redis) and explicit proxy/IP configuration. Production topology must be confirmed before treating this limiter as distributed protection.
 
-## `js/file-system-race` (1 finding)
+## `js/file-system-race` — resolved in reviewed SARIF
 
-The remaining finding is in `tests/bankTransferUpload.integration.js`, not a production route. It should remain visible until the test fixture's temporary-file lifecycle is reviewed; it is not evidence of an equivalent race in the production upload path.
+The earlier test-only finding in `tests/bankTransferUpload.integration.js` identified a separate `stat(path)` followed by `readFile(path)` sequence. The integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported) and obtains metadata and content from that same file handle. The finding is absent from the SARIF for commit `2a8917a`.
 
 ## Validation
 
-This triage was recorded against the SARIF artifact produced for the reviewed candidate commit. The CI result for the subsequent candidate commit must still be checked after any further change. No production deployment, database migration or live payment test is included in this work.
+Project checks and the PR CodeQL workflow succeeded on commit `2a8917a` (Project checks run `52106210047`; CodeQL run `52106210084`). SARIF contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`. No `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` result was present. No production deployment, database migration or live payment test is included in this work.
 
-## Follow-up route-level controls (candidate `056a540`)
+## Follow-up route-level controls (candidate `2a8917a`)
 
 The following additional per-admin-identity limits are applied after authentication and permission checks:
 
