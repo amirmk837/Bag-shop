@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 APP_DIR="${STAGING_APP_DIR:-/var/www/persoona-staging}"
+LIVE_ROOT="${STAGING_LIVE_ROOT:-/var/www/persoona-staging}"
 SERVICE="${STAGING_API_SERVICE:-persoona-staging-api}"
 EXPECT_PROCESS_CWD_INSIDE="${STAGING_EXPECT_PROCESS_CWD_INSIDE:-true}"
 
@@ -84,6 +85,42 @@ else
     echo "WARNING: Process cwd is not inside the configured Staging checkout."
     failures=$((failures + 1))
   fi
+fi
+
+section "Live Staging source checkout (metadata only; local paths and contents hidden)"
+if [[ -d "$LIVE_ROOT" ]]; then
+  LIVE_ROOT_REAL="$(readlink -f "$LIVE_ROOT" 2>/dev/null || true)"
+  if [[ -n "$LIVE_ROOT_REAL" && -d "$LIVE_ROOT_REAL" ]]; then
+    printf 'Live root: %s\n' "$LIVE_ROOT_REAL"
+    if git -C "$LIVE_ROOT_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
+      printf 'Live Git SHA: %s\n' "$(git -C "$LIVE_ROOT_REAL" rev-parse HEAD)"
+      printf 'Live branch:  %s\n' "$(git -C "$LIVE_ROOT_REAL" branch --show-current)"
+      live_status="$(git -C "$LIVE_ROOT_REAL" status --porcelain=v1 --untracked-files=all)"
+      if [[ -z "$live_status" ]]; then
+        echo "Live working tree: clean"
+      else
+        live_status_counts="$(printf '%s\n' "$live_status" | awk '
+          substr($0, 1, 2) == "??" { untracked++ ; next }
+          { tracked++ }
+          END { printf "%d %d\n", tracked, untracked }
+        ')"
+        read -r live_tracked_entries live_untracked_entries <<< "$live_status_counts"
+        printf 'Live working tree: DIRTY (tracked entries %s; untracked paths %s; names and contents withheld)\n' \
+          "$live_tracked_entries" "$live_untracked_entries"
+      fi
+    else
+      echo "Live checkout metadata: configured root is not a Git worktree."
+    fi
+    if [[ -n "$PROCESS_CWD" && ( "$PROCESS_CWD" == "$LIVE_ROOT_REAL" || "$PROCESS_CWD" == "$LIVE_ROOT_REAL"/* ) ]]; then
+      echo "Process cwd is inside the configured Live Staging root."
+    else
+      echo "Process cwd is outside the configured Live Staging root."
+    fi
+  else
+    echo "Live checkout metadata: root could not be resolved."
+  fi
+else
+  echo "Live checkout metadata: configured Live root is missing."
 fi
 
 section "Effective process environment (strict allowlist; secrets are never read or printed)"
