@@ -205,6 +205,63 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(collisionPayment.refId, null);
     assert.equal(collisionOrder.status, "PENDING");
 
+    // A browser-supplied non-OK callback status must never invoke Verify or mutate financial state.
+    const callbackNotOk = await createOrderAndPayment({
+      label: "CALLBACK-NOT-OK",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+    });
+    let skippedVerificationCalls = 0;
+    await assert.rejects(
+      handleZarinpalCallback({
+        authority: callbackNotOk.authority,
+        callbackStatus: "NOK",
+        verifyPayment: async () => {
+          skippedVerificationCalls += 1;
+          return { code: 100, refId: "CI-MUST-NOT-BE-USED" };
+        },
+      }),
+      (error) => error?.status === 409,
+      "A non-OK browser callback must not be treated as payment confirmation.",
+    );
+    assert.equal(skippedVerificationCalls, 0, "Verify must not run for a non-OK callback.");
+    const [notOkPayment, notOkOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: callbackNotOk.paymentId }, select: { status: true, refId: true, verifiedAt: true } }),
+      prisma.order.findUnique({ where: { id: callbackNotOk.orderId }, select: { status: true } }),
+    ]);
+    assert.equal(notOkPayment.status, "REQUESTED");
+    assert.equal(notOkPayment.refId, null);
+    assert.equal(notOkPayment.verifiedAt, null);
+    assert.equal(notOkOrder.status, "PENDING");
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "PAYMENT_CALLBACK_NOT_OK:" + callbackNotOk.paymentId });
+
+    // A Verify timeout is an unknown result, never a successful payment.
+    const verifyUncertain = await createOrderAndPayment({
+      label: "VERIFY-UNCERTAIN",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+    });
+    await assert.rejects(
+      handleZarinpalCallback({
+        authority: verifyUncertain.authority,
+        callbackStatus: "OK",
+        verifyPayment: async () => {
+          throw new Error("CI simulated gateway timeout");
+        },
+      }),
+      (error) => error?.status === 503,
+      "A Verify timeout must remain pending and require reconciliation.",
+    );
+    const [uncertainPayment, uncertainOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: verifyUncertain.paymentId }, select: { status: true, refId: true, verifiedAt: true } }),
+      prisma.order.findUnique({ where: { id: verifyUncertain.orderId }, select: { status: true } }),
+    ]);
+    assert.equal(uncertainPayment.status, "REQUESTED");
+    assert.equal(uncertainPayment.refId, null);
+    assert.equal(uncertainPayment.verifiedAt, null);
+    assert.equal(uncertainOrder.status, "PENDING");
+    await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "PAYMENT_VERIFY_UNCERTAIN:" + verifyUncertain.paymentId });
+
     // An unsuccessful gateway verification must leave payment and order untouched.
     const unverified = await createOrderAndPayment({
       label: "UNVERIFIED",
