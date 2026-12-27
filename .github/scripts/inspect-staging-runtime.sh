@@ -34,11 +34,17 @@ if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
   printf 'Checkout: %s\n' "$APP_DIR_REAL"
   printf 'Git SHA:  %s\n' "$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
   printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
-  if [[ -z "$(git -C "$APP_DIR_REAL" status --porcelain)" ]]; then
+  checkout_status="$(git -C "$APP_DIR_REAL" status --porcelain --untracked-files=all)"
+  if [[ -z "$checkout_status" ]]; then
     echo "Working tree: clean"
+  elif [[ "$checkout_status" == "?? front-end/.env.staging" &&
+          -f "$APP_DIR_REAL/front-end/.env.staging" &&
+          ! -L "$APP_DIR_REAL/front-end/.env.staging" ]]; then
+    echo "Working tree: source files clean; only the expected generated public Staging frontend environment file is present."
+    echo "The generated front-end/.env.staging file is not read, modified, or printed."
   else
     echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
-    git -C "$APP_DIR_REAL" status --short
+    printf '%s\\n' "$checkout_status"
     failures=$((failures + 1))
   fi
 else
