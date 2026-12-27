@@ -1,6 +1,7 @@
 import express from "express";
 import { requireAuth } from "../middlewares/auth.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
+import { limitCustomerBankTransferStatus, limitCustomerBankTransferReceipt } from "../middlewares/adminRouteRateLimits.middleware.js";
 import { receivePrivateBankTransferReceipt } from "../middlewares/bankTransferUpload.middleware.js";
 import {
   getActiveBankTransferAccounts, getBankTransferSettingsController, getCustomerBankTransferReceiptController, getCustomerBankTransferStatusController,
@@ -28,7 +29,7 @@ router.get("/accounts", getActiveBankTransferAccounts);
 router.get("/settings", getBankTransferSettingsController);
 router.post("/start", requireAuth, limitStart, startBankTransferOrderController);
 router.post("/payments/:paymentId/receipt", requireAuth, limitReceipt, receivePrivateBankTransferReceipt, submitBankTransferReceiptController);
-router.get("/payments/:paymentId/status", requireAuth, getCustomerBankTransferStatusController);
-router.get("/payments/:paymentId/receipt", requireAuth, getCustomerBankTransferReceiptController);
+router.get("/payments/:paymentId/status", requireAuth, limitCustomerBankTransferStatus, getCustomerBankTransferStatusController);
+router.get("/payments/:paymentId/receipt", requireAuth, limitCustomerBankTransferReceipt, getCustomerBankTransferReceiptController);
 
 export default router;
