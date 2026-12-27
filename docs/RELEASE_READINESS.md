@@ -2,6 +2,29 @@
 
 Last verified: 2026-12-27 (UTC)
 
+## Runtime diagnosis — live Staging process confirmed on the old checkout (۲۷ دسامبر ۲۰۲۶)
+
+- Candidate Worktree exists at `/var/www/persoona-staging-candidate` and its `git status --short` output is empty. The operator-reported Worktree SHA is `a13e4c5d7f957eec34911e552495717f5167a9fc`.
+- The read-only helper was invoked from that Worktree, but its default `STAGING_APP_DIR` is deliberately `/var/www/persoona-staging`; therefore its checkout section reports the original live checkout, not the Worktree. This is expected behavior and does not mean the Worktree is dirty.
+- The original live checkout reports SHA `056a540ffd10ec393461365aaa4c4826db546baa`, branch `feature/persoona-completion-pass`, and a dirty tree. Reported untracked paths include the unexpected quoted filename `===`, a product upload, site uploads directory, dist backup directory, and `front-end/.env.production`. Preserve all of them; do not delete, overwrite, stash, clean, or move them as part of this verification.
+- The active systemd service `persoona-staging-api` is PID `491202`, executable `/usr/bin/node`, and process CWD `/var/www/persoona-staging/back-end`. This directly confirms that the running service uses the original old checkout, not `/var/www/persoona-staging-candidate`.
+- All eight allowlisted runtime values PASS: `NODE_ENV=production`, `STAGING_ENVIRONMENT=true`, `PORT=5001`, Staging frontend URL/origin, `ZARINPAL_SANDBOX=true`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, and the Staging payment callback URL. The failure is therefore not explained by these inspected environment values.
+- The existing Staging sitemap behavior (`Cache-Control: public, max-age=900, stale-while-revalidate=3600` and Production canonical URLs) is consistent with the service running the old checkout. The current evidence identifies the deployment-source mismatch; it does not yet rule out an Nginx response-header override.
+- The GitHub PR head subsequently advanced to `382f70c73d38dd04e4f8877e3ea8d14a11640089` with a documentation-only CodeQL triage update. All four PR workflows on that exact head completed successfully: Project Checks `52142867175`, CodeQL `52142867182`, SEO `52142867171`, and Admin Outbox `52142867396`. The app/runtime code being validated is unchanged from the Candidate Worktree's code-bearing ancestry.
+
+### Next safe gate
+
+1. Run the same helper with `STAGING_APP_DIR=/var/www/persoona-staging-candidate` to validate the clean Candidate Worktree and explicitly confirm that the live service CWD is outside it. This is read-only and expected to return BLOCKED because the service has not been switched.
+2. Before any Staging deployment, review/preserve all local untracked data, verify the Staging database identity and storage isolation without revealing credentials, confirm backup/restore, and agree on a rollback target. Do not copy over the original checkout or alter the existing service yet.
+3. Only after those checks and explicit operational approval, perform a controlled Staging-only deployment and service restart; then require the live Sitemap no-store policy marker, Staging canonical URLs, and full preflight PASS.
+
+**Release decision: NOT READY.** No checkout replacement, service restart, migration, payment request, or Production operation has been performed. PR #51 remains OPEN and Draft.
+
+---
+
+
+Last verified: 2026-12-27 (UTC)
+
 ## Latest verification — PR head 381334a4ca5e46f0915a8b3c58e4eb6a988f3375
 
 This is the authoritative update for the current Staging SEO-origin investigation. Earlier snapshots below are historical.
