@@ -20,6 +20,7 @@ const Content = lazy(() => import("./layouts/content/Content"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const FaqPage = lazy(() => import("./pages/FaqPage"));
 const TermsPage = lazy(() => import("./pages/TermsPage"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const AdminFaqPage = lazy(() => import("./admin/pages/AdminFaqPage"));
 const AdminAboutPage = lazy(() => import("./admin/pages/AdminAboutPage"));
 const ProductInfo = lazy(() => import("./pages/productInfo/ProductInfo"));
@@ -97,7 +98,7 @@ const routes = [
   },
   {
     path: "/privacy",
-    element: <Navigate to="/terms" replace />,
+    element: <PrivacyPolicy />,
   },
   {
     path: "/discounts",
