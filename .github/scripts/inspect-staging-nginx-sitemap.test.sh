@@ -36,18 +36,28 @@ NGINX_CONFIG
 FAKE_NGINX
 chmod +x "$TEMP_DIR/nginx"
 
-output="$(NGINX_BIN="$TEMP_DIR/nginx" bash "$INSPECTOR")"
-grep -Fq 'HTTP context:     add_header Cache-Control "public, max-age=900, stale-while-revalidate=3600";' <<<"$output"
-grep -Fq 'Matched server block (staging-api.persoona.ir):' <<<"$output"
-grep -Fq 'location /api/seo/' <<<"$output"
-grep -Fq 'X-Persoona-Sitemap-Policy' <<<"$output"
-if grep -Fq 'PRODUCTION_ONLY_SHOULD_NOT_APPEAR' <<<"$output" ||
-   grep -Fq 'server_name persoona.ir;' <<<"$output" ||
-   grep -Fq 'proxy_pass' <<<"$output"; then
+api_output="$(NGINX_BIN="$TEMP_DIR/nginx" bash "$INSPECTOR")"
+grep -Fq 'HTTP context:     add_header Cache-Control "public, max-age=900, stale-while-revalidate=3600";' <<<"$api_output"
+grep -Fq 'Matched server block (staging-api.persoona.ir):' <<<"$api_output"
+grep -Fq 'location /api/seo/' <<<"$api_output"
+grep -Fq 'X-Persoona-Sitemap-Policy' <<<"$api_output"
+if grep -Fq 'PRODUCTION_ONLY_SHOULD_NOT_APPEAR' <<<"$api_output" ||
+   grep -Fq 'server_name persoona.ir;' <<<"$api_output" ||
+   grep -Fq 'proxy_pass' <<<"$api_output"; then
   echo "FAIL: unrelated host, upstream target or unapproved config text was exposed."
   exit 1
 fi
 
+frontend_output="$(STAGING_NGINX_SERVER_NAME=staging.persoona.ir NGINX_BIN="$TEMP_DIR/nginx" bash "$INSPECTOR")"
+grep -Fq 'Matched server block (staging.persoona.ir):' <<<"$frontend_output"
+grep -Fq 'root /var/www/persoona-staging/front-end/dist;' <<<"$frontend_output"
+grep -Fq 'alias /var/www/persoona-staging/back-end/public/uploads/;' <<<"$frontend_output"
+grep -Fq 'try_files $uri /index.html;' <<<"$frontend_output"
+if grep -Fq 'PRODUCTION_FRONTEND_ROOT' <<<"$frontend_output" ||
+   grep -Fq 'server_name persoona.ir;' <<<"$frontend_output"; then
+  echo "FAIL: Production frontend configuration was exposed."
+  exit 1
+fi
 if STAGING_NGINX_SERVER_NAME=missing.example NGINX_BIN="$TEMP_DIR/nginx"   bash "$INSPECTOR" >"$TEMP_DIR/missing.out" 2>&1; then
   echo "FAIL: inspector accepted a configuration without the target host."
   exit 1
