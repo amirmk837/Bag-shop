@@ -1,7 +1,7 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `db7defa1ce728f8f4d365331e15a6752713ba013`  
+**Reviewed SARIF:** commit `4c4750938ac6547bbd498eda1d6c0d0f1ec9b0be`  
 **Result count:** 7 findings, all `js/user-controlled-bypass`. `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
@@ -108,7 +108,7 @@ The `fe38582` hardening pass extends per-user/per-admin budgets to the remaining
 - customer administration reads: 120/15m; updates/deletions: 30/15m;
 - customer bank-transfer status reads: 60/15m; private receipt reads: 30/15m per authenticated customer.
 
-Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The latest reviewed candidate `db7defa` includes the global `express-rate-limit` middleware and per-admin payment-settings controls; its SARIF was freshly generated on the exact candidate SHA.
+Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The code-bearing implementation at `db7defa` includes the global `express-rate-limit` middleware and per-admin payment-settings controls. The SARIF was repeated on the current PR head `4c475`, which adds the Staging allowlist policy test to Project checks without changing application code.
 
 The global `express-rate-limit` store and the per-account custom limiter are process-local. `server.js` starts one Node.js listener and the known systemd deployment is one API service; this matches the current topology but counters reset on restart. A future multi-replica deployment requires a shared store such as Redis. The seven remaining `js/user-controlled-bypass` findings are not dismissed and remain under manual review.
 
