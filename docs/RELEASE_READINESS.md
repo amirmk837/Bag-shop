@@ -1,3 +1,17 @@
+## Latest release verification — 27 December 2026
+
+- Current PR #51 head: `bd19cddc8dc99bbc3ef1ef01c01ffba2a70f1639`; OPEN and Draft; 1,247 commits, 348 changed files (+31,760 / -4,264). Candidate is 1,247 commits ahead of `main` and 0 behind. Full human review remains required.
+- [Project checks — PR run 52147648884](https://github.com/amirmk837/Bag-shop/actions/runs/52147648884): PASS. This includes Backend, PostgreSQL integration/concurrency, frontend lint/build, Staging build, browser smoke, migration safety, and full runtime dependency audits.
+- [Project checks — Push run 52147643365](https://github.com/amirmk837/Bag-shop/actions/runs/52147643365): PASS. [SEO browser validation — PR run 52147648944](https://github.com/amirmk837/Bag-shop/actions/runs/52147648944): PASS. [Admin notification Outbox — PR run 52147648915](https://github.com/amirmk837/Bag-shop/actions/runs/52147648915): PASS.
+- [CodeQL — PR run 52147649134](https://github.com/amirmk837/Bag-shop/actions/runs/52147649134): PASS; SARIF artifact `17989874882` was downloaded and inspected and contains **0 findings**. [Push CodeQL run 52147643309](https://github.com/amirmk837/Bag-shop/actions/runs/52147643309): PASS.
+- Both runtime dependency graphs are checked from the final Candidate lockfiles using `npm audit --omit=dev --audit-level=high`; both passed. The native GitHub Dependency Review API returned 403, so that action was not left as a misleading failing check; the current full-graph npm audits are the enforced runtime vulnerability gate. License-delta and native dependency-diff visibility remain out of scope; see [DEPENDENCY_SECURITY.md](security/DEPENDENCY_SECURITY.md).
+- [GitHub-hosted Staging runtime diagnostics — run 52147643393](https://github.com/amirmk837/Bag-shop/actions/runs/52147643393): workflow completed but the SSH step was **SKIPPED** because SSH Secrets are not configured. No live Staging SSH session was established. [Staging preflight — run 52147643373](https://github.com/amirmk837/Bag-shop/actions/runs/52147643373): FAIL; public Sitemap still lacks `Cache-Control: no-store` and `X-Persoona-Sitemap-Policy: staging-no-store-v1`.
+- The read-only Runtime/Nginx/asset diagnostic suite and the [Staging Cutover and Rollback Runbook](operations/STAGING_CUTOVER_ROLLBACK.md) are ready. Live Upload/Dist footprints, actual Nginx directives and current service process remain unverified until the SSH diagnostic runs or the operator supplies its read-only output.
+
+**Release decision: NOT READY.** CI and CodeQL pass. The live Staging runtime, persistent upload mapping, verified backup/restore, live migration-history/checksum, full Preflight, real Zarinpal Sandbox acceptance, branch protection and complete human review remain outstanding. PR #51 stays Draft.
+
+---
+
 ## Latest Staging runtime and cutover status — 27 December 2026
 
 - Current PR #51 head: `285403f5f87862636e3e426ac39fa8dfadd6587b`; PR remains OPEN and Draft, with 1,238 commits, 346 files (+31,603 / -4,264).
