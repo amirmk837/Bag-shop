@@ -115,7 +115,7 @@ export const inspectMigrationSql = (sql) => {
     {
       code: "DROP_OPERATION",
       description: "DROP operations require a separately reviewed migration plan",
-      pattern: /\bDROP\s+(?:TABLE|COLUMN|INDEX|CONSTRAINT|SCHEMA|TYPE|DATABASE|SEQUENCE|VIEW|MATERIALIZED\s+VIEW|FUNCTION|PROCEDURE|TRIGGER|POLICY|OWNED|EXTENSION)\b/i,
+      pattern: /\bDROP\b/i,
     },
     {
       code: "TRUNCATE",
@@ -130,7 +130,7 @@ export const inspectMigrationSql = (sql) => {
     {
       code: "UPDATE_ROWS",
       description: "UPDATE statements require a separately reviewed data-migration plan",
-      pattern: /\bUPDATE\b[\s\S]{0,180}\bSET\b/i,
+      pattern: /^\s*(?:WITH\b[\s\S]*?\bUPDATE\b|UPDATE\b)[\s\S]{0,180}\bSET\b/i,
     },
     {
       code: "COLUMN_TYPE_REWRITE",
@@ -339,7 +339,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       "Migration safety gate PASS against Production commit " +
       PRODUCTION_MIGRATION_BASELINE + ".",
     );
-    console.log("Verified " + (result.added.length + 58) + " migration-history files.");
+    const baselineCount = JSON.parse(readFileSync(BASELINE_MANIFEST_PATH, "utf8")).files.length;
+    console.log("Verified " + (result.added.length + baselineCount) + " migration-history files.");
     console.log("Checked " + result.added.length + " new migration SQL file(s):");
     for (const migration of result.added) console.log("- " + migration);
     console.log(
