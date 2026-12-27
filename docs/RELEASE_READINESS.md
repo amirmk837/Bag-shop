@@ -6,7 +6,7 @@ Last verified: 2026-12-27 (UTC)
 
 - Pull request: [#51 — Release Persoona integrated completion candidate](https://github.com/amirmk837/Bag-shop/pull/51)
 - Candidate branch: `feature/persoona-completion-pass`
-- Code-bearing candidate SHA verified for this report: `1a6512ee2bd25309f513a86c050dde219204f819`
+- Code-bearing candidate SHA verified for this report: `ff5e44a97962b10eb69db83612c74fdaa7a56e2f`
 - Target branch: `main`
 - PR #51 is OPEN and remains **Draft**. GitHub currently reports it as mergeable, but it is not approved for merge while the release gates below remain open.
 - Last known Production source commit: `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
@@ -15,23 +15,23 @@ Last verified: 2026-12-27 (UTC)
 
 ## CI evidence on the exact code-bearing candidate
 
-The code-bearing candidate SHA is `1a6512ee2bd25309f513a86c050dde219204f819`. The three required pull-request workflows completed successfully on this exact SHA:
+The code-bearing candidate SHA is `ff5e44a97962b10eb69db83612c74fdaa7a56e2f`. The three required pull-request workflows completed successfully on this exact SHA:
 
-1. [Project checks — run 52111577590](https://github.com/amirmk837/Bag-shop/actions/runs/52111577590)
+1. [Project checks — run 52112902118](https://github.com/amirmk837/Bag-shop/actions/runs/52112902118)
    - backend unit tests — success
    - PostgreSQL integration and concurrency tests — success
    - frontend lint/build — success
    - browser-smoke — success
    - Staging host-isolation policy — success
 
-2. [Admin notification outbox checks — run 52111577462](https://github.com/amirmk837/Bag-shop/actions/runs/52111577462)
+2. [Admin notification outbox checks — run 52112902130](https://github.com/amirmk837/Bag-shop/actions/runs/52112902130)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [CodeQL security analysis — run 52111577538](https://github.com/amirmk837/Bag-shop/actions/runs/52111577538)
+3. [CodeQL security analysis — run 52112902336](https://github.com/amirmk837/Bag-shop/actions/runs/52112902336)
    - analysis and SARIF upload — success
 
-The CodeQL SARIF for this exact SHA contains **6 findings, all `js/user-controlled-bypass`**. There are zero `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` results and no other rule IDs. The callback Status finding is absent after the controller stopped reading and forwarding the browser-supplied `Status` query and the callback service stopped branching on it. The six remaining auth-related findings have not been dismissed and remain under manual review. A documentation-only follow-up requires its own CI revalidation.
+The CodeQL SARIF for this exact SHA contains **6 findings, all `js/user-controlled-bypass`** (five Login/Register validation branches and one missing-cookie guard in `requireAuth`). There are zero `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` results and no other rule IDs. The callback Status finding is absent after the controller stopped reading and forwarding the browser-supplied `Status` query and the callback service stopped branching on it. The six auth-related findings remain visible; none was dismissed or suppressed. The authentication code now rejects non-object bodies, non-string credential fields, returns HTTP 400 for invalid registration input, requires canonical positive-decimal JWT subjects and accepts only numeric safe-integer tokenVersion claims. PostgreSQL integration tests exercise these cases plus forged roles, wrong passwords, duplicate/malformed cookies, tampered signatures, revocation and inactive accounts.
 
 ## Candidate scope and payment guarantees
 
@@ -40,7 +40,7 @@ The CodeQL SARIF for this exact SHA contains **6 findings, all `js/user-controll
 - Global API limits use `express-rate-limit@8.7.6`: 1,200 requests per IP per 15 minutes on `/api`, plus 600 per IP per 15 minutes on `/api/admin`; narrower per-account/per-admin budgets remain on sensitive routes.
 - The callback controller ignores the browser-supplied `Status` query. Every callback with an authority is checked by server-side Zarinpal Verify using the stored payment, merchant snapshot, amount and provider-environment snapshot. The order and payment become `PAID` only after a successful provider Verify result with a valid reference ID.
 - Duplicate callbacks do not create a second financial transition or duplicate `PAYMENT_PAID` event. A failed callback, rejected Verify or ambiguous Verify timeout leaves the payment pending/reconcilable.
-- Automated PostgreSQL tests cover callback replay/concurrency, reference collisions, failed/uncertain Verify, payment idempotency, Outbox retry, multi-worker delivery and duplicate prevention. The lifecycle test also proves that a browser-supplied `Status=NOK` cannot suppress Verify: a provider-confirmed response pays the order, while a provider rejection or timeout leaves it pending. These are CI tests with an injected verifier; they are not a real Zarinpal transaction.
+- Automated PostgreSQL tests cover callback replay/concurrency, reference collisions, failed/uncertain Verify, payment idempotency, Outbox retry, multi-worker delivery and duplicate prevention. The lifecycle test proves both directions: `Status=NOK` cannot suppress Verify when the provider confirms payment, and `Status=OK` cannot mark an order paid when Verify rejects it. A provider rejection or timeout leaves it pending. These are CI tests with an injected verifier; they are not a real Zarinpal transaction.
 
 ## Migration comparison against the last known Production source tree
 

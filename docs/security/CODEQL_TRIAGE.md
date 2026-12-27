@@ -1,7 +1,7 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `1a6512ee2bd25309f513a86c050dde219204f819`  
+**Reviewed SARIF:** commit `ff5e44a97962b10eb69db83612c74fdaa7a56e2f`  
 **Result count:** 6 findings, all `js/user-controlled-bypass`. `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
@@ -26,8 +26,8 @@ Private bank-transfer receipts are intentionally uploaded from an in-memory requ
 
 These findings point to conditions involving request values, but the reviewed request values do not directly establish a privileged identity or a paid order:
 
-- `controllers/auth.controller.js`: two sets of findings arise from login and registration request validation. Login credentials are passed to `loginUser`, which loads the account from PostgreSQL, checks active/deleted state and compares the password with bcrypt. Registration validation creates accounts with role `USER` and no admin permissions.
-- `middlewares/auth.middleware.js`: the authentication cookie is uniquely parsed and the JWT signature is verified by `verifyToken`; the subject and token version are checked against the database, and inactive/deleted accounts are rejected. Privileges are derived from the database-loaded user, not request-supplied JWT role/permission claims.
+- `controllers/auth.controller.js`: five findings are attached to the request-driven Login/Register validation branches. Both controllers now reject non-object bodies and non-string/blank credential fields before calling the service. Login still goes through `loginUser`, which loads the account from PostgreSQL, checks active/deleted state and compares the password with bcrypt before a token can be issued. Registration service validation errors now carry HTTP 400; the create operation explicitly fixes role to `USER`, permissions to `[]`, and active/deleted state server-side. The JWT/token is not created from client-supplied privilege fields.
+- `middlewares/auth.middleware.js`: the remaining finding is attached to the missing-cookie guard. The cookie is uniquely parsed and the JWT signature is verified by `verifyToken`; subject must be a canonical positive decimal string, tokenVersion must be a non-negative safe integer, and both are checked against the database. Inactive/deleted accounts are rejected. Privileges are derived from the database-loaded user, not request-supplied JWT role/permission claims.
 - The previous callback finding is no longer present. The callback controller no longer reads or forwards the browser's `Status` query, and `handleZarinpalCallback` no longer accepts or branches on that value. A callback authority is always checked by server-side Verify.
 
 The six remaining alerts are still visible and are not suppressed. The authentication paths have negative-test coverage, but they remain subject to manual review; do not treat the SARIF count alone as proof that every flow is harmless.
@@ -36,11 +36,11 @@ The six remaining alerts are still visible and are not suppressed. The authentic
 
 - `tests/authSecurity.integration.js` exercises the real registration and login controllers against the disposable PostgreSQL CI database. It submits forged `role`, `permissions`, `isActive` and `tokenVersion` fields and asserts that the stored account remains `USER` with no admin permissions; a wrong password returns 401 without issuing a cookie.
 - The same integration test signs a valid JWT whose role claim says `ADMIN` for that customer account. `requireAuth` must reload the account from PostgreSQL, restore the actual `USER` role, and the privileged permission middleware must return 403.
-- The integration test also rejects duplicate authentication cookies, malformed percent-encoding, a tampered signature, a revoked token version and an inactive account.
+- The integration test also rejects non-object request bodies, non-string credentials, invalid registration username/phone/password values, duplicate authentication cookies, malformed percent-encoding, a tampered signature, a revoked token version and an inactive account. It signs otherwise-valid JWTs with coercible but non-canonical subjects (`1e0`, hexadecimal, whitespace and leading-zero forms) and a string `tokenVersion`; all must return 401 before a protected route is reached.
 - `tests/jwtTokens.test.js` now explicitly rejects JWTs with an untrusted issuer, audience or signing algorithm, in addition to signature tampering and weak secrets.
 - `tests/paymentLifecycle.integration.js` verifies that even when the browser supplies `Status=NOK`, the server still invokes Verify. A provider-confirmed response with a valid reference pays the order; a negative Verify response without a reference and an ambiguous timeout both leave payment/order pending.
 
-The tests passed on candidate `1a6512e` (PostgreSQL auth-security integration: `ok`; JWT issuer/audience/algorithm: `ok`; authenticated-account limiter isolation: `ok`; global Express limiter integration: `ok`; callback Status bypass regression: `ok`). The SARIF on this candidate contains 6 findings, all `js/user-controlled-bypass`; no `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the six remaining alerts.
+The tests passed on code-bearing candidate `ff5e44a` (PostgreSQL auth-security integration, malformed request payload regressions and strict JWT claim regressions: `ok`; JWT issuer/audience/algorithm: `ok`; authenticated-account limiter isolation: `ok`; global Express limiter integration: `ok`; callback Status bypass regression: `ok`). The SARIF on this candidate contains 6 findings, all `js/user-controlled-bypass`; no `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the six remaining alerts.
 
 ## `js/missing-rate-limiting` — resolved in reviewed SARIF
 
@@ -70,7 +70,7 @@ The earlier test-only finding in `tests/bankTransferUpload.integration.js` ident
 
 ## Validation
 
-Project checks, CodeQL and Admin notification outbox checks succeeded on candidate `1a6512e` (Project checks PR run `52111577590`; CodeQL PR run `52111577538`; Outbox PR run `52111577462`). Backend unit tests and PostgreSQL integration/concurrency tests completed successfully, as did frontend lint/build, browser smoke and the Staging host-isolation policy job. The authenticated-account limiter, global Express limiter, private-receipt upload and callback Status bypass regression tests passed. SARIF contains 6 results, all `js/user-controlled-bypass`; there are zero `js/missing-rate-limiting` findings and no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs. No Production deployment, database migration or live payment test is included in this work.
+Project checks, CodeQL and Admin notification outbox checks succeeded on code-bearing candidate `ff5e44a` (Project checks PR run `52112902118`; CodeQL PR run `52112902336`; Outbox PR run `52112902130`). Backend unit tests and PostgreSQL integration/concurrency tests completed successfully, as did frontend lint/build, browser smoke and the Staging host-isolation policy job. The new auth request-shape and canonical JWT claim regression tests passed in the PostgreSQL integration suite. SARIF for exact SHA `ff5e44a` contains 6 results, all `js/user-controlled-bypass`: five are the Login/Register validation branches and one is the cookie-presence guard in `requireAuth`. There are zero `js/missing-rate-limiting` findings and no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs. These six findings remain visible and are not suppressed or dismissed. No Production deployment, database migration or live payment test is included in this work.
 
 ## Follow-up route-level controls (candidate `2a8917a`)
 
