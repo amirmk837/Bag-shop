@@ -6,7 +6,7 @@ Last verified: 2026-12-27 (UTC)
 
 - Pull request: [#51 — Release Persoona integrated completion candidate](https://github.com/amirmk837/Bag-shop/pull/51)
 - Candidate branch: `feature/persoona-completion-pass`
-- Code-bearing candidate SHA verified for this report: `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`
+- Code-bearing candidate SHA verified for this report: `f7850ba3a9b61a8efaf08f3cc84b15044280cdd9`
 - Target branch: `main`
 - PR #51 is OPEN and remains **Draft**. GitHub currently reports it as mergeable, but it is not approved for merge while the release gates below remain open.
 - Last known Production source commit: `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
@@ -15,21 +15,21 @@ Last verified: 2026-12-27 (UTC)
 
 ## CI evidence on the exact code-bearing candidate
 
-The code-bearing candidate SHA is `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`. The three required pull-request workflows completed successfully on this exact SHA:
+The code-bearing candidate SHA is `f7850ba3a9b61a8efaf08f3cc84b15044280cdd9`. The three required pull-request workflows completed successfully on this exact SHA:
 
-1. [Project checks — run 52114336030](https://github.com/amirmk837/Bag-shop/actions/runs/52114336030)
+1. [Project checks — run 52116049264](https://github.com/amirmk837/Bag-shop/actions/runs/52114336030)
    - backend unit tests and PostgreSQL integration/concurrency tests — success
    - frontend lint/build — success
    - browser-smoke — success
    - Staging host-isolation policy — success
 
-2. [Admin notification outbox checks — run 52114336031](https://github.com/amirmk837/Bag-shop/actions/runs/52114336031)
+2. [Admin notification outbox checks — run 52116049305](https://github.com/amirmk837/Bag-shop/actions/runs/52114336031)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [CodeQL security analysis — run 52114336044](https://github.com/amirmk837/Bag-shop/actions/runs/52114336044)
+3. [CodeQL security analysis — run 52116049282](https://github.com/amirmk837/Bag-shop/actions/runs/52114336044)
    - analysis and SARIF upload — success
-   - SARIF artifact `17977334474` contains **zero CodeQL results**.
+   - SARIF artifact `17978771746` contains **zero CodeQL results**.
 
 The six `js/user-controlled-bypass` findings reported on the previous code-bearing SHA were removed by changing the authentication control flow, not by suppressing or dismissing alerts. Login/Register controllers now always delegate to the existing service-layer validators rather than gating service invocation on user-controlled field conditions. `requireAuth` always invokes the JWT verifier, passing an empty token when no valid cookie is present; the verifier rejects it and the middleware returns HTTP 401. Integration tests cover malformed bodies, wrong credential types, invalid registration values, missing/duplicate/malformed/tampered cookies, strict JWT subject/tokenVersion claims, forged roles, revoked sessions and inactive users.
 
@@ -37,14 +37,15 @@ The SARIF contains no `js/user-controlled-bypass`, `js/missing-rate-limiting`, `
 
 ## Current PR-head and Merge-control evidence
 
-- Current PR head: `6352921be42368036e6a405d4f0d787c59c120f4` (documentation-only commit after code-bearing SHA `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`).
-- All three required PR workflows passed on this exact current head: Project checks run `52114824351`, CodeQL run `52114824285`, and Admin notification Outbox run `52114824305`. The current-head SARIF artifact `17977703558` contains zero results.
+- Current code-bearing PR head: `f7850ba3a9b61a8efaf08f3cc84b15044280cdd9` (includes the dedicated privacy page, analytics opt-out browser test and sitemap entry).
+- All three required PR workflows passed on this exact current head: Project checks run `52116049264`, CodeQL run `52116049282`, and Admin notification Outbox run `52116049305`. The current-head SARIF artifact `17978771746` contains zero results.
 - PR #51 is still Draft and has no requested human reviewers. Draft status must not be changed until the release gates and human review are complete.
-- GitHub compare from `main` (`e12c6fe36f4711c9c353a89870a38ad3f801bfe9`) to this PR head reports 1,140 commits ahead, 0 behind and 300 changed files. This is a large consolidated diff; the full file/commit scope requires deliberate owner review before merge. Do not equate green CI with approval of the entire diff.
+- GitHub compare from `main` (`e12c6fe36f4711c9c353a89870a38ad3f801bfe9`) to this PR head reports 1,147 commits ahead, 0 behind and 329 changed files. This is a large consolidated diff; the full file/commit scope requires deliberate owner review before merge. Do not equate green CI with approval of the entire diff.
 - The `main` branch currently reports `protected=false`; the repository has no active rulesets and no required status checks are enforced at branch level. The connected GitHub integration can inspect this setting but cannot enable branch protection. Before any merge, a repository administrator must protect `main` with pull-request review, required passing Project checks/Outbox/CodeQL, and restrictions on force-push/deletion.
 - No merge, branch-protection change, Production deployment, migration or live-payment activation was performed.
 
 ## Candidate scope and payment guarantees
+- A dedicated `/privacy` page is restored separately from `/terms`; its analytics opt-out persists in browser storage, removes the current visitor ID, and is covered by a Playwright regression test. The public sitemap includes `/privacy`.
 
 - Durable transactional admin-notification Outbox for order, payment and support lifecycle events; PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent fan-out, retry/backoff and pending-event retention.
 - Payment request idempotency and immutable checkout replay validation.
@@ -88,6 +89,7 @@ The monetary `INTEGER` to `BIGINT` conversion is also part of the existing deplo
 - [ ] Read-only verification of Staging and Production `prisma migrate status` and migration history. Confirm no pending historical migration would rewrite/drop data unexpectedly.
 - [ ] Verify Staging database, role, storage, JWT secret, payment-encryption key and provider credentials are independent from Production.
 - [ ] Run the [Staging preflight workflow](https://github.com/amirmk837/Bag-shop/actions/workflows/staging-preflight.yml) with the exact Staging frontend/API origins.
+- [ ] The manual preflight workflow has not yet been dispatched; execute it from GitHub Actions with the default dedicated Staging origins and retain the run result.
 
 ### 2. Staging operational acceptance
 
@@ -127,4 +129,4 @@ CI simulation is not a substitute for provider Sandbox acceptance. Untested or a
 
 ## Current decision
 
-Automated code validation on the current PR head is **PASS**, and the latest SARIF contains zero CodeQL results. The release is **NOT READY** for merge/Production deployment because the PR is still Draft, the 1,140-commit/300-file diff has no requested human reviewer, `main` has no branch protection or rulesets, and isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
+Automated code validation on the current PR head is **PASS**, and the latest SARIF contains zero CodeQL results. The release is **NOT READY** for merge/Production deployment because the PR is still Draft, the 1,147-commit/329-file diff has no requested human reviewer, `main` has no branch protection or rulesets, and isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
