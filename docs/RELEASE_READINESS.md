@@ -35,6 +35,15 @@ The six `js/user-controlled-bypass` findings reported on the previous code-beari
 
 The SARIF contains no `js/user-controlled-bypass`, `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule results. This result is tied to the exact SHA above; any later code changes require fresh CodeQL validation.
 
+## Current PR-head and Merge-control evidence
+
+- Current PR head: `6352921be42368036e6a405d4f0d787c59c120f4` (documentation-only commit after code-bearing SHA `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`).
+- All three required PR workflows passed on this exact current head: Project checks run `52114824351`, CodeQL run `52114824285`, and Admin notification Outbox run `52114824305`. The current-head SARIF artifact `17977703558` contains zero results.
+- PR #51 is still Draft and has no requested human reviewers. Draft status must not be changed until the release gates and human review are complete.
+- GitHub compare from `main` (`e12c6fe36f4711c9c353a89870a38ad3f801bfe9`) to this PR head reports 1,140 commits ahead, 0 behind and 300 changed files. This is a large consolidated diff; the full file/commit scope requires deliberate owner review before merge. Do not equate green CI with approval of the entire diff.
+- The `main` branch currently reports `protected=false`; the repository has no active rulesets and no required status checks are enforced at branch level. The connected GitHub integration can inspect this setting but cannot enable branch protection. Before any merge, a repository administrator must protect `main` with pull-request review, required passing Project checks/Outbox/CodeQL, and restrictions on force-push/deletion.
+- No merge, branch-protection change, Production deployment, migration or live-payment activation was performed.
+
 ## Candidate scope and payment guarantees
 
 - Durable transactional admin-notification Outbox for order, payment and support lifecycle events; PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent fan-out, retry/backoff and pending-event retention.
@@ -118,4 +127,4 @@ CI simulation is not a substitute for provider Sandbox acceptance. Untested or a
 
 ## Current decision
 
-Automated code validation on the recorded candidate head is **PASS**. The release is **NOT READY** for merge/Production deployment because isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
+Automated code validation on the current PR head is **PASS**, and the latest SARIF contains zero CodeQL results. The release is **NOT READY** for merge/Production deployment because the PR is still Draft, the 1,140-commit/300-file diff has no requested human reviewer, `main` has no branch protection or rulesets, and isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
