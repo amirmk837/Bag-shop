@@ -17,17 +17,17 @@ Last verified: 2026-12-27 (UTC)
 
 The code-bearing candidate SHA is `f7850ba3a9b61a8efaf08f3cc84b15044280cdd9`. The three required pull-request workflows completed successfully on this exact SHA:
 
-1. [Project checks — run 52116049264](https://github.com/amirmk837/Bag-shop/actions/runs/52114336030)
+1. [Project checks — run 52116049264](https://github.com/amirmk837/Bag-shop/actions/runs/52116049264)
    - backend unit tests and PostgreSQL integration/concurrency tests — success
    - frontend lint/build — success
    - browser-smoke — success
    - Staging host-isolation policy — success
 
-2. [Admin notification outbox checks — run 52116049305](https://github.com/amirmk837/Bag-shop/actions/runs/52114336031)
+2. [Admin notification outbox checks — run 52116049305](https://github.com/amirmk837/Bag-shop/actions/runs/52116049305)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [CodeQL security analysis — run 52116049282](https://github.com/amirmk837/Bag-shop/actions/runs/52114336044)
+3. [CodeQL security analysis — run 52116049282](https://github.com/amirmk837/Bag-shop/actions/runs/52116049282)
    - analysis and SARIF upload — success
    - SARIF artifact `17978771746` contains **zero CodeQL results**.
 
@@ -37,10 +37,11 @@ The SARIF contains no `js/user-controlled-bypass`, `js/missing-rate-limiting`, `
 
 ## Current PR-head and Merge-control evidence
 
-- Current code-bearing PR head: `f7850ba3a9b61a8efaf08f3cc84b15044280cdd9` (includes the dedicated privacy page, analytics opt-out browser test and sitemap entry).
+- Current PR head: `d66d137cc1e04563fb468af68767aa73e016f83d` (documentation-only commit after code-bearing head `f7850ba3a9b61a8efaf08f3cc84b15044280cdd9`; the code-bearing SHA includes the dedicated privacy page, analytics opt-out browser test and sitemap entry).
 - All three required PR workflows passed on this exact current head: Project checks run `52116049264`, CodeQL run `52116049282`, and Admin notification Outbox run `52116049305`. The current-head SARIF artifact `17978771746` contains zero results.
+- After those code checks, the current docs-only head `d66d137` triggered a new Project checks, CodeQL and Outbox run (`52116442973`, `52116442937`, `52116442903` respectively); at the time of this document update those runs were still in progress. Do not treat them as complete until fetched as `completed/success`.
 - PR #51 is still Draft and has no requested human reviewers. Draft status must not be changed until the release gates and human review are complete.
-- GitHub compare from `main` (`e12c6fe36f4711c9c353a89870a38ad3f801bfe9`) to this PR head reports 1,147 commits ahead, 0 behind and 329 changed files. This is a large consolidated diff; the full file/commit scope requires deliberate owner review before merge. Do not equate green CI with approval of the entire diff.
+- GitHub compare from `main` (`e12c6fe36f4711c9c353a89870a38ad3f801bfe9`) to this PR head reports 1,149 commits ahead and 0 behind. PR metadata reports 329 changed files (+28,900 / -4,222); this is a large consolidated diff. This is a large consolidated diff; the full file/commit scope requires deliberate owner review before merge. Do not equate green CI with approval of the entire diff.
 - The `main` branch currently reports `protected=false`; the repository has no active rulesets and no required status checks are enforced at branch level. The connected GitHub integration can inspect this setting but cannot enable branch protection. Before any merge, a repository administrator must protect `main` with pull-request review, required passing Project checks/Outbox/CodeQL, and restrictions on force-push/deletion.
 - No merge, branch-protection change, Production deployment, migration or live-payment activation was performed.
 
@@ -129,4 +130,4 @@ CI simulation is not a substitute for provider Sandbox acceptance. Untested or a
 
 ## Current decision
 
-Automated code validation on the current PR head is **PASS**, and the latest SARIF contains zero CodeQL results. The release is **NOT READY** for merge/Production deployment because the PR is still Draft, the 1,147-commit/329-file diff has no requested human reviewer, `main` has no branch protection or rulesets, and isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
+Automated code validation on the code-bearing SHA `f7850ba` is **PASS**; its latest SARIF contains zero CodeQL results. The current documentation-only PR head `d66d137` is undergoing its own fresh CI run. The release is **NOT READY** for merge/Production deployment because the PR is still Draft, the 1,149-commit/329-file diff has no requested human reviewer, `main` has no branch protection or rulesets, and isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
