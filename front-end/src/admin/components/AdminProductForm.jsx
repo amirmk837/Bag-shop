@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getCategories, uploadProductImage } from "../../services/api";
 import { optimizeImage } from "../../utils/optimizeImage";
+import { getSafeImageSrc } from "../../utils/safeImageSrc";
 
 const getInitialForm = (initialValues) => ({
   productCode: initialValues?.productCode || "",
@@ -666,7 +667,7 @@ const AdminProductForm = ({
                   "
                 >
                   <img
-                    src={image}
+                    src={getSafeImageSrc(image)}
                     alt={`تصویر ${index + 1}`}
                     className="
                       h-48 w-full

@@ -43,8 +43,7 @@ const createAdmin = async () => {
     },
   });
 
-  console.log("Admin created successfully:");
-  console.log(admin);
+  console.log(`Admin created successfully (user id: ${admin.id}).`);
 };
 
 try {

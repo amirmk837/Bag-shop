@@ -10,6 +10,7 @@ import {
 
 import FeedbackDialog from "../components/ui/FeedbackDialog";
 import { optimizeImage } from "../../utils/optimizeImage";
+import { getSafeImageSrc } from "../../utils/safeImageSrc";
 
 import {
   activateBanner,
@@ -485,7 +486,7 @@ const AdminBanners = () => {
 
                 <div className="aspect-[5/1] max-h-36 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
                   <img
-                    src={desktopPreviewUrl}
+                    src={getSafeImageSrc(desktopPreviewUrl)}
                     alt="پیش‌نمایش بنر دسکتاپ"
                     className="h-full w-full"
                     style={{ objectFit: fit }}
@@ -500,7 +501,7 @@ const AdminBanners = () => {
 
                 <div className="mx-auto aspect-[9/16] max-h-44 max-w-[7rem] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
                   <img
-                    src={mobilePreviewUrl}
+                    src={getSafeImageSrc(mobilePreviewUrl)}
                     alt="پیش‌نمایش بنر موبایل"
                     className="h-full w-full"
                     style={{ objectFit: fit }}

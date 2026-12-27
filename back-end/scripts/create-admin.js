@@ -42,8 +42,7 @@ const createAdmin = async () => {
     },
   });
 
-  console.log("Admin با موفقیت ساخته شد:");
-  console.log(admin);
+  console.log(`Admin با موفقیت ساخته شد (شناسه کاربر: ${admin.id}).`);
 };
 
 try {
