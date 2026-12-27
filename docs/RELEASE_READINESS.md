@@ -1,3 +1,14 @@
+## Latest main branch protection diagnosis — 27 December 2026
+
+- GitHub branch metadata confirms `main` currently has `protected: false`; the repository Rulesets endpoint returns an empty list.
+- The connected GitHub integration receives HTTP 403 for the branch-protection endpoint and cannot change this setting.
+- A ready-to-apply manual policy is documented in [MAIN_BRANCH_PROTECTION.md](operations/MAIN_BRANCH_PROTECTION.md), including the exact nine required job contexts observed on successful Candidate PR checks.
+- No branch rule was created or changed. PR #51 remains OPEN and Draft; its human review and Staging release gates remain outstanding.
+
+**Action required:** a repository administrator must save the documented rule under GitHub Settings → Branches and verify that `main` is protected before merge.
+
+---
+
 ## Latest Staging preflight diagnostics — 27 December 2026
 
 - Candidate head at this verification: `b1906501c60163bcfe8910956bcf124c2596a134`; PR #51 remains open and Draft.
