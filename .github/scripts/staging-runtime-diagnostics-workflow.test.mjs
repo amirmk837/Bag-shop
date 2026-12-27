@@ -105,6 +105,10 @@ test("runtime diagnostics invokes the fail-closed read-only database inspector w
   assert.ok(workflow.includes("inspect-staging-database.mjs"));
   assert.match(workflow, /STAGING_DATABASE_HOST: \\$\\{\\{ secrets\\.STAGING_DATABASE_HOST \\}\\}/);
   assert.match(workflow, /STAGING_DATABASE_ROLE: \\$\\{\\{ secrets\\.STAGING_DATABASE_ROLE \\}\\}/);
+  assert.match(workflow, /database_identity_missing=\\(\\)/);
+  assert.match(workflow, /Missing independent identity pins/);
+  assert.match(workflow, /No database connection will be attempted with missing identity pins/);
+  assert.doesNotMatch(workflow, /echo \\"\$STAGING_DATABASE_(?:HOST|ROLE)\\"/);
   assert.match(workflow, /database_identity_file=/);
   assert.match(workflow, /chmod 600 "\\$database_identity_file"/);
   assert.match(workflow, /staging-database-identity/);
