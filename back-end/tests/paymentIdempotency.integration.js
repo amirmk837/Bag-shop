@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
+// paymentSettings.crypto reads the frozen env config on first import; seed its test-only key before any service imports.
+if (enabled) process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY = Buffer.alloc(32, 17).toString("base64");
 
 test("PostgreSQL checkout idempotency creates one bank-transfer order under concurrent retries", {
   skip: !enabled,
