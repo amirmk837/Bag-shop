@@ -68,8 +68,9 @@ made. This does not justify changing Production.
    but its populated directory must be preserved before mapping. After a separate
    restorable Candidate-upload snapshot is verified, an approved cutover may
    atomically rename the Candidate `uploads` directory to a unique preserved
-   backup path outside both Git worktrees (for example under `/var/www`), then
-   create a symlink at the original Candidate path to the Live upload root. Before
+   backup path under Candidate `back-end/public/uploads-preserved/<UTC timestamp>/`
+   (this dedicated path is ignored by `back-end/.gitignore` and is outside the
+   `public/uploads` static-file root), then create a symlink at the original Candidate path to the Live upload root. Before
    the rename, verify with `stat -c %d` that the Candidate source and backup parent
    are on the same filesystem, verify the destination does not exist, and verify
    the backup parent is writable by the operator. If the device IDs differ, stop;
@@ -137,9 +138,11 @@ approves this Staging-only operation.
    After the Candidate-upload snapshot/restore test and final SHA-256 subset check
    pass, preserve the original Candidate directory under a unique sibling backup
    name outside the Git worktrees (for example
-   `/var/www/persoona-staging-candidate-uploads-preserved-<UTC timestamp>`), only
-   after verifying the source and `/var/www` have the same device ID and the target
-   path is unused. Then create the reviewed symlink from the original Candidate
+   `/var/www/persoona-staging-candidate/back-end/public/uploads-preserved/<UTC timestamp>/uploads`),
+   after creating the timestamp directory and verifying the source and backup
+   parent have the same device ID and the target path is unused. The backup path
+   is explicitly ignored in `back-end/.gitignore` and is outside Express's
+   `public/uploads` static root. Then create the reviewed symlink from the original Candidate
    upload path to `/var/www/persoona-staging/back-end/public/uploads`. This retains
    the Candidate directory as a recoverable backup and exposes all Live assets—
    including the two Live-only files—to the Candidate service. Never move or copy
