@@ -1,21 +1,22 @@
 # CodeQL security triage
 
 **Current candidate branch:** `feature/persoona-completion-pass`  
-**Latest CodeQL-analyzed commit:** `99a45d2a964fbad0f3e10422c9eb8082685a2d6b`  
-**Current PR head:** `99a45d2a964fbad0f3e10422c9eb8082685a2d6b`  
-**Latest CodeQL result:** **0 findings**. The SARIF artifact for PR run [52144064045](https://github.com/amirmk837/Bag-shop/actions/runs/52144064045), artifact `17989858000`, was downloaded and inspected; `javascript.sarif` contains zero results.
+**Latest CodeQL-analyzed commit:** `baa5b39465bb9b3c3305aab1164b0147f75bb9fc`  
+**Latest CodeQL result:** **0 findings**. The SARIF artifact for PR run [52144984111](https://github.com/amirmk837/Bag-shop/actions/runs/52144984111), artifact `17990011234`, contains zero results. Push run [52144974807](https://github.com/amirmk837/Bag-shop/actions/runs/52144974807), artifact `17989354275`, was also downloaded and inspected; `javascript.sarif` contains zero results.
 
 ## Latest validation — 27 December 2026
 
-- Project checks PR run [52144063921](https://github.com/amirmk837/Bag-shop/actions/runs/52144063921): PASS. This includes the new Nginx diagnostic syntax checks and the fixture test proving that only allowlisted HTTP/Staging API cache directives are emitted.
-- Project checks Push run [52144057746](https://github.com/amirmk837/Bag-shop/actions/runs/52144057746): PASS.
-- Admin notification Outbox PR run [52144064001](https://github.com/amirmk837/Bag-shop/actions/runs/52144064001): PASS.
-- SEO browser validation PR run [52144063936](https://github.com/amirmk837/Bag-shop/actions/runs/52144063936): PASS.
-- CodeQL security analysis PR run [52144064045](https://github.com/amirmk837/Bag-shop/actions/runs/52144064045): PASS; SARIF artifact contains **0 results**.
-- CodeQL security analysis Push run [52144057540](https://github.com/amirmk837/Bag-shop/actions/runs/52144057540): PASS.
-- Live Staging preflight [52144057538](https://github.com/amirmk837/Bag-shop/actions/runs/52144057538): **BLOCKED** at the Sitemap cache-policy check. The response is HTTP 200 from nginx but still returns `Cache-Control: public, max-age=900, stale-while-revalidate=3600`; `no-store` is absent, so the policy-marker and canonical checks do not run.
+- Project checks PR run [52144984276](https://github.com/amirmk837/Bag-shop/actions/runs/52144984276): PASS. This includes shell syntax checks and fixture tests for both the Nginx cache/header filter and the upload/frontend-dist metadata inventory.
+- Project checks Push run [52144974876](https://github.com/amirmk837/Bag-shop/actions/runs/52144974876): PASS.
+- Admin notification Outbox PR run [52144984104](https://github.com/amirmk837/Bag-shop/actions/runs/52144984104): PASS.
+- SEO browser validation PR run [52144984143](https://github.com/amirmk837/Bag-shop/actions/runs/52144984143): PASS.
+- CodeQL security analysis PR run [52144984111](https://github.com/amirmk837/Bag-shop/actions/runs/52144984111): PASS; SARIF artifact contains **0 results**.
+- CodeQL security analysis Push run [52144974807](https://github.com/amirmk837/Bag-shop/actions/runs/52144974807): PASS; SARIF artifact contains **0 results**.
+- Live Staging preflight [52144974848](https://github.com/amirmk837/Bag-shop/actions/runs/52144974848): **BLOCKED** at the Sitemap cache-policy check. The response is HTTP 200 from nginx but still returns `Cache-Control: public, max-age=900, stale-while-revalidate=3600`; `no-store` is absent, so the policy-marker and canonical checks do not run.
 
 ## Historical PR annotations
+
+
 
 The six historical CodeQL inline review threads on PR #51 were checked individually: all are marked **resolved** and **outdated**. They comprise the missing-rate-limiting annotation on the bank-transfer upload integration path and five user-controlled-bypass annotations in the authentication controller. They are not active unresolved review threads on the current diff. The latest zero-result SARIF independently confirms that the analyzed commit has no CodeQL results; no alert dismissal or query suppression was used to obtain that result.
 
