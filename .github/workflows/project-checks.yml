@@ -47,6 +47,12 @@ jobs:
       - name: Build frontend
         working-directory: front-end
         run: npm run build
+      - name: Build isolated Staging frontend configuration
+        working-directory: front-end
+        env:
+          VITE_API_URL: https://staging-api.persoona.ir/api
+          VITE_SITE_ORIGIN: https://staging.persoona.ir
+        run: npm run build:staging
 
 
   browser-smoke:

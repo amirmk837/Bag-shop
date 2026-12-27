@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "build:staging": "vite build --mode staging"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@code-plate/iran-cities": "^1.2.0",

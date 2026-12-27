@@ -1,12 +1,9 @@
 import express from "express";
-import { config } from "../config/env.js";
 import prisma from "../config/prisma.js";
-import {
-  buildSitemapXml,
-  resolveSitemapSiteUrl,
-} from "../utils/sitemapXml.js";
+import { buildSitemapXml } from "../utils/sitemapXml.js";
 
 const router = express.Router();
+const SITE_URL = "https://persoona.ir";
 const MAX_SITEMAP_URLS = 50_000;
 
 router.get("/sitemap.xml", async (_req, res) => {
@@ -24,11 +21,7 @@ router.get("/sitemap.xml", async (_req, res) => {
       }),
     ]);
 
-    const siteUrl = resolveSitemapSiteUrl({
-      frontendUrl: config.FRONTEND_URL || "https://persoona.ir",
-      isStaging: config.IS_STAGING,
-    });
-    const xml = buildSitemapXml({ siteUrl, products, categories });
+    const xml = buildSitemapXml({ siteUrl: SITE_URL, products, categories });
 
     return res
       .status(200)

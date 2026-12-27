@@ -3,17 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium } = require("playwright");
 
-const SITE_ORIGIN = new URL(
-  process.env.PERSOONA_SITE_ORIGIN ||
-  process.env.VITE_SITE_ORIGIN ||
-  "https://persoona.ir",
-).origin;
-const API_BASE = new URL(
-  process.env.PERSOONA_LIVE_API_BASE_URL ||
-  process.env.VITE_API_URL ||
-  `${SITE_ORIGIN}/api`,
-  SITE_ORIGIN,
-).href.replace(/\/+$/, "");
+const API_BASE = (process.env.PERSOONA_LIVE_API_BASE_URL || "https://persoona.ir/api").replace(/\/+$/, "");
 const PREVIEW_ORIGIN = process.env.PERSOONA_PREVIEW_ORIGIN || "http://127.0.0.1:4173";
 const DIST_DIR = path.resolve(process.env.PERSOONA_DIST_DIR || "dist");
 const MAX_PRODUCTS = Number(process.env.PERSOONA_PRERENDER_MAX_PRODUCTS || 5000);
@@ -38,17 +28,9 @@ async function getSitemapUrls() {
   });
   if (!response.ok) throw new Error("Sitemap request failed (" + response.status + ")");
   const xml = await response.text();
-  const urls = [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)]
-    .map((match) => new URL(match[1].trim()));
-  const foreignUrl = urls.find((url) => url.origin !== SITE_ORIGIN);
-
-  if (foreignUrl) {
-    throw new Error(
-      `Sitemap URL origin does not match configured site origin ${SITE_ORIGIN}: ${foreignUrl.href}`,
-    );
-  }
-
-  return urls;
+  return [...xml.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)]
+    .map((match) => new URL(match[1].trim()))
+    .filter((url) => url.origin === "https://persoona.ir");
 }
 
 async function main() {

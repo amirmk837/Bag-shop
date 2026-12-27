@@ -1,9 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 
-const SITE_ORIGIN = new URL(
-  process.env.PERSOONA_SITE_ORIGIN || process.env.VITE_SITE_ORIGIN || "https://persoona.ir",
-).origin;
 const PRODUCT_CODE = "ALX812BLY";
 const PRODUCT_TITLE = "کوله پشتی لپ تاپ الکسا 16 اینچ </script><script>window.__persoonaSeoXss = true</script>";
 const PRODUCT_DESCRIPTION = "محصول آزمایشی برای اعتبارسنجی اطلاعات ساختاریافته سئو.";
@@ -109,7 +106,7 @@ async function main() {
     assert.ok(productSeo.description?.includes("آزمایشی"));
     assert.equal(
       productSeo.canonical,
-      `${SITE_ORIGIN}/product/${PRODUCT_CODE}`,
+      `https://persoona.ir/product/${PRODUCT_CODE}`,
     );
     assert.ok(productSeo.ogTitle?.includes("الکسا"));
     assert.equal(productSeo.jsonLd["@type"], "Product");
@@ -158,7 +155,7 @@ async function main() {
     assert.ok(categorySeo.description.includes("ورزشی"));
     assert.equal(
       categorySeo.canonical,
-      `${SITE_ORIGIN}/category/sport`,
+      "https://persoona.ir/category/sport",
     );
     assert.equal(categorySeo.jsonLd["@type"], "CollectionPage");
     assert.equal(categorySeo.jsonLd.name, "ورزشی");

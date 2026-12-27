@@ -74,6 +74,7 @@ jobs:
 
       - name: Validate SEO against public production API (read-only)
         env:
+          PERSOONA_SITE_ORIGIN: https://persoona.ir
           PERSOONA_LIVE_API_BASE_URL: https://persoona.ir/api
           PERSOONA_SEO_PRODUCT_CODE: ALX812BLY
           PERSOONA_SEO_CATEGORY_SLUG: sport
@@ -81,6 +82,7 @@ jobs:
 
       - name: Generate static HTML from the live sitemap (read-only API)
         env:
+          PERSOONA_SITE_ORIGIN: https://persoona.ir
           PERSOONA_LIVE_API_BASE_URL: https://persoona.ir/api
           PERSOONA_PRERENDER_MAX_PRODUCTS: "5000"
           PERSOONA_PRERENDER_MAX_CATEGORIES: "500"

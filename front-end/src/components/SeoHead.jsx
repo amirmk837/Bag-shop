@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 const SITE_NAME = "Persoona";
-const SITE_ORIGIN = import.meta.env.VITE_SITE_ORIGIN?.trim() || "https://persoona.ir";
+const SITE_ORIGIN = "https://persoona.ir";
 
 const absoluteUrl = (value) => {
   if (!value) return undefined;
