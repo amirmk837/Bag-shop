@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+APP_DIR="${STAGING_APP_DIR:-/var/www/persoona-staging}"
+SERVICE="${STAGING_API_SERVICE:-persoona-staging-api}"
+
+section() {
+  printf '\n=== %s ===\n' "$1"
+}
+
+failures=0
+
+if ! command -v git >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1; then
+  echo "ERROR: git and systemctl are required."
+  exit 2
+fi
+
+if [[ ! -d "$APP_DIR" ]]; then
+  echo "ERROR: Staging checkout directory not found: $APP_DIR"
+  echo "Set STAGING_APP_DIR to the existing Staging checkout; this script will not create or modify it."
+  exit 2
+fi
+
+APP_DIR_REAL="$(readlink -f "$APP_DIR")"
+
+section "Staging checkout (metadata only)"
+if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
+  printf 'Checkout: %s\n' "$APP_DIR_REAL"
+  printf 'Git SHA:  %s\n' "$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
+  printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
+  if [[ -z "$(git -C "$APP_DIR_REAL" status --porcelain)" ]]; then
+    echo "Working tree: clean"
+  else
+    echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
+    git -C "$APP_DIR_REAL" status --short
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: $APP_DIR_REAL is not a Git checkout."
+  failures=$((failures + 1))
+fi
+
+section "Systemd service (no unit environment or secret values)"
+ACTIVE_STATE="$(systemctl show "$SERVICE" --property=ActiveState --value 2>/dev/null || true)"
+MAIN_PID="$(systemctl show "$SERVICE" --property=MainPID --value 2>/dev/null || true)"
+FRAGMENT_PATH="$(systemctl show "$SERVICE" --property=FragmentPath --value 2>/dev/null || true)"
+ACTIVE_SINCE="$(systemctl show "$SERVICE" --property=ActiveEnterTimestamp --value 2>/dev/null || true)"
+printf 'Service:      %s\n' "$SERVICE"
+printf 'ActiveState:  %s\n' "${ACTIVE_STATE:-<unavailable>}"
+printf 'MainPID:      %s\n' "${MAIN_PID:-<unavailable>}"
+printf 'Unit file:    %s\n' "${FRAGMENT_PATH:-<unavailable>}"
+printf 'Active since: %s\n' "${ACTIVE_SINCE:-<unavailable>}"
+
+if [[ "$ACTIVE_STATE" != "active" || ! "$MAIN_PID" =~ ^[1-9][0-9]*$ || ! -d "/proc/$MAIN_PID" ]]; then
+  echo "ERROR: Staging API service is not active with a readable main process."
+  exit 1
+fi
+
+PROCESS_CWD="$(readlink -f "/proc/$MAIN_PID/cwd" 2>/dev/null || true)"
+PROCESS_EXE="$(readlink -f "/proc/$MAIN_PID/exe" 2>/dev/null || true)"
+printf 'Process cwd:  %s\n' "${PROCESS_CWD:-<unavailable>}"
+printf 'Process exe:  %s\n' "${PROCESS_EXE:-<unavailable>}"
+
+if [[ -n "$PROCESS_CWD" && "$PROCESS_CWD" == "$APP_DIR_REAL"/* ]]; then
+  echo "Process cwd is inside the Staging checkout."
+else
+  echo "WARNING: Process cwd is not inside the configured Staging checkout."
+  failures=$((failures + 1))
+fi
+
+section "Effective process environment (strict allowlist; secrets are never read or printed)"
+if [[ ! -r "/proc/$MAIN_PID/environ" ]]; then
+  echo "ERROR: Cannot read the service process environment as the current user."
+  echo "Re-run with sudo: sudo STAGING_APP_DIR='$APP_DIR_REAL' STAGING_API_SERVICE='$SERVICE' bash .github/scripts/inspect-staging-runtime.sh"
+  exit 2
+fi
+
+read_runtime_env() {
+  local key="$1"
+  tr '\0' '\n' < "/proc/$MAIN_PID/environ" |
+    awk -v key="$key" 'index($0, key "=") == 1 { sub(/^[^=]*=/, ""); print; found=1 } END { if (!found) print "__UNSET__" }'
+}
+
+check_runtime_env() {
+  local key="$1"
+  local expected="$2"
+  local actual
+  actual="$(read_runtime_env "$key")"
+  if [[ "$actual" == "$expected" ]]; then
+    printf 'PASS %-34s %s\n' "$key" "$actual"
+  else
+    printf 'FAIL %-34s actual=%s expected=%s\n' "$key" "$actual" "$expected"
+    failures=$((failures + 1))
+  fi
+}
+
+check_runtime_env NODE_ENV "production"
+check_runtime_env STAGING_ENVIRONMENT "true"
+check_runtime_env PORT "5001"
+check_runtime_env FRONTEND_URL "https://staging.persoona.ir"
+check_runtime_env FRONTEND_ORIGINS "https://staging.persoona.ir"
+check_runtime_env ZARINPAL_SANDBOX "true"
+check_runtime_env ZARINPAL_LIVE_PAYMENTS_ALLOWED "false"
+check_runtime_env PAYMENT_CALLBACK_URL "https://staging-api.persoona.ir/api/payments/callback"
+
+section "Result"
+if (( failures == 0 )); then
+  echo "PASS: checkout and runtime metadata match the documented Staging expectations."
+  echo "NOTE: Git metadata does not cryptographically prove which JavaScript files are already loaded in memory."
+  exit 0
+fi
+
+printf 'BLOCKED: %s check(s) need investigation. No files, services, or environment settings were changed.\n' "$failures"
+exit 1
