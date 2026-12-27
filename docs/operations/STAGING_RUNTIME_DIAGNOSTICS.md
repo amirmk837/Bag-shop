@@ -202,11 +202,18 @@ For remote execution, configure these secrets once under
 | --- | --- |
 | `STAGING_SSH_HOST` | Staging server hostname or IPv4 address |
 | `STAGING_SSH_USER` | SSH account permitted to read the Staging checkout, process metadata, Nginx configuration and asset directory metadata |
-| `STAGING_SSH_PRIVATE_KEY` | Private key for that SSH account; never commit it or put it in a workflow variable |
+| `STAGING_SSH_PRIVATE_KEY` | Complete private-key file contents for that SSH account; never commit it or put it in a workflow variable |
+| `STAGING_SSH_PRIVATE_KEY_PASSPHRASE` | **Optional.** Passphrase for an encrypted private key; store it separately from the private-key secret |
 | `STAGING_SSH_KNOWN_HOSTS` | Pinned host-key line(s) for the Staging host, obtained from a trusted server/hosting control plane |
 
 An optional `STAGING_SSH_PORT` secret can override port 22. For a non-default
 port, the pinned host entry must use the OpenSSH `[hostname]:port` format.
+If a passphrase is supplied, the workflow uses it only to unlock the private key
+inside the ephemeral GitHub-hosted runner and removes encryption from that
+temporary copy for the non-interactive SSH client. The stored GitHub Secret is
+not modified, and neither the private key nor passphrase is printed. The workflow
+also compares the derived public-key fingerprint with the pinned Staging
+authorized-key fingerprint before attempting SSH.
 Do not obtain the trusted host key from an unverified network response. The
 workflow validates that the pinned entry matches the configured hostname/port
 before connecting.
