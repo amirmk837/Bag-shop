@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildSitemapXml,
+  resolveSitemapCacheControl,
   resolveSitemapSiteUrl,
 } from "../src/utils/sitemapXml.js";
 
@@ -80,5 +81,13 @@ test("requires an explicit frontend origin in Staging and rejects non-origin URL
       isStaging: true,
     }),
     /clean HTTPS origin/,
+  );
+});
+
+test("disables Sitemap caching in Staging while retaining the Production cache policy", () => {
+  assert.equal(resolveSitemapCacheControl({ isStaging: true }), "no-store");
+  assert.equal(
+    resolveSitemapCacheControl({ isStaging: false }),
+    "public, max-age=900, stale-while-revalidate=3600",
   );
 });
