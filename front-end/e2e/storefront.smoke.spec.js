@@ -13,6 +13,42 @@ test("storefront entry point renders without a client-side crash", async ({ page
   expect(pageErrors).toEqual([]);
 });
 
+test("privacy page exposes analytics controls and persists the opt-out choice", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.route("**/api/auth/me", async (route) => {
+    await route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({ message: "Unauthorized" }),
+    });
+  });
+  await page.route("**/api/site-settings", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: { storeName: "Persoona", phone: "09120000000" } }),
+    });
+  });
+  await page.route("**/api/analytics/visit", async (route) => {
+    await route.fulfill({ status: 204, body: "" });
+  });
+
+  await page.goto("/privacy");
+  await expect(page.getByRole("heading", { name: "سیاست حریم خصوصی" })).toBeVisible();
+  await expect(page.getByText(/شناسه تصادفی مستعار/)).toBeVisible();
+
+  const optOutButton = page.getByRole("button", { name: "غیرفعال‌کردن آمار بازدید" });
+  await expect(optOutButton).toHaveAttribute("aria-pressed", "false");
+  await optOutButton.click();
+
+  await expect(page.getByText("ثبت آمار بازدید در این مرورگر غیرفعال است.")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("bag-store-analytics-opt-out"))).toBe("true");
+  expect(await page.evaluate(() => localStorage.getItem("bag-store-visitor"))).toBeNull();
+  expect(pageErrors).toEqual([]);
+});
+
 test("checkout redirects unauthenticated visitors to customer login", async ({ page }) => {
   await page.route("**/auth/me", async (route) => {
     await route.fulfill({
