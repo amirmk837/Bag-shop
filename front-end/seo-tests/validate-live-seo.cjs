@@ -65,7 +65,8 @@ async function main() {
     });
 
     const origin = "http://127.0.0.1:4173";
-    await page.goto(`${origin}/product/${PRODUCT_CODE}`, { waitUntil: "networkidle" });
+    // Wait for DOM readiness, then the explicit JSON-LD assertion below; networkidle is unstable with ongoing storefront requests.
+    await page.goto(`${origin}/product/${PRODUCT_CODE}`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() =>
       document.querySelector('script[type="application/ld+json"][data-persoona-seo="true"]'),
     );
@@ -97,7 +98,7 @@ async function main() {
     }
     console.log(`PASS live product SEO: ${liveProduct.productCode} — ${liveProduct.title}`);
 
-    await page.goto(`${origin}/category/${CATEGORY_SLUG}`, { waitUntil: "networkidle" });
+    await page.goto(`${origin}/category/${CATEGORY_SLUG}`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() =>
       document.querySelector('script[type="application/ld+json"][data-persoona-seo="true"]'),
     );
