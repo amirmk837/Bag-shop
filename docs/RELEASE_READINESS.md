@@ -535,3 +535,17 @@ GitHub Actions was re-queried for the exact current PR head; results are separat
 - Staging preflight remains **FAIL** on the public Sitemap's Production origin and public cache policy. The database migration-history gate can now be marked PASS; backup/restore, controlled Staging storage mapping/cutover, Sitemap acceptance, Sandbox payment acceptance, branch protection and approved human review remain open.
 
 **Updated decision: NOT READY FOR CUTOVER OR RELEASE.** The live Staging migration-history/checksum comparison is now PASS (61/61). No database mutation, migration, backup, service restart, Nginx change, upload mutation, payment request or Production operation occurred.
+
+
+---
+
+## Latest pinned Staging runtime audit — 28 Dec 2026
+
+- Read-only runtime diagnostics [run #52181332525](https://github.com/amirmk837/Bag-shop/actions/runs/52181332525), exact Candidate head `4b8ee74301c9bd85ab64f6880053437c3b80c11b`: SSH authentication and host-key pinning passed. All 13 Candidate application/runtime input fingerprints passed. Both Staging Nginx inspections and the Live/Candidate asset inventory passed.
+- Upload storage remains **SEPARATE DIRECTORIES**; Candidate root symlink is absent. Permission inspection reports rwx and read-write mounts but explicitly does not prove backup recoverability. The previous confirmed inventory remains Live 32 files / Candidate 30, 30 shared paths identical, and 2 Live-only assets; preserve them and all 118 Live untracked checkout paths.
+- The DB check now requires two independently sourced GitHub Actions secrets: `STAGING_DATABASE_HOST` and `STAGING_DATABASE_ROLE`. The latest run reports both missing and **refused to open a PostgreSQL connection**. This is intentional fail-closed behavior, not a database checksum pass or a detected mismatch. The historical 61/61 checksum result above was obtained before these independent pins were introduced; repeat it with the pins before treating database identity/migration history as finally approved.
+- Latest Staging Preflight [run #52181332537](https://github.com/amirmk837/Bag-shop/actions/runs/52181332537): **FAIL** on public Sitemap origin/cache policy. Live API still serves the old checkout and the Staging frontend root still points to old `dist`.
+- No DB write/migration, backup/restore, upload mutation, service restart, Nginx edit/reload, payment request or Production operation occurred. The current connected workflow remains read-only.
+- Governance remains open: `main` is unprotected with required checks enforcement off; PR #51 has no APPROVED human review and remains OPEN / Draft.
+
+**Decision: NOT READY for Staging acceptance or release.** Before proceeding, obtain the independently trusted DB host and dedicated Staging role values from the hosting/database control plane, configure only the two GitHub Actions secrets, and rerun the read-only migration audit. Then complete verified DB/Upload backup and restore, approved reversible Upload mapping and Candidate activation, green Sitemap preflight, real Zarinpal Sandbox acceptance, branch protection and approved human review.
