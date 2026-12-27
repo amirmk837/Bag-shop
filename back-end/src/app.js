@@ -1,5 +1,5 @@
 import { config } from "./config/env.js";
-import { createRateLimiter } from "./middlewares/rateLimit.middleware.js";
+import { rateLimit } from "express-rate-limit";
 import express from "express";
 import cors from "cors";
 import productRoutes from "./routes/product.routes.js";
@@ -66,18 +66,31 @@ app.use(
 
 app.use(express.json({ limit: "1mb", strict: true }));
 app.use(bigintJson);
-const limitApiRequests = createRateLimiter({
+// CodeQL models express-rate-limit as a rate-limiting middleware. Keep the
+// global API budget explicit here; route-level per-account/per-admin budgets
+// continue to use the project middleware in their respective routers.
+const limitApiRequests = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1200,
-  scope: "api-global",
+  limit: 1200,
+  standardHeaders: "draft-6",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "تعداد درخواست‌ها بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.",
+  },
 });
 app.use("/api", limitApiRequests);
 
 // Admin endpoints receive an additional per-IP budget on top of the global API cap.
-const limitAdminApiRequests = createRateLimiter({
+const limitAdminApiRequests = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 600,
-  scope: "api-admin",
+  limit: 600,
+  standardHeaders: "draft-6",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "تعداد درخواست‌های مدیریتی بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.",
+  },
 });
 app.use("/api/admin", limitAdminApiRequests);
 app.use("/api", csrfProtection);
