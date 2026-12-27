@@ -64,11 +64,15 @@ systemd EnvironmentFile: those can expose credentials and encryption material.
 
 The runtime helper also invokes `.github/scripts/inspect-staging-nginx-sitemap.sh`.
 That component runs `nginx -T` read-only but filters its output before display. It
-prints only HTTP-level cache/header directives and the `listen`, `server_name`,
-`location`, cache and relevant response-header directives from the exact
-`staging-api.persoona.ir` server block. It does not print raw configuration,
-`proxy_pass` upstream targets, credentials, unrelated virtual hosts or arbitrary
-directives. If Nginx configuration inspection is denied, run the diagnostic helper
+prints only HTTP-level cache/header directives and allowlisted `listen`,
+`server_name`, `location`, `root`, `alias`, `try_files`, `index`, cache and
+relevant response-header directives from the exact Staging API and Staging
+frontend server blocks (`staging-api.persoona.ir` and `staging.persoona.ir`).
+It does not print raw configuration,
+`proxy_pass` API upstream targets, credentials, unrelated virtual hosts or arbitrary
+directives. The frontend check makes the effective `root` and upload `alias`
+visible so the Staging frontend is not accidentally left on the old build and
+uploads are not routed to an unintended directory. If Nginx configuration inspection is denied, run the diagnostic helper
 with sudo as shown above; no Nginx reload or configuration write is performed.
 
 The runtime helper also invokes .github/scripts/inspect-staging-data.sh to compare
