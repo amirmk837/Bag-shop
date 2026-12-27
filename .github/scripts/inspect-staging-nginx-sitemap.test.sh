@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 INSPECTOR="$SCRIPT_DIR/inspect-staging-nginx-sitemap.sh"
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
@@ -10,9 +10,9 @@ mkdir -p "$TEMP_DIR/bin"
 cat > "$TEMP_DIR/bin/sudo" <<'FAKE_SUDO'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "\${1:-}" == "-n" ]] || exit 90
+[[ "${1:-}" == "-n" ]] || exit 90
 shift
-if [[ "\${FAKE_SUDO_MODE:-allow}" == "deny" ]]; then
+if [[ "${FAKE_SUDO_MODE:-allow}" == "deny" ]]; then
   echo "sudo: a password is required" >&2
   exit 1
 fi
@@ -24,9 +24,9 @@ chmod +x "$TEMP_DIR/bin/sudo"
 cat > "$TEMP_DIR/nginx" <<'FAKE_NGINX'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "\${1:-}" == "-T" ]] || exit 2
-if [[ -n "\${FAKE_NGINX_CALL_LOG:-}" ]]; then
-  printf '%s\n' "\${FAKE_NGINX_EXECUTION_CONTEXT:-current-user}" >> "$FAKE_NGINX_CALL_LOG"
+[[ "${1:-}" == "-T" ]] || exit 2
+if [[ -n "${FAKE_NGINX_CALL_LOG:-}" ]]; then
+  printf '%s\n' "${FAKE_NGINX_EXECUTION_CONTEXT:-current-user}" >> "$FAKE_NGINX_CALL_LOG"
 fi
 cat <<'NGINX_CONFIG'
 # configuration file /etc/nginx/nginx.conf:
@@ -100,7 +100,7 @@ fi
 cat > "$TEMP_DIR/nginx-wildcard" <<'FAKE_NGINX_WILDCARD'
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "\${1:-}" == "-T" ]] || exit 2
+[[ "${1:-}" == "-T" ]] || exit 2
 cat <<'NGINX_CONFIG'
 http {
     server
