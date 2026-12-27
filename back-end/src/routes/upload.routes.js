@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
@@ -22,7 +23,7 @@ const storage = multer.diskStorage({
 
   filename: (_req, file, callback) => {
     const extension = path.extname(file.originalname).toLowerCase();
-    const name = `${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`;
+    const name = `${crypto.randomUUID()}${extension}`;
     callback(null, name);
   },
 });
