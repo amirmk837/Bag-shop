@@ -70,6 +70,23 @@ jobs:
             exit 1
           fi
 
+          database_identity_missing=()
+          [[ -n "$STAGING_DATABASE_HOST" ]] || database_identity_missing+=(STAGING_DATABASE_HOST)
+          [[ -n "$STAGING_DATABASE_ROLE" ]] || database_identity_missing+=(STAGING_DATABASE_ROLE)
+
+          if (( ${#database_identity_missing[@]} > 0 )); then
+            {
+              echo "DATABASE IDENTITY STATUS: BLOCKED"
+              printf 'Missing independent identity pins: %s\n' "${database_identity_missing[*]}"
+              echo "The remote database inspector will refuse to connect until both pins are configured."
+              echo "No database connection will be attempted with missing identity pins."
+            } >> "$RUNNER_TEMP/staging-runtime-diagnostics.txt"
+            printf 'NOTICE: database read-only verification is fail-closed; missing independent identity pins: %s\n' "${database_identity_missing[*]}"
+          else
+            echo "Independent Staging database host/role identity pins are configured; values are withheld."
+            echo "DATABASE IDENTITY STATUS: configured (values withheld)" >> "$RUNNER_TEMP/staging-runtime-diagnostics.txt"
+          fi
+
           echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "SSH configuration is present; secret values are not displayed."
 
