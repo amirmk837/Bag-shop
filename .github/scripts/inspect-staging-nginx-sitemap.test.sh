@@ -164,8 +164,7 @@ set -euo pipefail
 [[ "${1:-}" == "-T" ]] || exit 2
 cat <<'NGINX_CONFIG'
 http {
-    server
-    {
+    server {
         listen 443 ssl;
         server_name
             .persoona.ir;
