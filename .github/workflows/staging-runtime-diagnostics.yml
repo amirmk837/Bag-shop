@@ -206,7 +206,13 @@ jobs:
           )
 
           echo "Connecting to the pinned Staging host for read-only inspection."
-          expected_backend_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end")"
+          expected_backend_src_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/src")"
+          expected_backend_prisma_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/prisma")"
+          expected_backend_public_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/public")"
+          expected_backend_server_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/server.js")"
+          expected_backend_package_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/package.json")"
+          expected_backend_lock_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/package-lock.json")"
+          expected_backend_prisma_config_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/prisma.config.ts")"
           expected_frontend_tree_sha="$(git rev-parse "$GITHUB_SHA:front-end")"
           remote_tmp="$(ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
             'mktemp -d /tmp/persoona-staging-diagnostics.XXXXXX')"
@@ -241,7 +247,7 @@ jobs:
 
           set +e
           ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
-            "GITHUB_EXPECTED_BACKEND_TREE_SHA='$expected_backend_tree_sha' GITHUB_EXPECTED_FRONTEND_TREE_SHA='$expected_frontend_tree_sha' bash -s -- '$remote_tmp'" 2>&1 <<'REMOTE_DIAGNOSTICS' | tee -a "$report"
+            "GITHUB_EXPECT_BACKEND_SRC_TREE_SHA='$expected_backend_src_tree_sha' GITHUB_EXPECT_BACKEND_PRISMA_TREE_SHA='$expected_backend_prisma_tree_sha' GITHUB_EXPECT_BACKEND_PUBLIC_TREE_SHA='$expected_backend_public_tree_sha' GITHUB_EXPECT_BACKEND_SERVER_BLOB_SHA='$expected_backend_server_blob_sha' GITHUB_EXPECT_BACKEND_PACKAGE_BLOB_SHA='$expected_backend_package_blob_sha' GITHUB_EXPECT_BACKEND_LOCK_BLOB_SHA='$expected_backend_lock_blob_sha' GITHUB_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA='$expected_backend_prisma_config_blob_sha' GITHUB_EXPECT_FRONTEND_TREE_SHA='$expected_frontend_tree_sha' bash -s -- '$remote_tmp'" 2>&1 <<'REMOTE_DIAGNOSTICS' | tee -a "$report"
           set -Eeuo pipefail
           tmp="$1"
           case "$tmp" in
@@ -250,8 +256,14 @@ jobs:
           esac
           trap 'rm -rf -- "$tmp"' EXIT
 
-          STAGING_EXPECT_BACKEND_TREE_SHA="$GITHUB_EXPECTED_BACKEND_TREE_SHA" \
-          STAGING_EXPECT_FRONTEND_TREE_SHA="$GITHUB_EXPECTED_FRONTEND_TREE_SHA" \
+          STAGING_EXPECT_BACKEND_SRC_TREE_SHA="$GITHUB_EXPECT_BACKEND_SRC_TREE_SHA" \
+          STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA="$GITHUB_EXPECT_BACKEND_PRISMA_TREE_SHA" \
+          STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA="$GITHUB_EXPECT_BACKEND_PUBLIC_TREE_SHA" \
+          STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA="$GITHUB_EXPECT_BACKEND_SERVER_BLOB_SHA" \
+          STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA="$GITHUB_EXPECT_BACKEND_PACKAGE_BLOB_SHA" \
+          STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA="$GITHUB_EXPECT_BACKEND_LOCK_BLOB_SHA" \
+          STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA="$GITHUB_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA" \
+          STAGING_EXPECT_FRONTEND_TREE_SHA="$GITHUB_EXPECT_FRONTEND_TREE_SHA" \
           STAGING_APP_DIR=/var/www/persoona-staging-candidate \
           STAGING_API_SERVICE=persoona-staging-api \
           STAGING_EXPECT_PROCESS_CWD_INSIDE=false \
