@@ -1,3 +1,15 @@
+## Latest Staging cutover planning — 27 December 2026
+
+- Added [Staging Cutover and Rollback Runbook](operations/STAGING_CUTOVER_ROLLBACK.md), grounded in the operator-confirmed systemd topology and the Candidate source.
+- It records that the current backend binds to `127.0.0.1:5001`, while Staging configuration pins port `5001`; a second parallel Candidate listener is not supported by the current config. A single-service restart may briefly interrupt Staging API traffic; no zero-downtime claim is made.
+- The runbook requires read-only verification of the Live/Candidate upload paths, a verified Staging backup/restore point, live Prisma migration-history/checksum inspection, and exact Staging Nginx frontend root/API route review before any activation.
+- It keeps the old checkout and upload store intact, disallows `git reset --hard`/`git clean`/bulk overwrite, separates migration operations from code cutover, and describes a reversible Staging-only systemd/Nginx rollback. Database rollback is explicitly separate; no migration rows or tables are to be deleted.
+- The diagnostic guide now points to the Cutover/Rollback runbook. No server, service, Nginx, database, upload or Production state has been changed.
+
+**Decision remains NOT READY.** The required read-only Staging diagnostic output and a verified restore point are still missing; no cutover should be attempted.
+
+---
+
 ## Latest Staging diagnostic tooling verification — 27 December 2026
 
 - Latest tested diagnostic tooling commit: `baa5b39465bb9b3c3305aab1164b0147f75bb9fc` on `feature/persoona-completion-pass`.
