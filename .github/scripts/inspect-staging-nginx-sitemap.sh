@@ -57,14 +57,35 @@ awk -v target="$TARGET_SERVER_NAME" '
        line ~ /[Cc]ache-[Cc]ontrol|X-Persoona-Sitemap-Policy/)
   }
 
-  # nginx -T prints the main nginx.conf and included files as separate
-  # sections. Included server blocks may therefore appear after the main
-  # http { } block has closed. Scan server blocks across the complete dump,
-  # rather than assuming include contents are inlined at their include site.
-  function server_matches(block, count, lines, i, line, token_count, tokens, j, collecting, names) {
+  function name_match(name, suffix) {
+    if (name == target) return 2
+
+    if (name ~ /^\*\./) {
+      suffix = substr(name, 2)
+      if (length(target) > length(suffix) &&
+          substr(target, length(target) - length(suffix) + 1) == suffix) return 1
+    }
+
+    # Nginx's leading-dot shorthand matches the bare domain and its subdomains.
+    if (name ~ /^\./) {
+      suffix = name
+      if (target == substr(name, 2) ||
+          (length(target) > length(suffix) &&
+           substr(target, length(target) - length(suffix) + 1) == suffix)) return 1
+    }
+
+    return 0
+  }
+
+  # nginx -T prints the main nginx.conf and included files as separate sections.
+  # Scan server blocks across the complete dump, including after http { } closes.
+  # Exact names take precedence; only the narrow leading-dot and *.domain
+  # wildcard forms are evaluated. Regex names and unrelated hosts are never shown.
+  function server_matches(block, count, lines, i, line, token_count, tokens, j, collecting, names, result, wildcard_found) {
     count = split(block, lines, "\n")
     collecting = 0
     names = ""
+    wildcard_found = 0
     for (i = 1; i <= count; i++) {
       line = lines[i]
       sub(/[[:space:]]*#.*/, "", line)
@@ -82,18 +103,24 @@ awk -v target="$TARGET_SERVER_NAME" '
         sub(/;.*/, "", names)
         token_count = split(names, tokens, /[[:space:]]+/)
         for (j = 1; j <= token_count; j++) {
-          if (tokens[j] == target) return 1
+          result = name_match(tokens[j])
+          if (result == 2) return 2
+          if (result == 1) wildcard_found = 1
         }
         collecting = 0
         names = ""
       }
     }
-    return 0
+    return wildcard_found
   }
 
-  function emit_server(block, count, lines, i, line) {
+  function emit_server(block, match_type, count, lines, i, line) {
     count = split(block, lines, "\n")
-    printf "Matched server block (%s):\n", target
+    if (match_type == 2) {
+      printf "Matched server block (%s; exact name match):\n", target
+    } else {
+      printf "Matched server block (%s; wildcard name match):\n", target
+    }
     for (i = 1; i <= count; i++) {
       line = lines[i]
       if (is_relevant(line)) printf "  %s\n", line
@@ -128,9 +155,10 @@ awk -v target="$TARGET_SERVER_NAME" '
       server_block = server_block $0 "\n"
       server_depth += brace_delta($0)
       if (server_depth <= 0) {
-        if (server_matches(server_block)) {
+        match_type = server_matches(server_block)
+        if (match_type > 0) {
           matched++
-          emit_server(server_block)
+          emit_server(server_block, match_type)
         }
         in_server = 0
         server_depth = 0
@@ -146,13 +174,13 @@ awk -v target="$TARGET_SERVER_NAME" '
   }
 
   END {
+    printf "Parsed Nginx server blocks: %d; server_name directives: %d.\n", server_blocks_scanned, server_name_directives
     if (matched == 0) {
-      printf "Nginx parser summary: http blocks=%d, server blocks scanned=%d, server_name directives=%d.\n", http_contexts, server_blocks_scanned, server_name_directives
-      printf "ERROR: no nginx server block declares server_name %s.\n", target
+      printf "ERROR: none declares an exact or supported wildcard match for %s.\n", target
       exit 1
     }
     printf "Matched Staging server blocks: %d\n", matched
   }
 
-' "$NGINX_DUMP"
+'"$NGINX_DUMP"
 echo "NOTE: directives shown are configuration text only; they do not prove which proxy process currently serves public traffic."
