@@ -26,7 +26,8 @@ test("runtime diagnostics allow only the known generated Staging env file", () =
   assert.match(runtimeInspector, /\?\? front-end\\/\\.env\\.staging/);
   assert.match(runtimeInspector, /-f "\$APP_DIR_REAL\\/front-end\\/\\.env\\.staging"/);
   assert.match(runtimeInspector, /! -L "\$APP_DIR_REAL\\/front-end\\/\\.env\\.staging"/);
-  assert.match(runtimeInspector, /All other dirty paths/);
+  assert.match(runtimeInspector, /Working tree: DIRTY/);
+  assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
 
 test("workflow has read-only GitHub permissions and pinned SSH host verification", () => {
