@@ -72,6 +72,14 @@ const limitApiRequests = createRateLimiter({
   scope: "api-global",
 });
 app.use("/api", limitApiRequests);
+
+// Admin endpoints receive an additional per-IP budget on top of the global API cap.
+const limitAdminApiRequests = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  scope: "api-admin",
+});
+app.use("/api/admin", limitAdminApiRequests);
 app.use("/api", csrfProtection);
 
 // =========================================

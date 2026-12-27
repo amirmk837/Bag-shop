@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import test from "node:test";
+
+import { createRateLimiter } from "../src/middlewares/rateLimit.middleware.js";
+
+const createResponse = () => ({
+  statusCode: 200,
+  headers: {},
+  body: null,
+  setHeader(name, value) {
+    this.headers[name] = value;
+  },
+  status(code) {
+    this.statusCode = code;
+    return this;
+  },
+  json(body) {
+    this.body = body;
+    return this;
+  },
+});
+
+test("rate limiter rejects requests after the configured per-IP budget", () => {
+  const limiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 2,
+    scope: `test-${crypto.randomUUID()}`,
+  });
+  const request = () => ({
+    ip: "192.0.2.10",
+    socket: { remoteAddress: "192.0.2.10" },
+  });
+
+  const first = createResponse();
+  const second = createResponse();
+  const third = createResponse();
+  let nextCalls = 0;
+
+  limiter(request(), first, () => { nextCalls += 1; });
+  limiter(request(), second, () => { nextCalls += 1; });
+  limiter(request(), third, () => { nextCalls += 1; });
+
+  assert.equal(nextCalls, 2);
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 200);
+  assert.equal(third.statusCode, 429);
+  assert.equal(third.headers["RateLimit-Limit"], "2");
+  assert.equal(third.headers["RateLimit-Remaining"], "0");
+  assert.ok(Number(third.headers["Retry-After"]) >= 1);
+});
+
+test("separate IP addresses receive separate rate-limit buckets", () => {
+  const limiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 1,
+    scope: `test-${crypto.randomUUID()}`,
+  });
+  const createRequest = (ip) => ({
+    ip,
+    socket: { remoteAddress: ip },
+  });
+
+  const first = createResponse();
+  const second = createResponse();
+  let nextCalls = 0;
+
+  limiter(createRequest("192.0.2.11"), first, () => { nextCalls += 1; });
+  limiter(createRequest("192.0.2.12"), second, () => { nextCalls += 1; });
+
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 200);
+  assert.equal(nextCalls, 2);
+});

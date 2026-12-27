@@ -1,0 +1,57 @@
+# CodeQL security triage
+
+**Reviewed candidate:** `feature/persoona-completion-pass`  
+**Reviewed SARIF:** commit `2f50c722160d85c5cc9fe0ceef19a0ab81228c0c`  
+**Result count:** 75 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`, 1 `js/file-system-race`).
+
+This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
+
+## File-system path handling
+
+The prior `js/path-injection` findings are no longer present in the reviewed SARIF. Public upload reads, image conversion targets and cleanup now use `src/utils/uploadPathSafety.js`.
+
+The helper:
+- permits only the fixed product, banner, site and footer-trust upload directories;
+- validates that Multer's `destination`, server-generated `filename` and `path` resolve to the same file;
+- rejects path separators, traversal segments and unexpected filename characters;
+- checks regular-file and canonical real-path containment before reading image content;
+- permits only the two known generated conversion suffixes (`.webp` and `.optimized.webp`);
+- constrains stored footer-trust image deletion to one filename below the fixed directory.
+
+Tests in `tests/uploadPathSafety.test.js` cover path traversal, mismatched paths, unknown directories and generated output paths. The upload validation tests use Multer-shaped file metadata and exercise product and banner upload roots.
+
+Private bank-transfer receipts are intentionally uploaded from an in-memory request buffer. MIME/signature, byte count and maximum size are checked first; the filename is generated with `crypto.randomUUID()`; the directory is canonicalized; the file is opened with exclusive creation and restrictive permissions; and a partially written file is removed on failure.
+
+## `js/user-controlled-bypass` (7 findings)
+
+These findings point to conditions involving request values, but the reviewed request values do not directly establish a privileged identity or a paid order:
+
+- `controllers/auth.controller.js`: login credentials are passed to `loginUser`, which loads the account from the database, checks active/deleted state and compares the password with bcrypt. Registration validates username, phone and password and creates accounts with role `USER` and no admin permissions.
+- `middlewares/auth.middleware.js`: the authentication cookie is decoded and the JWT signature is verified by `verifyToken`; the subject and token version are validated against the database, and inactive/deleted accounts are rejected. Permission checks use the database-loaded user.
+- `services/paymentCallback.service.js`: the callback's `Status` value selects the failure path; a success status does not itself mark an order paid. The server verifies the stored authority, merchant snapshot, amount and provider response, and requires a valid provider reference before the transaction can mark the order paid.
+
+These are assessed as likely data-flow false positives based on the current code path, not suppressed findings. Re-review if these flows change.
+
+## `js/missing-rate-limiting` (67 findings)
+
+All `/api` requests pass through the global `createRateLimiter` middleware in `src/app.js` before route handlers are mounted (1,200 requests per IP per 15 minutes). A separate admin-prefix limiter is also applied to `/api/admin` (600 requests per IP per 15 minutes).
+
+Additional, narrower route limits include:
+- login: 8 per 15 minutes; registration: 5 per hour;
+- online payment start: 5 per 10 minutes; callback: 30 per minute; payment status: 60 per minute;
+- bank-transfer start: 10 per 10 minutes; receipt submission: 5 per 10 minutes;
+- customer comments/support messages: 6 per 10 minutes;
+- footer trust admin operations: 60 per 15 minutes;
+- site settings updates: 30 per 15 minutes.
+
+The CodeQL results remain because its query does not infer the project's custom middleware as a known route-level rate-limiter model. The alerts are therefore not dismissed merely because a wrapper exists: the per-route defaults and endpoint-specific budgets must still be reviewed as the API evolves.
+
+**Operational limitation:** the current limiter stores buckets in a bounded in-process `Map`. Limits are per running Node.js process and are not shared across replicas or restarts. A multi-instance deployment requires a shared store (for example Redis) and explicit proxy/IP configuration. Production topology must be confirmed before treating this limiter as distributed protection.
+
+## `js/file-system-race` (1 finding)
+
+The remaining finding is in `tests/bankTransferUpload.integration.js`, not a production route. It should remain visible until the test fixture's temporary-file lifecycle is reviewed; it is not evidence of an equivalent race in the production upload path.
+
+## Validation
+
+This triage was recorded against the SARIF artifact produced for the reviewed candidate commit. The CI result for the subsequent candidate commit must still be checked after any further change. No production deployment, database migration or live payment test is included in this work.
