@@ -5,6 +5,8 @@ import { getRuntimePaymentSettings } from "./paymentSettings.service.js";
 import { MAX_ORDER_AMOUNT_TOMAN, toSafeRialAmount } from "../utils/paymentAmount.rules.js";
 import { isRetryableTransactionConflict, runSerializableTransaction } from "../utils/serializableTransaction.js";
 import { enqueueAdminNotification, enqueueAdminNotificationSafely } from "./adminNotification.service.js";
+import { validatePaymentIdempotencyKey, createPaymentRequestFingerprint } from "../utils/paymentIdempotency.js";
+import { isCheckoutReplayCompatible } from "../utils/checkoutReplayIntegrity.js";
 
 const createPaymentError = (status, message) => {
   const error = new Error(message);
@@ -54,7 +56,7 @@ const validateRialAmount = (storedTotalAmount) => {
 // ATOMIC ORDER + PAYMENT CREATION
 // =========================================
 
-const createOrderAndPayment = async (userId, shippingMethodId, merchantId, environment) => {
+const createOrderAndPayment = async (userId, shippingMethodId, merchantId, environment, idempotencyKey, requestFingerprint) => {
   try {
     return await runSerializableTransaction(prisma, async (tx) => {
           // قفل ردیف کاربر برای جلوگیری از شروع هم‌زمان چند پرداخت
@@ -67,6 +69,26 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
 
           if (!lockedUsers || lockedUsers.length === 0) {
             throw createPaymentError(404, "کاربر پیدا نشد.");
+          }
+
+          const existingPayment = await tx.payment.findUnique({
+            where: { idempotencyKey },
+            include: { order: { include: { items: true } } },
+          });
+          if (existingPayment) {
+            if (existingPayment.requestFingerprint !== requestFingerprint ||
+                !(await isCheckoutReplayCompatible(tx, userId, existingPayment.order))) {
+              throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
+            }
+            return {
+              order: existingPayment.order,
+              payment: {
+                id: existingPayment.id, orderId: existingPayment.orderId,
+                amountRial: existingPayment.amountRial, authority: existingPayment.authority,
+                status: existingPayment.status, providerEnvironment: existingPayment.providerEnvironment,
+              },
+              replayed: true,
+            };
           }
 
           // وجود سفارش پرداخت‌نشده مانع ثبت سفارش جدید مشتری نیست.
@@ -91,11 +113,16 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
               amountRial,
               merchantIdSnapshot: merchantId,
               providerEnvironment: environment,
+              idempotencyKey,
+              requestFingerprint,
             },
             select: {
               id: true,
               orderId: true,
               amountRial: true,
+              authority: true,
+              status: true,
+              providerEnvironment: true,
             },
           });
 
@@ -117,9 +144,31 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
           return {
             order,
             payment,
+            replayed: false,
           };
     }, { maxAttempts: 5, baseDelayMs: 40 });
   } catch (error) {
+    if (error?.code === "P2002") {
+      const existingPayment = await prisma.payment.findUnique({
+        where: { idempotencyKey },
+        include: { order: { include: { items: true } } },
+      });
+      if (existingPayment) {
+        if (existingPayment.requestFingerprint !== requestFingerprint ||
+            !(await isCheckoutReplayCompatible(prisma, userId, existingPayment.order))) {
+          throw createPaymentError(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
+        }
+        return {
+          order: existingPayment.order,
+          payment: {
+            id: existingPayment.id, orderId: existingPayment.orderId,
+            amountRial: existingPayment.amountRial, authority: existingPayment.authority,
+            status: existingPayment.status, providerEnvironment: existingPayment.providerEnvironment,
+          },
+          replayed: true,
+        };
+      }
+    }
     if (isRetryableTransactionConflict(error)) {
       throw createPaymentError(409, "شروع پرداخت به‌دلیل تداخل هم‌زمان تکمیل نشد؛ وضعیت سفارش را بررسی و دوباره تلاش کنید.");
     }
@@ -131,19 +180,33 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
 // START CUSTOMER PAYMENT
 // =========================================
 
-export const startCustomerPayment = async (userId, shippingMethodId) => {
+export const startCustomerPayment = async (userId, shippingMethodId, rawIdempotencyKey) => {
   const numericUserId = validateUserId(userId);
   const numericShippingMethodId = validateShippingMethodId(shippingMethodId);
+  const idempotencyKey = validatePaymentIdempotencyKey(rawIdempotencyKey);
+  const requestFingerprint = createPaymentRequestFingerprint({ userId: numericUserId, provider: "ZARINPAL", shippingMethodId: numericShippingMethodId });
 
   const { merchantId, callbackUrl, environment, sandbox } = await getRuntimePaymentSettings();
 
   // سفارش و پرداخت به‌صورت اتمیک ایجاد می‌شوند.
-  const { order, payment } = await createOrderAndPayment(
+  const { order, payment, replayed } = await createOrderAndPayment(
     numericUserId,
     numericShippingMethodId,
     merchantId,
     environment,
+    idempotencyKey,
+    requestFingerprint,
   );
+
+  if (replayed) {
+    if (payment.status === "REQUESTED" && payment.authority) {
+      const startPayBase = payment.providerEnvironment === "SANDBOX"
+        ? "https://sandbox.zarinpal.com/pg/StartPay"
+        : "https://www.zarinpal.com/pg/StartPay";
+      return { orderId: order.id, paymentUrl: `${startPayBase}/${encodeURIComponent(payment.authority)}` };
+    }
+    throw createPaymentError(409, "این درخواست قبلاً ثبت شده اما نتیجه شروع پرداخت هنوز قطعی نیست؛ وضعیت سفارش را بررسی کنید.");
+  }
 
   const requestStarted = await prisma.$transaction(async (tx) => {
     const updated = await tx.payment.updateMany({

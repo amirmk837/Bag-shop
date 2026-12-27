@@ -96,6 +96,14 @@ A CI simulation is not a substitute for live Staging acceptance. Untested cases 
 - No Production or Staging write, migration, payment request, merge or deployment without the appropriate explicit authorization.
 - Keep financial and audit history intact; do not delete or rewrite payment records during rollback.
 
+## Payment idempotency integration (PR #47)
+
+- Rebased payment idempotency and checkout replay-integrity changes onto the latest Release Candidate head.
+- Includes an additive unique idempotency-key migration, request fingerprints, duplicate checkout replay handling, address/shipping/cart integrity checks, and frontend submit protection.
+- PostgreSQL integration coverage includes concurrent bank-transfer retries, mocked Zarinpal request replay, callback replay, Outbox event uniqueness and concurrent cancellation stock release.
+- PR #47 head: `484e1c9f0c2506088a8aff78e842aeac79aad787` (superseded by later commits on that branch if any).
+- [PR #47](https://github.com/amirmk837/Bag-shop/pull/47) is draft and requires fresh CI on its exact current head. No payment-idempotency change is merged or deployed.
+
 ## Current status
 
-The candidate code is CI-validated on the exact SHA recorded above (Project checks, notification outbox checks, and SEO browser validation all succeeded). PR #43 remains open, mergeable and unmerged. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
+The integrated candidate and payment idempotency changes have passed their respective CI suites on their tested commits. PR #43 and PR #47 remain unmerged. The next gates are conflict-free integration, fresh CI on the exact combined head, isolated Staging provisioning and acceptance (including Sandbox payment verification), then separately authorized Production release. CI success alone does not complete these gates.
