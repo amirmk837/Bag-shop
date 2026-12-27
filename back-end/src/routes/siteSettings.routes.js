@@ -1,4 +1,5 @@
 import express from "express";
+import { resolveSiteUploadPath } from "../utils/siteUploadPath.js";
 import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
@@ -68,10 +69,11 @@ router.get("/favicon", async (_req, res) => {
   try {
     const settings = await getSiteSettings();
     const logoUrl = settings.logoUrl;
-    if (!logoUrl || !logoUrl.startsWith("/uploads/site/")) return res.sendStatus(404);
+    const faviconPath = resolveSiteUploadPath(logoUrl);
+    if (!faviconPath) return res.sendStatus(404);
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-    res.type(path.extname(logoUrl));
-    return res.sendFile(path.resolve("public", logoUrl.slice(1)));
+    res.type(path.extname(faviconPath));
+    return res.sendFile(faviconPath);
   } catch (error) {
     console.error("Site favicon error:", error);
     return res.sendStatus(500);
