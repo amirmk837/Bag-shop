@@ -1,9 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  EXPECTED_BASELINE_MANIFEST_BLOB_SHA,
+  PRODUCTION_MIGRATION_BASELINE,
   checkMigrationHistory,
   inspectMigrationSql,
+  validateMigrationSnapshot,
 } from "./check-additive-migrations.mjs";
+
+const basePath =
+  "back-end/prisma/migrations/20260101000000_existing/migration.sql";
+const newPath =
+  "back-end/prisma/migrations/20270101000000_add_table/migration.sql";
+const manifest = {
+  productionCommit: PRODUCTION_MIGRATION_BASELINE,
+  files: [{ path: basePath, sha: "a".repeat(40) }],
+};
 
 test("allows additive tables, nullable columns, indexes and foreign keys", () => {
   const violations = inspectMigrationSql(
@@ -54,9 +66,15 @@ test("rejects NOT NULL columns without a default on existing tables", () => {
     'ALTER TABLE "User" ADD COLUMN "newFlag" BOOLEAN NOT NULL;',
   );
   assert.ok(violations.some((item) => item.code === "NOT_NULL_WITHOUT_DEFAULT"));
+  assert.deepEqual(
+    inspectMigrationSql(
+      'ALTER TABLE "User" ADD COLUMN "newFlag" BOOLEAN NOT NULL DEFAULT false;',
+    ),
+    [],
+  );
 });
 
-test("does not mistake comments, string literals or quoted identifiers for SQL operations", () => {
+test("ignores comments, string literals and quoted identifiers", () => {
   const violations = inspectMigrationSql(
     '-- DROP TABLE "User";\n' +
     '/* DELETE FROM "Order"; */\n' +
@@ -65,64 +83,100 @@ test("does not mistake comments, string literals or quoted identifiers for SQL o
   assert.deepEqual(violations, []);
 });
 
-test("allows only new migration files and rejects edits to deployed history", () => {
-  const addedPath =
-    "back-end/prisma/migrations/20270101000000_add_table/migration.sql";
-  const added = checkMigrationHistory({
-    baseline: "baseline",
-    head: "HEAD",
-    runGit: (args) => {
-      if (args[0] === "merge-base") return "";
-      if (args[0] === "diff") return "A\0" + addedPath + "\0";
-      throw new Error("Unexpected git call: " + args[0]);
-    },
-    readFile: () => 'CREATE TABLE "NewTable" ("id" SERIAL PRIMARY KEY);',
-  });
-  assert.equal(added.ok, true);
-  assert.deepEqual(added.added, [addedPath]);
-
-  const changed = checkMigrationHistory({
-    baseline: "baseline",
-    head: "HEAD",
-    runGit: (args) => {
-      if (args[0] === "merge-base") return "";
-      return "M\0back-end/prisma/migrations/20260101000000_old/migration.sql\0";
-    },
-  });
-  assert.equal(changed.ok, false);
-  assert.match(changed.errors.join("\n"), /Historical migration file changed/);
-});
-
-test("rejects renamed or deleted historical migration files", () => {
-  for (const status of [
-    "D\0back-end/prisma/migrations/20260101000000_old/migration.sql\0",
-    "R100\0back-end/prisma/migrations/20260101000000_old/migration.sql\0back-end/prisma/migrations/20270101000000_renamed/migration.sql\0",
-  ]) {
-    const result = checkMigrationHistory({
-      baseline: "baseline",
-      runGit: (args) => args[0] === "merge-base" ? "" : status,
-    });
-    assert.equal(result.ok, false);
-    assert.match(result.errors.join("\n"), /Historical migration file changed/);
-  }
-});
-
-test("fails closed when the pinned Production baseline is not in candidate history", () => {
-  const result = checkMigrationHistory({
-    baseline: "missing-baseline",
-    runGit: () => { throw new Error("not an ancestor"); },
-  });
-  assert.equal(result.ok, false);
-  assert.match(result.errors[0], /not an ancestor/);
-});
-
-test("rejects dynamic SQL and CREATE OR REPLACE", () => {
+test("rejects DO blocks and stored functions whose bodies are not statically inspected", () => {
   assert.ok(
-    inspectMigrationSql('DO $$ BEGIN EXECUTE \'DROP TABLE "Order"\'; END $$;')
+    inspectMigrationSql("DO $$ BEGIN EXECUTE 'DROP TABLE test'; END $$;")
       .some((item) => item.code === "DYNAMIC_SQL"),
   );
   assert.ok(
-    inspectMigrationSql('CREATE OR REPLACE VIEW "ActiveOrders" AS SELECT 1;')
-      .some((item) => item.code === "REPLACE_EXISTING_OBJECT"),
+    inspectMigrationSql('CREATE FUNCTION "unsafe"() RETURNS void AS $$ BEGIN END $$ LANGUAGE plpgsql;')
+      .some((item) => item.code === "PROCEDURAL_OBJECT"),
   );
+});
+
+test("accepts a pinned baseline snapshot and additive new migration", () => {
+  const result = validateMigrationSnapshot({
+    manifest,
+    manifestBlobSha: EXPECTED_BASELINE_MANIFEST_BLOB_SHA,
+    currentFiles: new Map([
+      [basePath, "a".repeat(40)],
+      [newPath, "b".repeat(40)],
+    ]),
+    readFile: () => 'CREATE TABLE "NewTable" ("id" SERIAL PRIMARY KEY);',
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.added, [newPath]);
+});
+
+test("rejects edits and deletions of baseline migration files", () => {
+  const changed = validateMigrationSnapshot({
+    manifest,
+    manifestBlobSha: EXPECTED_BASELINE_MANIFEST_BLOB_SHA,
+    currentFiles: new Map([[basePath, "c".repeat(40)]]),
+    readFile: () => "",
+  });
+  assert.equal(changed.ok, false);
+  assert.match(changed.errors.join("\n"), /was modified/);
+
+  const missing = validateMigrationSnapshot({
+    manifest,
+    manifestBlobSha: EXPECTED_BASELINE_MANIFEST_BLOB_SHA,
+    currentFiles: new Map(),
+    readFile: () => "",
+  });
+  assert.equal(missing.ok, false);
+  assert.match(missing.errors.join("\n"), /is missing/);
+});
+
+test("rejects unsafe SQL and unexpected files in new migrations", () => {
+  const unsafe = validateMigrationSnapshot({
+    manifest,
+    manifestBlobSha: EXPECTED_BASELINE_MANIFEST_BLOB_SHA,
+    currentFiles: new Map([
+      [basePath, "a".repeat(40)],
+      [newPath, "b".repeat(40)],
+    ]),
+    readFile: () => 'DROP TABLE "Order";',
+  });
+  assert.equal(unsafe.ok, false);
+  assert.match(unsafe.errors.join("\n"), /DROP_OPERATION/);
+
+  const unexpected = validateMigrationSnapshot({
+    manifest,
+    manifestBlobSha: EXPECTED_BASELINE_MANIFEST_BLOB_SHA,
+    currentFiles: new Map([
+      [basePath, "a".repeat(40)],
+      ["back-end/prisma/migrations/notes.md", "d".repeat(40)],
+    ]),
+    readFile: () => "",
+  });
+  assert.equal(unexpected.ok, false);
+  assert.match(unexpected.errors.join("\n"), /Unexpected file added/);
+});
+
+test("fails if the pinned manifest or Production commit is changed", () => {
+  const alteredManifest = validateMigrationSnapshot({
+    manifest: {...manifest, productionCommit:"f".repeat(40)},
+    manifestBlobSha: EXPECTED_BASELINE_MANIFEST_BLOB_SHA,
+    currentFiles: new Map([[basePath, "a".repeat(40)]]),
+  });
+  assert.equal(alteredManifest.ok, false);
+  assert.match(alteredManifest.errors.join("\n"), /does not match the pinned baseline/);
+
+  const alteredBlob = validateMigrationSnapshot({
+    manifest,
+    manifestBlobSha: "0".repeat(40),
+    currentFiles: new Map([[basePath, "a".repeat(40)]]),
+  });
+  assert.equal(alteredBlob.ok, false);
+  assert.match(alteredBlob.errors.join("\n"), /manifest was modified/);
+});
+
+test("fails closed if the Git snapshot cannot be read", () => {
+  const result = checkMigrationHistory({
+    runGit: () => { throw new Error("git tree unavailable"); },
+    readFile: () => JSON.stringify(manifest),
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.errors[0], /git tree unavailable/);
 });

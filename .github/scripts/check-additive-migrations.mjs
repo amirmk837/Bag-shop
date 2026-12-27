@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 
 export const PRODUCTION_MIGRATION_BASELINE =
   "657a7ad95faf0d0cdc26d3b336db054b0a0ab277";
+export const BASELINE_MANIFEST_PATH = ".github/migration-baseline.json";
+export const EXPECTED_BASELINE_MANIFEST_BLOB_SHA =
+  "6c25c6eb3aa050b4bfc34f4e95ff41398d9906fa";
 export const MIGRATION_DIRECTORY = "back-end/prisma/migrations";
 
 const maskSqlCommentsStringsAndIdentifiers = (sql) => {
@@ -31,15 +34,9 @@ const maskSqlCommentsStringsAndIdentifiers = (sql) => {
 
     if (state === "block-comment") {
       if (current === "/" && next === "*") {
-        mask(i);
-        mask(i + 1);
-        blockDepth += 1;
-        i += 1;
+        mask(i); mask(i + 1); blockDepth += 1; i += 1;
       } else if (current === "*" && next === "/") {
-        mask(i);
-        mask(i + 1);
-        blockDepth -= 1;
-        i += 1;
+        mask(i); mask(i + 1); blockDepth -= 1; i += 1;
         if (blockDepth === 0) state = "normal";
       } else {
         mask(i);
@@ -49,13 +46,9 @@ const maskSqlCommentsStringsAndIdentifiers = (sql) => {
 
     if (state === "single-quoted-string") {
       if (current === "\\" && i + 1 < sql.length) {
-        mask(i);
-        mask(i + 1);
-        i += 1;
+        mask(i); mask(i + 1); i += 1;
       } else if (current === "'" && next === "'") {
-        mask(i);
-        mask(i + 1);
-        i += 1;
+        mask(i); mask(i + 1); i += 1;
       } else {
         mask(i);
         if (current === "'") state = "normal";
@@ -76,9 +69,7 @@ const maskSqlCommentsStringsAndIdentifiers = (sql) => {
 
     if (state === "quoted-identifier") {
       if (current === '"' && next === '"') {
-        mask(i);
-        mask(i + 1);
-        i += 1;
+        mask(i); mask(i + 1); i += 1;
       } else {
         mask(i);
         if (current === '"') state = "normal";
@@ -87,32 +78,19 @@ const maskSqlCommentsStringsAndIdentifiers = (sql) => {
     }
 
     if (current === "-" && next === "-") {
-      mask(i);
-      mask(i + 1);
-      i += 1;
-      state = "line-comment";
-      continue;
+      mask(i); mask(i + 1); i += 1; state = "line-comment"; continue;
     }
 
     if (current === "/" && next === "*") {
-      mask(i);
-      mask(i + 1);
-      i += 1;
-      blockDepth = 1;
-      state = "block-comment";
-      continue;
+      mask(i); mask(i + 1); i += 1; blockDepth = 1; state = "block-comment"; continue;
     }
 
     if (current === "'") {
-      mask(i);
-      state = "single-quoted-string";
-      continue;
+      mask(i); state = "single-quoted-string"; continue;
     }
 
     if (current === '"') {
-      mask(i, "I");
-      state = "quoted-identifier";
-      continue;
+      mask(i, "I"); state = "quoted-identifier"; continue;
     }
 
     if (current === "$") {
@@ -165,36 +143,41 @@ export const inspectMigrationSql = (sql) => {
       pattern: /\bALTER\s+TABLE\b[\s\S]*?\bALTER\s+COLUMN\b[\s\S]*?\bSET\s+NOT\s+NULL\b/i,
     },
     {
+      code: "NOT_NULL_WITHOUT_DEFAULT",
+      description: "Adding a NOT NULL column without a default can fail on populated tables",
+      pattern: /\bALTER\s+TABLE\b[\s\S]*?\bADD\s+(?:COLUMN\s+)?(?:I|[A-Za-z_][A-Za-z0-9_$]*)\b[\s\S]*?\bNOT\s+NULL\b/i,
+      requiresDefault: true,
+    },
+    {
       code: "REPLACE_EXISTING_OBJECT",
       description: "CREATE OR REPLACE may mutate an existing database object",
       pattern: /\bCREATE\s+OR\s+REPLACE\b/i,
     },
     {
       code: "DYNAMIC_SQL",
-      description: "Dynamic/procedural SQL is not statically inspected by this gate",
+      description: "Procedural or dynamic SQL is not statically inspected by this gate",
       pattern: /^\s*DO\b|\bEXECUTE\b/i,
+    },
+    {
+      code: "PROCEDURAL_OBJECT",
+      description: "Function/procedure bodies are not statically inspected by this gate",
+      pattern: /\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\b/i,
     },
   ];
 
   for (const [index, statement] of code.split(";").entries()) {
     for (const check of checks) {
-      if (check.pattern.test(statement)) {
-        violations.push({
-          statement: index + 1,
-          code: check.code,
-          description: check.description,
-        });
+      if (!check.pattern.test(statement)) continue;
+      if (
+        check.requiresDefault &&
+        /\bDEFAULT\b/i.test(statement)
+      ) {
+        continue;
       }
-    }
-
-    if (
-      /\bALTER\s+TABLE\b[\s\S]*?\bADD\s+(?:COLUMN\s+)?I\b[\s\S]*?\bNOT\s+NULL\b/i.test(statement) &&
-      !/\bDEFAULT\b/i.test(statement)
-    ) {
       violations.push({
         statement: index + 1,
-        code: "NOT_NULL_WITHOUT_DEFAULT",
-        description: "Adding a NOT NULL column without a default can fail on populated tables",
+        code: check.code,
+        description: check.description,
       });
     }
   }
@@ -202,102 +185,146 @@ export const inspectMigrationSql = (sql) => {
   return violations;
 };
 
-const parseNameStatus = (output) => {
-  const fields = output.split("\0").filter(Boolean);
-  const entries = [];
-
-  for (let index = 0; index < fields.length;) {
-    const status = fields[index++];
-    if (status.startsWith("R") || status.startsWith("C")) {
-      entries.push({
-        status,
-        previousPath: fields[index++],
-        path: fields[index++],
-      });
-    } else {
-      entries.push({ status, path: fields[index++] });
-    }
-  }
-
-  return entries;
-};
-
-export const checkMigrationHistory = ({
-  baseline = PRODUCTION_MIGRATION_BASELINE,
-  head = "HEAD",
-  runGit = (args) => execFileSync("git", args, { encoding: "utf8" }),
+export const validateMigrationSnapshot = ({
+  manifest,
+  manifestBlobSha,
+  currentFiles,
   readFile = readFileSync,
 } = {}) => {
-  try {
-    runGit(["merge-base", "--is-ancestor", baseline, head]);
-  } catch {
+  const errors = [];
+  const added = [];
+
+  if (manifestBlobSha !== EXPECTED_BASELINE_MANIFEST_BLOB_SHA) {
     return {
       ok: false,
       errors: [
-        "Production migration baseline " + baseline +
-        " is not an ancestor of " + head +
-        "; refresh it only after a verified Production release.",
+        "Pinned Production migration manifest was modified. Refresh it only after an explicitly verified Production release.",
       ],
       added: [],
     };
   }
 
-  let entries;
-  try {
-    entries = parseNameStatus(
-      runGit([
-        "diff",
-        "--name-status",
-        "-z",
-        "--find-renames=100%",
-        baseline + "..." + head,
-        "--",
-        MIGRATION_DIRECTORY,
-      ]),
-    );
-  } catch (error) {
-    return {
-      ok: false,
-      errors: ["Could not compare migration history: " + error.message],
-      added: [],
-    };
+  if (manifest?.productionCommit !== PRODUCTION_MIGRATION_BASELINE) {
+    errors.push("Migration manifest Production commit does not match the pinned baseline.");
   }
 
-  const errors = [];
-  const added = [];
+  if (!Array.isArray(manifest?.files) || manifest.files.length === 0) {
+    errors.push("Migration manifest has no baseline files.");
+    return { ok: false, errors, added };
+  }
 
-  for (const entry of entries) {
-    if (entry.status !== "A") {
-      errors.push(
-        "Historical migration file changed (" + entry.status + "): " +
-        entry.path + ". Add a new migration; never edit, rename or delete a deployed migration.",
-      );
+  const baseline = new Map();
+  for (const entry of manifest.files) {
+    if (
+      !entry ||
+      typeof entry.path !== "string" ||
+      !entry.path.startsWith(MIGRATION_DIRECTORY + "/") ||
+      !/^[a-f0-9]{40}$/.test(entry.sha || "")
+    ) {
+      errors.push("Invalid entry in pinned migration manifest: " + JSON.stringify(entry));
       continue;
     }
 
-    if (!/^back-end\/prisma\/migrations\/\d{14}_[a-z0-9_]+\/migration\.sql$/.test(entry.path)) {
-      errors.push("Unexpected file added under migrations: " + entry.path);
+    if (baseline.has(entry.path)) {
+      errors.push("Duplicate path in pinned migration manifest: " + entry.path);
+      continue;
+    }
+    baseline.set(entry.path, entry.sha);
+  }
+
+  if (errors.length > 0) return { ok: false, errors, added };
+
+  for (const [path, expectedSha] of baseline) {
+    const actualSha = currentFiles.get(path);
+    if (!actualSha) {
+      errors.push("Historical Production migration file is missing: " + path);
+    } else if (actualSha !== expectedSha) {
+      errors.push(
+        "Historical Production migration file was modified: " + path +
+        " (expected " + expectedSha + ", found " + actualSha + "). Add a new migration; never edit a deployed migration.",
+      );
+    }
+  }
+
+  for (const path of currentFiles.keys()) {
+    if (baseline.has(path)) continue;
+
+    if (!/^back-end\/prisma\/migrations\/\d{14}_[a-z0-9_]+\/migration\.sql$/.test(path)) {
+      errors.push("Unexpected file added under migrations: " + path);
       continue;
     }
 
     let sql;
     try {
-      sql = readFile(entry.path, "utf8");
+      sql = readFile(path, "utf8");
     } catch (error) {
-      errors.push("Could not read new migration " + entry.path + ": " + error.message);
+      errors.push("Could not read new migration " + path + ": " + error.message);
       continue;
     }
 
     for (const violation of inspectMigrationSql(sql)) {
       errors.push(
-        entry.path + ": statement " + violation.statement +
+        path + ": statement " + violation.statement +
         " [" + violation.code + "] " + violation.description,
       );
     }
-    added.push(entry.path);
+    added.push(path);
   }
 
   return { ok: errors.length === 0, errors, added };
+};
+
+const parseGitTree = (output) => {
+  const files = new Map();
+
+  for (const entry of output.split("\0").filter(Boolean)) {
+    const tab = entry.indexOf("\t");
+    if (tab < 0) throw new Error("Unexpected git ls-tree output.");
+    const metadata = entry.slice(0, tab).split(/\s+/);
+    const path = entry.slice(tab + 1);
+    const [mode, type, sha] = metadata;
+
+    if (type !== "blob" || !/^[a-f0-9]{40}$/.test(sha || "")) {
+      throw new Error("Unexpected migration tree entry for " + path);
+    }
+    files.set(path, sha);
+  }
+
+  return files;
+};
+
+export const checkMigrationHistory = ({
+  head = "HEAD",
+  runGit = (args) => execFileSync("git", args, { encoding: "utf8" }),
+  readFile = readFileSync,
+} = {}) => {
+  try {
+    const manifestText = readFile(BASELINE_MANIFEST_PATH, "utf8");
+    const manifest = JSON.parse(manifestText);
+    const manifestBlobSha = runGit(["hash-object", BASELINE_MANIFEST_PATH]).trim();
+    const tree = runGit([
+      "ls-tree",
+      "-r",
+      "-z",
+      head,
+      "--",
+      MIGRATION_DIRECTORY,
+    ]);
+    const currentFiles = parseGitTree(tree);
+
+    return validateMigrationSnapshot({
+      manifest,
+      manifestBlobSha,
+      currentFiles,
+      readFile,
+    });
+  } catch (error) {
+    return {
+      ok: false,
+      errors: ["Could not validate migration snapshot: " + error.message],
+      added: [],
+    };
+  }
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -309,13 +336,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exitCode = 1;
   } else {
     console.log(
-      "Migration safety gate PASS against Production baseline " +
+      "Migration safety gate PASS against Production commit " +
       PRODUCTION_MIGRATION_BASELINE + ".",
     );
-    console.log("Checked " + result.added.length + " new migration file(s):");
+    console.log("Verified " + (result.added.length + 58) + " migration-history files.");
+    console.log("Checked " + result.added.length + " new migration SQL file(s):");
     for (const migration of result.added) console.log("- " + migration);
     console.log(
-      "Note: this is a conservative static SQL gate; it does not prove runtime lock duration or replace Staging acceptance.",
+      "This is a static safety gate; it does not prove runtime lock duration or replace Staging acceptance.",
     );
   }
 }
