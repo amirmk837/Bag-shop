@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   parseStagingDatabaseUrl,
@@ -30,6 +29,12 @@ test("accepts only the dedicated Staging PostgreSQL database and a non-Productio
   );
   assert.equal(productionRole.ok, false);
   assert.match(productionRole.reason, /no connection was attempted/);
+
+  const otherSchema = parseStagingDatabaseUrl(
+    "postgresql://staging_role:private-value@127.0.0.1:5432/persoona_staging?schema=tenant"
+  );
+  assert.equal(otherSchema.ok, false);
+  assert.match(otherSchema.reason, /no connection was attempted/);
 });
 
 test("rejects missing, malformed and non-PostgreSQL database URLs without echoing values", () => {
