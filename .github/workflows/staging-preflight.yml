@@ -162,23 +162,37 @@ jobs:
           echo "Sitemap cache diagnostics (non-sensitive response headers):"
           awk '{
             key = tolower($1)
-            if ($1 ~ /^HTTP\// || key == "age:" || key == "cache-control:" ||
+            if ($1 ~ /^HTTP\\// || key == "age:" || key == "cache-control:" ||
                 key == "etag:" || key == "last-modified:" || key == "server:" ||
                 key == "via:" || key == "x-cache:" || key == "cf-cache-status:" ||
-                key == "x-served-by:") print
+                key == "x-served-by:" || key == "x-persoona-sitemap-policy:") print
           }' "$headers"
 
-          if ! awk 'tolower($1) == "cache-control:" && tolower($0) ~ /no-store/ { found=1 } END { exit !found }' "$headers"; then
-            echo "Staging sitemap must send Cache-Control: no-store."
+          # Evaluate both headers independently. A missing policy marker points to
+          # an old app process or a proxy that strips the marker; a present marker
+          # with the wrong Cache-Control points to a header override downstream.
+          header_failures=0
+
+          if awk 'tolower($1) == "cache-control:" && tolower($0) ~ /no-store/ { found=1 } END { exit !found }' "$headers"; then
+            echo "PASS: Sitemap Cache-Control contains no-store."
+          else
+            echo "FAIL: Staging sitemap must send Cache-Control: no-store."
+            header_failures=$((header_failures + 1))
+          fi
+
+          if grep -Fqi 'X-Persoona-Sitemap-Policy: staging-no-store-v1' "$headers"; then
+            echo "PASS: Candidate Staging Sitemap policy marker is present."
+          else
+            echo "FAIL: Staging API does not expose the Candidate Sitemap policy marker; deployed code or proxy headers may be outdated."
+            header_failures=$((header_failures + 1))
+          fi
+
+          if (( header_failures > 0 )); then
+            echo "Sitemap response header diagnostics found $header_failures policy failure(s)."
             exit 1
           fi
 
-          if ! grep -Fqi 'X-Persoona-Sitemap-Policy: staging-no-store-v1' "$headers"; then
-            echo "Staging API does not expose the Candidate Sitemap policy marker; deployed code or proxy headers are outdated."
-            exit 1
-          fi
-
-          echo "PASS: Staging sitemap returned HTTP 200 and disables shared caching."
+          echo "PASS: Staging sitemap returned HTTP 200 and both policy headers are correct."
 
       - name: Validate prerendered product and category pages
         env:
