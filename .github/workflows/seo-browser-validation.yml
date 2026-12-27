@@ -8,6 +8,7 @@ on:
       - feature/persoona-payment-outbox-final-rc2
   pull_request:
     branches:
+      - main
       - feature/persoona-completion-pass
       - feature/persoona-product-seo
   workflow_dispatch:
