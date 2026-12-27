@@ -17,6 +17,7 @@ import { requireAuth, requirePermission } from "../middlewares/auth.middleware.j
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { handleUploadError } from "../middlewares/uploadError.middleware.js";
 import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
+import { limitBannerAdmin, limitBannerImageUpload } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 
@@ -88,11 +89,11 @@ const uploadBannerImages = (req, res, next) => {
 router.get("/active", getActiveBannerController);
 
 // بقیه مسیرها فقط برای ادمین
-router.use(requireAuth, requirePermission("MANAGE_BANNERS"));
+router.use(requireAuth, requirePermission("MANAGE_BANNERS"), limitBannerAdmin);
 
 router.get("/", getAdminBannersController);
 
-router.post("/", uploadBannerImages, validateUploadedImages, convertUploadedImagesToWebp, createBannerController);
+router.post("/", limitBannerImageUpload, uploadBannerImages, validateUploadedImages, convertUploadedImagesToWebp, createBannerController);
 
 router.patch("/:id", updateBannerController);
 

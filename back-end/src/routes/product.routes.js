@@ -10,6 +10,7 @@ import {
 
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { popularProductsController } from "../controllers/analytics.controller.js";
+import { limitProductAdmin } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 
@@ -31,13 +32,14 @@ router.get("/:productCode", getProductByCodeController);
 // =========================================
 
 // ایجاد محصول
-router.post("/", requireAuth, requirePermission("MANAGE_PRODUCTS"), createProductController);
+router.post("/", requireAuth, requirePermission("MANAGE_PRODUCTS"), limitProductAdmin, createProductController);
 
 // ویرایش محصول
 router.patch(
   "/:productCode",
   requireAuth,
   requirePermission("MANAGE_PRODUCTS"),
+  limitProductAdmin,
   updateProductController,
 );
 
@@ -46,6 +48,7 @@ router.delete(
   "/:productCode",
   requireAuth,
   requirePermission("MANAGE_PRODUCTS"),
+  limitProductAdmin,
   deleteProductController,
 );
 

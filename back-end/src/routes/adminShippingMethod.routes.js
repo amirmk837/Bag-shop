@@ -6,10 +6,11 @@ import {
   deleteShippingMethodController,
 } from "../controllers/adminShippingMethod.controller.js";
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
+import { limitAdminShippingMethods } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 
-router.use(requireAuth, requirePermission("MANAGE_SHIPPING_SETTINGS"));
+router.use(requireAuth, requirePermission("MANAGE_SHIPPING_SETTINGS"), limitAdminShippingMethods);
 
 router.get("/", getAdminShippingMethodsController);
 router.post("/", createShippingMethodController);

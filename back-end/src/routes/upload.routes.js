@@ -7,6 +7,7 @@ import { requireAuth, requirePermission } from "../middlewares/auth.middleware.j
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { handleUploadError } from "../middlewares/uploadError.middleware.js";
 import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
+import { limitProductImageUpload } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 
@@ -71,6 +72,7 @@ router.post(
   "/product-image",
   requireAuth,
   requirePermission("MANAGE_PRODUCTS"),
+  limitProductImageUpload,
   upload.single("image"),
   handleUploadError,
   validateUploadedImages,

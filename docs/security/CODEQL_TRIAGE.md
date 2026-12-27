@@ -55,3 +55,25 @@ The remaining finding is in `tests/bankTransferUpload.integration.js`, not a pro
 ## Validation
 
 This triage was recorded against the SARIF artifact produced for the reviewed candidate commit. The CI result for the subsequent candidate commit must still be checked after any further change. No production deployment, database migration or live payment test is included in this work.
+
+## Follow-up route-level controls (candidate `056a540`)
+
+The following additional per-admin-identity limits are applied after authentication and permission checks:
+
+| Route group | Budget per 15 minutes |
+| --- | ---: |
+| Product create/update/delete | 60 |
+| Product image upload | 20 |
+| Banner management | 60 |
+| Banner image upload | 12 |
+| Category create/update/delete | 60 |
+| Social link management | 30 |
+| Bank-transfer administration | 120 |
+| Bank-transfer review decision | 30 |
+| Shipping method administration | 40 |
+
+These route budgets are keyed by the authenticated admin user ID, with a client-IP fallback if the authenticated identity is unexpectedly unavailable. They complement (rather than replace) the global 1,200/15-minute API budget and 600/15-minute `/api/admin` budget. Existing stricter limits for payment settings, footer trust badges, site settings, login, registration, payments, bank-transfer submission and support messages remain in place.
+
+## File-system race follow-up
+
+The receipt integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported), then obtains metadata and content from the same file handle. This removes the prior separate `stat(path)` then `readFile(path)` sequence that triggered `js/file-system-race` in the test fixture.

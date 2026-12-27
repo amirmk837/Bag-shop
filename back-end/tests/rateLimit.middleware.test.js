@@ -72,3 +72,30 @@ test("separate IP addresses receive separate rate-limit buckets", () => {
   assert.equal(second.statusCode, 200);
   assert.equal(nextCalls, 2);
 });
+
+test("custom identity keys isolate authenticated admin buckets on a shared IP", () => {
+  const limiter = createRateLimiter({
+    windowMs: 60_000,
+    max: 1,
+    scope: `admin-test-${crypto.randomUUID()}`,
+    keyGenerator: (req) => `admin:${req.user.id}`,
+  });
+  const createRequest = (id) => ({
+    ip: "192.0.2.20",
+    socket: { remoteAddress: "192.0.2.20" },
+    user: { id },
+  });
+  const first = createResponse();
+  const second = createResponse();
+  const firstRetry = createResponse();
+  let nextCalls = 0;
+
+  limiter(createRequest(101), first, () => { nextCalls += 1; });
+  limiter(createRequest(202), second, () => { nextCalls += 1; });
+  limiter(createRequest(101), firstRetry, () => { nextCalls += 1; });
+
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 200);
+  assert.equal(firstRetry.statusCode, 429);
+  assert.equal(nextCalls, 2);
+});
