@@ -1,3 +1,30 @@
+## Latest Staging diagnostic tooling verification — 27 December 2026
+
+- Latest tested diagnostic tooling commit: `baa5b39465bb9b3c3305aab1164b0147f75bb9fc` on `feature/persoona-completion-pass`.
+- PR #51 remains OPEN and Draft. No merge, Staging deployment, systemd restart, Nginx reload, migration, live payment request or Production change was performed.
+- The read-only diagnostic suite now covers the selected Git checkout and dirty state, systemd process/PID/CWD, allowlisted runtime values, HTTP-level and exact Staging API Nginx cache/header directives, and metadata-only comparison of Live/Candidate upload roots and Frontend `dist` directories.
+- Nginx output is filtered before display: unrelated virtual hosts, raw configuration, upstream targets and arbitrary directives are omitted. The storage inventory reports resolved paths, apparent byte sizes, regular-file counts and frontend `index.html` presence; it does not print filenames, hashes or file contents.
+- Candidate-comparison mode accepts `STAGING_EXPECT_PROCESS_CWD_INSIDE=false` so the still-running old service can be compared with the separate Candidate checkout without falsely treating the expected process-CWD mismatch as a failed deployment. It explicitly reports that the running service is not using the selected Candidate checkout.
+- The exact Candidate comparison command is documented in [STAGING_RUNTIME_DIAGNOSTICS.md](operations/STAGING_RUNTIME_DIAGNOSTICS.md). It fetches the latest helper scripts and extracts them to a temporary directory, avoiding changes to the existing Candidate working tree. Git fetch only updates local Git metadata; no checkout reset, cleanup, copy, symlink or service change is performed.
+
+### Latest CI evidence
+
+1. [Project checks — PR run 52144984276](https://github.com/amirmk837/Bag-shop/actions/runs/52144984276): PASS, including both new diagnostic fixture tests and all existing frontend/backend/integration checks.
+2. [Project checks — Push run 52144974876](https://github.com/amirmk837/Bag-shop/actions/runs/52144974876): PASS.
+3. [SEO browser validation — PR run 52144984143](https://github.com/amirmk837/Bag-shop/actions/runs/52144984143): PASS.
+4. [Admin notification Outbox — PR run 52144984104](https://github.com/amirmk837/Bag-shop/actions/runs/52144984104): PASS.
+5. [CodeQL — PR run 52144984111](https://github.com/amirmk837/Bag-shop/actions/runs/52144984111): PASS; SARIF artifact `17990011234` contains **zero findings**.
+6. [CodeQL — Push run 52144974807](https://github.com/amirmk837/Bag-shop/actions/runs/52144974807): PASS; SARIF artifact `17989354275` contains **zero findings**.
+7. [Staging preflight — run 52144974848](https://github.com/amirmk837/Bag-shop/actions/runs/52144974848): FAIL at Sitemap `Cache-Control`; the live endpoint still sends `public, max-age=900, stale-while-revalidate=3600` instead of `no-store`.
+
+### Next safe gate
+
+Run the documented Candidate-comparison command from the existing `/var/www/persoona-staging-candidate` Worktree. It will report whether the Candidate checkout is clean, what source the live service process is actually running, the sanitized Nginx cache/header policy, and whether both Live and Candidate upload/dist roots exist and their sizes/counts. Preserve all existing untracked uploads and backups. Do not repair or switch the runtime until this diagnostic output and a rollback plan are reviewed.
+
+**Release decision: NOT READY.** Repository CI and security scans are PASS. Live Staging source activation and Sitemap policy are still blocked; persistent upload preservation, real Zarinpal Sandbox acceptance, live migration-history/checksum verification, branch protection and complete human review remain outstanding.
+
+---
+
 ## Latest operator-confirmed Staging configuration — ۲۷ دسامبر ۲۰۲۶
 
 - systemd unit: `/etc/systemd/system/persoona-staging-api.service`; service user: `deploy`; no drop-ins are configured.
