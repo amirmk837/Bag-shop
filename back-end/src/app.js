@@ -1,4 +1,5 @@
 import { config } from "./config/env.js";
+import { createRateLimiter } from "./middlewares/rateLimit.middleware.js";
 import express from "express";
 import cors from "cors";
 import productRoutes from "./routes/product.routes.js";
@@ -65,6 +66,12 @@ app.use(
 
 app.use(express.json({ limit: "1mb", strict: true }));
 app.use(bigintJson);
+const limitApiRequests = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 1200,
+  scope: "api-global",
+});
+app.use("/api", limitApiRequests);
 app.use("/api", csrfProtection);
 
 // =========================================
