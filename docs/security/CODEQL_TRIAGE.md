@@ -1,7 +1,7 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
- **Reviewed SARIF:** commit `fe385829c70a8480a185aa5c7b24ca9225fc33ca`  
+ **Reviewed SARIF:** commit `5e417cdfc1fe4f9df818f3aed4192aa9e7996c3d`  
 **Result count:** 74 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`). `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
@@ -32,7 +32,7 @@ These findings point to conditions involving request values, but the reviewed re
 
 These are assessed as likely data-flow false positives based on the current code path, not suppressed findings. Re-review if these flows change.
 
-### Negative-test coverage added after the reviewed SARIF
+### Negative-test coverage for the reviewed flows
 
 - `tests/authSecurity.integration.js` exercises the real registration and login controllers against the disposable PostgreSQL CI database. It submits forged `role`, `permissions`, `isActive` and `tokenVersion` fields and asserts that the stored account remains `USER` with no admin permissions; a wrong password returns 401 without issuing a cookie.
 - The same integration test signs a valid JWT whose role claim says `ADMIN` for that customer account. `requireAuth` must reload the account from PostgreSQL, restore the actual `USER` role, and the privileged permission middleware must return 403.
@@ -40,7 +40,7 @@ These are assessed as likely data-flow false positives based on the current code
 - `tests/jwtTokens.test.js` now explicitly rejects JWTs with an untrusted issuer, audience or signing algorithm, in addition to signature tampering and weak secrets.
 - `tests/paymentLifecycle.integration.js` already verifies that a browser-supplied `NOK` callback does not invoke Verify (zero calls), that a Verify timeout stays pending, and that a negative Verify code without a reference cannot change either payment or order to `PAID`.
 
-These tests strengthen the evidence for the current triage. They do not suppress the seven CodeQL alerts; a fresh SARIF run is required after these tests land.
+The tests passed in the Backend Project checks on candidate `5e417cdf` (PostgreSQL integration subtest: `ok`; JWT issuer/audience/algorithm subtest: `ok`). The refreshed SARIF on this same candidate still contains 74 findings: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the seven alerts.
 
 ## `js/missing-rate-limiting` (67 findings)
 
@@ -71,7 +71,7 @@ The earlier test-only finding in `tests/bankTransferUpload.integration.js` ident
 
 ## Validation
 
-Project checks and the PR CodeQL workflow succeeded on commit `2a8917a` (Project checks run `52106210047`; CodeQL run `52106210084`). SARIF contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`. No `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` result was present. No production deployment, database migration or live payment test is included in this work.
+Project checks, CodeQL and Admin notification outbox checks succeeded on candidate `5e417cdf` (Project checks PR run `52108336088`; CodeQL PR run `52108335985`; Outbox PR run `52108335977`). Backend unit tests and PostgreSQL integration tests completed with zero failures and zero skipped tests. The refreshed SARIF contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` result was present. No production deployment, database migration or live payment test is included in this work.
 
 ## Follow-up route-level controls (candidate `2a8917a`)
 
@@ -100,7 +100,7 @@ These route budgets are keyed by the authenticated admin user ID, with a client-
 
 ## Additional authenticated-route budgets (candidate `fe38582`)
 
-The latest hardening pass extends per-user/per-admin budgets to the remaining high-impact authenticated routes. Limits are applied only after authentication and the relevant permission checks:
+The `fe38582` hardening pass extends per-user/per-admin budgets to the remaining high-impact authenticated routes. Limits are applied only after authentication and the relevant permission checks:
 - analytics and dashboard reads: 120/15m per admin;
 - notifications: 300/15m per admin to permit routine polling;
 - page-visit/activity endpoints: 240/15m per admin;
@@ -109,7 +109,7 @@ The latest hardening pass extends per-user/per-admin budgets to the remaining hi
 - customer administration reads: 120/15m; updates/deletions: 30/15m;
 - customer bank-transfer status reads: 60/15m; private receipt reads: 30/15m per authenticated customer.
 
-The limiter remains process-local; these controls do not provide cross-replica enforcement. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. Project checks and CodeQL succeeded on candidate `fe38582` (Project checks PR run `52107714134`; CodeQL PR run `52107714105`). Its SARIF contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The additional route guards do not change the CodeQL count because the query does not model this custom middleware. The alerts remain visible and are not suppressed.
+The limiter remains process-local; these controls do not provide cross-replica enforcement. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. The follow-on security tests passed on candidate `5e417cdf`; Project checks PR run `52108336088`, CodeQL PR run `52108335985` and Outbox PR run `52108335977` all succeeded. SARIF for `5e417cdf` contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The additional route guards do not change the CodeQL count because the query does not model this custom middleware. The alerts remain visible and are not suppressed.
 
 ## File-system race follow-up
 
