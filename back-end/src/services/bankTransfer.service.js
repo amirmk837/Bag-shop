@@ -10,6 +10,7 @@ import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } fro
 import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, isBankTransferReviewReady } from "../utils/paymentWorkflow.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 import { validatePaymentIdempotencyKey, createPaymentRequestFingerprint } from "../utils/paymentIdempotency.js";
+import { isCheckoutReplayCompatible } from "../utils/checkoutReplayIntegrity.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const withSerializableRetry = (operation, maxAttempts = 5) =>
@@ -152,11 +153,13 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
 
     const existingPayment = await tx.payment.findUnique({
       where: { idempotencyKey },
-      include: { order: { select: { id: true, totalAmount: true } } },
+      include: { order: { include: { items: true } } },
     });
     if (existingPayment) {
-      if (existingPayment.requestFingerprint !== requestFingerprint || existingPayment.provider !== "BANK_TRANSFER") {
-        throw fail(409, "شناسه درخواست قبلاً برای اطلاعات پرداخت دیگری استفاده شده است.");
+      if (existingPayment.requestFingerprint !== requestFingerprint ||
+          existingPayment.provider !== "BANK_TRANSFER" ||
+          !(await isCheckoutReplayCompatible(tx, uid, existingPayment.order))) {
+        throw fail(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
       }
       const amount = Number(existingPayment.order.totalAmount);
       return {
@@ -219,11 +222,13 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
     if (error?.code === "P2002") {
       const existingPayment = await prisma.payment.findUnique({
         where: { idempotencyKey },
-        include: { order: { select: { id: true, totalAmount: true } } },
+        include: { order: { include: { items: true } } },
       });
       if (existingPayment) {
-        if (existingPayment.requestFingerprint !== requestFingerprint || existingPayment.provider !== "BANK_TRANSFER") {
-          throw fail(409, "شناسه درخواست قبلاً برای اطلاعات پرداخت دیگری استفاده شده است.");
+        if (existingPayment.requestFingerprint !== requestFingerprint ||
+            existingPayment.provider !== "BANK_TRANSFER" ||
+            !(await isCheckoutReplayCompatible(prisma, uid, existingPayment.order))) {
+          throw fail(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
         }
         const amount = Number(existingPayment.order.totalAmount);
         result = {

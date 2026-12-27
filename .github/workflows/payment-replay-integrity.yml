@@ -1,0 +1,80 @@
+name: Payment checkout replay integrity
+
+on:
+  push:
+    branches:
+      - feat/payment-checkout-replay-integrity
+  pull_request:
+    branches:
+      - feat/payment-request-idempotency
+    paths:
+      - "back-end/**"
+      - ".github/workflows/payment-replay-integrity.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payment-replay-integrity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: persoona_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d persoona_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: back-end
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/persoona_test?schema=public
+      NODE_ENV: test
+      JWT_SECRET: test-only-jwt-secret-for-ci-must-be-at-least-32-chars
+      FRONTEND_ORIGINS: https://persoona.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: back-end/package-lock.json
+      - run: npm ci
+      - run: npx prisma validate
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm test
+      - run: npm run test:integration
+        env:
+          RUN_DB_INTEGRATION_TESTS: "1"
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: front-end
+    env:
+      VITE_API_URL: /api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: front-end/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
