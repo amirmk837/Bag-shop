@@ -54,7 +54,7 @@ environment or a possibly stale EnvironmentFile:
 
 The script also reports the Staging checkout SHA/branch/dirty state, the systemd
 main PID and unit path, the process working directory, and executable path. It
-does not print the unit's Environment or ExecStart values.
+does not print the unit's Environment or ExecStart values. On a mismatch it reports only that the value differs or is unset; it never echoes arbitrary runtime values.
 
 ## Interpret the result
 
