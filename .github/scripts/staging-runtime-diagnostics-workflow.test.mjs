@@ -35,6 +35,14 @@ test("runtime diagnostics allow only the known generated Staging env file", () =
   assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
 
+test("remote diagnostics rejects a Candidate checkout that differs from the exact triggering commit", () => {
+  assert.match(workflow, /GITHUB_EXPECTED_SHA='\$GITHUB_SHA' bash -s --/);
+  assert.match(workflow, /STAGING_EXPECT_CHECKOUT_SHA="\$GITHUB_EXPECTED_SHA"/);
+  assert.match(runtimeInspector, /STAGING_EXPECT_CHECKOUT_SHA/);
+  assert.match(runtimeInspector, /Candidate checkout SHA mismatch/);
+  assert.match(runtimeInspector, /Candidate checkout matches the exact GitHub Actions commit/);
+});
+
 test("runtime diagnostics reports active Live checkout identity without exposing local paths or contents", () => {
   assert.match(runtimeInspector, /LIVE_ROOT="\$\{STAGING_LIVE_ROOT:-\/var\/www\/persoona-staging\}"/);
   assert.match(runtimeInspector, /git -C "\$LIVE_ROOT_REAL" rev-parse HEAD/);
