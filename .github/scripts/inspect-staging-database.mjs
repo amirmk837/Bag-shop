@@ -211,17 +211,37 @@ function collectCandidateMigrations(appDir) {
     if (!entry.isDirectory()) continue;
 
     const migrationFile = path.join(migrationsDir, entry.name, "migration.sql");
-    if (!fs.existsSync(migrationFile)) continue;
+    let migrationFd;
 
-    const stat = fs.lstatSync(migrationFile);
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      throw new Error("Candidate migration file is not a regular file");
+    try {
+      // Open the file once with O_NOFOLLOW, then validate and hash that same
+      // file descriptor. This avoids a lstat/readFile time-of-check race and
+      // refuses a symlink substituted between validation and reading.
+      migrationFd = fs.openSync(
+        migrationFile,
+        fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW
+      );
+    } catch (error) {
+      if (error?.code === "ENOENT") continue;
+      if (error?.code === "ELOOP") {
+        throw new Error("Candidate migration file must not be a symbolic link");
+      }
+      throw error;
     }
 
-    const checksum = createHash("sha256")
-      .update(fs.readFileSync(migrationFile))
-      .digest("hex");
-    result.set(entry.name, checksum);
+    try {
+      const stat = fs.fstatSync(migrationFd);
+      if (!stat.isFile()) {
+        throw new Error("Candidate migration file is not a regular file");
+      }
+
+      const checksum = createHash("sha256")
+        .update(fs.readFileSync(migrationFd))
+        .digest("hex");
+      result.set(entry.name, checksum);
+    } finally {
+      fs.closeSync(migrationFd);
+    }
   }
 
   return result;
