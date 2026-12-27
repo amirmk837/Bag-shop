@@ -3,6 +3,7 @@ import { config } from "../config/env.js";
 import prisma from "../config/prisma.js";
 import {
   buildSitemapXml,
+  resolveSitemapCacheControl,
   resolveSitemapSiteUrl,
 } from "../utils/sitemapXml.js";
 
@@ -34,7 +35,7 @@ router.get("/sitemap.xml", async (_req, res) => {
       .status(200)
       .set({
         "Content-Type": "application/xml; charset=utf-8",
-        "Cache-Control": "public, max-age=900, stale-while-revalidate=3600",
+        "Cache-Control": resolveSitemapCacheControl({ isStaging: config.IS_STAGING }),
         "X-Content-Type-Options": "nosniff",
       })
       .send(xml);
