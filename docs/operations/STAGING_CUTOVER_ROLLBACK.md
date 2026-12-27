@@ -68,15 +68,21 @@ made. This does not justify changing Production.
    but its populated directory must be preserved before mapping. After a separate
    restorable Candidate-upload snapshot is verified, an approved cutover may
    atomically rename the Candidate `uploads` directory to a unique preserved
-   sibling backup, then create a symlink at the original Candidate path to the Live
-   upload root. Before restarting the service, run
+   backup path outside both Git worktrees (for example under `/var/www`), then
+   create a symlink at the original Candidate path to the Live upload root. Before
+   the rename, verify with `stat -c %d` that the Candidate source and backup parent
+   are on the same filesystem, verify the destination does not exist, and verify
+   the backup parent is writable by the operator. If the device IDs differ, stop;
+   never allow `mv` to fall back to a cross-filesystem copy/delete. This keeps the
+   preserved Candidate directory out of Git status while remaining recoverable.
+   Before restarting the service, run
    .github/scripts/inspect-staging-upload-mapping.sh as deploy and require
    SAME UNDERLYING DIRECTORY plus Permission result: PASS. The pre-cutover
    result should say SEPARATE DIRECTORIES; do not treat that as a successful
-   mapping. Keep the preserved sibling backup and original Live store until
-   acceptance sign-off. If any step fails before activation, remove
-   only the newly created symlink (never recursively delete its target) and restore
-   the preserved Candidate directory to its original path. Never copy over either
+   mapping. Keep the preserved backup and original Live store until acceptance
+   sign-off. If any step fails before activation, remove only the newly created
+   symlink (never recursively delete its target) and atomically restore the
+   preserved Candidate directory to its original path. Never copy over either
    non-empty tree. Any later Candidate-only file, content mismatch or symlink blocks
    this plan and requires a separate reconciliation. A checksum comparison is not
    a restorable backup.
@@ -123,17 +129,19 @@ approves this Staging-only operation.
    `back-end/public/uploads` is non-empty (30 files) and must not be overwritten.
    After the Candidate-upload snapshot/restore test and final SHA-256 subset check
    pass, preserve the original Candidate directory under a unique sibling backup
-   name (atomic rename on the same filesystem), then create the reviewed symlink
-   from the original Candidate upload path to
-   `/var/www/persoona-staging/back-end/public/uploads`. This retains the Candidate
-   directory as a recoverable backup and exposes all Live assets—including the two
-   Live-only files—to the Candidate service. Never move or copy the Live upload
-   store. Verify `readlink -f` for the Candidate root and each application
-   subdirectory, then run .github/scripts/inspect-staging-upload-mapping.sh as
-   deploy; require SAME UNDERLYING DIRECTORY and Permission result: PASS. Do not
-   restart the service if permissions are NOT VERIFIED or the two roots still
-   report as separate. Keep the Candidate backup until Staging acceptance and
-   rollback sign-off.
+   name outside the Git worktrees (for example
+   `/var/www/persoona-staging-candidate-uploads-preserved-<UTC timestamp>`), only
+   after verifying the source and `/var/www` have the same device ID and the target
+   path is unused. Then create the reviewed symlink from the original Candidate
+   upload path to `/var/www/persoona-staging/back-end/public/uploads`. This retains
+   the Candidate directory as a recoverable backup and exposes all Live assets—
+   including the two Live-only files—to the Candidate service. Never move or copy
+   the Live upload store. Verify `readlink -f` for the Candidate root and each
+   application subdirectory, then run
+   .github/scripts/inspect-staging-upload-mapping.sh as deploy; require
+   SAME UNDERLYING DIRECTORY and Permission result: PASS. Do not restart the
+   service if permissions are NOT VERIFIED or the two roots still report as
+   separate. Keep the Candidate backup until Staging acceptance and rollback sign-off.
 
 3. Confirm Candidate dependencies and build state: backend `npm ci`, Prisma Client
    generation/validation as required, frontend Staging build with the exact two
