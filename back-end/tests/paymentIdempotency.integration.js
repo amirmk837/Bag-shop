@@ -82,6 +82,7 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
     ]);
     assert.equal(orders, 1, "Concurrent retries must create one order.");
     assert.equal(payments, 1, "Concurrent retries must create one payment.");
+    assert.equal(await prisma.adminNotificationOutbox.count({ where: { eventKey: `ORDER_CREATED:${orderId}` } }), 1, "Concurrent retries must enqueue one order event.");
     assert.equal(stock.count, 3, "Inventory must be reserved exactly once.");
     assert.equal(cartItems, 0, "The successful checkout must clear the cart exactly once.");
 
@@ -141,7 +142,7 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
     assert.equal(await prisma.payment.count({ where: { idempotencyKey } }), 1);
   } finally {
     if (orderId) {
-      await prisma.adminNotification.deleteMany({ where: { eventKey: `ORDER_CREATED:${orderId}` } });
+      await prisma.adminNotificationOutbox.deleteMany({ where: { eventKey: `ORDER_CREATED:${orderId}` } });
       await prisma.payment.deleteMany({ where: { orderId } });
       await prisma.order.deleteMany({ where: { id: orderId } });
     }
