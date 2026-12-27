@@ -75,6 +75,16 @@ const formatPrice = (value) =>
 const getErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
 
+const fingerprintCheckoutAddress = (address) => {
+  const input = JSON.stringify(address ?? null);
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+};
+
 export default function Checkout() {
   const location = useLocation();
   const auth = useAuth();
@@ -122,6 +132,7 @@ export default function Checkout() {
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
   const [transferSession, setTransferSession] = useState(null);
   const transferDetailsRef = useRef(null);
+  const checkoutIdempotencyRef = useRef({ signature: "", key: "" });
   const [copiedCardNumber, setCopiedCardNumber] = useState(false);
   const [transferNow, setTransferNow] = useState(0);
   const [receiptFile, setReceiptFile] = useState(null);
@@ -145,6 +156,46 @@ export default function Checkout() {
   const selectedShippingMethod = shippingMethods.find(
     (method) => String(method.id) === String(shippingMethodId),
   );
+
+  const getCheckoutIdempotencyKey = useCallback((provider, accountId = null) => {
+    const signature = JSON.stringify({
+      userId: user?.id ?? null,
+      provider,
+      shippingMethodId: selectedShippingMethod?.id ?? null,
+      accountId,
+      cart: cartItems.map((item) => ({
+        id: item.id ?? null,
+        productId: item.productId ?? item.product?.id ?? item.productCode ?? null,
+        quantity: Number(item.quantity ?? 1),
+        color: item.color ?? "",
+      })),
+      addressFingerprint: fingerprintCheckoutAddress(address),
+    });
+    if (checkoutIdempotencyRef.current.signature !== signature) {
+      let persisted = null;
+      try {
+        persisted = JSON.parse(window.sessionStorage.getItem("persoona.checkout.idempotency.v1") || "null");
+      } catch {
+        // A storage read failure falls back to an in-memory key.
+      }
+      let key = persisted?.signature === signature && typeof persisted?.key === "string"
+        ? persisted.key
+        : "";
+      if (!key) {
+        if (typeof window.crypto?.randomUUID !== "function") {
+          throw new Error("برای پرداخت امن، مرورگر را به‌روزرسانی کنید.");
+        }
+        key = window.crypto.randomUUID();
+      }
+      checkoutIdempotencyRef.current = { signature, key };
+      try {
+        window.sessionStorage.setItem("persoona.checkout.idempotency.v1", JSON.stringify({ signature, key }));
+      } catch {
+        // The in-memory key still protects retries during this page session.
+      }
+    }
+    return checkoutIdempotencyRef.current.key;
+  }, [user?.id, selectedShippingMethod?.id, cartItems, address]);
 
   const shippingCost = selectedShippingMethod
     ? Number(selectedShippingMethod.price)
@@ -193,7 +244,7 @@ export default function Checkout() {
     } finally {
       setAddressLoading(false);
     }
-  }, []);
+  }, [setError]);
 
   const loadShippingMethods = useCallback(async () => {
     setShippingLoading(true);
@@ -257,7 +308,7 @@ export default function Checkout() {
     } finally {
       setShippingLoading(false);
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -412,7 +463,11 @@ export default function Checkout() {
       }
       setPlacingOrder(true);
       try {
-        const result = await startBankTransfer({ shippingMethodId: selectedShippingMethod.id, accountId: selectedBankAccountId });
+        const result = await startBankTransfer({
+          shippingMethodId: selectedShippingMethod.id,
+          accountId: selectedBankAccountId,
+          idempotencyKey: getCheckoutIdempotencyKey("BANK_TRANSFER", selectedBankAccountId),
+        });
         setTransferSession(result);
         setSuccess("سفارش ایجاد شد. مبلغ را به حساب مقصد واریز و تصویر رسید را ثبت کنید.");
       } catch (err) {
@@ -450,6 +505,7 @@ export default function Checkout() {
     try {
       const result = await startPayment({
         shippingMethodId: selectedShippingMethod.id,
+        idempotencyKey: getCheckoutIdempotencyKey("ZARINPAL"),
       });
 
       const payload = result?.data ?? result;

@@ -6,9 +6,9 @@ concurrency:
 
 on:
   push:
-    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass, feat/payment-request-idempotency]
   pull_request:
-    branches: [main, feature/store-redesign]
+    branches: [main, feature/store-redesign, feature/persoona-completion-pass]
   workflow_dispatch:
 
 jobs:
@@ -77,6 +77,7 @@ jobs:
         run: npx playwright test
       - name: Upload Playwright diagnostics
         if: ${{ always() }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: playwright-diagnostics

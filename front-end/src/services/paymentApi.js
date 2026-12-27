@@ -23,7 +23,7 @@ const request = async (path, options = {}) => {
   return data;
 };
 
-export const startPayment = async ({ shippingMethodId } = {}) => {
+export const startPayment = async ({ shippingMethodId, idempotencyKey } = {}) => {
   const numericShippingMethodId = Number(shippingMethodId);
 
   if (!Number.isSafeInteger(numericShippingMethodId) || numericShippingMethodId <= 0) {
@@ -32,6 +32,7 @@ export const startPayment = async ({ shippingMethodId } = {}) => {
 
   const result = await request("/payments/start", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ shippingMethodId: numericShippingMethodId }),
   });
 
@@ -77,11 +78,12 @@ export const getBankTransferAccounts = async () => {
   return Array.isArray(result?.items) ? result.items : [];
 };
 
-export const startBankTransfer = async ({ shippingMethodId, accountId } = {}) => {
+export const startBankTransfer = async ({ shippingMethodId, accountId, idempotencyKey } = {}) => {
   const id = Number(shippingMethodId);
   if (!Number.isSafeInteger(id) || id < 1) throw new Error("لطفاً یک روش ارسال معتبر انتخاب کنید.");
   const result = await request("/bank-transfers/start", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ shippingMethodId: id, accountId: Number(accountId) }),
   });
   if (!Number.isSafeInteger(Number(result?.data?.paymentId)) || !Number.isSafeInteger(Number(result?.data?.orderId))) {

@@ -39,7 +39,7 @@ export const getActiveBankTransferAccounts = async (_req, res) => {
 };
 
 export const startBankTransferOrderController = async (req, res) => {
-  try { return res.status(201).json({ success: true, data: await startBankTransferOrder(req.user.id, req.body?.shippingMethodId, req.body?.accountId) }); }
+  try { return res.status(201).json({ success: true, data: await startBankTransferOrder(req.user.id, req.body?.shippingMethodId, req.body?.accountId, req.get("Idempotency-Key")) }); }
   catch (error) { return sendError(res, error, "ایجاد سفارش کارت‌به‌کارت ناموفق بود."); }
 };
 
