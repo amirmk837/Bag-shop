@@ -23,9 +23,9 @@ test("Staging diagnostics is restricted to the Candidate branch and repository o
 
 test("runtime diagnostics allow only the known generated Staging env file", () => {
   assert.match(runtimeInspector, /status --porcelain --untracked-files=all/);
-  assert.match(runtimeInspector, /\?\? front-end\\/\\.env\\.staging/);
-  assert.match(runtimeInspector, /-f "\$APP_DIR_REAL\\/front-end\\/\\.env\\.staging"/);
-  assert.match(runtimeInspector, /! -L "\$APP_DIR_REAL\\/front-end\\/\\.env\\.staging"/);
+  assert.ok(runtimeInspector.includes("?? front-end/.env.staging"));
+  assert.ok(runtimeInspector.includes('-f "$APP_DIR_REAL/front-end/.env.staging"'));
+  assert.ok(runtimeInspector.includes('! -L "$APP_DIR_REAL/front-end/.env.staging"'));
   assert.match(runtimeInspector, /Working tree: DIRTY/);
   assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
