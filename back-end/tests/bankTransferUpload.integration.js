@@ -5,6 +5,7 @@ import { constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { createServer } from "node:http";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import { receivePrivateBankTransferReceipt } from "../src/middlewares/bankTransferUpload.middleware.js";
 import { privateReceiptDirectory } from "../src/services/bankTransfer.service.js";
 
@@ -21,7 +22,13 @@ test("private receipt upload enforces MIME signatures, size limits and filesyste
 
   const createdPaths = [];
   const app = express();
-  app.post("/receipt", receivePrivateBankTransferReceipt, async (req, res) => {
+  const limitReceiptTestRoute = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
+    standardHeaders: "draft-6",
+    legacyHeaders: false,
+  });
+  app.post("/receipt", limitReceiptTestRoute, receivePrivateBankTransferReceipt, async (req, res) => {
     const file = req.privateReceiptFile;
     createdPaths.push(file.path);
     // Open once, then inspect and read through the same file descriptor. This
