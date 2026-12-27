@@ -17,6 +17,27 @@ The default paths match the current Staging layout:
 - Checkout: `/var/www/persoona-staging`
 - API service: `persoona-staging-api`
 
+From the existing Candidate Worktree, you can run the latest diagnostic scripts from a temporary directory. This fetches Git objects and extracts only the read-only helpers; it does not change the Candidate working tree, old checkout, service, Nginx config, or uploads:
+
+```sh
+cd /var/www/persoona-staging-candidate
+git fetch --no-tags origin feature/persoona-completion-pass
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+git archive origin/feature/persoona-completion-pass \\
+  .github/scripts/inspect-staging-runtime.sh \\
+  .github/scripts/inspect-staging-nginx-sitemap.sh \\
+  .github/scripts/inspect-staging-data.sh | tar -x -C "$tmp"
+STAGING_APP_DIR=/var/www/persoona-staging-candidate \\
+STAGING_API_SERVICE=persoona-staging-api \\
+STAGING_EXPECT_PROCESS_CWD_INSIDE=false \\
+STAGING_LIVE_ROOT=/var/www/persoona-staging \\
+STAGING_CANDIDATE_ROOT=/var/www/persoona-staging-candidate \\
+  bash "$tmp/.github/scripts/inspect-staging-runtime.sh"
+```
+
+In this Candidate-comparison mode, the active service being outside the Candidate Worktree is expected and is reported as information rather than treated as a failed deployment check. The helper still checks the service's allowlisted runtime settings and reports the separate live/Candidate asset footprints. Do not remove the `STAGING_EXPECT_PROCESS_CWD_INSIDE=false` setting when checking the original live checkout; the default `true` is the safer behavior for a normal live-checkout diagnosis.
+
 From the repository checkout:
 
 ```sh
