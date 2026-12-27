@@ -89,6 +89,12 @@ function hashFile(filePath) {
   return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
 }
 
+async function hashLargeFile(filePath) {
+  const hash = crypto.createHash("sha256");
+  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
 function snapshotDirectory(root) {
   const rootStat = fs.lstatSync(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
@@ -198,7 +204,10 @@ function safeCommand(command, args, optional = false) {
 
 async function main() {
   process.umask(0o077);
-  if (process.getuid?.() === 0 || process.env.USER !== "deploy") {
+  const executionUser = execFileSync("id", ["-un"], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000
+  }).trim();
+  if (process.getuid?.() === 0 || executionUser !== "deploy") {
     throw new Error("Backup must run as the dedicated non-root Staging service account.");
   }
 
@@ -281,10 +290,14 @@ async function main() {
       "staging-api-systemd-unit.txt"
     ];
     if (nginxSnapshot === "PASS") files.push("nginx-effective-config.txt");
-    const checksums = Object.fromEntries(files.map((name) => [name, {
-      bytes: fs.statSync(path.join(backupDirectory, name)).size,
-      sha256: hashFile(path.join(backupDirectory, name))
-    }]));
+    const checksums = {};
+    for (const name of files) {
+      const filePath = path.join(backupDirectory, name);
+      checksums[name] = {
+        bytes: fs.statSync(filePath).size,
+        sha256: await hashLargeFile(filePath)
+      };
+    }
 
     const manifest = {
       createdAt: new Date().toISOString(),
