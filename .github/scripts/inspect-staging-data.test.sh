@@ -48,15 +48,16 @@ grep -Fq 'Status: CANDIDATE SUBSET OF LIVE (all Candidate files exist unchanged 
 # After an approved mapping, the Candidate uploads root becomes a symlink.
 # Inventory must follow that root to compare the same storage tree, while still
 # detecting symlinks located inside the resolved tree.
-mv "$CANDIDATE" "$TEMP_DIR/candidate-preserved"
-ln -s "$LIVE" "$CANDIDATE"
+CANDIDATE_UPLOAD="$CANDIDATE/back-end/public/uploads"
+mv "$CANDIDATE_UPLOAD" "$CANDIDATE/back-end/public/uploads-preserved"
+ln -s "$LIVE/back-end/public/uploads" "$CANDIDATE_UPLOAD"
 mapped_output="$(STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" bash "$INSPECTOR")"
 grep -Fq 'Candidate persistent uploads' <<<"$mapped_output"
 grep -Fq 'Status: symlink' <<<"$mapped_output"
 grep -Fq 'Status: IDENTICAL (relative paths and SHA-256 contents match)' <<<"$mapped_output"
 grep -Fq 'Live files: 4; Candidate files: 4; shared paths: 4' <<<"$mapped_output"
-unlink "$CANDIDATE"
-mv "$TEMP_DIR/candidate-preserved" "$CANDIDATE"
+unlink "$CANDIDATE_UPLOAD"
+mv "$CANDIDATE/back-end/public/uploads-preserved" "$CANDIDATE_UPLOAD"
 
 # Candidate-only files or content mismatches must remain blocked.
 printf 'changed candidate bytes\n' > "$CANDIDATE/back-end/public/uploads/products/shared.webp"
