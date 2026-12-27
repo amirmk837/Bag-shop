@@ -1,5 +1,6 @@
 import prisma from "../config/prisma.js";
 import { createPopularProductsQuery } from "../utils/popularProductsQuery.js";
+import { toJsonSafeInteger } from "../utils/jsonSafeInteger.js";
 
 const SALES_STATUSES = ["PAID", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"];
 
@@ -109,7 +110,14 @@ const getPopularProductsForRange = async (from) => {
 export const getPopularProducts = async (requestedDays) => {
   const days = parseDays(requestedDays);
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const products = await getPopularProductsForRange(from);
+  const rows = await getPopularProductsForRange(from);
+  const products = rows.map((row) => ({
+    ...row,
+    price: toJsonSafeInteger(row.price),
+    discountedPrice: toJsonSafeInteger(row.discountedPrice),
+    viewCount: Number(row.viewCount || 0),
+    uniqueVisitors: Number(row.uniqueVisitors || 0),
+  }));
   return { rangeDays: days, products };
 };
 
