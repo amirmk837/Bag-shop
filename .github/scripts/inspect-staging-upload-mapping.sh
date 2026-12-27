@@ -55,6 +55,7 @@ check_directory_access() {
   local label="$1"
   local directory="$2"
   local access=""
+  local mount_options=""
 
   [[ -r "$directory" ]] && access+="r" || access+="-"
   [[ -w "$directory" ]] && access+="w" || access+="-"
@@ -65,6 +66,27 @@ check_directory_access() {
     echo "WARNING: current diagnostic account lacks full read/write/search access."
     return 1
   fi
+
+  if ! command -v findmnt >/dev/null 2>&1 ||
+     ! mount_options="$(findmnt -n -o OPTIONS --target "$directory" 2>/dev/null)" ||
+     [[ -z "$mount_options" ]]; then
+    echo "$label mount mode: NOT VERIFIED (findmnt did not return mount options)."
+    return 1
+  fi
+
+  case ",$mount_options," in
+    *,ro,*)
+      echo "$label mount mode: READ-ONLY."
+      return 1
+      ;;
+    *,rw,*)
+      echo "$label mount mode: READ-WRITE."
+      ;;
+    *)
+      echo "$label mount mode: NOT VERIFIED (no rw/ro flag was returned)."
+      return 1
+      ;;
+  esac
   return 0
 }
 
@@ -98,7 +120,7 @@ if [[ "$CURRENT_USER" == "$SERVICE_USER" ]]; then
     printf 'Permission result: BLOCKED (%s directory access check(s) failed).\n' "$permission_failures"
     exit 1
   fi
-  echo "Permission result: PASS for the configured service account."
+  echo "Permission result: PASS (rwx access and read-write mounts for the configured service account)."
 else
   echo "Permission result: NOT VERIFIED (run this read-only helper as the configured service account to assess its access)."
 fi
