@@ -1,8 +1,8 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `4c4750938ac6547bbd498eda1d6c0d0f1ec9b0be`  
-**Result count:** 7 findings, all `js/user-controlled-bypass`. `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
+**Reviewed SARIF:** commit `1a6512ee2bd25309f513a86c050dde219204f819`  
+**Result count:** 6 findings, all `js/user-controlled-bypass`. `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
 
@@ -22,15 +22,15 @@ Tests in `tests/uploadPathSafety.test.js` cover path traversal, mismatched paths
 
 Private bank-transfer receipts are intentionally uploaded from an in-memory request buffer. MIME/signature, byte count and maximum size are checked first; the filename is generated with `crypto.randomUUID()`; the directory is canonicalized; the file is opened with exclusive creation and restrictive permissions; and a partially written file is removed on failure.
 
-## `js/user-controlled-bypass` (7 findings)
+## `js/user-controlled-bypass` (6 findings)
 
 These findings point to conditions involving request values, but the reviewed request values do not directly establish a privileged identity or a paid order:
 
-- `controllers/auth.controller.js`: login credentials are passed to `loginUser`, which loads the account from the database, checks active/deleted state and compares the password with bcrypt. Registration validates username, phone and password and creates accounts with role `USER` and no admin permissions.
-- `middlewares/auth.middleware.js`: the authentication cookie is decoded and the JWT signature is verified by `verifyToken`; the subject and token version are validated against the database, and inactive/deleted accounts are rejected. Permission checks use the database-loaded user.
-- `services/paymentCallback.service.js`: the callback's `Status` value selects the failure path; a success status does not itself mark an order paid. The server verifies the stored authority, merchant snapshot, amount and provider response, and requires a valid provider reference before the transaction can mark the order paid.
+- `controllers/auth.controller.js`: two sets of findings arise from login and registration request validation. Login credentials are passed to `loginUser`, which loads the account from PostgreSQL, checks active/deleted state and compares the password with bcrypt. Registration validation creates accounts with role `USER` and no admin permissions.
+- `middlewares/auth.middleware.js`: the authentication cookie is uniquely parsed and the JWT signature is verified by `verifyToken`; the subject and token version are checked against the database, and inactive/deleted accounts are rejected. Privileges are derived from the database-loaded user, not request-supplied JWT role/permission claims.
+- The previous callback finding is no longer present. The callback controller no longer reads or forwards the browser's `Status` query, and `handleZarinpalCallback` no longer accepts or branches on that value. A callback authority is always checked by server-side Verify.
 
-These are assessed as likely data-flow false positives based on the current code path, not suppressed findings. Re-review if these flows change.
+The six remaining alerts are still visible and are not suppressed. The authentication paths have negative-test coverage, but they remain subject to manual review; do not treat the SARIF count alone as proof that every flow is harmless.
 
 ### Negative-test coverage for the reviewed flows
 
@@ -38,13 +38,13 @@ These are assessed as likely data-flow false positives based on the current code
 - The same integration test signs a valid JWT whose role claim says `ADMIN` for that customer account. `requireAuth` must reload the account from PostgreSQL, restore the actual `USER` role, and the privileged permission middleware must return 403.
 - The integration test also rejects duplicate authentication cookies, malformed percent-encoding, a tampered signature, a revoked token version and an inactive account.
 - `tests/jwtTokens.test.js` now explicitly rejects JWTs with an untrusted issuer, audience or signing algorithm, in addition to signature tampering and weak secrets.
-- `tests/paymentLifecycle.integration.js` already verifies that a browser-supplied `NOK` callback does not invoke Verify (zero calls), that a Verify timeout stays pending, and that a negative Verify code without a reference cannot change either payment or order to `PAID`.
+- `tests/paymentLifecycle.integration.js` verifies that even when the browser supplies `Status=NOK`, the server still invokes Verify. A provider-confirmed response with a valid reference pays the order; a negative Verify response without a reference and an ambiguous timeout both leave payment/order pending.
 
-The tests passed in the Backend Project checks on candidate `db7defa` (PostgreSQL auth-security integration: `ok`; JWT issuer/audience/algorithm: `ok`; authenticated-account limiter isolation: `ok`; global Express limiter integration: `ok`). The SARIF on this candidate contains 7 findings, all `js/user-controlled-bypass`; no `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the seven alerts.
+The tests passed on candidate `1a6512e` (PostgreSQL auth-security integration: `ok`; JWT issuer/audience/algorithm: `ok`; authenticated-account limiter isolation: `ok`; global Express limiter integration: `ok`; callback Status bypass regression: `ok`). The SARIF on this candidate contains 6 findings, all `js/user-controlled-bypass`; no `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs are present. These tests strengthen the evidence for the current triage; they do not suppress the six remaining alerts.
 
 ## `js/missing-rate-limiting` — resolved in reviewed SARIF
 
-The CodeQL SARIF for reviewed candidate `db7defa` contains **zero** `js/missing-rate-limiting` results. The previous 67 findings were produced because the global API budget was implemented only with the project's custom middleware, which the CodeQL query did not model.
+The CodeQL SARIF for reviewed candidate `1a6512e` contains **zero** `js/missing-rate-limiting` results. The previous 67 findings were produced because the global API budget was implemented only with the project's custom middleware, which the CodeQL query did not model.
 
 The global guards now use `express-rate-limit@8.7.6`, a middleware modeled by CodeQL:
 - `/api`: 1,200 requests per IP per 15 minutes.
@@ -62,15 +62,15 @@ Regression coverage:
 
 **Operational limitation:** both `express-rate-limit`'s default memory store and the project's identity-aware custom limiter are process-local. The current backend starts one Node.js listener and the known systemd deployment is a single API service; this matches the current topology but the counters reset on restart. Any future multi-replica deployment needs a shared store (for example Redis) and explicit trusted-proxy/IP configuration. Do not describe the current limits as cluster-wide.
 
-The reviewed SARIF has no `js/missing-rate-limiting` findings. The separate seven `js/user-controlled-bypass` findings remain visible and are handled in the preceding section; they have not been dismissed.
+The reviewed SARIF has no `js/missing-rate-limiting` findings. The separate six `js/user-controlled-bypass` findings remain visible and are handled in the preceding section; they have not been dismissed.
 
 ## `js/file-system-race` — resolved in reviewed SARIF
 
-The earlier test-only finding in `tests/bankTransferUpload.integration.js` identified a separate `stat(path)` followed by `readFile(path)` sequence. The integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported) and obtains metadata and content from that same file handle. The finding is absent from the SARIF for commit `db7defa`.
+The earlier test-only finding in `tests/bankTransferUpload.integration.js` identified a separate `stat(path)` followed by `readFile(path)` sequence. The integration test now opens the generated receipt once (using `O_NOFOLLOW` where supported) and obtains metadata and content from that same file handle. The finding is absent from the SARIF for commit `1a6512e`.
 
 ## Validation
 
-Project checks, CodeQL and Admin notification outbox checks succeeded on candidate `db7defa` (Project checks PR run `52110695142`; CodeQL PR run `52110695131`; Outbox PR run `52110695152`). Backend unit tests and PostgreSQL integration/concurrency tests completed successfully, as did the frontend lint/build and browser smoke checks. The authenticated-account limiter, global Express limiter and private-receipt upload integration tests passed. SARIF contains 7 results, all `js/user-controlled-bypass`; there are zero `js/missing-rate-limiting` findings and no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs. No production deployment, database migration or live payment test is included in this work.
+Project checks, CodeQL and Admin notification outbox checks succeeded on candidate `1a6512e` (Project checks PR run `52111577590`; CodeQL PR run `52111577538`; Outbox PR run `52111577462`). Backend unit tests and PostgreSQL integration/concurrency tests completed successfully, as did frontend lint/build, browser smoke and the Staging host-isolation policy job. The authenticated-account limiter, global Express limiter, private-receipt upload and callback Status bypass regression tests passed. SARIF contains 6 results, all `js/user-controlled-bypass`; there are zero `js/missing-rate-limiting` findings and no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs. No Production deployment, database migration or live payment test is included in this work.
 
 ## Follow-up route-level controls (candidate `2a8917a`)
 
@@ -108,9 +108,9 @@ The `fe38582` hardening pass extends per-user/per-admin budgets to the remaining
 - customer administration reads: 120/15m; updates/deletions: 30/15m;
 - customer bank-transfer status reads: 60/15m; private receipt reads: 30/15m per authenticated customer.
 
-Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The code-bearing implementation at `db7defa` includes the global `express-rate-limit` middleware and per-admin payment-settings controls. The SARIF was repeated on the current PR head `4c475`, which adds the Staging allowlist policy test to Project checks without changing application code.
+Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The code-bearing implementation at `1a6512e` includes the global `express-rate-limit` middleware, per-admin payment-settings controls and the callback Status-independent Verify flow. The SARIF was freshly generated on the exact code-bearing SHA `1a6512e`.
 
-The global `express-rate-limit` store and the per-account custom limiter are process-local. `server.js` starts one Node.js listener and the known systemd deployment is one API service; this matches the current topology but counters reset on restart. A future multi-replica deployment requires a shared store such as Redis. The seven remaining `js/user-controlled-bypass` findings are not dismissed and remain under manual review.
+The global `express-rate-limit` store and the per-account custom limiter are process-local. `server.js` starts one Node.js listener and the known systemd deployment is one API service; this matches the current topology but counters reset on restart. A future multi-replica deployment requires a shared store such as Redis. The six remaining `js/user-controlled-bypass` findings are not dismissed and remain under manual review.
 
 ## File-system race follow-up
 

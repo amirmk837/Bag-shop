@@ -15,32 +15,32 @@ Last verified: 2026-12-27 (UTC)
 
 ## CI evidence on the exact code-bearing candidate
 
-The following PR workflows completed successfully on code-bearing candidate `db7defa1ce728f8f4d365331e15a6752713ba013`:
+The code-bearing candidate SHA is `1a6512ee2bd25309f513a86c050dde219204f819`. The three required pull-request workflows completed successfully on this exact SHA:
 
-The current PR head `4c4750938ac6547bbd498eda1d6c0d0f1ec9b0be` adds the Staging host-isolation policy test to Project checks. On this exact PR head, Project checks run `52111156029`, Outbox run `52111156064` and CodeQL run `52111156065` all completed successfully. Project checks included the new `Staging host-isolation policy` job.
-
-1. [Project checks — run 52110695142](https://github.com/amirmk837/Bag-shop/actions/runs/52110695142)
-   - backend — success
-   - frontend — success
+1. [Project checks — run 52111577590](https://github.com/amirmk837/Bag-shop/actions/runs/52111577590)
+   - backend unit tests — success
+   - PostgreSQL integration and concurrency tests — success
+   - frontend lint/build — success
    - browser-smoke — success
+   - Staging host-isolation policy — success
 
-2. [Admin notification outbox checks — run 52110695152](https://github.com/amirmk837/Bag-shop/actions/runs/52110695152)
+2. [Admin notification outbox checks — run 52111577462](https://github.com/amirmk837/Bag-shop/actions/runs/52111577462)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [CodeQL security analysis — run 52110695131](https://github.com/amirmk837/Bag-shop/actions/runs/52110695131)
-   - analysis — success
+3. [CodeQL security analysis — run 52111577538](https://github.com/amirmk837/Bag-shop/actions/runs/52111577538)
+   - analysis and SARIF upload — success
 
-The CodeQL SARIF artifact on the current PR head `4c4750938ac6547bbd498eda1d6c0d0f1ec9b0be` contains **7 results, all `js/user-controlled-bypass`**. The previous 67 `js/missing-rate-limiting` results are absent after replacing the global custom limiter with modeled `express-rate-limit@8.7.6` middleware. No `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The seven remaining auth/callback findings are not dismissed and remain under manual triage. These alerts were not dismissed. The route-level and global controls, remaining topology limitation and manual triage are recorded in [CODEQL_TRIAGE.md](security/CODEQL_TRIAGE.md). A later code commit requires fresh CI and SARIF review.
+The CodeQL SARIF for this exact SHA contains **6 findings, all `js/user-controlled-bypass`**. There are zero `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` results and no other rule IDs. The callback Status finding is absent after the controller stopped reading and forwarding the browser-supplied `Status` query and the callback service stopped branching on it. The six remaining auth-related findings have not been dismissed and remain under manual review. A documentation-only follow-up requires its own CI revalidation.
 
 ## Candidate scope and payment guarantees
 
 - Durable transactional admin-notification Outbox for order, payment and support lifecycle events; PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent fan-out, retry/backoff and pending-event retention.
 - Payment request idempotency and immutable checkout replay validation.
 - Global API limits use `express-rate-limit@8.7.6`: 1,200 requests per IP per 15 minutes on `/api`, plus 600 per IP per 15 minutes on `/api/admin`; narrower per-account/per-admin budgets remain on sensitive routes.
-- Payment callback verification uses the stored merchant snapshot, amount and provider-environment snapshot. The order and payment become `PAID` only after a successful server-side provider Verify result with a valid reference ID.
+- The callback controller ignores the browser-supplied `Status` query. Every callback with an authority is checked by server-side Zarinpal Verify using the stored payment, merchant snapshot, amount and provider-environment snapshot. The order and payment become `PAID` only after a successful provider Verify result with a valid reference ID.
 - Duplicate callbacks do not create a second financial transition or duplicate `PAYMENT_PAID` event. A failed callback, rejected Verify or ambiguous Verify timeout leaves the payment pending/reconcilable.
-- Automated PostgreSQL tests cover callback replay/concurrency, reference collisions, failed/uncertain Verify, payment idempotency, Outbox retry, multi-worker delivery and duplicate prevention. These are CI tests with an injected verifier; they are not a real Zarinpal transaction.
+- Automated PostgreSQL tests cover callback replay/concurrency, reference collisions, failed/uncertain Verify, payment idempotency, Outbox retry, multi-worker delivery and duplicate prevention. The lifecycle test also proves that a browser-supplied `Status=NOK` cannot suppress Verify: a provider-confirmed response pays the order, while a provider rejection or timeout leaves it pending. These are CI tests with an injected verifier; they are not a real Zarinpal transaction.
 
 ## Migration comparison against the last known Production source tree
 
