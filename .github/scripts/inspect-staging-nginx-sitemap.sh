@@ -13,8 +13,31 @@ echo "Inspecting only HTTP-level and matching Staging API cache/header directive
 echo "Target server_name: $TARGET_SERVER_NAME"
 echo "Raw nginx configuration is never printed."
 
-set +e
-"$NGINX_BIN" -T 2>&1 | awk -v target="$TARGET_SERVER_NAME" '
+NGINX_TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/persoona-nginx-inspect.XXXXXX")"
+trap 'rm -rf -- "$NGINX_TEMP_DIR"' EXIT
+NGINX_DUMP="$NGINX_TEMP_DIR/nginx.conf.dump"
+NGINX_ERROR="$NGINX_TEMP_DIR/nginx.error"
+
+# nginx -T may need elevated read access to TLS and included configuration files.
+# Try only the read-only dump command through non-interactive sudo, then fall
+# back to the current user's permissions. No configuration is reloaded or changed.
+if command -v sudo >/dev/null 2>&1 &&
+   sudo -n "$NGINX_BIN" -T > "$NGINX_DUMP" 2> "$NGINX_ERROR"; then
+  inspection_mode="passwordless sudo"
+elif "$NGINX_BIN" -T > "$NGINX_DUMP" 2> "$NGINX_ERROR"; then
+  inspection_mode="current-user permissions"
+else
+  echo "ERROR: nginx -T failed with both non-interactive sudo and current-user permissions."
+  if grep -Eqi 'permission denied|a password is required|not allowed to execute|must have a tty' "$NGINX_ERROR"; then
+    echo "NOTE: the current user cannot read the effective Nginx configuration; passwordless sudo is unavailable or not authorized."
+  else
+    echo "NOTE: Nginx reported a configuration or startup error; raw diagnostics were withheld."
+  fi
+  exit 1
+fi
+
+echo "Nginx inspection mode: $inspection_mode."
+awk -v target="$TARGET_SERVER_NAME" '
   function brace_delta(source, copy, opens, closes) {
     copy = source
     sub(/[[:space:]]*#.*/, "", copy)
@@ -107,16 +130,6 @@ set +e
     }
     printf "Matched Staging server blocks: %d\n", matched
   }
-'
-pipeline_status=("${PIPESTATUS[@]}")
-set -e
 
-if (( pipeline_status[0] != 0 )); then
-  echo "ERROR: nginx -T failed. Raw parser output was withheld."
-  exit 1
-fi
-if (( pipeline_status[1] != 0 )); then
-  exit 1
-fi
-
+' "$NGINX_DUMP"
 echo "NOTE: directives shown are configuration text only; they do not prove which proxy process currently serves public traffic."
