@@ -7,6 +7,7 @@ on:
     paths:
       - "back-end/**"
       - ".github/workflows/admin-notification-outbox.yml"
+      - ".github/workflows/project-checks.yml"
   workflow_dispatch:
 
 permissions:
