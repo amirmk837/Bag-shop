@@ -63,8 +63,13 @@ const upload = multer({
 });
 
 const uploadImage = (req, res, next) => {
-  upload.single("image")(req, res, (error) => {
+  upload.single("image")(req, res, async (error) => {
     if (!error) return next();
+
+    // Multer may already have written the file before a later multipart error.
+    if (typeof req.file?.path === "string") {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+    }
 
     if (error.code === "LIMIT_FILE_SIZE") {
       return res.status(400).json({

@@ -21,6 +21,7 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
   const createdOrderIds = [];
   const createdProductIds = [];
   const createdPaymentIds = [];
+  const outboxEventKeys = [];
   let adminId;
 
   const createOrderFixture = async (label) => {
@@ -215,13 +216,15 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
       "CREATED",
       new Date(Date.now() - 16 * 60 * 1000),
     );
+    const expiryEventKey = "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + abandonedPaymentId;
+    outboxEventKeys.push(expiryEventKey);
     await updateAdminOrderStatus(
       abandoned.orderId,
       "CANCELLED",
       adminId,
       "Customer abandoned bank transfer",
     );
-    const [expiredPayment, abandonedOrder, releasedAbandonedInventory, expiryAudits] = await Promise.all([
+    const [expiredPayment, abandonedOrder, releasedAbandonedInventory, expiryAudits, expiryOutboxEvent] = await Promise.all([
       prisma.payment.findUnique({ where: { id: abandonedPaymentId }, select: { status: true } }),
       prisma.order.findUnique({
         where: { id: abandoned.orderId },
@@ -234,6 +237,10 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
           action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
         },
       }),
+      prisma.adminNotificationOutbox.findUnique({
+        where: { eventKey: expiryEventKey },
+        select: { eventKey: true, eventType: true, payload: true },
+      }),
     ]);
     assert.equal(expiredPayment.status, "FAILED");
     assert.equal(abandonedOrder.status, "CANCELLED");
@@ -241,7 +248,15 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
     assert.ok(abandonedOrder.stockReleasedAt);
     assert.deepEqual(releasedAbandonedInventory, { product: 2, color: 2 });
     assert.equal(expiryAudits, 1);
+    assert.ok(expiryOutboxEvent, "Expired unsubmitted bank transfer must enqueue an admin notification in the same transaction.");
+    assert.equal(expiryOutboxEvent.eventType, "PAYMENT_FAILED");
+    assert.equal(expiryOutboxEvent.payload.paymentId, abandonedPaymentId);
+    assert.equal(expiryOutboxEvent.payload.orderId, abandoned.orderId);
   } finally {
+    if (outboxEventKeys.length) {
+      await prisma.adminNotification.deleteMany({ where: { eventKey: { in: outboxEventKeys } } });
+      await prisma.adminNotificationOutbox.deleteMany({ where: { eventKey: { in: outboxEventKeys } } });
+    }
     if (createdPaymentIds.length) {
       await prisma.payment.deleteMany({ where: { id: { in: createdPaymentIds } } });
     }
