@@ -78,14 +78,21 @@ made. This does not justify changing Production.
    Before restarting the service, run
    .github/scripts/inspect-staging-upload-mapping.sh as deploy and require
    SAME UNDERLYING DIRECTORY plus Permission result: PASS. The pre-cutover
-   result should say SEPARATE DIRECTORIES; do not treat that as a successful
-   mapping. Keep the preserved backup and original Live store until acceptance
+   result should say SEPARATE DIRECTORIES before the mapping; after the link is
+   installed it must say SAME UNDERLYING DIRECTORY and Candidate root symlink: yes.
+   Do not treat the pre-cutover state as a successful mapping. Keep the preserved
+   backup and original Live store until acceptance
    sign-off. If any step fails before activation, remove only the newly created
-   symlink (never recursively delete its target) and atomically restore the
-   preserved Candidate directory to its original path. Never copy over either
-   non-empty tree. Any later Candidate-only file, content mismatch or symlink blocks
-   this plan and requires a separate reconciliation. A checksum comparison is not
-   a restorable backup.
+   Candidate upload-root symlink (never recursively delete its target) and atomically
+   restore the preserved Candidate directory to its original path. Never copy over
+   either non-empty tree. Any Candidate-only file, content mismatch or symlink
+   inside the resolved upload store blocks this plan and requires separate
+   reconciliation. The single approved Candidate `back-end/public/uploads`
+   root symlink is the expected exception: the mapping helper must report
+   `Candidate root symlink: yes`, `SAME UNDERLYING DIRECTORY` and
+   `Permission result: PASS`, while the SHA-256 inventory resolves that root and
+   confirms there are no symlinks inside the underlying store. A checksum comparison
+   is not a restorable backup.
 
 4. **Backups and restore:** obtain a verified, restorable backup/snapshot of the
    Staging database and the persistent upload store. Securely preserve the current
