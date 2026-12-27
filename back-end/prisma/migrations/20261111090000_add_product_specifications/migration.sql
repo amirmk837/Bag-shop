@@ -1,1 +1,3 @@
-ALTER TABLE "Product" ADD COLUMN "specifications" JSONB;
+-- Intentionally empty. The historical migration 20261222130000_add_product_specifications
+-- owns the specifications column creation so databases with either recorded history
+-- can converge without re-running ALTER TABLE against an existing column.
