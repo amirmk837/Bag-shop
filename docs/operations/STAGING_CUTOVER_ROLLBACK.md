@@ -77,7 +77,7 @@ made. This does not justify changing Production.
    preserved Candidate directory out of Git status while remaining recoverable.
    Before restarting the service, run
    .github/scripts/inspect-staging-upload-mapping.sh as deploy and require
-   SAME UNDERLYING DIRECTORY plus Permission result: PASS. The pre-cutover
+   SAME UNDERLYING DIRECTORY plus Permission result: PASS (rwx access and read-write mounts). The pre-cutover
    result should say SEPARATE DIRECTORIES before the mapping; after the link is
    installed it must say SAME UNDERLYING DIRECTORY and Candidate root symlink: yes.
    Do not treat the pre-cutover state as a successful mapping. Keep the preserved
@@ -146,7 +146,7 @@ approves this Staging-only operation.
    the Live upload store. Verify `readlink -f` for the Candidate root and each
    application subdirectory, then run
    .github/scripts/inspect-staging-upload-mapping.sh as deploy; require
-   SAME UNDERLYING DIRECTORY and Permission result: PASS. Do not restart the
+   SAME UNDERLYING DIRECTORY and Permission result: PASS (rwx access and read-write mounts). Do not restart the
    service if permissions are NOT VERIFIED or the two roots still report as
    separate. Keep the Candidate backup until Staging acceptance and rollback sign-off.
 
