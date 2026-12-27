@@ -172,7 +172,7 @@ export const inspectMigrationSql = (sql) => {
     {
       code: "DYNAMIC_SQL",
       description: "Dynamic/procedural SQL is not statically inspected by this gate",
-      pattern: /\b(?:DO\s+I|EXECUTE)\b/i,
+      pattern: /^\s*DO\b|\bEXECUTE\b/i,
     },
   ];
 
