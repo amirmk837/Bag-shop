@@ -4,10 +4,11 @@ set -Eeuo pipefail
 NGINX_BIN="${NGINX_BIN:-nginx}"
 TARGET_SERVER_NAME="${STAGING_NGINX_SERVER_NAME:-staging-api.persoona.ir}"
 
-if ! command -v "$NGINX_BIN" >/dev/null 2>&1; then
+if ! NGINX_BIN_PATH="$(command -v "$NGINX_BIN")"; then
   echo "ERROR: nginx executable is unavailable to the current user."
   exit 2
 fi
+NGINX_BIN="$NGINX_BIN_PATH"
 
 echo "Inspecting only HTTP-level and matching Staging API cache/header directives."
 echo "Target server_name: $TARGET_SERVER_NAME"
