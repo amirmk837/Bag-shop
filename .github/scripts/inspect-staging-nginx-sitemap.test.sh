@@ -77,6 +77,8 @@ grep -Fq 'location /api/seo/' <<<"$api_output"
 grep -Fq 'X-Persoona-Sitemap-Policy' <<<"$api_output"
 grep -Fq 'Parsed Nginx server blocks: 3;' <<<"$api_output"
 grep -Fq 'proxy_pass <upstream redacted>;' <<<"$api_output"
+grep -Fxq '  proxy_pass <upstream redacted>;' <<<"$api_output"
+grep -Fxq 'HTTP context:     add_header Cache-Control "public, max-age=900, stale-while-revalidate=3600";' <<<"$api_output"
 if grep -Fq 'PRODUCTION_ONLY_SHOULD_NOT_APPEAR' <<<"$api_output" ||
    grep -Fq 'server_name persoona.ir;' <<<"$api_output" ||
    grep -Fq 'http://127.0.0.1:5001' <<<"$api_output"; then
