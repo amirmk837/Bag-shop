@@ -42,10 +42,19 @@ export function parseStagingDatabaseUrl(rawUrl) {
   if (!roleName || roleName === KNOWN_PRODUCTION_ROLE) {
     return { ok: false, reason: "configured role is missing or matches the known Production role; no connection was attempted" };
   }
+  const configuredSchema = parsed.searchParams.get("schema");
+  if (configuredSchema && configuredSchema !== "public") {
+    return { ok: false, reason: "configured database schema is not the expected public schema; no connection was attempted" };
+  }
+
+  // The Prisma-only schema query parameter is not a libpq option. Verify it
+  // is public, then remove only that parameter for node-postgres connection.
+  const pgUrl = new URL(rawUrl);
+  pgUrl.searchParams.delete("schema");
 
   return {
     ok: true,
-    connectionString: rawUrl,
+    connectionString: pgUrl.toString(),
     databaseName,
     configuredRoleIsNonProduction: true
   };
