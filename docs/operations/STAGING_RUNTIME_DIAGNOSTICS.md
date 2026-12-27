@@ -69,6 +69,10 @@ does not print the unit's Environment or ExecStart values. On a mismatch it repo
    the Git SHA alone is not reliable evidence of the running application source.
    Reconcile the service's deployment source before claiming that the Candidate
    is deployed.
+   The Candidate now also refuses to start in production mode on port `5001` unless
+   `STAGING_ENVIRONMENT=true`. Therefore, an active process showing port `5001`
+   with that flag false or unset cannot have started successfully from this guarded
+   Candidate; treat it as an older build or a different executable until reconciled.
 4. **All values match but the sitemap still emits `https://persoona.ir`:**
    check the service's deployment record and whether the process was started from
    the expected Candidate checkout. A Git SHA describes the checkout, not a
