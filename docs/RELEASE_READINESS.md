@@ -17,7 +17,7 @@ Last verified: 2026-12-27 (UTC)
 
 The following PR workflows completed successfully on code-bearing candidate `db7defa1ce728f8f4d365331e15a6752713ba013`:
 
-The current PR head `95ef6b00c01f815734598c010d408883f61c262d` updates the CodeQL triage document only. Its CI/CodeQL revalidation is separate and must finish successfully before this document is treated as current evidence for the PR head.
+The current PR head `4c4750938ac6547bbd498eda1d6c0d0f1ec9b0be` adds the Staging host-isolation policy test to Project checks. On this exact PR head, Project checks run `52111156029`, Outbox run `52111156064` and CodeQL run `52111156065` all completed successfully. Project checks included the new `Staging host-isolation policy` job.
 
 1. [Project checks — run 52110695142](https://github.com/amirmk837/Bag-shop/actions/runs/52110695142)
    - backend — success
@@ -31,7 +31,7 @@ The current PR head `95ef6b00c01f815734598c010d408883f61c262d` updates the CodeQ
 3. [CodeQL security analysis — run 52110695131](https://github.com/amirmk837/Bag-shop/actions/runs/52110695131)
    - analysis — success
 
-The CodeQL SARIF artifact for the same code-bearing candidate contains **7 results, all `js/user-controlled-bypass`**. The previous 67 `js/missing-rate-limiting` results are absent after replacing the global custom limiter with modeled `express-rate-limit@8.7.6` middleware. No `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The seven remaining auth/callback findings are not dismissed and remain under manual triage. These alerts were not dismissed. The route-level and global controls, remaining topology limitation and manual triage are recorded in [CODEQL_TRIAGE.md](security/CODEQL_TRIAGE.md). A later code commit requires fresh CI and SARIF review.
+The CodeQL SARIF artifact on the current PR head `4c4750938ac6547bbd498eda1d6c0d0f1ec9b0be` contains **7 results, all `js/user-controlled-bypass`**. The previous 67 `js/missing-rate-limiting` results are absent after replacing the global custom limiter with modeled `express-rate-limit@8.7.6` middleware. No `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The seven remaining auth/callback findings are not dismissed and remain under manual triage. These alerts were not dismissed. The route-level and global controls, remaining topology limitation and manual triage are recorded in [CODEQL_TRIAGE.md](security/CODEQL_TRIAGE.md). A later code commit requires fresh CI and SARIF review.
 
 ## Candidate scope and payment guarantees
 
