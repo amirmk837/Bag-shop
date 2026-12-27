@@ -1,6 +1,23 @@
 # Staging Cutover and Rollback Runbook
 
-Last reviewed: 2026-12-27 (UTC)
+Last reviewed: 2026-12-28 (UTC)
+
+## Latest read-only baseline — 28 Dec 2026
+
+The latest successful host inspection is Staging Runtime Diagnostics run 52178335136, on Candidate source validation from PR head 222b256b9a7b1a6901313a8d2a1da7e10c4ca84e. This was an inspection only; it did not switch or restart the service.
+
+- Active service: persoona-staging-api.service, PID 491202 at inspection time, process CWD /var/www/persoona-staging/back-end. Live checkout SHA 056a540ffd10ec393461365aaa4c4826db546baa. Live Git tree: 0 tracked changes and 118 untracked paths; preserve every path and re-count immediately before any operation.
+- Candidate checkout: /var/www/persoona-staging-candidate at a13e4c5d7f957eec34911e552495717f5167a9fc. It is not the active service WorkingDirectory. The PR head is 158 commits ahead, but the GitHub compare contains only operational tooling/workflows, docs/security docs and back-end/.gitignore changes; there are no Frontend/Backend application or Prisma migration source changes. The diagnostics compare eight exact Git object identifiers (backend src, prisma, public assets, server.js, package manifest/lock, Prisma config and full frontend tree) to the current GitHub commit; all eight pass. This verifies application-source parity despite the docs/operations-only commit difference.
+- Runtime allowlist: all eight values pass (NODE_ENV=production, STAGING_ENVIRONMENT=true, PORT=5001, Staging FRONTEND_URL/FRONTEND_ORIGINS, ZARINPAL_SANDBOX=true, ZARINPAL_LIVE_PAYMENTS_ALLOWED=false, and the Staging payment callback URL). Secret values and DATABASE_URL are not read or printed.
+- Nginx: the read-only parser finds the shared HTTP port-80 block for the two Staging names, a TLS API block for staging-api.persoona.ir, and a TLS frontend block for staging.persoona.ir. The frontend root still points to /var/www/persoona-staging/front-end/dist. The sanitized API TLS output contains no visible Cache-Control/X-Persoona header, expires, proxy-cache, or hide-header directive. Raw config and upstream targets remain redacted; this inspection did not edit or reload Nginx.
+- Asset integrity: Live Uploads 32 files; Candidate Uploads 30. All 30 shared paths match SHA-256, Candidate-only paths 0, content mismatches 0, and Live-only paths 2 (one product file and one site file). Products 28/27; banners 3/3 identical; site 1/0; footer-trust 0/0. Neither original tree has internal symlinks. Candidate is a content-identical subset of Live.
+- Asset mapping: Candidate upload root is not a symlink and is a separate device/inode from Live. The service account has rwx access and both mounts are read-write, but the mapping result is SEPARATE DIRECTORIES and remains a cutover blocker. No path was copied, moved, renamed, linked, or deleted.
+- Frontend dist: Live 116 files / 9,097,503 bytes; Candidate 117 files / 9,106,395 bytes. Both have index.html; Nginx still serves the Live dist.
+- Public preflight run 52178335135 still FAILS: frontend/backend/products API return HTTP 200, but Sitemap Cache-Control remains public, max-age=900, stale-while-revalidate=3600; the staging policy marker is missing; Sitemap product URL https://persoona.ir/product/11 fails the Staging origin check. Candidate source has the Staging origin/no-store policy; the active API process still uses the old Live checkout. The sanitized Nginx output shows no visible API cache-header override, so the old backend source is the evidenced cause.
+- No live database query/migration, backup/restore test, service restart, Nginx edit/reload, checkout replacement, payment request or Production operation occurred. The Staging DB identity and _prisma_migrations history/checksums are still unverified.
+
+**Decision: NOT READY FOR CUTOVER.** The source code is ready and Candidate application trees match the tested GitHub code, but the running service still uses the old checkout, Candidate Upload storage is not mapped to Live, Live Upload and Candidate Upload each contain unique operational state, and no restorable DB/Upload backup or live migration-history verification has been evidenced. Keep PR #51 OPEN and Draft. A controlled Staging-only cutover still requires explicit approval after every hard precondition below passes.
+
 
 ## Purpose and safety boundary
 
