@@ -40,7 +40,7 @@ fi
 rule_present() {
   local pattern="$1"
   [[ "$sudo_query_ok" == "true" ]] || return 1
-  printf '%s\n' "$sudo_output" | grep -Eiq -- "$pattern"
+  printf '%s\n' "$sudo_output" | grep -Eq -- "$pattern"
 }
 
 if [[ "$sudo_query_ok" == "true" ]]; then
@@ -54,6 +54,11 @@ if [[ "$sudo_query_ok" == "true" ]]; then
     echo "STAGING_API_RESTART_RULE: listed"
   else
     echo "STAGING_API_RESTART_RULE: not detected"
+  fi
+  if rule_present 'NOPASSWD:.*nginx[[:space:]]+-T([[:space:],]|$)'; then
+    echo "NGINX_CONFIG_DUMP_RULE: listed"
+  else
+    echo "NGINX_CONFIG_DUMP_RULE: not detected"
   fi
   if rule_present 'NOPASSWD:.*nginx[[:space:]]+-t([[:space:],]|$)'; then
     echo "NGINX_TEST_RULE: listed"

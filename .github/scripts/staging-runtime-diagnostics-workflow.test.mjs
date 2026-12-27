@@ -257,6 +257,8 @@ test("operational capability audit is read-only and reports Staging backup/cutov
   assert.doesNotMatch(audit, /\\\\\)[[:space:]]+ALL/);
   assert.match(audit, /STAGING_API_RESTART_RULE/);
   assert.match(audit, /NGINX_TEST_RULE/);
+  assert.match(audit, /NGINX_CONFIG_DUMP_RULE/);
+  assert.match(audit, /grep -Eq/);
   assert.match(audit, /NGINX_RELOAD_RULE/);
   assert.match(audit, /DATABASE_BACKUP_RULE/);
   assert.match(audit, /DATABASE_RESTORE_RULE/);

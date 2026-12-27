@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { buildPgEnvironment, buildPgDumpArgs, validateStagingRuntime } from "./backup-staging-data.mjs";
+
+test("Staging backup refuses non-Staging runtime or enabled live payments", () => {
+  const good = {
+    NODE_ENV: "production",
+    STAGING_ENVIRONMENT: "true",
+    PORT: "5001",
+    ZARINPAL_SANDBOX: "true",
+    ZARINPAL_LIVE_PAYMENTS_ALLOWED: "false",
+    PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback"
+  };
+  assert.equal(validateStagingRuntime(good).ok, true);
+  assert.equal(validateStagingRuntime({ ...good, ZARINPAL_SANDBOX: "false" }).ok, false);
+  assert.equal(validateStagingRuntime({ ...good, ZARINPAL_LIVE_PAYMENTS_ALLOWED: "true" }).ok, false);
+  assert.equal(validateStagingRuntime({ ...good, PAYMENT_CALLBACK_URL: "https://persoona.ir/api/payments/callback" }).ok, false);
+});
+
+test("PostgreSQL backup environment keeps credentials out of process arguments", () => {
+  const env = buildPgEnvironment(
+    "postgresql://staging_role:very-secret%21@staging-db.example.internal:5432/persoona_staging?schema=public&sslmode=require"
+  );
+  assert.equal(env.PGHOST, "staging-db.example.internal");
+  assert.equal(env.PGPORT, "5432");
+  assert.equal(env.PGDATABASE, "persoona_staging");
+  assert.equal(env.PGUSER, "staging_role");
+  assert.equal(env.PGPASSWORD, "very-secret!");
+  assert.equal(env.PGSSLMODE, "require");
+
+  const args = buildPgDumpArgs("/var/tmp/persoona-staging-backup/staging-database.dump");
+  assert.ok(args.includes("--no-password"));
+  assert.ok(args.includes("--format=custom"));
+  assert.equal(args.some((value) => value.includes("very-secret")), false);
+  assert.equal(args.some((value) => value.startsWith("postgresql://")), false);
+});
+
+test("backup helper is restricted to Staging paths and private non-root backups", () => {
+  const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/backup-staging-data.mjs"), "utf8");
+  assert.match(script, /\/var\/www\/persoona-staging\/back-end\/public\/uploads/);
+  assert.match(script, /\/var\/www\/persoona-staging-candidate\/back-end\/public\/uploads/);
+  assert.match(script, /\/var\/tmp/);
+  assert.match(script, /process\.getuid\?\.\(\) === 0/);
+  assert.match(script, /process\.umask\(0o077\)/);
+  assert.match(script, /fs\.mkdirSync\(backupDirectory, \{ mode: 0o700 \}\)/);
+  assert.match(script, /fs\.chmodSync\(destinationFile, 0o600\)/);
+  assert.match(script, /pg_restore/);
+  assert.match(script, /--list/);
+  assert.match(script, /restoreRehearsal/);
+  assert.match(script, /staging-api-systemd-unit\.txt/);
+  assert.match(script, /nginx-effective-config\.txt/);
+  assert.doesNotMatch(script, /systemctl["\s,]+(?:restart|stop|start|reload)/i);
+  assert.doesNotMatch(script, /prisma\s+migrate|prisma\s+db\s+push|CREATE DATABASE|DROP DATABASE|INSERT INTO|UPDATE\s+\w+\s+SET|DELETE FROM/i);
+  assert.doesNotMatch(script, /console\.(?:log|error)\([^)]*(?:DATABASE_URL|PGPASSWORD|connectionString|password)/i);
+});
