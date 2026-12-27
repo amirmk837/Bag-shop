@@ -338,7 +338,11 @@ export async function inspectStagingDatabase(options = {}) {
       return 1;
     }
 
-    console.log("PASS: existing Staging migration checksums match the Candidate files. Pending Candidate migrations remain unapplied and require a separate approved migration step.");
+    if (summary.pendingNames.length > 0) {
+      console.log("PENDING: Candidate migration files are not recorded as applied; review them before any separately approved migration operation.");
+    } else {
+      console.log("PASS: all Candidate migration files are recorded as applied with matching checksums.");
+    }
     console.log("No migration, schema change, data write, or backup operation was performed.");
     return 0;
   } catch {
