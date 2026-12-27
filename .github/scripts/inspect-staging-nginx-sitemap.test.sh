@@ -76,10 +76,11 @@ grep -Fq 'Matched server block (staging-api.persoona.ir; exact name match):' <<<
 grep -Fq 'location /api/seo/' <<<"$api_output"
 grep -Fq 'X-Persoona-Sitemap-Policy' <<<"$api_output"
 grep -Fq 'Parsed Nginx server blocks: 3;' <<<"$api_output"
+grep -Fq 'proxy_pass <upstream redacted>;' <<<"$api_output"
 if grep -Fq 'PRODUCTION_ONLY_SHOULD_NOT_APPEAR' <<<"$api_output" ||
    grep -Fq 'server_name persoona.ir;' <<<"$api_output" ||
-   grep -Fq 'proxy_pass' <<<"$api_output"; then
-  echo "FAIL: unrelated host, upstream target or unapproved config text was exposed."
+   grep -Fq 'http://127.0.0.1:5001' <<<"$api_output"; then
+  echo "FAIL: unrelated host or raw upstream target was exposed."
   exit 1
 fi
 
