@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildSitemapXml } from "../src/utils/sitemapXml.js";
+import {
+  buildSitemapXml,
+  resolveSitemapSiteUrl,
+} from "../src/utils/sitemapXml.js";
 
 test("builds a sitemap containing public pages, categories, and products", () => {
   const xml = buildSitemapXml({
@@ -39,4 +42,43 @@ test("removes duplicate URLs and ignores invalid catalog entries", () => {
 
   assert.equal((xml.match(/<loc>https:\/\/persoona\.ir\/category\/school<\/loc>/g) || []).length, 1);
   assert.equal((xml.match(/<loc>https:\/\/persoona\.ir\/product\/X-1<\/loc>/g) || []).length, 1);
+});
+
+
+test("uses the configured Staging frontend origin for sitemap URLs", () => {
+  const siteUrl = resolveSitemapSiteUrl({
+    frontendUrl: "https://staging.persoona.ir",
+    isStaging: true,
+  });
+  const xml = buildSitemapXml({
+    siteUrl,
+    categories: [{ slug: "school-bags" }],
+    products: [{ productCode: "BAG-123" }],
+  });
+
+  assert.match(xml, /https:\/\/staging\.persoona\.ir\//);
+  assert.match(xml, /https:\/\/staging\.persoona\.ir\/category\/school-bags/);
+  assert.match(xml, /https:\/\/staging\.persoona\.ir\/product\/BAG-123/);
+  assert.doesNotMatch(xml, /https:\/\/persoona\.ir\//);
+});
+
+test("requires an explicit frontend origin in Staging and rejects non-origin URLs", () => {
+  assert.throws(
+    () => resolveSitemapSiteUrl({ frontendUrl: "", isStaging: true }),
+    /FRONTEND_URL is required in Staging/,
+  );
+  assert.throws(
+    () => resolveSitemapSiteUrl({
+      frontendUrl: "https://staging.persoona.ir/subpath",
+      isStaging: true,
+    }),
+    /clean HTTPS origin/,
+  );
+  assert.throws(
+    () => resolveSitemapSiteUrl({
+      frontendUrl: "http://example.com",
+      isStaging: true,
+    }),
+    /clean HTTPS origin/,
+  );
 });
