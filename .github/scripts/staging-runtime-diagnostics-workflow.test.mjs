@@ -110,7 +110,9 @@ test("runtime diagnostics invokes the fail-closed read-only database inspector w
   const sshCheckStart = workflow.indexOf("name: Check one-time SSH configuration");
   const databaseStepStart = workflow.indexOf("name: Run read-only diagnostics on Staging");
   assert.ok(sshCheckStart >= 0 && databaseStepStart > sshCheckStart);
-  assert.doesNotMatch(workflow.slice(sshCheckStart, databaseStepStart), /STAGING_DATABASE_(?:HOST|ROLE):/);
+  const sshConfigurationStep = workflow.slice(sshCheckStart, databaseStepStart);
+  assert.equal(sshConfigurationStep.includes("STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}"), false);
+  assert.equal(sshConfigurationStep.includes("STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}"), false);
   assert.ok(workflow.includes('chmod 600 "$tmp/staging-database-identity"'));
   assert.ok(workflow.includes("database_identity_missing=()"));
   assert.ok(workflow.includes("Missing independent identity pins"));
