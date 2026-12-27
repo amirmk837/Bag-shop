@@ -46,7 +46,7 @@ export const convertUploadedImagesToWebp = async (req, res, next) => {
 
       const finalName = path.basename(finalPath);
       await fs.rename(outputPath, finalPath);
-      if (originalPath !== finalPath) await fs.unlink(originalPath);
+      if (originalPath !== finalPath) await removeUploadedFile(file);
 
       file.filename = finalName;
       file.path = finalPath;

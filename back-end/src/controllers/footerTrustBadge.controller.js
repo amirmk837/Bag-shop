@@ -1,5 +1,4 @@
-import { unlink } from "node:fs/promises";
-import { removeUploadedFile, resolveNamedUploadPath } from "../utils/uploadPathSafety.js";
+import { removeUploadedFile as removeUploadedUploadFile, removeNamedUploadFile } from "../utils/uploadPathSafety.js";
 import prisma from "../config/prisma.js";
 
 import {
@@ -21,7 +20,7 @@ const sendError = (res, error, fallback) => {
 const removeUploadedFile = async (file) => {
   if (!file?.path) return;
 
-  await removeUploadedFile(file).catch((error) => {
+  await removeUploadedUploadFile(file).catch((error) => {
     if (error.code !== "ENOENT") {
       console.error("Remove uploaded footer trust image error:", error);
     }
@@ -39,7 +38,7 @@ const removeStoredImage = async (imageUrl) => {
   const filename = imageUrl.slice("/uploads/footer-trust/".length);
 
   try {
-    await unlink(resolveNamedUploadPath("footerTrust", filename));
+    await removeNamedUploadFile("footerTrust", filename);
   } catch (error) {
     if (error.code !== "ENOENT") {
       console.error("Delete footer trust image error:", error);
