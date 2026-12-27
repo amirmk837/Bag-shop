@@ -1,7 +1,7 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `2a8917a6564faa3d85342234bf80e6df4736b4b3`  
+ **Reviewed SARIF:** commit `fabd5fe7cac84509554b59ddeeef1bcaad3beea9`  
 **Result count:** 74 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`). `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
@@ -42,7 +42,14 @@ Additional, narrower route limits include:
 - bank-transfer start: 10 per 10 minutes; receipt submission: 5 per 10 minutes;
 - customer comments/support messages: 6 per 10 minutes;
 - footer trust admin operations: 60 per 15 minutes;
-- site settings updates: 30 per 15 minutes.
+- site settings updates: 30 per 15 minutes;
+- admin analytics and dashboard reads: 120 per 15 minutes per authenticated admin;
+- admin notifications: 300 per 15 minutes per authenticated admin (allows normal polling);
+- admin page-visit/activity endpoints: 240 per 15 minutes per authenticated admin;
+- admin management: 20 per 15 minutes, with a separate 10 per 15 minutes for staff mutations;
+- admin order reads: 180 per 15 minutes; order/payment/inventory mutations: 60 per 15 minutes;
+- admin customer reads: 120 per 15 minutes; customer updates/deletions: 30 per 15 minutes;
+- customer bank-transfer status reads: 60 per 15 minutes; private receipt reads: 30 per 15 minutes.
 
 The CodeQL results remain because its query does not infer the project's custom middleware as a known route-level rate-limiter model. The alerts are therefore not dismissed merely because a wrapper exists: the per-route defaults and endpoint-specific budgets must still be reviewed as the API evolves.
 
@@ -71,8 +78,28 @@ The following additional per-admin-identity limits are applied after authenticat
 | Bank-transfer administration | 120 |
 | Bank-transfer review decision | 30 |
 | Shipping method administration | 40 |
+| Admin analytics and dashboard | 120 |
+| Admin notifications | 300 |
+| Admin page visits and activity | 240 |
+| Staff management (all) / mutations | 20 / 10 |
+| Admin order reads / mutations | 180 / 60 |
+| Admin customer reads / mutations | 120 / 30 |
+| Customer bank-transfer status / receipt reads | 60 / 30 |
 
 These route budgets are keyed by the authenticated admin user ID, with a client-IP fallback if the authenticated identity is unexpectedly unavailable. They complement (rather than replace) the global 1,200/15-minute API budget and 600/15-minute `/api/admin` budget. Existing stricter limits for payment settings, footer trust badges, site settings, login, registration, payments, bank-transfer submission and support messages remain in place.
+
+## Additional authenticated-route budgets (candidate after `fabd5fe`)
+
+The latest hardening pass extends per-user/per-admin budgets to the remaining high-impact authenticated routes. Limits are applied only after authentication and the relevant permission checks:
+- analytics and dashboard reads: 120/15m per admin;
+- notifications: 300/15m per admin to permit routine polling;
+- page-visit/activity endpoints: 240/15m per admin;
+- staff management: 20/15m total, with an additional 10/15m mutation budget;
+- order reads: 180/15m; order, payment-reconciliation and inventory mutations: 60/15m;
+- customer administration reads: 120/15m; updates/deletions: 30/15m;
+- customer bank-transfer status reads: 60/15m; private receipt reads: 30/15m per authenticated customer.
+
+The limiter remains process-local; these controls do not provide cross-replica enforcement. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. The next candidate requires fresh Project checks and CodeQL before its counts can be recorded.
 
 ## File-system race follow-up
 
