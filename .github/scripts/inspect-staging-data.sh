@@ -16,20 +16,31 @@ compare_tree_contents() {
   local common="$COMPARE_TEMP/common.names"
   local rel live_hash candidate_hash
   local live_files candidate_files common_files live_only_count candidate_only_count
-  local changed=0 live_links candidate_links
+  local changed=0 live_links candidate_links live_dir_state candidate_dir_state
 
   printf '\n--- Integrity comparison: %s ---\n' "$label"
-  if [[ ! -d "$live_dir" || ! -d "$candidate_dir" ]]; then
-    echo "Status: BLOCKED (one or both directories are missing)"
-    failures=$((failures + 1))
-    return
+  if [[ -d "$live_dir" ]]; then
+    live_dir_state="present"
+    if ! find "$live_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list"; then
+      echo "Status: BLOCKED (Live file-path inventory failed)"
+      failures=$((failures + 1))
+      return
+    fi
+  else
+    live_dir_state="missing (treated as empty)"
+    : > "$live_list"
   fi
 
-  if ! find "$live_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list" ||
-     ! find "$candidate_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
-    echo "Status: BLOCKED (file-path inventory failed)"
-    failures=$((failures + 1))
-    return
+  if [[ -d "$candidate_dir" ]]; then
+    candidate_dir_state="present"
+    if ! find "$candidate_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
+      echo "Status: BLOCKED (Candidate file-path inventory failed)"
+      failures=$((failures + 1))
+      return
+    fi
+  else
+    candidate_dir_state="missing (treated as empty)"
+    : > "$candidate_list"
   fi
 
   if ! comm -z -23 "$live_list" "$candidate_list" > "$live_only" ||
@@ -61,6 +72,7 @@ compare_tree_contents() {
   live_links="$(find "$live_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
   candidate_links="$(find "$candidate_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
 
+  printf 'Directory roots: Live %s; Candidate %s\n' "$live_dir_state" "$candidate_dir_state"
   printf 'Live files: %s; Candidate files: %s; shared paths: %s\n' "$live_files" "$candidate_files" "$common_files"
   printf 'Live-only paths: %s; Candidate-only paths: %s; content mismatches: %s\n' "$live_only_count" "$candidate_only_count" "$changed"
   printf 'Symlinks: Live %s; Candidate %s\n' "$live_links" "$candidate_links"
