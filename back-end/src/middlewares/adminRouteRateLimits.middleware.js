@@ -71,5 +71,7 @@ export const limitCustomerSessionMutations = createAuthenticatedRouteLimiter("cu
 export const limitCustomerAddressReads = createAuthenticatedRouteLimiter("customer-address-reads", 60);
 export const limitCustomerAddressWrites = createAuthenticatedRouteLimiter("customer-address-writes", 20);
 export const limitCustomerSupportReads = createAuthenticatedRouteLimiter("customer-support-reads", 60);
+export const limitCustomerSupportMutations = createAuthenticatedRouteLimiter("customer-support-mutations", 20);
+export const limitCustomerFeedbackMutations = createAuthenticatedRouteLimiter("customer-feedback-mutations", 10);
 export const limitAdminFeedbackReads = createAdminRouteLimiter("feedback-reads", 120);
 export const limitAdminFeedbackMutations = createAdminRouteLimiter("feedback-mutations", 60);
