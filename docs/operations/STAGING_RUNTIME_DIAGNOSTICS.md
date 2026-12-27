@@ -207,9 +207,12 @@ prerender canonical checks must also pass.
 ## Safety boundary
 
 This runbook is diagnostic only. It does not authorize Staging deployment,
-service restart, environment-file edits, database access, migrations, live
-payment actions, or any Production operation. Preserve the output locally and
-share only the helper's output; never attach an EnvironmentFile or secret dump.
+service restart, environment-file edits, database writes, migrations, backup or
+restore operations, live payment actions, or any Production operation. The
+database helper performs only bounded SELECT queries inside an explicit
+read-only transaction after its fail-closed Staging database checks. Preserve
+the output locally and share only the helper's sanitized output; never attach an
+EnvironmentFile or secret dump.
 
 ## Run the read-only diagnostics through GitHub Actions
 
@@ -221,21 +224,34 @@ Candidate and live Staging paths. It is triggered by pushes to
 
 The workflow is deliberately **diagnostics-only**. It does not check out or
 replace the live application, edit Nginx or systemd configuration, restart a
-service, access the database, run migrations, or send payment requests. It
-copies only the four helper scripts into a uniquely named temporary directory
-under `/tmp`, executes them as the configured SSH user, and removes that
-specific temporary directory. The report is uploaded as a GitHub Actions
+service, write to the database, run migrations, or send payment requests. It
+copies only the five reviewed helper scripts into a uniquely named temporary
+directory under `/tmp`, executes them as the configured SSH user, and removes
+that specific temporary directory. The database helper first reads the active
+service's `DATABASE_URL` without printing it. Before connecting, it requires
+the database name to be exactly `persoona_staging`, rejects the known
+Production role `persoona_app`, and accepts only the `public` schema. It then
+uses the Candidate's installed PostgreSQL driver and performs only
+`BEGIN TRANSACTION READ ONLY`, bounded `SELECT` queries, and `ROLLBACK`.
+It compares every applied `_prisma_migrations` checksum against the Candidate
+migration SQL files and reports unapplied Candidate migrations without
+applying them. Connection strings, hostnames, usernames and passwords are
+never printed. This check does not verify backup/restore validity or prove
+that Production credentials, encryption keys, storage or database host are
+independent; those remain separate release gates. The report is uploaded as a GitHub Actions
 artifact for seven days, including when the remote diagnostic exits with an
 error. The job is restricted to the repository owner and Candidate branch,
 uses read-only GitHub token permissions, and requires strict SSH host-key
 verification from a pinned `known_hosts` value. It never uses `ssh-keyscan`
 or disables host-key checks.
 
-Before the remote helper runs, the workflow calculates Git object identifiers
+Before the remote helpers run, the workflow calculates Git object identifiers
 from the exact triggering GitHub commit for the application-bearing paths:
-the complete `front-end` tree; `back-end/src`; Prisma schema/migrations;
-tracked backend public assets; `server.js`; backend package manifest and
-lockfile; and `prisma.config.ts`. It passes only these non-secret SHA values
+`front-end/src`, `front-end/public`, `front-end/index.html`,
+`front-end/vite.config.js`, frontend package manifest and lockfile;
+`back-end/src`, Prisma schema/migrations, tracked backend public assets,
+`server.js`, backend package manifest and lockfile; and
+`prisma.config.ts`. It passes only these non-secret SHA values
 to the remote helper. The helper compares each identifier with the selected
 Candidate checkout and fails closed on any mismatch or incomplete fingerprint
 set. This deliberately does not require the entire commit SHA to match: changes
