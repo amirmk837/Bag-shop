@@ -11,7 +11,7 @@ cat > "$TEMP_DIR/bin/findmnt" <<'FAKE_FINDMNT'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 [[ "${1:-}" == "-n" && "${2:-}" == "-o" && "${3:-}" == "OPTIONS" && "${4:-}" == "--target" ]] || exit 2
-printf '%s\\n' "${FAKE_FINDMNT_OPTIONS:-rw,relatime}"
+printf '%s\n' "${FAKE_FINDMNT_OPTIONS:-rw,relatime}"
 FAKE_FINDMNT
 chmod +x "$TEMP_DIR/bin/findmnt"
 TEST_PATH="$TEMP_DIR/bin:$PATH"
