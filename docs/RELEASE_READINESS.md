@@ -2,6 +2,30 @@
 
 Last verified: 2026-12-27 (UTC)
 
+## Local Staging Candidate validation — host build and persistent uploads gate (۲۷ دسامبر ۲۰۲۶)
+
+- Candidate Worktree `/var/www/persoona-staging-candidate` at SHA `a13e4c5d7f957eec34911e552495717f5167a9fc` was built and checked on the Staging host in isolation.
+- Frontend: `npm ci` succeeded; npm audit reported **0 vulnerabilities**; ESLint finished with **0 errors and 10 warnings** (React effect/state, missing hook dependencies, and Fast Refresh warnings); Vite Staging build succeeded with **278 modules** in 6.30s.
+- Backend: `npm ci` succeeded and reported **0 vulnerabilities**; Prisma schema validation passed; Prisma Client 7.10.1 generation passed; local backend unit tests **184/184 passed, 0 failed**. npm emitted an install-scripts approval warning for Prisma engine packages, but the explicit validate/generate/test commands completed successfully.
+- The current exact PR head `33ab852eb439a5b66c04fe6e94836d30c52ecd0a` has four successful PR checks: Project `52143204457`, CodeQL `52143204521`, SEO `52143204558`, and Admin Outbox `52143204504`. The Project Checks backend job confirms **184/184 unit tests**, **18/18 PostgreSQL integration/concurrency tests**, migration gate pass and disposable PostgreSQL migrations successfully applied. These database tests ran in CI, not against the Staging database.
+- Systemd remains configured with `WorkingDirectory=/var/www/persoona-staging/back-end`, user `deploy`, and EnvironmentFile path `/etc/persoona-staging/api.env`. The active API PID `491202` is running from that old checkout. No unit/service setting was changed.
+- Nginx API vhost routes Staging API requests to `http://127.0.0.1:5001`. The first config scan showed no `proxy_cache`, `proxy_ignore_headers`, `proxy_hide_header` or `add_header` directives in the matching lines; full vhost review is still required before excluding all header/filter behavior. Live Sitemap continues to return the old cache policy until the new backend source is activated.
+- **Persistent uploads are a mandatory deployment dependency.** Candidate backend product, banner and site upload routes use `path.resolve("public/uploads/…")` relative to the process working directory, and `server.js` serves `public/uploads` relative to that same working directory. `resolveSiteUploadPath` anchors the site-upload path under the Candidate backend source tree. Moving systemd WorkingDirectory directly to Candidate without preserving the old `back-end/public/uploads` contents would make existing uploads unavailable and could create an empty replacement store. Before switching, inspect both old and Candidate upload paths and sizes; if approved, expose the old persistent uploads directory at Candidate's expected path via a verified symlink or mount. Do not copy, delete, overwrite, clean or stash the original local upload directories.
+- The frontend Staging build is at Candidate `front-end/dist`; before activation, inspect the complete Nginx frontend vhost root and confirm it is changed only for `staging.persoona.ir`. Keep Production vhosts unchanged.
+- Candidate working tree currently has only the generated untracked `front-end/.env.staging` after the successful build. Preserve or deliberately remove only this non-secret generated file after deployment planning; do not touch any original Staging untracked files.
+
+### Next safe gate
+
+Run read-only checks to capture the complete Staging Nginx vhost, systemd `ExecStart`/drop-ins without reading EnvironmentFile contents, old-vs-Candidate upload directory existence/sizes/file counts, and old-vs-Candidate frontend dist status. Do not restart, reconfigure, symlink, migrate, or deploy before these facts and a rollback plan are reviewed.
+
+**Release decision: NOT READY.** Local Candidate frontend build, backend unit tests, Prisma validation and CI PostgreSQL integration are PASS. Staging source activation and persistent upload preservation are not yet done; payment Sandbox and final operational acceptance remain pending.
+
+---
+
+# Persoona Release Readiness
+
+Last verified: 2026-12-27 (UTC)
+
 ## Runtime diagnosis — live Staging process confirmed on the old checkout (۲۷ دسامبر ۲۰۲۶)
 
 - Candidate Worktree exists at `/var/www/persoona-staging-candidate` and its `git status --short` output is empty. The operator-reported Worktree SHA is `a13e4c5d7f957eec34911e552495717f5167a9fc`.
