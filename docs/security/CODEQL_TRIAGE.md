@@ -2,7 +2,7 @@
 
 **Current candidate branch:** `feature/persoona-completion-pass`  
 **Latest CodeQL-analyzed commit:** `baa5b39465bb9b3c3305aab1164b0147f75bb9fc`  
-**Latest CodeQL result:** **0 findings**. The SARIF artifact for PR run [52144984111](https://github.com/amirmk837/Bag-shop/actions/runs/52144984111), artifact `17990011234`, contains zero results. Push run [52144974807](https://github.com/amirmk837/Bag-shop/actions/runs/52144974807), artifact `17989354275`, was also downloaded and inspected; `javascript.sarif` contains zero results.
+**Latest CodeQL result:** **0 findings**. The SARIF artifact for PR run [52144984111](https://github.com/amirmk837/Bag-shop/actions/runs/52144984111), artifact `17990531640`, contains zero results. Push run [52144974807](https://github.com/amirmk837/Bag-shop/actions/runs/52144974807), artifact `17989354275`, was also downloaded and inspected; `javascript.sarif` contains zero results.
 
 ## Latest validation — 27 December 2026
 
