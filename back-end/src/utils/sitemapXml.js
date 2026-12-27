@@ -28,6 +28,7 @@ export const buildSitemapXml = ({
     { path: "/about", lastModified: null },
     { path: "/faq", lastModified: null },
     { path: "/terms", lastModified: null },
+    { path: "/privacy", lastModified: null },
     { path: "/discounts", lastModified: null },
     ...categories
       .filter((category) => category?.slug)
