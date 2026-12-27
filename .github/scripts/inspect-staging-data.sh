@@ -14,7 +14,7 @@ compare_tree_contents() {
   local live_only="$COMPARE_TEMP/live-only.names"
   local candidate_only="$COMPARE_TEMP/candidate-only.names"
   local common="$COMPARE_TEMP/common.names"
-  local rel live_hash candidate_hash
+  local rel live_hash candidate_hash live_scan_dir candidate_scan_dir
   local live_files candidate_files common_files live_only_count candidate_only_count
   local changed=0 live_links candidate_links
   local live_status candidate_status
@@ -27,22 +27,28 @@ compare_tree_contents() {
   printf 'Directories: Live %s; Candidate %s\n' "$live_status" "$candidate_status"
 
   if [[ "$live_status" == "present" ]]; then
-    if ! find "$live_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list"; then
-      echo "Status: BLOCKED (Live file-path inventory failed)"
+    live_scan_dir="$(readlink -f -- "$live_dir" 2>/dev/null || true)"
+    if [[ -z "$live_scan_dir" || ! -d "$live_scan_dir" ]] ||
+       ! find "$live_scan_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list"; then
+      echo "Status: BLOCKED (Live file-path inventory or root resolution failed)"
       failures=$((failures + 1))
       return
     fi
   else
+    live_scan_dir=""
     : > "$live_list"
   fi
 
   if [[ "$candidate_status" == "present" ]]; then
-    if ! find "$candidate_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
-      echo "Status: BLOCKED (Candidate file-path inventory failed)"
+    candidate_scan_dir="$(readlink -f -- "$candidate_dir" 2>/dev/null || true)"
+    if [[ -z "$candidate_scan_dir" || ! -d "$candidate_scan_dir" ]] ||
+       ! find "$candidate_scan_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
+      echo "Status: BLOCKED (Candidate file-path inventory or root resolution failed)"
       failures=$((failures + 1))
       return
     fi
   else
+    candidate_scan_dir=""
     : > "$candidate_list"
   fi
 
@@ -61,8 +67,8 @@ compare_tree_contents() {
   candidate_only_count="$(tr -cd '\000' < "$candidate_only" | wc -c | tr -d '[:space:]')"
 
   while IFS= read -r -d '' rel; do
-    if ! live_hash="$(sha256sum < "$live_dir/$rel" | awk '{print $1}')" ||
-       ! candidate_hash="$(sha256sum < "$candidate_dir/$rel" | awk '{print $1}')"; then
+    if ! live_hash="$(sha256sum < "$live_scan_dir/$rel" | awk '{print $1}')" ||
+       ! candidate_hash="$(sha256sum < "$candidate_scan_dir/$rel" | awk '{print $1}')"; then
       echo "Status: BLOCKED (one or more file checksums could not be calculated)"
       failures=$((failures + 1))
       return
@@ -75,10 +81,10 @@ compare_tree_contents() {
   live_links=0
   candidate_links=0
   if [[ "$live_status" == "present" ]]; then
-    live_links="$(find "$live_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+    live_links="$(find "$live_scan_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
   fi
   if [[ "$candidate_status" == "present" ]]; then
-    candidate_links="$(find "$candidate_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+    candidate_links="$(find "$candidate_scan_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
   fi
 
   printf 'Live files: %s; Candidate files: %s; shared paths: %s\n' "$live_files" "$candidate_files" "$common_files"
