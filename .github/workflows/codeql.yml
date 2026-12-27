@@ -41,3 +41,29 @@ jobs:
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:${{ matrix.language }}"
+
+      - name: Summarize CodeQL findings for security triage
+        if: always()
+        shell: bash
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require("node:fs");
+          const path = "results/javascript.sarif";
+          if (!fs.existsSync(path)) {
+            console.log("CodeQL SARIF output is unavailable.");
+            process.exit(0);
+          }
+          const sarif = JSON.parse(fs.readFileSync(path, "utf8"));
+          let count = 0;
+          for (const run of sarif.runs ?? []) {
+            for (const result of run.results ?? []) {
+              const location = result.locations?.[0]?.physicalLocation;
+              const file = location?.artifactLocation?.uri ?? "?";
+              const line = location?.region?.startLine ?? "?";
+              const message = (result.message?.text ?? "").replace(/\\s+/g, " ").slice(0, 220);
+              console.log(`[CodeQL] ${result.level ?? "warning"} ${result.ruleId ?? "?"} ${file}:${line} ${message}`);
+              count += 1;
+            }
+          }
+          console.log(`CodeQL SARIF findings: ${count}`);
+          NODE
