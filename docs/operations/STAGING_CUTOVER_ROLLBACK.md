@@ -14,7 +14,7 @@ The latest successful host inspection is Staging Runtime Diagnostics run 5217833
 - Asset mapping: Candidate upload root is not a symlink and is a separate device/inode from Live. The service account has rwx access and both mounts are read-write, but the mapping result is SEPARATE DIRECTORIES and remains a cutover blocker. No path was copied, moved, renamed, linked, or deleted.
 - Frontend dist: Live 116 files / 9,097,503 bytes; Candidate 117 files / 9,106,395 bytes. Both have index.html; Nginx still serves the Live dist.
 - Public preflight run 52178335135 still FAILS: frontend/backend/products API return HTTP 200, but Sitemap Cache-Control remains public, max-age=900, stale-while-revalidate=3600; the staging policy marker is missing; Sitemap product URL https://persoona.ir/product/11 fails the Staging origin check. Candidate source has the Staging origin/no-store policy; the active API process still uses the old Live checkout. The sanitized Nginx output shows no visible API cache-header override, so the old backend source is the evidenced cause.
-- No live database query/migration, backup/restore test, service restart, Nginx edit/reload, checkout replacement, payment request or Production operation occurred. The Staging DB identity and _prisma_migrations history/checksums are still unverified.
+- The read-only Staging DB inspection [run 52179702335](https://github.com/amirmk837/Bag-shop/actions/runs/52179702335) confirmed the dedicated `persoona_staging` database, a non-Production role, and `transaction_read_only=on`; all **61/61** Candidate migration checksums match, with zero pending, DB-only, failed, duplicate or mismatched rows. No schema/data write or migration occurred. DB host/credential independence, backup/restore, service restart, Nginx edit/reload, upload mapping, payment acceptance and Production operations remain unperformed.
 
 **Decision: NOT READY FOR CUTOVER.** The source code is ready and Candidate application trees match the tested GitHub code, but the running service still uses the old checkout, Candidate Upload storage is not mapped to Live, Live Upload and Candidate Upload each contain unique operational state, and no restorable DB/Upload backup or live migration-history verification has been evidenced. Keep PR #51 OPEN and Draft. A controlled Staging-only cutover still requires explicit approval after every hard precondition below passes.
 
@@ -109,13 +109,7 @@ made. This does not justify changing Production.
    systemd unit/drop-ins and Staging Nginx configuration for rollback. Do not expose
    EnvironmentFile or secret contents in logs, tickets or chat. A backup that has
    not been restore-tested is not a proven rollback point.
-5. **Database compatibility:** inspect the actual Staging `_prisma_migrations`
-   history/checksums and Candidate migration status using a protected procedure
-   that does not print `DATABASE_URL` or any credentials. The migration safety CI
-   gate is not proof of the live database state. Do not apply migrations as part of
-   a blind code switch. Any required Candidate migrations need a separate approved
-   Staging database step after backup/restore verification; never reset the database
-   or use `prisma db push`.
+5. **Database compatibility:** the latest protected read-only Staging inspection [run 52179702335](https://github.com/amirmk837/Bag-shop/actions/runs/52179702335) confirmed database name `persoona_staging`, a role different from the known Production role `persoona_app`, and an explicit read-only transaction. Candidate and Staging both contain **61 migrations**; all 61 checksums match, with zero pending Candidate migrations, DB-only rows, checksum mismatches, unfinished rows or duplicate active rows. The inspection never prints `DATABASE_URL` or connection details and performs no writes. Re-run the exact-head audit immediately before cutover if Candidate migration files or the Staging database may have changed. This does not prove that the database host/credentials are independent from Production or that a backup can be restored. Do not apply migrations as part of a blind code switch. Any future Candidate migration requires a separate approved Staging database step after backup/restore verification; never reset the database or use `prisma db push`.
 6. **Nginx isolation:** inspect the complete Staging frontend and API virtual hosts
    with an authorized operator. Confirm the frontend `root` belongs only to
    `staging.persoona.ir` and the API vhost proxies `staging-api.persoona.ir`
@@ -239,7 +233,7 @@ Do not mark Staging complete until all evidence below is attached to the release
 - [ ] Read-only runtime, Nginx and persistent asset diagnostics reviewed.
 - [ ] Candidate SHA and clean state independently verified.
 - [ ] Old upload store preserved and Candidate paths resolve to the approved persistent store.
-- [ ] Staging DB backup/restore and migration-history/checksum checks passed.
+- [ ] Staging DB backup/restore rehearsal passed; read-only migration-history/checksum audit is clean (latest audit: 61/61).
 - [ ] Only Staging systemd/Nginx configuration changed; Production unchanged.
 - [ ] Nginx config test and systemd service health passed.
 - [ ] Staging preflight completed successfully, including Sitemap policy marker and canonical checks.
