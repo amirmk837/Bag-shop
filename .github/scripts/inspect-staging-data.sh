@@ -69,8 +69,14 @@ compare_tree_contents() {
     fi
   done < "$common"
 
-  live_links="$(find "$live_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
-  candidate_links="$(find "$candidate_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+  live_links=0
+  candidate_links=0
+  if [[ -d "$live_dir" ]]; then
+    live_links="$(find "$live_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+  fi
+  if [[ -d "$candidate_dir" ]]; then
+    candidate_links="$(find "$candidate_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+  fi
 
   printf 'Directory roots: Live %s; Candidate %s\n' "$live_dir_state" "$candidate_dir_state"
   printf 'Live files: %s; Candidate files: %s; shared paths: %s\n' "$live_files" "$candidate_files" "$common_files"
