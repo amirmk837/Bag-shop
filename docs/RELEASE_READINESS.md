@@ -1,3 +1,21 @@
+# Latest exact-head release gate — Candidate 8ea2f1b83450215c77608685989acd8f5b2adb43 (28 Dec 2026)
+
+- PR #51 remains OPEN and Draft. No merge or deployment has occurred.
+- Exact-head Push Project Checks [#52182100480](https://github.com/amirmk837/Bag-shop/actions/runs/52182100480): PASS. Push CodeQL [#52182100425](https://github.com/amirmk837/Bag-shop/actions/runs/52182100425): PASS.
+- Exact-head PR Project Checks [#52182104708](https://github.com/amirmk837/Bag-shop/actions/runs/52182104708): PASS. Admin notification Outbox [#52182104746](https://github.com/amirmk837/Bag-shop/actions/runs/52182104746): PASS. SEO browser validation [#52182104720](https://github.com/amirmk837/Bag-shop/actions/runs/52182104720): PASS. PR CodeQL [#52182104764](https://github.com/amirmk837/Bag-shop/actions/runs/52182104764): PASS.
+- The CodeQL fix replaces the migration file lstat-then-read sequence with O_NOFOLLOW open, fstat validation, and hashing through the same file descriptor. The corresponding historical inline review thread is resolved/outdated. Latest exact-head CodeQL completed successfully.
+- Exact-head Staging preflight [#52182100404](https://github.com/amirmk837/Bag-shop/actions/runs/52182100404): FAIL. Frontend and Products API return HTTP 200, but product/category prerender validation fails because the live Sitemap includes `https://persoona.ir/product/11` instead of the Staging origin. Sitemap response also returns `Cache-Control: public, max-age=900, stale-while-revalidate=3600` and omits the Candidate Staging policy marker.
+- Exact-head read-only Staging diagnostics [#52182100454](https://github.com/amirmk837/Bag-shop/actions/runs/52182100454): FAIL-CLOSED. Pinned SSH authentication and host inspection succeeded. Candidate frontend/backend source parity checks passed. Candidate upload trees are still separate from Live (different device/inode); all 30 Candidate files match the corresponding Live files, but Live has 2 additional files. Candidate uploads are not mapped to persistent Live storage. No copy, move, symlink, rename, delete, or upload mutation occurred.
+- Live Staging systemd service remains on the old Live checkout, not Candidate. The Staging API still serves the old Sitemap origin/cache behavior. No service restart, Nginx edit/reload, checkout replacement, or deployment occurred.
+- Read-only database verification was deliberately blocked before connection because independent `STAGING_DATABASE_HOST` and `STAGING_DATABASE_ROLE` identity pins are not configured. No database connection, query, migration, or write was attempted.
+- Preserve all 118 untracked paths in the Live checkout. The previous diagnostic also recorded a Candidate upload subset and distinct roots; any future cutover must separately snapshot/restore-test the database and both Live/Candidate upload trees, preserve the two Live-only assets, and validate rollback before changing paths.
+- Repository governance remains blocked: `main` branch protection/required checks are not enabled, and the available GitHub connection does not expose a branch-protection write operation. PR #51 has no approved human review.
+- No Zarinpal Sandbox request, backup/restore rehearsal, live DB query/migration, Staging deployment, or Production operation has been performed.
+
+**Release decision: NOT READY.** Exact-head application CI, browser checks, outbox checks, dependency checks and CodeQL pass. Release remains blocked by Staging Sitemap/prerender behavior, separate Candidate upload storage, missing independent Staging DB identity pins, absent verified backups/restore rehearsal, untested real Zarinpal Sandbox acceptance, missing branch protection, and required human approval. Keep PR #51 OPEN and Draft. Never infer a successful release from CI alone.
+
+---
+
 # Latest verified Candidate and live Staging evidence — 28 Dec 2026
 
 - Current Candidate head at the time of this review: 222b256b9a7b1a6901313a8d2a1da7e10c4ca84e. PR #51 remains OPEN and Draft, with 1,361 commits and 352 changed files. No merge or deployment has been performed.
