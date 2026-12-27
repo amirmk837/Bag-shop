@@ -112,6 +112,10 @@ if (env.NODE_ENV === "production" && env.ZARINPAL_SANDBOX && !env.STAGING_ENVIRO
   throw new Error("ZARINPAL_SANDBOX must be disabled in production unless STAGING_ENVIRONMENT=true.");
 }
 
+if (env.NODE_ENV === "production" && env.PORT === 5001 && !env.STAGING_ENVIRONMENT) {
+  throw new Error("PORT=5001 is reserved for isolated Staging and requires STAGING_ENVIRONMENT=true.");
+}
+
 const origins = env.FRONTEND_ORIGINS.split(",").map((value) => value.trim()).filter(Boolean);
 if (origins.length === 0) throw new Error("FRONTEND_ORIGINS must contain at least one origin.");
 
