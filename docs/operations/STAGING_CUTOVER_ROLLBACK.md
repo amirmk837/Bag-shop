@@ -136,22 +136,23 @@ approves this Staging-only operation.
 2. Prepare the Candidate persistent upload path. The current Candidate
    `back-end/public/uploads` is non-empty (30 files) and must not be overwritten.
    After the Candidate-upload snapshot/restore test and final SHA-256 subset check
-   pass, preserve the original Candidate directory under a unique sibling backup
-   name outside the Git worktrees (for example
-   `/var/www/persoona-staging-candidate/back-end/public/uploads-preserved/<UTC timestamp>/uploads`),
-   after creating the timestamp directory and verifying the source and backup
-   parent have the same device ID and the target path is unused. The backup path
-   is explicitly ignored in `back-end/.gitignore` and is outside Express's
-   `public/uploads` static root. Then create the reviewed symlink from the original Candidate
-   upload path to `/var/www/persoona-staging/back-end/public/uploads`. This retains
-   the Candidate directory as a recoverable backup and exposes all Live assets—
-   including the two Live-only files—to the Candidate service. Never move or copy
-   the Live upload store. Verify `readlink -f` for the Candidate root and each
-   application subdirectory, then run
+   pass, preserve the original Candidate directory under a unique timestamped
+   backup path at
+   `/var/www/persoona-staging-candidate/back-end/public/uploads-preserved/<UTC timestamp>/uploads`.
+   Create the timestamp directory first; verify the source and backup parent have
+   the same device ID and the target path is unused. This path is ignored by
+   `back-end/.gitignore` and is outside Express's `public/uploads` static root.
+   Then create the reviewed symlink from the original Candidate upload path to
+   `/var/www/persoona-staging/back-end/public/uploads`. This retains the Candidate
+   directory as a recoverable backup and exposes all Live assets—including the two
+   Live-only files—to the Candidate service. Never move or copy the Live upload
+   store. Verify `readlink -f` for the Candidate root and each application
+   subdirectory, then run
    .github/scripts/inspect-staging-upload-mapping.sh as deploy; require
-   SAME UNDERLYING DIRECTORY and Permission result: PASS (rwx access and read-write mounts). Do not restart the
-   service if permissions are NOT VERIFIED or the two roots still report as
-   separate. Keep the Candidate backup until Staging acceptance and rollback sign-off.
+   SAME UNDERLYING DIRECTORY and Permission result: PASS (rwx access and
+   read-write mounts). Do not restart the service if permissions are NOT VERIFIED
+   or the two roots still report as separate. Keep the Candidate backup until
+   Staging acceptance and rollback sign-off.
 
 3. Confirm Candidate dependencies and build state: backend `npm ci`, Prisma Client
    generation/validation as required, frontend Staging build with the exact two
