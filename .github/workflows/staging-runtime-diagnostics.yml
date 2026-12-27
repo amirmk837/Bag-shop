@@ -239,7 +239,7 @@ jobs:
 
           set +e
           ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
-            "bash -s -- '$remote_tmp'" 2>&1 <<'REMOTE_DIAGNOSTICS' | tee -a "$report"
+            "GITHUB_EXPECTED_SHA='$GITHUB_SHA' bash -s -- '$remote_tmp'" 2>&1 <<'REMOTE_DIAGNOSTICS' | tee -a "$report"
           set -Eeuo pipefail
           tmp="$1"
           case "$tmp" in
@@ -248,6 +248,7 @@ jobs:
           esac
           trap 'rm -rf -- "$tmp"' EXIT
 
+          STAGING_EXPECT_CHECKOUT_SHA="$GITHUB_EXPECTED_SHA" \
           STAGING_APP_DIR=/var/www/persoona-staging-candidate \
           STAGING_API_SERVICE=persoona-staging-api \
           STAGING_EXPECT_PROCESS_CWD_INSIDE=false \
