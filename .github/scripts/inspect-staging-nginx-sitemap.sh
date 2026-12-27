@@ -90,7 +90,7 @@ awk -v target="$TARGET_SERVER_NAME" '
       line = lines[i]
       sub(/[[:space:]]*#.*/, "", line)
 
-      if (!collecting && line ~ /^[[:space:]]*server_name[[:space:]]/) {
+      if (!collecting && line ~ /^[[:space:]]*server_name([[:space:]]+|$)/) {
         server_name_directives++
         sub(/^[[:space:]]*server_name([[:space:]]+|$)/, "", line)
         names = line
