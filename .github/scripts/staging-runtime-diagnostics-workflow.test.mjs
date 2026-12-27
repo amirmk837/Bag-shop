@@ -60,7 +60,7 @@ test("upload mapping inspection is read-only and verifies underlying directory i
   assert.match(mappingInspector, /-r/);
   assert.match(mappingInspector, /-w/);
   assert.match(mappingInspector, /-x/);
-  assert.doesNotMatch(mappingInspector, /(^|[[:space:]])(mkdir|rmdir|rm|mv|cp|ln|touch|install)[[:space:]]/m);
+  assert.doesNotMatch(mappingInspector, /(^|\\s)(mkdir|rmdir|rm|mv|cp|ln|touch|install)\\s/m);
 });
 
 test("workflow has read-only GitHub permissions and pinned SSH host verification", () => {
