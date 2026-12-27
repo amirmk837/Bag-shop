@@ -1,3 +1,16 @@
+## Latest repository security and governance review — Candidate head `57968a29715318eebc1f3510ac3d19a30105b0b9` (27 Dec 2026)
+
+- PR #51 remains OPEN and Draft at exact head `57968a29715318eebc1f3510ac3d19a30105b0b9`. Its current size is 1,258 commits, 350 changed files, +31,945 / -4,264 lines. The broad diff still requires complete human review; no merge is approved.
+- Exact-head PR checks: Project checks [run 52149877411](https://github.com/amirmk837/Bag-shop/actions/runs/52149877411), CodeQL [run 52149877394](https://github.com/amirmk837/Bag-shop/actions/runs/52149877394), Admin notification Outbox [run 52149877386](https://github.com/amirmk837/Bag-shop/actions/runs/52149877386), and SEO browser validation [run 52149877427](https://github.com/amirmk837/Bag-shop/actions/runs/52149877427): **PASS**.
+- The CodeQL PR SARIF artifact [17992331192](https://github.com/amirmk837/Bag-shop/actions/runs/52149877394/artifacts/17992331192) was downloaded and inspected. Its `javascript.sarif` contains exactly **0 results**. The six historical inline CodeQL review threads currently associated with PR #51 are all **resolved and outdated**. The three submitted PR review records are COMMENTED; there is no APPROVED review. Historical review comments about earlier CodeQL findings must not be interpreted as findings on this exact head.
+- Fresh GitHub branch metadata for `main` reports `protected: false`, with required status-check enforcement `off` and no contexts. The repository Rulesets endpoint returns an empty list. The branch-protection detail endpoint returns HTTP 403 to this integration, and the available GitHub connector exposes read-only `fetch` for these settings, not a branch-protection write action. Therefore no rule was changed. The repository owner must apply and verify the documented rule in [MAIN_BRANCH_PROTECTION.md](operations/MAIN_BRANCH_PROTECTION.md) through GitHub Settings → Branches.
+- Staging remains blocked independently: [Preflight run 52149871253](https://github.com/amirmk837/Bag-shop/actions/runs/52149871253) fails because the public Sitemap still uses the Production origin and lacks both Staging policy headers. [Runtime diagnostics run 52149871220](https://github.com/amirmk837/Bag-shop/actions/runs/52149871220) completed its workflow, but the live SSH step was skipped because all four required SSH repository Secrets are absent; no SSH session or host inspection occurred.
+- No live Staging or Production operation, database mutation, payment request, deploy, service restart, or Nginx reload was performed.
+
+**Decision: NOT READY.** Source CI, current PR CodeQL (0 SARIF findings), Outbox and SEO checks pass. Merge remains blocked by unprotected `main`, absent human approval, the unresolved live Staging Sitemap/runtime and persistent asset checks, migration-history/checksum review, backup/restore rehearsal, and real Zarinpal Sandbox acceptance.
+
+---
+
 ## Latest verification — Candidate head `ab1deb3d7295e6e9ef9eda8aa75915481f7b53a2` (27 Dec 2026)
 
 - PR #51 remains **OPEN / Draft**, targeting `main`. At this snapshot it contains 1,257 commits, 350 changed files, +31,931 / -4,264 lines. The large integration diff still requires full human review; no merge or deployment is approved.
