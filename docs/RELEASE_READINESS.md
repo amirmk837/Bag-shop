@@ -2,6 +2,54 @@
 
 Last verified: 2026-12-27 (UTC)
 
+## Current verification addendum — authoritative status for PR head `065114a6c8242782ade0e2b6f402e0b8a8d7e990`
+
+This addendum supersedes older SHA and CI snapshots retained below for historical traceability.
+
+- PR: [#51](https://github.com/amirmk837/Bag-shop/pull/51), base `main`; still OPEN and **Draft**, not merged.
+- Latest PR head: `065114a6c8242782ade0e2b6f402e0b8a8d7e990`.
+- Latest application-code head: `97d94a671f92883b8f48d960a079a8760099c0ae`; the later `065114a` commit only enables the SEO browser workflow for PRs targeting `main`.
+- PR metadata: 1,161 commits, 332 changed files (+29,096 / -4,230). This consolidated diff still requires deliberate human review.
+- `main` currently reports `protected=false`; do not merge until branch protection, required reviews and mandatory CI checks are configured.
+
+### Latest automated evidence on this PR head
+
+1. [Project checks — PR run 52120201019](https://github.com/amirmk837/Bag-shop/actions/runs/52120201019): **success**. Frontend lint/build, the isolated Staging build, backend unit tests, PostgreSQL integration/concurrency tests, browser smoke and Staging host-isolation checks passed.
+2. [SEO browser validation — PR run 52120200934](https://github.com/amirmk837/Bag-shop/actions/runs/52120200934): **success**. Fixture-based product/category SEO, read-only Production API validation, sitemap-driven HTML prerender and Nginx routing validation passed. Artifact `persoona-seo-prerender-dist` is available as artifact ID `17980796192` (8,533,275 bytes).
+3. [Admin notification Outbox — PR run 52120200976](https://github.com/amirmk837/Bag-shop/actions/runs/52120200976): **success**.
+4. [CodeQL — PR run 52120200950](https://github.com/amirmk837/Bag-shop/actions/runs/52120200950): **success**; the uploaded SARIF summary reports **zero findings** (artifact `17979638964`).
+
+The corresponding latest Push Project checks (`52120195629`) and CodeQL (`52120195634`) also completed successfully; CodeQL SARIF reports zero findings.
+
+### Staging SEO origin defect — source fixed, live service not updated
+
+The live Staging preflight is automatically run on pushes to `feature/persoona-completion-pass`; it also remains manually dispatchable. Latest [Staging preflight run 24](https://github.com/amirmk837/Bag-shop/actions/runs/52120195625) **failed** only at the product/category prerender-origin assertion:
+
+- Frontend root, backend root, products API and sitemap all returned HTTP 200.
+- The live API still emitted `https://persoona.ir/product/11` instead of the Staging frontend origin `https://staging.persoona.ir/product/11`.
+- This proves the currently deployed Staging backend is still serving the old hard-coded sitemap origin. It does not indicate that the source fix failed: the corrected backend source is in the application-code head `97d94a6`, and the repository CI is green.
+- No Staging deployment has been performed. A Git push does not update the running Staging service. The Backend and Frontend changes must be deployed to the isolated Staging application before re-running the live preflight.
+
+### Source remediation delivered
+
+- Backend Sitemap origin now derives from validated `FRONTEND_URL`; Staging startup guards require the exact Staging origin.
+- SEO metadata/canonical generation reads `VITE_SITE_ORIGIN`; Staging Vite build fails closed unless both the exact Staging site origin and API origin are configured.
+- Added `npm run build:staging` and `front-end/.env.staging.example`.
+- Prerender/live SEO/Nginx checks use configured site origin and reject mixed-origin sitemap entries rather than silently filtering them.
+- Added backend regression tests for Staging-origin generation and invalid/missing origins.
+- Added the Staging build to Project checks and enabled the SEO browser validation workflow for PRs targeting `main`.
+- Updated the staging-origin build/run documentation.
+
+### Release decision
+
+**NOT READY for merge or Production release.** Source remediation and repository CI are verified; live Staging remains BLOCKED until the updated candidate is deployed to the isolated Staging service and the preflight succeeds. PAY-01..PAY-10 Sandbox acceptance, read-only migration-history/checksum comparison, infrastructure isolation verification, Production callback confirmation, topology review, backup/restore rehearsal, branch protection and human review also remain outstanding.
+
+No Production deployment, migration, service restart, DNS/firewall change, live payment request, or Production configuration change was performed. The PR remains Draft.
+
+---
+
+Last verified: 2026-12-27 (UTC)
+
 ## Current consolidated release candidate
 
 - Pull request: [#51 — Release Persoona integrated completion candidate](https://github.com/amirmk837/Bag-shop/pull/51)
@@ -130,4 +178,4 @@ CI simulation is not a substitute for provider Sandbox acceptance. Untested or a
 
 ## Current decision
 
-Automated code validation on the code-bearing SHA `e3202d0` is **PASS**; Project checks run `52116634091`, Outbox run `52116634081`, and CodeQL run `52116634086` all succeeded on this SHA. SARIF artifact `17979147240` contains zero results. Documentation-only commits after this SHA do not alter application code. The release is **NOT READY** for merge/Production deployment because the PR is still Draft, the 1,154-commit/329-file diff has no requested human reviewer, `main` has no branch protection or rulesets, and isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
+Latest source changes and the CI workflows listed in the authoritative verification addendum above are **PASS**. The latest live Staging preflight is **FAIL/BLOCKED** because the deployed Staging backend still returns Production-origin sitemap URLs; the source fix has not yet been deployed to that environment. PR #51 remains OPEN and Draft, with 1,161 commits and 332 changed files requiring human review. The `main` branch is not protected. PAY-01..PAY-10 Sandbox acceptance, live migration-history comparison, infrastructure isolation verification, Production callback confirmation, topology review and backup/restore rehearsal remain outstanding. Do not merge or deploy to Production.

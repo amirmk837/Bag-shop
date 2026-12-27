@@ -47,7 +47,7 @@ ZARINPAL_LIVE_PAYMENTS_ALLOWED=false
 
 این نمونه فقط برای سرویس Staging مستقل است. در Production واقعی، `STAGING_ENVIRONMENT` باید خاموش و `ZARINPAL_SANDBOX=false` باشد. قبل از استفاده، اطمینان حاصل کنید DNS، TLS، دیتابیس و فایل‌استوریج جداگانه‌اند. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
 
-Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api` build شود. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
+Frontend Staging باید با هر دو مقدار `VITE_API_URL=https://staging-api.persoona.ir/api` و `VITE_SITE_ORIGIN=https://staging.persoona.ir` build شود. فایل نمونه `front-end/.env.staging.example` این مقادیر را دارد؛ آن را به `.env.staging` کپی کنید و از `npm run build:staging` (یعنی `vite build --mode staging`) استفاده کنید. پیکربندی Vite در mode staging در صورت نبودن یا اشتباه بودن هرکدام از این دو مقدار Build را متوقف می‌کند. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
 
 ## پیش‌نیازهای Nginx و سرویس
 
@@ -61,13 +61,13 @@ Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api
 
 ## بررسی خودکار آدرس‌های Staging
 
-Workflow دستی `.github/workflows/staging-preflight.yml` از validator مشترک `.github/scripts/staging-preflight.mjs` استفاده می‌کند و دو origin را بررسی می‌کند (redirect را دنبال نمی‌کند تا ناخواسته مقصد دیگری از جمله Production را probe نکند):
+Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی و خودکار روی Push به شاخه `feature/persoona-completion-pass`) از validator مشترک `.github/scripts/staging-preflight.mjs` استفاده می‌کند و دو origin را بررسی می‌کند (redirect را دنبال نمی‌کند تا ناخواسته مقصد دیگری از جمله Production را probe نکند):
 - Frontend باید HTTPS و پاسخ HTML با HTTP 200 بدهد.
 - Backend باید marker ریشه برنامه و پاسخ JSON از `/api/products` با HTTP 200 بدهد.
 - دامنه اصلی و تمام زیردامنه‌های Persoona به‌جز جفت دقیق و نقش‌محور `staging.persoona.ir` و `staging-api.persoona.ir` رد می‌شوند؛ hostname پیش از مقایسه lowercase و از نظر نقطهٔ انتهایی DNS نرمال می‌شود. localhost، IPv4/IPv6 loopback و originهای یکسان نیز رد می‌شوند. جزئیات DNS و جداسازی زیرساخت در `docs/STAGING-SUBDOMAIN-DEPLOYMENT.md` آمده است.
 - این workflow فقط درخواست GET عمومی ارسال می‌کند و SSH، دیتابیس، Migration، پرداخت یا Deployment انجام نمی‌دهد.
 
-پس از آماده‌شدن DNS، TLS و دو سرویس Staging، از GitHub Actions، workflow با نام **Staging preflight** را دستی اجرا و دو origin آزمایشی را وارد کنید. اجرای موفق فقط دسترس‌پذیری پایه را اثبات می‌کند، نه قبولی خرید یا پرداخت.
+پس از آماده‌شدن DNS، TLS و دو سرویس Staging، Workflow **Staging preflight** با Push به شاخهٔ Candidate نیز خودکار اجرا می‌شود؛ در صورت نیاز همچنان از GitHub Actions قابل اجرای دستی است. مقادیر ورودی پیش‌فرض همان دو origin آزمایشی هستند. این Workflow علاوه بر دسترس‌پذیری Frontend/API و Sitemap، دست‌کم یک صفحه محصول و دسته‌بندی را از نظر origin، SEO prerender، title و canonical بررسی می‌کند. اجرای موفق فقط این کنترل‌های HTTP/SEO را اثبات می‌کند، نه جداسازی زیرساخت یا قبولی خرید و پرداخت.
 
 ## پذیرش دستی پس از آماده‌شدن Staging
 

@@ -20,14 +20,25 @@
 | DNS | دو رکورد A مستقل یا مقصدهای کنترل‌شده به همان Staging ingress؛ هیچ‌کدام به Production ingress اشاره نکند. |
 | TLS | گواهی معتبر برای هر دو hostname؛ تمدید خودکار فعال و زنجیره کامل معتبر باشد. |
 | Backend | سرویس مستقل، پورت داخلی `5001`، health check و restart policy مستقل. |
-| Frontend | Build جداگانه با `VITE_API_URL=/api` و انتشار در DocumentRoot اختصاصی Staging. |
+| Frontend | Build جداگانه با `VITE_API_URL=https://staging-api.persoona.ir/api` و `VITE_SITE_ORIGIN=https://staging.persoona.ir` از طریق `npm run build:staging`؛ انتشار در DocumentRoot اختصاصی Staging. |
 | PostgreSQL | پایگاه داده دقیق `persoona_staging` و role مستقل؛ هیچ grant یا credential مشترک با Production. |
 | Storage | مسیر مستقل برای upload و private receipt؛ مسیر از DocumentRoot عمومی خارج باشد. |
 | Secrets | JWT secret و کلید رمزنگاری مستقل و تصادفی؛ فقط در Secret Store سرور، نه Git یا artifact. |
 | Payment | Merchant Sandbox؛ callback فقط روی API Staging و هیچ live credential مجاز نیست. |
 | Egress | سرویس‌های ایمیل/پیامک/وب‌هوک به مقصد آزمایشی یا غیرفعال محدود شوند. |
 
-## 2. تنظیمات Backend
+## 2. تنظیمات Frontend
+
+فایل نمونه `front-end/.env.staging.example` را به `.env.staging` کپی کنید. محتوای لازم:
+
+```dotenv
+VITE_API_URL=https://staging-api.persoona.ir/api
+VITE_SITE_ORIGIN=https://staging.persoona.ir
+```
+
+از مسیر `front-end/` دستور `npm run build:staging` را اجرا کنید. Vite در حالت Staging در صورت اشتباه بودن API origin یا site origin، Build را متوقف می‌کند. این دو متغیر عمومی‌اند؛ هیچ secret یا Merchant credential نباید با پیشوند `VITE_` تعریف شود. خروجی باید فقط به DocumentRoot اختصاصی Staging منتقل شود.
+
+## 3. تنظیمات Backend
 
 مقادیر زیر باید در Secret Store سرویس Staging تنظیم و هنگام startup اعتبارسنجی شوند. برای مقادیر محرمانه از placeholder استفاده شده؛ مقدار نمونه را عیناً به کار نبرید.
 
@@ -57,7 +68,7 @@ Guardهای برنامه باید startup را در صورت هرکدام از �
 - callback غیر HTTPS یا hostname/path نامعتبر.
 - کلید رمزنگاری نامعتبر یا نبود URL فرانت‌اند.
 
-## 3. ترتیب استقرار Staging
+## 4. ترتیب استقرار Staging
 
 1. مالک زیرساخت جداسازی DNS، TLS، سرویس، DB، role، storage و Secret Store را تأیید کند.
 2. نسخه Staging باید از Candidate تأییدشده PR #51 انتخاب شود. تا وقتی PR #51 همچنان Draft است، آن را deploy نکنید. پس از تأیید و ادغام مجاز، SHA دقیق commit ادغام‌شده در `main` را ثبت کنید؛ از PR قدیمی #43، شاخه متغیر یا `latest` استفاده نکنید.
@@ -68,10 +79,10 @@ Guardهای برنامه باید startup را در صورت هرکدام از �
 7. مجدداً `npx prisma migrate status` اجرا کنید؛ وضعیت باید up-to-date باشد.
 8. Backend و Frontend را فقط در مسیرهای Staging فعال کنید.
 9. health، CORS، CSRF، cookie، sitemap و prerender را بررسی کنید.
-10. Workflow دستی `Staging preflight` را با دو origin دقیق HTTPS اجرا کنید.
+10. Workflow `Staging preflight` پس از Push به شاخهٔ Candidate به‌صورت خودکار اجرا می‌شود؛ در صورت نیاز می‌توان آن را از GitHub Actions نیز دستی اجرا کرد. نتیجه را با دو origin دقیق HTTPS ثبت کنید.
 11. سناریوهای `docs/STAGING-RELEASE-GATE.md` را اجرا و برای هرکدام PASS/FAIL/BLOCKED و شواهد ثبت کنید.
 
-## 4. کنترل‌های پس از راه‌اندازی
+## 5. کنترل‌های پس از راه‌اندازی
 
 - [ ] پاسخ HTTPS هر دو hostname معتبر است و هیچ redirect به Production وجود ندارد.
 - [ ] API Staging فقط از Frontend مجاز درخواست مرورگری می‌پذیرد.
@@ -84,7 +95,7 @@ Guardهای برنامه باید startup را در صورت هرکدام از �
 - [ ] backup و restore دیتابیس Staging با موفقیت انجام شده است.
 - [ ] هیچ خطای بحرانی در لاگ، مرورگر یا شبکه باقی نمانده است.
 
-## 5. Stop conditions
+## 6. Stop conditions
 
 در صورت مشاهده هرکدام، پذیرش Staging متوقف شود:
 - DB، storage، secret یا merchant با Production مشترک باشد.
@@ -94,7 +105,7 @@ Guardهای برنامه باید startup را در صورت هرکدام از �
 - Migration ناشناخته، مخرب یا ناسازگار باشد.
 - پرداخت، موجودی، سفارش یا notification نتیجه نامشخص/تکراری داشته باشد.
 
-## 6. شواهدی که باید ثبت شوند
+## 7. شواهدی که باید ثبت شوند
 
 - commit SHA و artifact checksum.
 - DNS/TLS validation و خروجی Staging preflight.
