@@ -37,7 +37,12 @@ EXPECTED_SOURCE_TREE_VARS=(
   STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA
   STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA
   STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA
-  STAGING_EXPECT_FRONTEND_TREE_SHA
+  STAGING_EXPECT_FRONTEND_SRC_TREE_SHA
+  STAGING_EXPECT_FRONTEND_PUBLIC_TREE_SHA
+  STAGING_EXPECT_FRONTEND_INDEX_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_PACKAGE_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA
 )
 
 check_candidate_source_tree() {
@@ -92,7 +97,12 @@ if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
       check_candidate_source_tree "back-end/package.json" "$STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA" "Backend dependency manifest"
       check_candidate_source_tree "back-end/package-lock.json" "$STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA" "Backend dependency lockfile"
       check_candidate_source_tree "back-end/prisma.config.ts" "$STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA" "Backend Prisma configuration"
-      check_candidate_source_tree "front-end" "$STAGING_EXPECT_FRONTEND_TREE_SHA" "Frontend application source"
+      check_candidate_source_tree "front-end/src" "$STAGING_EXPECT_FRONTEND_SRC_TREE_SHA" "Frontend application source"
+      check_candidate_source_tree "front-end/public" "$STAGING_EXPECT_FRONTEND_PUBLIC_TREE_SHA" "Frontend public assets"
+      check_candidate_source_tree "front-end/index.html" "$STAGING_EXPECT_FRONTEND_INDEX_BLOB_SHA" "Frontend HTML entrypoint"
+      check_candidate_source_tree "front-end/vite.config.js" "$STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA" "Frontend Vite configuration"
+      check_candidate_source_tree "front-end/package.json" "$STAGING_EXPECT_FRONTEND_PACKAGE_BLOB_SHA" "Frontend dependency manifest"
+      check_candidate_source_tree "front-end/package-lock.json" "$STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA" "Frontend dependency lockfile"
     fi
   fi
   printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
