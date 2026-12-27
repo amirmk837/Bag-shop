@@ -1,16 +1,22 @@
 # CodeQL security triage
 
-**Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `e3202d0cd1454288e2b73a964da89e23fc5caf41`  
-**Result count:** 0 CodeQL results. The six previous `js/user-controlled-bypass` findings are absent from this SARIF, as are `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race`.
+**Current candidate branch:** `feature/persoona-completion-pass`  
+**Latest CodeQL-analyzed code commit:** `381334a4ca5e46f0915a8b3c58e4eb6a988f3375`  
+**Current PR head:** `a13e4c5d7f957eec34911e552495717f5167a9fc` (the later PR-head update is documentation/metadata; the latest code-bearing change was tested at the commit above).  
+**Latest CodeQL result:** **0 findings**. The SARIF artifact for PR run [52141152997](https://github.com/amirmk837/Bag-shop/actions/runs/52141152997) — artifact `17989370102` — was downloaded and inspected; `javascript.sarif` contains zero results.
 
+## Latest validation — 27 December 2026
 
-## Latest validation — candidate `e3202d0`
+- Project checks PR run [52141152987](https://github.com/amirmk837/Bag-shop/actions/runs/52141152987): PASS.
+- Admin notification Outbox PR run [52141153009](https://github.com/amirmk837/Bag-shop/actions/runs/52141153009): PASS.
+- SEO browser validation PR run [52141153002](https://github.com/amirmk837/Bag-shop/actions/runs/52141153002): PASS.
+- CodeQL security analysis PR run [52141152997](https://github.com/amirmk837/Bag-shop/actions/runs/52141152997): PASS; SARIF artifact contains **0 results**.
+- Push validations for the same code-bearing commit: Project checks [52141148065](https://github.com/amirmk837/Bag-shop/actions/runs/52141148065) PASS; CodeQL [52141147946](https://github.com/amirmk837/Bag-shop/actions/runs/52141147946) PASS.
+- The independent live Staging preflight [52141147934](https://github.com/amirmk837/Bag-shop/actions/runs/52141147934) remains **blocked** by the live sitemap response returning the Production cache policy instead of the required Staging `no-store` policy and marker. This is a runtime/deployment discrepancy, not a CodeQL finding.
 
-- Project checks PR run [52116634091](https://github.com/amirmk837/Bag-shop/actions/runs/52116634091): PASS, including frontend lint/build, Backend unit tests, PostgreSQL integration/concurrency tests, browser smoke and the Staging host-isolation policy.
-- Admin notification Outbox PR run [52116634081](https://github.com/amirmk837/Bag-shop/actions/runs/52116634081): PASS, including disposable PostgreSQL migrations, unit tests and Outbox integration/concurrency tests.
-- CodeQL PR run [52116634086](https://github.com/amirmk837/Bag-shop/actions/runs/52116634086): PASS. SARIF artifact `17979147240` contains zero results.
-- The candidate restores the dedicated `/privacy` page and browser-local analytics opt-out. Playwright verifies that opting out stores the preference, removes the visitor ID, survives a full page reload and sends no subsequent analytics visit request; the privacy route is also included in the public sitemap.
+## Historical PR annotations
+
+The six CodeQL inline review threads currently visible on PR #51 were checked individually: all six are marked **resolved** and **outdated**. They comprise the historical missing-rate-limiting annotation on the bank-transfer upload integration path and five user-controlled-bypass annotations in the authentication controller. They are not active unresolved review threads on the current diff. The latest zero-result SARIF independently confirms that the analyzed code-bearing commit has no CodeQL results; no alert dismissal or query suppression was used to obtain that result.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
 
