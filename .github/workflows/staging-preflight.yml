@@ -168,7 +168,12 @@ jobs:
                 key == "x-served-by:") print
           }' "$headers"
 
-          echo "PASS: Staging sitemap returned HTTP 200 using a cache-busted URL."
+          if ! awk 'tolower($1) == "cache-control:" && tolower($0) ~ /no-store/ { found=1 } END { exit !found }' "$headers"; then
+            echo "Staging sitemap must send Cache-Control: no-store."
+            exit 1
+          fi
+
+          echo "PASS: Staging sitemap returned HTTP 200 and disables shared caching."
 
       - name: Validate prerendered product and category pages
         env:
