@@ -163,12 +163,14 @@ export default function Checkout() {
       userId: user?.id ?? null,
       provider,
       shippingMethodId: selectedShippingMethod?.id ?? null,
+      shippingPrice: String(selectedShippingMethod?.price ?? ""),
       accountId,
       cart: cartItems.map((item) => ({
         id: item.id ?? null,
         productId: item.productId ?? item.product?.id ?? item.productCode ?? null,
         quantity: Number(item.quantity ?? 1),
         color: item.color ?? "",
+        unitPrice: String(item.discountedPrice ?? item.product?.discountedPrice ?? item.price ?? item.product?.price ?? ""),
       })),
       addressFingerprint: fingerprintCheckoutAddress(address),
     });
@@ -196,7 +198,7 @@ export default function Checkout() {
       }
     }
     return checkoutIdempotencyRef.current.key;
-  }, [user?.id, selectedShippingMethod?.id, cartItems, address]);
+  }, [user?.id, selectedShippingMethod?.id, selectedShippingMethod?.price, cartItems, address]);
 
   const shippingCost = selectedShippingMethod
     ? Number(selectedShippingMethod.price)
