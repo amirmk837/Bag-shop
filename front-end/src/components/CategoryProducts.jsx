@@ -10,6 +10,7 @@ import { getCategories, getProductsPage } from "../services/api";
 import ProductCard from "../productsTable/ProductCard";
 import BackPage from "./BackPage";
 import ProductGridSkeleton from "./ProductGridSkeleton";
+import SeoHead from "./SeoHead";
 const PAGE_SIZE = 12;
 const CategoryProducts = () => {
   const { slug } = useParams(),
@@ -129,6 +130,27 @@ const CategoryProducts = () => {
     );
   return (
     <main dir="rtl" className="min-h-screen px-4 py-6 sm:py-8">
+      <SeoHead
+        title={`${category.name} | خرید و مشاهده محصولات | Persoona`}
+        description={`مشاهده و خرید محصولات دسته‌بندی ${category.name} در فروشگاه اینترنتی Persoona. بررسی مشخصات و انتخاب محصول موردنظر.`}
+        path={`/category/${encodeURIComponent(category.slug)}`}
+        image={category.image}
+        structuredData={{
+          "@context": "https://schema.org",
+          "@type": "CollectionPage",
+          name: category.name,
+          description: `محصولات دسته‌بندی ${category.name} در فروشگاه Persoona.`,
+          url: `https://persoona.ir/category/${encodeURIComponent(category.slug)}`,
+          breadcrumb: {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "صفحه اصلی", item: "https://persoona.ir/" },
+              ...(category.parent ? [{ "@type": "ListItem", position: 2, name: category.parent.name, item: `https://persoona.ir/category/${encodeURIComponent(category.parent.slug)}` }] : []),
+              { "@type": "ListItem", position: category.parent ? 3 : 2, name: category.name, item: `https://persoona.ir/category/${encodeURIComponent(category.slug)}` }
+            ]
+          }
+        }}
+      />
       <div className="mx-auto max-w-7xl">
         <div className="mb-5">
           <BackPage fallback="/" />
