@@ -121,6 +121,20 @@ else
   failures=$((failures + 1))
 fi
 
+section "Persistent upload and frontend build footprints (metadata only)"
+DATA_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-data.sh"
+if [[ -f "$DATA_INSPECTOR" ]]; then
+  if bash "$DATA_INSPECTOR"; then
+    echo "PASS: Staging asset inventory completed."
+  else
+    echo "FAIL: One or more upload or frontend dist roots need review."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Asset inventory helper is missing: $DATA_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
 section "Result"
 if (( failures == 0 )); then
   echo "PASS: checkout and runtime metadata match the documented Staging expectations."
