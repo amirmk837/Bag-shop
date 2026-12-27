@@ -29,23 +29,31 @@ if [[ ! -d "$APP_DIR" ]]; then
 fi
 
 APP_DIR_REAL="$(readlink -f "$APP_DIR")"
-EXPECTED_CHECKOUT_SHA="${STAGING_EXPECT_CHECKOUT_SHA:-}"
+EXPECTED_BACKEND_TREE_SHA="${STAGING_EXPECT_BACKEND_TREE_SHA:-}"
+EXPECTED_FRONTEND_TREE_SHA="${STAGING_EXPECT_FRONTEND_TREE_SHA:-}"
 
 section "Staging checkout (metadata only)"
 if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
   actual_checkout_sha="$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
   printf 'Checkout: %s\n' "$APP_DIR_REAL"
   printf 'Git SHA:  %s\n' "$actual_checkout_sha"
-  if [[ -n "$EXPECTED_CHECKOUT_SHA" ]]; then
-    if [[ ! "$EXPECTED_CHECKOUT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-      echo "ERROR: expected Candidate SHA from GitHub Actions is invalid."
+  if [[ -n "$EXPECTED_BACKEND_TREE_SHA" || -n "$EXPECTED_FRONTEND_TREE_SHA" ]]; then
+    if [[ ! "$EXPECTED_BACKEND_TREE_SHA" =~ ^[0-9a-f]{40}$ ||
+          ! "$EXPECTED_FRONTEND_TREE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+      echo "ERROR: expected Frontend/Backend source-tree identifiers from GitHub Actions are invalid."
       failures=$((failures + 1))
-    elif [[ "$actual_checkout_sha" == "$EXPECTED_CHECKOUT_SHA" ]]; then
-      echo "PASS: Candidate checkout matches the exact GitHub Actions commit."
     else
-      printf 'FAIL: Candidate checkout SHA mismatch (actual %s; expected %s).\n' \
-        "$actual_checkout_sha" "$EXPECTED_CHECKOUT_SHA"
-      failures=$((failures + 1))
+      actual_backend_tree_sha="$(git -C "$APP_DIR_REAL" rev-parse 'HEAD:back-end')"
+      actual_frontend_tree_sha="$(git -C "$APP_DIR_REAL" rev-parse 'HEAD:front-end')"
+      printf 'Backend source tree SHA:  %s\n' "$actual_backend_tree_sha"
+      printf 'Frontend source tree SHA: %s\n' "$actual_frontend_tree_sha"
+      if [[ "$actual_backend_tree_sha" == "$EXPECTED_BACKEND_TREE_SHA" &&
+            "$actual_frontend_tree_sha" == "$EXPECTED_FRONTEND_TREE_SHA" ]]; then
+        echo "PASS: Candidate Frontend and Backend source trees match the exact GitHub Actions commit."
+      else
+        echo "FAIL: Candidate Frontend/Backend source trees do not match the exact GitHub Actions commit."
+        failures=$((failures + 1))
+      fi
     fi
   fi
   printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
