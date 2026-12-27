@@ -89,7 +89,11 @@ check_runtime_env() {
   if [[ "$actual" == "$expected" ]]; then
     printf 'PASS %-34s %s\n' "$key" "$actual"
   else
-    printf 'FAIL %-34s actual=%s expected=%s\n' "$key" "$actual" "$expected"
+    if [[ "$actual" == "__UNSET__" ]]; then
+      printf 'FAIL %-34s actual=<unset> expected=%s\n' "$key" "$expected"
+    else
+      printf 'FAIL %-34s actual=<different; value redacted> expected=%s\n' "$key" "$expected"
+    fi
     failures=$((failures + 1))
   fi
 }
