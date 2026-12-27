@@ -1,109 +1,114 @@
 # Persoona Release Readiness
 
-Last verified: 2026-12-27
+Last verified: 2026-12-27 (UTC)
 
-## Canonical consolidated release candidate
+## Current consolidated release candidate
 
-- Pull request: [#48 — payment idempotency integrated on latest release candidate](https://github.com/amirmk837/Bag-shop/pull/48)
-- Candidate branch: `feature/persoona-payment-outbox-final-rc2`
-- Candidate head verified for this report: `9c8f0054a4b426d70dda9d007fd46c94c8d9afc7`
-- Target branch: `feature/persoona-completion-pass`
-- Target base SHA: `9afbcfee73d5cb4ccf14902545dcecbb2c8a1eb9`
-- PR #48 is OPEN, non-draft, mergeable, and UNMERGED.
-- Compare result: 82 commits ahead, 0 behind; 60 changed files (+3,530 / -386).
-- No merge, deployment, migration, or live payment request is authorized by this document.
+- Pull request: [#51 — Release Persoona integrated completion candidate](https://github.com/amirmk837/Bag-shop/pull/51)
+- Candidate branch: `feature/persoona-completion-pass`
+- Candidate head verified for this report: `f24702a1a44aad9a64917d0ec8fe1feae727b70a`
+- Target branch: `main`
+- PR #51 is OPEN and remains **Draft**. GitHub currently reports it as mergeable, but it is not approved for merge while the release gates below remain open.
+- Last known Production source commit: `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`.
+- The owner has previously authorized the planned final release and live-payment activation. That authorization does not waive the Staging, database, security, backup or rollback gates below.
+- No Production deployment, live payment request, Production migration or Production configuration change was performed during this review.
 
-## Current-head CI evidence
+## CI evidence on the exact candidate head
 
-All three workflows and all six jobs completed successfully on the exact candidate head above:
+The following PR workflows completed successfully on `f24702a1a44aad9a64917d0ec8fe1feae727b70a`:
 
-1. [Project Checks — Run 52038551442](https://github.com/amirmk837/Bag-shop/actions/runs/52038551442)
-   - frontend — success
+1. [Project checks — run 52108605218](https://github.com/amirmk837/Bag-shop/actions/runs/52108605218)
    - backend — success
+   - frontend — success
    - browser-smoke — success
 
-2. [Admin notification outbox — Run 52038551420](https://github.com/amirmk837/Bag-shop/actions/runs/52038551420)
+2. [Admin notification outbox checks — run 52108605203](https://github.com/amirmk837/Bag-shop/actions/runs/52108605203)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [SEO browser validation — Run 52038551447](https://github.com/amirmk837/Bag-shop/actions/runs/52038551447)
-   - seo-browser-tests — success
+3. [CodeQL security analysis — run 52108605245](https://github.com/amirmk837/Bag-shop/actions/runs/52108605245)
+   - analysis — success
 
-All jobs were re-fetched from GitHub Actions and reported `completed/success`. Any subsequent code commit requires fresh CI evidence.
+The CodeQL SARIF artifact for the same head contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`. No `js/path-injection`, `js/http-to-file-access` or `js/file-system-race` results were present. These alerts were not dismissed. The route-level and global controls, remaining topology limitation and manual triage are recorded in [CODEQL_TRIAGE.md](security/CODEQL_TRIAGE.md). A later code commit requires fresh CI and SARIF review.
 
-## Included scope
+## Candidate scope and payment guarantees
 
-- Durable transactional admin notification Outbox for order, payment and support lifecycle events; PostgreSQL `FOR UPDATE SKIP LOCKED` worker leasing, idempotent recipient fan-out, retry/backoff and pending-event retention.
-- Payment request idempotency for Zarinpal and bank transfer, request fingerprints, immutable checkout replay validation and additive unique-key migration.
-- Synchronous checkout submit guard and session-scoped idempotency key.
-- Payment callback verification, duplicate callback protection, reconciliation signals and lifecycle notifications.
-- Analytics API, product/category SEO metadata, sitemap-driven prerendering, Nginx validation and strict Staging preflight.
-- PostgreSQL integration/concurrency coverage for checkout retries, callback replay, Outbox event uniqueness and concurrent cancellation/stock release.
+- Durable transactional admin-notification Outbox for order, payment and support lifecycle events; PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent fan-out, retry/backoff and pending-event retention.
+- Payment request idempotency and immutable checkout replay validation.
+- Payment callback verification uses the stored merchant snapshot, amount and provider-environment snapshot. The order and payment become `PAID` only after a successful server-side provider Verify result with a valid reference ID.
+- Duplicate callbacks do not create a second financial transition or duplicate `PAYMENT_PAID` event. A failed callback, rejected Verify or ambiguous Verify timeout leaves the payment pending/reconcilable.
+- Automated PostgreSQL tests cover callback replay/concurrency, reference collisions, failed/uncertain Verify, payment idempotency, Outbox retry, multi-worker delivery and duplicate prevention. These are CI tests with an injected verifier; they are not a real Zarinpal transaction.
+
+## Migration comparison against the last known Production source tree
+
+A Git tree comparison was performed between the candidate head and the last known Production source commit above:
+
+- Production source tree: 57 migration SQL files.
+- Candidate source tree: 61 migration SQL files.
+- All 57 paths from the Production source tree remain present in the candidate.
+- Four candidate paths are additional:
+  - `20261111090000_add_product_specifications` — intentionally empty compatibility migration.
+  - `20261226190000_add_admin_notifications` — creates the admin notification table and indexes.
+  - `20261226203000_add_admin_notification_outbox` — creates the durable Outbox table and indexes.
+  - `20261227030000_add_payment_idempotency` — adds nullable idempotency fields to Payment and a unique index.
+
+The three non-empty new migrations add structures; they do not contain `DROP TABLE`, `DROP COLUMN`, `TRUNCATE` or `DELETE FROM`. The unique idempotency key is nullable for existing payment rows.
+
+Some older, non-additive migration files are already present in the last known Production source tree, including historical drops of unused support/comment fields and conversion of the social-platform enum to text. Those files are not newly introduced by this candidate and must not be rewritten. A source-tree comparison does **not** prove which migrations are recorded as applied in either live database. Before any migration, read and compare the actual `_prisma_migrations` records/checksums and `prisma migrate status` for Staging and Production. Do not infer database state from Git.
+
+The monetary `INTEGER` to `BIGINT` conversion is also part of the existing deployed source history; despite preserving numeric values, it can take locks and requires a planned maintenance/compatibility assessment if it is still pending in any database.
+
+## Security and infrastructure constraints
+
+- The custom rate limiter stores counters in an in-process `Map`; it is not shared across replicas and resets on process restart. Confirm the actual Production process topology. If multiple API replicas are used, a shared store and trusted proxy/IP configuration are required before claiming distributed rate limiting.
+- Staging must use its dedicated process, `persoona_staging` database, role, uploads/private storage, JWT secret and 32-byte payment-encryption key. It must run on port `5001`, with `STAGING_ENVIRONMENT=true`, `ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`.
+- Staging callback is pinned to `https://staging-api.persoona.ir/api/payments/callback`; Staging cannot select Production.
+- Production callback must resolve to the exact application route `/api/payments/callback` over HTTPS. The previously recorded Production environment value was the site root URL; re-check the live environment fallback and persisted admin setting before any live enablement. Do not share secrets or a full Merchant ID when recording this evidence.
+- The admin panel's IP status is intentionally `UNVERIFIED` because the implemented Zarinpal API contract does not expose authoritative server-IP verification. Do not mark it verified based on an assumption.
 
 ## Release gates
 
-### 1. Integration approval
+### 1. Staging version and database
 
-- [ ] Obtain explicit owner approval to squash-merge PR #48 into `feature/persoona-completion-pass`.
-- [ ] After merge, record the resulting integration SHA and verify all required CI on that exact SHA.
-- [ ] Do not separately merge superseded component PRs; PR #48 is the consolidated candidate.
+- [ ] Deploy the exact approved candidate SHA to the isolated Staging environment; the last Staging server head previously reported was `056a540`, not this candidate head.
+- [ ] Read-only verification of Staging and Production `prisma migrate status` and migration history. Confirm no pending historical migration would rewrite/drop data unexpectedly.
+- [ ] Verify Staging database, role, storage, JWT secret, payment-encryption key and provider credentials are independent from Production.
+- [ ] Run the [Staging preflight workflow](https://github.com/amirmk837/Bag-shop/actions/workflows/staging-preflight.yml) with the exact Staging frontend/API origins.
 
-### 2. Isolated Staging provisioning
+### 2. Staging operational acceptance
 
-Follow [Staging Bootstrap Runbook](STAGING-ENVIRONMENT-BOOTSTRAP.md).
+Execute and record all PAY-01 through PAY-10 cases in [Payment Operational Acceptance](operations/PAYMENT_OPERATIONAL_ACCEPTANCE.md), and all relevant browser/operational cases in [Staging Release Gate](STAGING-RELEASE-GATE.md):
 
-Required independent resources:
-- DNS/TLS for `staging.persoona.ir` and `staging-api.persoona.ir`.
-- Separate Staging process, PostgreSQL database `persoona_staging` and database role.
-- Separate upload/private-file storage, JWT secret and encryption key.
-- Secret Store injection; no secrets in Git, build artifacts or workflow logs.
-- Backend port `5001`; exact role-specific HTTPS origins.
-- `STAGING_ENVIRONMENT=true`, `ZARINPAL_SANDBOX=true`, and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`.
-- No shared Production database, uploads, credentials, encryption keys or live merchant.
+- Sandbox settings and environment isolation.
+- Payment start, redirect, successful provider Verify and persisted reference.
+- Duplicate callback and duplicate submit/idempotency behavior.
+- Failed/cancelled callback, Verify rejection and timeout reconciliation.
+- Bank-transfer receipt privacy, approval/rejection and retry behavior.
+- Admin notifications, retry, duplicate prevention and visibility.
+- Supported test-order cleanup and one-time stock restoration.
+- RTL desktop/mobile flows, logs, network/console errors and backup/restore rehearsal.
 
-Once provisioned, run the manual [Staging preflight workflow](https://github.com/amirmk837/Bag-shop/actions/workflows/staging-preflight.yml) with the exact two HTTPS origins. It checks the host allowlist, frontend, backend, products API, sitemap and prerendered product/category routes. It does not perform a migration, payment request or deployment.
+CI simulation is not a substitute for provider Sandbox acceptance. Untested or ambiguous cases remain **BLOCKED**, not PASS.
 
-### 3. Staging acceptance
+### 3. Production release
 
-Execute and record all scenarios in [Staging Release Gate](STAGING-RELEASE-GATE.md), including:
-- Product browsing, cart, checkout, shipping and order creation.
-- Zarinpal Sandbox request, redirect, callback, verification, duplicate callback and uncertain-payment reconciliation.
-- Bank-transfer receipt upload, private access control, approval, rejection and resubmission.
-- Inventory reservation/release, cancellation, archive and concurrent last-unit purchase.
-- Admin RBAC, audit records, notification delivery, retries and duplicate prevention.
-- Product/category SEO and prerendered HTML through Staging Nginx.
-- Mobile/desktop RTL browser checks, console/network errors and Lighthouse evidence.
-- Staging database backup and restore rehearsal.
-
-CI simulation is not a substitute for live Staging acceptance. Untested cases remain BLOCKED, not PASS.
-
-### 4. Production release
-
-- [ ] Obtain separate explicit authorization for Production migration and deployment.
-- [ ] Review every pending migration as additive and rehearse against a disposable copy of the Production schema.
-- [ ] Take a fresh verified PostgreSQL backup and test restore before release.
-- [ ] Verify artifact checksum, target commit SHA, environment variables, callback URL and migration status.
-- [ ] Deploy with an atomic/blue-green switch and preserve the previous release for immediate rollback.
-- [ ] Run post-deploy health checks and monitor API errors, order/payment transitions, stock consistency and notification delivery.
+- [ ] Confirm migration history/checksums and rehearse every still-pending migration against a disposable copy of the Production schema.
+- [ ] Take a fresh PostgreSQL backup and verify a restore rehearsal.
+- [ ] Confirm Production callback route, persisted gateway callback, environment fallback, server-side live-payment gate and single-/multi-instance topology.
+- [ ] Verify artifact checksum and exact candidate SHA.
+- [ ] Use an atomic/blue-green deployment with the previous release and uploads preserved for immediate rollback.
+- [ ] After deployment, verify health, API error rates, order/payment transitions, stock consistency and Outbox delivery before enabling live checkout.
+- [ ] Enable live payments only after the above checks pass and keep a reconciliation/rollback operator available.
 
 ## Non-negotiable safety rules
 
-- Never run `migrate reset`, `prisma db push`, destructive DDL or an unreviewed data rewrite.
-- Never point Staging to Production database, uploads, JWT/encryption secrets or live payment credentials.
-- Never automatically retry an ambiguous payment-provider request; reconcile it before changing order or stock state.
-- No Production or Staging write, migration, payment request, merge or deployment without the appropriate explicit authorization.
-- Keep financial and audit history intact; do not delete or rewrite payment records during rollback.
+- Never run `migrate reset`, `prisma db push`, `git reset --hard`, `git clean`, destructive DDL or an unreviewed data rewrite.
+- Never point Staging at the Production database, uploads, credentials or encryption keys.
+- Never mark an order paid based on the browser redirect or callback `Status`; only successful server-side Verify can do that.
+- Never issue a second provider request after an ambiguous result; reconcile the existing authority/payment first.
+- Do not merge this Draft PR, run a Production migration, change Production configuration or deploy until the gates above are evidenced as PASS.
+- Preserve payment/audit history and customer uploads during release and rollback.
 
-## Current status
+## Current decision
 
-The consolidated PR #48 candidate is branch-conflict-free and all six CI jobs across the three workflows passed on the recorded head. This validates the automated code/test gates only.
-
-Still outstanding:
-1. Owner approval and merge, followed by CI on the resulting integration SHA.
-2. Isolated Staging provisioning and preflight.
-3. Manual Staging acceptance, especially the Zarinpal Sandbox end-to-end flow and bank-transfer receipt workflow.
-4. Backup/restore rehearsal and final release review.
-5. Separately authorized Production deployment and post-deploy monitoring.
-
-The payment gateway is **not yet confirmed operational end-to-end**: CI uses mocked provider behavior and does not prove live Sandbox callback reachability, merchant configuration or real provider verification. Production payment readiness must remain BLOCKED until Staging Sandbox acceptance passes.
-
+Automated code validation on the recorded candidate head is **PASS**. The release is **NOT READY** for merge/Production deployment because isolated Staging acceptance PAY-01..PAY-10, live migration-status comparison, Production callback confirmation, topology confirmation and backup/restore rehearsal are still outstanding. The payment gateway is not yet confirmed operational end-to-end.
