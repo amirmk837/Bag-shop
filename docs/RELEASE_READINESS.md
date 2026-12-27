@@ -331,3 +331,19 @@ CI simulation is not a substitute for provider Sandbox acceptance. Untested or a
 ## Current decision
 
 Latest source changes and the CI workflows listed in the authoritative verification addendum above are **PASS**. The latest live Staging preflight is **FAIL/BLOCKED** because the deployed Staging backend still returns Production-origin sitemap URLs; the source fix has not yet been deployed to that environment. PR #51 remains OPEN and Draft, with 1,161 commits and 332 changed files requiring human review. The `main` branch is not protected. PAY-01..PAY-10 Sandbox acceptance, live migration-history comparison, infrastructure isolation verification, Production callback confirmation, topology review and backup/restore rehearsal remain outstanding. Do not merge or deploy to Production.
+
+
+---
+
+## Verification refresh — exact PR head `ecb002fe4b40a74bcc5309b3425a2a84e8379bfe` (27 Dec 2026)
+
+GitHub Actions was re-queried for the exact current PR head; results are separated from unrelated branch runs:
+
+- PR checks on this exact head: Project checks **PASS** (run 52145315481), CodeQL **PASS** (52145315486), SEO browser validation **PASS** (52145315561), and Admin notification outbox checks **PASS** (52145315490).
+- Push checks on this exact head: Project checks **PASS** (52145312767) and CodeQL **PASS** (52145312763).
+- Staging preflight on this exact head: **FAIL** (run 52145312761), only at the live Sitemap validation step. Frontend availability, backend root and Products API checks completed before it.
+- Exact public response observed by that preflight: HTTP 200, `Server: nginx/1.26.3`, `Cache-Control: public, max-age=900, stale-while-revalidate=3600`. Required `Cache-Control: no-store` was absent, so the workflow stopped before checking the staging policy marker and prerendered product/category pages.
+- This is evidence of the current public Staging response, not proof that Nginx itself is the source of the header. The old live API checkout/process and any proxy/header layer must be reconciled using the read-only diagnostics before choosing a fix.
+- Do not confuse unrelated push workflow runs on other commits/branches with PR #51. The exact-head results above are the release evidence for this candidate.
+
+**Current decision remains NOT READY.** Keep PR #51 Draft. The public Staging Sitemap cache policy is still failing; Candidate activation, persistent-upload verification, live migration-history/checksum review, real Zarinpal Sandbox acceptance, backup/restore rehearsal, branch protection and full human review remain outstanding. No live host configuration, checkout, process, database, payment, or Production state was changed by this verification refresh.
