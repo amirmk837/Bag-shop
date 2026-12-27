@@ -5,8 +5,10 @@ import { enqueueAdminNotification } from "../services/adminNotification.service.
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { requireCustomer } from "../middlewares/customer.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
+import { limitCustomerSupportReads, limitAdminFeedbackReads, limitAdminFeedbackMutations } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
+const limitPublicFeedbackReads = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 120, scope: "public-feedback-reads" });
 
 const limitCustomerMessage = createRateLimiter({
   windowMs: 10 * 60 * 1000,
@@ -77,7 +79,7 @@ const sendError = (res, status, message) =>
 const customerOnly = [requireAuth, requireCustomer];
 
 // Public: only approved comments are visible to customers.
-router.get("/products/:productCode/comments", async (req, res) => {
+router.get("/products/:productCode/comments", limitPublicFeedbackReads, async (req, res) => {
   try {
     const productCode = String(req.params.productCode || "").trim();
     if (!productCode || productCode.length > 100) return sendError(res, 400, "شناسه محصول نامعتبر است.");
@@ -160,7 +162,7 @@ router.post("/products/:productCode/comments", ...customerOnly, limitCustomerMes
 });
 
 // Admin: chronological moderation queue.
-router.get("/admin/product-comments", requireAuth, requirePermission("MODERATE_COMMENTS"), async (req, res) => {
+router.get("/admin/product-comments", requireAuth, requirePermission("MODERATE_COMMENTS"), limitAdminFeedbackReads, async (req, res) => {
   try {
     const pagination = parsePagination(req.query);
     if (!pagination) return sendError(res, 400, "صفحه‌بندی نامعتبر است.");
@@ -194,7 +196,7 @@ router.get("/admin/product-comments", requireAuth, requirePermission("MODERATE_C
   }
 });
 
-router.patch("/admin/product-comments/:id", requireAuth, requirePermission("MODERATE_COMMENTS"), async (req, res) => {
+router.patch("/admin/product-comments/:id", requireAuth, requirePermission("MODERATE_COMMENTS"), limitAdminFeedbackMutations, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه دیدگاه نامعتبر است.");
@@ -230,7 +232,7 @@ router.patch("/admin/product-comments/:id", requireAuth, requirePermission("MODE
   }
 });
 
-router.delete("/admin/product-comments/:id", requireAuth, requirePermission("MODERATE_COMMENTS"), async (req, res) => {
+router.delete("/admin/product-comments/:id", requireAuth, requirePermission("MODERATE_COMMENTS"), limitAdminFeedbackMutations, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه دیدگاه نامعتبر است.");
@@ -245,7 +247,7 @@ router.delete("/admin/product-comments/:id", requireAuth, requirePermission("MOD
 });
 
 // Public support information. Sending or reading conversations still requires login.
-router.get("/support/settings", async (_req, res) => {
+router.get("/support/settings", limitPublicFeedbackReads, async (_req, res) => {
   try {
     const settings = await prisma.siteSettings.findUnique({
       where: { id: 1 },
@@ -264,7 +266,7 @@ router.get("/support/settings", async (_req, res) => {
   }
 });
 
-router.put("/admin/support/settings", requireAuth, requirePermission("MANAGE_SUPPORT"), async (req, res) => {
+router.put("/admin/support/settings", requireAuth, requirePermission("MANAGE_SUPPORT"), limitAdminFeedbackMutations, async (req, res) => {
   try {
     const validation = supportSettingsSchema.safeParse(req.body);
     if (!validation.success) return sendError(res, 400, "ساعات کاری یا متن پاسخگویی نامعتبر است.");
@@ -354,7 +356,7 @@ router.post("/support", ...customerOnly, limitCustomerMessage, async (req, res) 
   }
 });
 
-router.get("/support", ...customerOnly, async (req, res) => {
+router.get("/support", ...customerOnly, limitCustomerSupportReads, async (req, res) => {
   try {
     const tickets = await prisma.supportTicket.findMany({
       where: { userId: req.user.id },
@@ -373,7 +375,7 @@ router.get("/support", ...customerOnly, async (req, res) => {
   }
 });
 
-router.get("/support/:id", ...customerOnly, async (req, res) => {
+router.get("/support/:id", ...customerOnly, limitCustomerSupportReads, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه درخواست نامعتبر است.");
@@ -428,7 +430,7 @@ router.post("/support/:id/messages", ...customerOnly, limitCustomerMessage, asyn
 });
 
 // Admin support inbox.
-router.get("/admin/support", requireAuth, requirePermission("MANAGE_SUPPORT"), async (req, res) => {
+router.get("/admin/support", requireAuth, requirePermission("MANAGE_SUPPORT"), limitAdminFeedbackReads, async (req, res) => {
   try {
     const pagination = parsePagination(req.query);
     if (!pagination) return sendError(res, 400, "صفحه‌بندی نامعتبر است.");
@@ -458,7 +460,7 @@ router.get("/admin/support", requireAuth, requirePermission("MANAGE_SUPPORT"), a
   }
 });
 
-router.get("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPORT"), async (req, res) => {
+router.get("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPORT"), limitAdminFeedbackReads, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه درخواست نامعتبر است.");
@@ -477,7 +479,7 @@ router.get("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPORT"
   }
 });
 
-router.post("/admin/support/:id/messages", requireAuth, requirePermission("MANAGE_SUPPORT"), async (req, res) => {
+router.post("/admin/support/:id/messages", requireAuth, requirePermission("MANAGE_SUPPORT"), limitAdminFeedbackMutations, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه درخواست نامعتبر است.");
@@ -503,7 +505,7 @@ router.post("/admin/support/:id/messages", requireAuth, requirePermission("MANAG
   }
 });
 
-router.patch("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPORT"), async (req, res) => {
+router.patch("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPORT"), limitAdminFeedbackMutations, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه درخواست نامعتبر است.");
@@ -518,7 +520,7 @@ router.patch("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPOR
   }
 });
 
-router.delete("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPORT"), async (req, res) => {
+router.delete("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPORT"), limitAdminFeedbackMutations, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه درخواست نامعتبر است.");
@@ -532,7 +534,7 @@ router.delete("/admin/support/:id", requireAuth, requirePermission("MANAGE_SUPPO
   }
 });
 
-router.get("/admin/feedback-summary", requireAuth, requirePermission("MANAGE_SUPPORT"), async (_req, res) => {
+router.get("/admin/feedback-summary", requireAuth, requirePermission("MANAGE_SUPPORT"), limitAdminFeedbackReads, async (_req, res) => {
   try {
     const [pendingComments, newTickets, unansweredTickets] = await prisma.$transaction([
       prisma.productComment.count({ where: { status: "PENDING" } }),
