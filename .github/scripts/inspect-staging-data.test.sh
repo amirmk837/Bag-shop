@@ -8,7 +8,7 @@ trap 'rm -rf "$TEMP_DIR"' EXIT
 
 LIVE="$TEMP_DIR/live"
 CANDIDATE="$TEMP_DIR/candidate"
-for area in products banners site footer-trust; do
+for area in products banners; do
   mkdir -p "$LIVE/back-end/public/uploads/$area" \
     "$CANDIDATE/back-end/public/uploads/$area"
   printf '%s fixture\n' "$area" > "$LIVE/back-end/public/uploads/$area/shared.webp"
@@ -30,6 +30,24 @@ grep -Fq 'Status: IDENTICAL (relative paths and SHA-256 contents match)' <<<"$ou
 for area in products banners site footer-trust; do
   grep -Fq "Integrity comparison: $area" <<<"$output"
 done
+
+# An optional upload subdirectory missing on both sides is an empty tree,
+# not a missing asset root. A file on only one side must still be detected.
+grep -Fq 'Directory roots: Live missing (treated as empty); Candidate missing (treated as empty)' <<<"$output"
+mkdir -p "$LIVE/back-end/public/uploads/site"
+printf 'live site asset\n' > "$LIVE/back-end/public/uploads/site/site-logo.webp"
+if STAGING_LIVE_ROOT="$LIVE" STAGING_CANDIDATE_ROOT="$CANDIDATE" \
+   bash "$INSPECTOR" > "$TEMP_DIR/site-difference.out" 2>&1; then
+  echo "FAIL: inspector accepted a Live-only optional site asset."
+  exit 1
+fi
+grep -Fq 'Directory roots: Live present; Candidate missing (treated as empty)' "$TEMP_DIR/site-difference.out"
+grep -Fq 'Live-only paths: 1; Candidate-only paths: 0; content mismatches: 0' "$TEMP_DIR/site-difference.out"
+if grep -Fq 'site-logo.webp' "$TEMP_DIR/site-difference.out"; then
+  echo "FAIL: optional asset filename was exposed."
+  exit 1
+fi
+rm -rf "$LIVE/back-end/public/uploads/site"
 
 # Deliberately introduce both a missing/extra relative path and a content
 # mismatch. The report must quantify these differences without naming files.
