@@ -182,3 +182,4 @@ jobs:
           bash -n .github/scripts/inspect-staging-data.test.sh
           bash .github/scripts/inspect-staging-nginx-sitemap.test.sh
           bash .github/scripts/inspect-staging-data.test.sh
+          node --test .github/scripts/staging-runtime-diagnostics-workflow.test.mjs
