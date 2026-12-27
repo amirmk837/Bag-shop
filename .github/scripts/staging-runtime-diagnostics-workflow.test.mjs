@@ -101,7 +101,7 @@ test("runtime diagnostics invokes the persistent upload mapping inspector", () =
 
 test("runtime diagnostics invokes the fail-closed read-only database inspector with independent identity pins", () => {
   assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
-  assert.match(runtimeInspector, /STAGING_APP_DIR="\\$APP_DIR_REAL" STAGING_API_SERVICE="\\$SERVICE" node/);
+  assert.match(runtimeInspector, /STAGING_APP_DIR="\$APP_DIR_REAL" STAGING_API_SERVICE="\$SERVICE" node/);
   assert.ok(workflow.includes("inspect-staging-database.mjs"));
   assert.match(workflow, /STAGING_DATABASE_HOST: \\$\\{\\{ secrets\\.STAGING_DATABASE_HOST \\}\\}/);
   assert.match(workflow, /STAGING_DATABASE_ROLE: \\$\\{\\{ secrets\\.STAGING_DATABASE_ROLE \\}\\}/);
