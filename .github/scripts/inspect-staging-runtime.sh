@@ -107,6 +107,20 @@ check_runtime_env ZARINPAL_SANDBOX "true"
 check_runtime_env ZARINPAL_LIVE_PAYMENTS_ALLOWED "false"
 check_runtime_env PAYMENT_CALLBACK_URL "https://staging-api.persoona.ir/api/payments/callback"
 
+section "Nginx Sitemap and Cache policy (sanitized directives only)"
+NGINX_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-nginx-sitemap.sh"
+if [[ -f "$NGINX_INSPECTOR" ]]; then
+  if bash "$NGINX_INSPECTOR"; then
+    echo "PASS: sanitized Nginx inspection completed."
+  else
+    echo "FAIL: Nginx configuration could not be inspected or the Staging API server block was not found."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Nginx diagnostic helper is missing: $NGINX_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
 section "Result"
 if (( failures == 0 )); then
   echo "PASS: checkout and runtime metadata match the documented Staging expectations."
