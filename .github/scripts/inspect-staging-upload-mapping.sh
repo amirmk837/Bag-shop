@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-LIVE_UPLOAD_ROOT="\${STAGING_LIVE_UPLOAD_ROOT:-/var/www/persoona-staging/back-end/public/uploads}"
-CANDIDATE_UPLOAD_ROOT="\${STAGING_CANDIDATE_UPLOAD_ROOT:-/var/www/persoona-staging-candidate/back-end/public/uploads}"
-SERVICE_USER="\${STAGING_SERVICE_USER:-deploy}"
+LIVE_UPLOAD_ROOT="${STAGING_LIVE_UPLOAD_ROOT:-/var/www/persoona-staging/back-end/public/uploads}"
+CANDIDATE_UPLOAD_ROOT="${STAGING_CANDIDATE_UPLOAD_ROOT:-/var/www/persoona-staging-candidate/back-end/public/uploads}"
+SERVICE_USER="${STAGING_SERVICE_USER:-deploy}"
 CURRENT_USER="$(id -un 2>/dev/null || true)"
 
 echo "Read-only persistent upload mapping inspection."
@@ -39,7 +39,7 @@ else
 fi
 
 printf 'Service account expected: %s\n' "$SERVICE_USER"
-printf 'Diagnostic account:       %s\n' "\${CURRENT_USER:-<unavailable>}"
+printf 'Diagnostic account:       %s\n' "${CURRENT_USER:-<unavailable>}"
 printf 'Live resolved root:       %s\n' "$LIVE_REAL"
 printf 'Candidate resolved root:  %s\n' "$CANDIDATE_REAL"
 printf 'Candidate root symlink:   %s\n' "$CANDIDATE_LINK"
