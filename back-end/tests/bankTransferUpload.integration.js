@@ -23,11 +23,18 @@ test("private receipt upload enforces MIME signatures, size limits and filesyste
   app.post("/receipt", receivePrivateBankTransferReceipt, async (req, res) => {
     const file = req.privateReceiptFile;
     createdPaths.push(file.path);
-    const [fileStat, directoryStat, content] = await Promise.all([
-      fs.stat(file.path),
-      fs.stat(privateReceiptDirectory),
-      fs.readFile(file.path),
-    ]);
+    const fileHandle = await fs.open(file.path, "r");
+    let fileStat;
+    let content;
+    try {
+      [fileStat, content] = await Promise.all([
+        fileHandle.stat(),
+        fileHandle.readFile(),
+      ]);
+    } finally {
+      await fileHandle.close();
+    }
+    const directoryStat = await fs.stat(privateReceiptDirectory);
     return res.status(201).json({
       filename: file.filename,
       size: file.size,
