@@ -1,0 +1,302 @@
+#!/usr/bin/env node
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const EXPECTED_STAGING_DATABASE = "persoona_staging";
+const KNOWN_PRODUCTION_ROLE = "persoona_app";
+
+export function parseStagingDatabaseUrl(rawUrl) {
+  if (typeof rawUrl !== "string" || rawUrl.length === 0) {
+    return { ok: false, reason: "DATABASE_URL is not present in the active service environment" };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { ok: false, reason: "DATABASE_URL is not a valid PostgreSQL URL" };
+  }
+
+  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") {
+    return { ok: false, reason: "DATABASE_URL is not a PostgreSQL connection URL" };
+  }
+
+  let databaseName;
+  let roleName;
+  try {
+    databaseName = decodeURIComponent(parsed.pathname.replace(/^\/+/, ""));
+    roleName = decodeURIComponent(parsed.username);
+  } catch {
+    return { ok: false, reason: "DATABASE_URL contains invalid encoded identity fields" };
+  }
+
+  // Fail closed before opening a network connection. Never probe an unknown
+  // database or the known Production database from this diagnostics workflow.
+  if (databaseName !== EXPECTED_STAGING_DATABASE) {
+    return { ok: false, reason: "configured database name is not the dedicated Staging database; no connection was attempted" };
+  }
+  if (!roleName || roleName === KNOWN_PRODUCTION_ROLE) {
+    return { ok: false, reason: "configured role is missing or matches the known Production role; no connection was attempted" };
+  }
+
+  return {
+    ok: true,
+    connectionString: rawUrl,
+    databaseName,
+    configuredRoleIsNonProduction: true
+  };
+}
+
+export function reconcileMigrationHistory(candidateMigrations, databaseRows) {
+  const activeApplied = new Map();
+  const failedRows = [];
+  let rolledBackCount = 0;
+
+  for (const row of databaseRows) {
+    if (row.rolled_back_at) {
+      rolledBackCount += 1;
+      continue;
+    }
+    if (!row.finished_at) {
+      failedRows.push(row.migration_name);
+      continue;
+    }
+    const current = activeApplied.get(row.migration_name) ?? [];
+    current.push(row);
+    activeApplied.set(row.migration_name, current);
+  }
+
+  const checksumMatchedNames = [];
+  const checksumMismatchNames = [];
+  const databaseOnlyNames = [];
+  const duplicateActiveNames = [];
+
+  for (const [migrationName, rows] of activeApplied.entries()) {
+    if (rows.length > 1) duplicateActiveNames.push(migrationName);
+
+    const candidateChecksum = candidateMigrations.get(migrationName);
+    if (!candidateChecksum) {
+      databaseOnlyNames.push(migrationName);
+      continue;
+    }
+
+    for (const row of rows) {
+      if (String(row.checksum ?? "").toLowerCase() === candidateChecksum) {
+        checksumMatchedNames.push(migrationName);
+      } else {
+        checksumMismatchNames.push(migrationName);
+      }
+    }
+  }
+
+  const pendingNames = [...candidateMigrations.keys()]
+    .filter((name) => !activeApplied.has(name))
+    .sort();
+
+  return {
+    candidateCount: candidateMigrations.size,
+    databaseRowCount: databaseRows.length,
+    appliedCount: activeApplied.size,
+    rolledBackCount,
+    failedNames: failedRows.sort(),
+    checksumMatchedCount: checksumMatchedNames.length,
+    checksumMismatchNames: [...new Set(checksumMismatchNames)].sort(),
+    databaseOnlyNames: databaseOnlyNames.sort(),
+    duplicateActiveNames: duplicateActiveNames.sort(),
+    pendingNames,
+    ok:
+      failedRows.length === 0 &&
+      checksumMismatchNames.length === 0 &&
+      databaseOnlyNames.length === 0 &&
+      duplicateActiveNames.length === 0
+  };
+}
+
+function getServiceMainPid(serviceName) {
+  const output = execFileSync(
+    "systemctl",
+    ["show", serviceName, "--property=MainPID", "--value"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }
+  ).trim();
+
+  if (!/^[1-9][0-9]*$/.test(output)) {
+    throw new Error("active Staging service PID is unavailable");
+  }
+  return output;
+}
+
+function readDatabaseUrlFromProcess(pid) {
+  const raw = fs.readFileSync("/proc/" + pid + "/environ");
+  const entry = raw.toString("utf8").split("\0").find((item) => item.startsWith("DATABASE_URL="));
+  if (!entry) return "";
+  return entry.slice("DATABASE_URL=".length);
+}
+
+function collectCandidateMigrations(appDir) {
+  const migrationsDir = path.join(appDir, "back-end", "prisma", "migrations");
+  const entries = fs.readdirSync(migrationsDir, { withFileTypes: true });
+  const result = new Map();
+
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+
+    const migrationFile = path.join(migrationsDir, entry.name, "migration.sql");
+    if (!fs.existsSync(migrationFile)) continue;
+
+    const stat = fs.lstatSync(migrationFile);
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      throw new Error("Candidate migration file is not a regular file");
+    }
+
+    const checksum = createHash("sha256")
+      .update(fs.readFileSync(migrationFile))
+      .digest("hex");
+    result.set(entry.name, checksum);
+  }
+
+  return result;
+}
+
+export async function inspectStagingDatabase(options = {}) {
+  const serviceName = options.serviceName ?? "persoona-staging-api";
+  const appDir = options.appDir ?? "/var/www/persoona-staging-candidate";
+
+  let pid;
+  let rawDatabaseUrl;
+  try {
+    pid = getServiceMainPid(serviceName);
+    rawDatabaseUrl = readDatabaseUrlFromProcess(pid);
+  } catch {
+    console.log("BLOCKED: unable to read the active Staging service identity or its database environment.");
+    return 1;
+  }
+
+  const target = parseStagingDatabaseUrl(rawDatabaseUrl);
+  if (!target.ok) {
+    console.log("BLOCKED: " + target.reason + ".");
+    return 1;
+  }
+
+  let candidateMigrations;
+  let Client;
+  try {
+    candidateMigrations = collectCandidateMigrations(appDir);
+    const candidateRequire = createRequire(path.join(appDir, "back-end", "package.json"));
+    ({ Client } = candidateRequire("pg"));
+  } catch {
+    console.log("BLOCKED: Candidate migration files or the PostgreSQL driver are unavailable; no database query was made.");
+    return 1;
+  }
+
+  const client = new Client({
+    connectionString: target.connectionString,
+    connectionTimeoutMillis: 5000,
+    statement_timeout: 5000,
+    query_timeout: 7000
+  });
+
+  let transactionOpen = false;
+  try {
+    await client.connect();
+    await client.query("BEGIN TRANSACTION READ ONLY");
+    transactionOpen = true;
+    await client.query("SET LOCAL statement_timeout = '5s'");
+
+    const identityResult = await client.query(
+      "SELECT current_database() AS database_name, current_user AS role_name, current_setting('transaction_read_only') AS transaction_read_only"
+    );
+    const identity = identityResult.rows[0] ?? {};
+
+    if (
+      identity.database_name !== EXPECTED_STAGING_DATABASE ||
+      !identity.role_name ||
+      identity.role_name === KNOWN_PRODUCTION_ROLE ||
+      identity.transaction_read_only !== "on"
+    ) {
+      console.log("BLOCKED: connected database identity or read-only transaction does not satisfy the Staging safety checks.");
+      return 1;
+    }
+
+    const tableResult = await client.query(
+      "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS present"
+    );
+    if (tableResult.rows[0]?.present !== true) {
+      console.log("BLOCKED: public._prisma_migrations is not present in the dedicated Staging database.");
+      return 1;
+    }
+
+    const historyResult = await client.query(
+      'SELECT migration_name, checksum, finished_at, rolled_back_at FROM public."_prisma_migrations" ORDER BY migration_name, started_at'
+    );
+    const summary = reconcileMigrationHistory(candidateMigrations, historyResult.rows);
+
+    console.log("Staging database identity: PASS (dedicated database name; role differs from known Production role).");
+    console.log("Database transaction mode: READ ONLY.");
+    console.log(
+      "Migration history: candidate files=" + summary.candidateCount +
+      "; database rows=" + summary.databaseRowCount +
+      "; applied=" + summary.appliedCount +
+      "; checksum matched=" + summary.checksumMatchedCount +
+      "; rolled back=" + summary.rolledBackCount +
+      "; pending Candidate migrations=" + summary.pendingNames.length +
+      "; DB-only applied=" + summary.databaseOnlyNames.length +
+      "; checksum mismatches=" + summary.checksumMismatchNames.length +
+      "; unfinished/failed=" + summary.failedNames.length +
+      "; duplicate active rows=" + summary.duplicateActiveNames.length + "."
+    );
+
+    if (summary.pendingNames.length > 0) {
+      console.log("PENDING Candidate migrations (not applied by this diagnostic): " + summary.pendingNames.join(", "));
+    }
+    if (summary.databaseOnlyNames.length > 0) {
+      console.log("BLOCKED DB-only migration names: " + summary.databaseOnlyNames.join(", "));
+    }
+    if (summary.checksumMismatchNames.length > 0) {
+      console.log("BLOCKED checksum mismatch migration names: " + summary.checksumMismatchNames.join(", "));
+    }
+    if (summary.failedNames.length > 0) {
+      console.log("BLOCKED unfinished/failed migration names: " + summary.failedNames.join(", "));
+    }
+    if (summary.duplicateActiveNames.length > 0) {
+      console.log("BLOCKED duplicate active migration names: " + summary.duplicateActiveNames.join(", "));
+    }
+
+    if (!summary.ok) {
+      console.log("BLOCKED: Staging migration history does not match the Candidate migration files.");
+      return 1;
+    }
+
+    console.log("PASS: existing Staging migration checksums match the Candidate files. Pending Candidate migrations remain unapplied and require a separate approved migration step.");
+    console.log("No migration, schema change, data write, or backup operation was performed.");
+    return 0;
+  } catch {
+    // Do not surface driver error text: some PostgreSQL errors can include
+    // connection details. Database URL, host, user and password are withheld.
+    console.log("BLOCKED: read-only Staging database inspection failed; connection details and secret values are withheld.");
+    return 1;
+  } finally {
+    if (transactionOpen) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Closing the read-only connection remains the final cleanup fallback.
+      }
+    }
+    try {
+      await client.end();
+    } catch {
+      // No connection detail is logged.
+    }
+  }
+}
+
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
+if (invokedPath === fileURLToPath(import.meta.url)) {
+  const serviceName = process.env.STAGING_API_SERVICE ?? "persoona-staging-api";
+  const appDir = process.env.STAGING_APP_DIR ?? "/var/www/persoona-staging-candidate";
+  process.exitCode = await inspectStagingDatabase({ serviceName, appDir });
+}
