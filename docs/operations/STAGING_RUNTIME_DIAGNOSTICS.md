@@ -84,11 +84,11 @@ intentionally redacts that address. If Nginx configuration inspection is denied,
 run the diagnostic helper with sudo as shown above; no Nginx reload or
 configuration write is performed.
 
-The runtime helper also invokes \`.github/scripts/inspect-staging-data.sh\` to
+The runtime helper also invokes `.github/scripts/inspect-staging-data.sh` to
 compare the live and Candidate upload trees. It reports each root's resolved
 target, apparent byte size, regular-file count and whether the frontend
-\`index.html\` is present. For the four application upload areas (\`products\`,
-\`banners\`, \`site\` and \`footer-trust\`), it builds NUL-safe relative-path manifests
+`index.html` is present. For the four application upload areas (`products`,
+`banners`, `site` and `footer-trust`), it builds NUL-safe relative-path manifests
 and compares SHA-256 content hashes for every shared regular file. It reports
 only aggregate counts: Live-only paths, Candidate-only paths, content mismatches
 and symlink counts. It never prints filenames, hashes or file contents and does
@@ -96,16 +96,16 @@ not follow symlinked files. A Candidate subset result means every Candidate
 file exists unchanged in Live; it does not by itself prove the application paths
 use the same storage directory.
 
-The runtime helper also invokes \`.github/scripts/inspect-staging-upload-mapping.sh\`.
-This second check resolves both \`public/uploads\` roots, compares their filesystem
+The runtime helper also invokes `.github/scripts/inspect-staging-upload-mapping.sh`.
+This second check resolves both `public/uploads` roots, compares their filesystem
 device/inode identity, reports whether the Candidate root is a symlink, and
 checks read/write/search access for the configured service account when the
-diagnostic is running as that same account (default: \`deploy\`). It does not create
+diagnostic is running as that same account (default: `deploy`). It does not create
 a file to test write access; it uses permission access checks only. Expected
-pre-cutover state is \`SEPARATE DIRECTORIES\` and is a cutover blocker, even though
+pre-cutover state is `SEPARATE DIRECTORIES` and is a cutover blocker, even though
 the diagnostic itself can complete successfully. After an explicitly approved
-mapping, the required result is \`SAME UNDERLYING DIRECTORY\` and
-\`Permission result: PASS\`. \`NOT VERIFIED\` means the diagnostic was not run as the
+mapping, the required result is `SAME UNDERLYING DIRECTORY` and
+`Permission result: PASS`. `NOT VERIFIED` means the diagnostic was not run as the
 service account and cannot prove that account's permissions. Neither mapping
 identity nor file checksums prove backup recoverability.
 
@@ -114,12 +114,12 @@ Defaults:
 - Candidate root: /var/www/persoona-staging-candidate
 
 To compare alternate roots without editing the helper, set
-\`STAGING_LIVE_ROOT\` and/or \`STAGING_CANDIDATE_ROOT\`. Missing top-level uploads roots
+`STAGING_LIVE_ROOT` and/or `STAGING_CANDIDATE_ROOT`. Missing top-level uploads roots
 are reported as blockers rather than being created. An optional application upload
 area missing on both sides is treated as empty; if it exists on only one side, its
 file manifest is compared and any Live-only content is reported. The mapping
-helper accepts \`STAGING_LIVE_UPLOAD_ROOT\`, \`STAGING_CANDIDATE_UPLOAD_ROOT\` and
-\`STAGING_SERVICE_USER\` overrides. Both helpers are read-only: they do not
+helper accepts `STAGING_LIVE_UPLOAD_ROOT`, `STAGING_CANDIDATE_UPLOAD_ROOT` and
+`STAGING_SERVICE_USER` overrides. Both helpers are read-only: they do not
 create directories, change symlinks, write probe files, or rename/copy/delete assets.
 Preserve existing paths while running them.
 
@@ -220,7 +220,7 @@ Candidate and live Staging paths. It is triggered by pushes to
 The workflow is deliberately **diagnostics-only**. It does not check out or
 replace the live application, edit Nginx or systemd configuration, restart a
 service, access the database, run migrations, or send payment requests. It
-copies only the three helper scripts into a uniquely named temporary directory
+copies only the four helper scripts into a uniquely named temporary directory
 under `/tmp`, executes them as the configured SSH user, and removes that
 specific temporary directory. The report is uploaded as a GitHub Actions
 artifact for seven days, including when the remote diagnostic exits with an
