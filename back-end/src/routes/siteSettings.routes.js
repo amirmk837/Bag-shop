@@ -20,6 +20,11 @@ const limitSiteSettingsUpdates = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 30,
 });
+const limitPublicSiteSettingsReads = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 600,
+  scope: "public-site-settings-reads",
+});
 const uploadDir = path.resolve("public/uploads/site");
 fs.mkdirSync(uploadDir, { recursive: true });
 
@@ -65,7 +70,7 @@ const parseSiteSettingsUpload = (req, res, next) => {
   });
 };
 
-router.get("/favicon", async (_req, res) => {
+router.get("/favicon", limitPublicSiteSettingsReads, async (_req, res) => {
   try {
     const settings = await getSiteSettings();
     const logoUrl = settings.logoUrl;
@@ -80,7 +85,7 @@ router.get("/favicon", async (_req, res) => {
   }
 });
 
-router.get("/", getSiteSettingsController);
+router.get("/", limitPublicSiteSettingsReads, getSiteSettingsController);
 
 router.put(
   "/",
