@@ -59,6 +59,12 @@ test("rejects data rewrites and existing-column type changes", () => {
     inspectMigrationSql('ALTER TABLE "Product" ALTER COLUMN "name" SET NOT NULL;')
       .some((item) => item.code === "SET_NOT_NULL"),
   );
+  assert.ok(
+    inspectMigrationSql(
+      'WITH target AS (SELECT "id" FROM "Product") ' +
+      'UPDATE "Product" SET "price" = 0 WHERE "id" IN (SELECT "id" FROM target);',
+    ).some((item) => item.code === "UPDATE_ROWS"),
+  );
 });
 
 test("rejects NOT NULL columns without a default on existing tables", () => {
