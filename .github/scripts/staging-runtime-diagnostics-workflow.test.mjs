@@ -99,16 +99,27 @@ test("runtime diagnostics invokes the persistent upload mapping inspector", () =
   assert.ok(runtimeInspector.includes("STAGING_SERVICE_USER="));
 });
 
-test("runtime diagnostics invokes the fail-closed read-only database inspector", () => {
+test("runtime diagnostics invokes the fail-closed read-only database inspector with independent identity pins", () => {
   assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
-  assert.match(runtimeInspector, /STAGING_APP_DIR="\$APP_DIR_REAL" STAGING_API_SERVICE="\$SERVICE" node/);
+  assert.match(runtimeInspector, /STAGING_APP_DIR="\\$APP_DIR_REAL" STAGING_API_SERVICE="\\$SERVICE" node/);
   assert.ok(workflow.includes("inspect-staging-database.mjs"));
+  assert.match(workflow, /STAGING_DATABASE_HOST: \\$\\{\\{ secrets\\.STAGING_DATABASE_HOST \\}\\}/);
+  assert.match(workflow, /STAGING_DATABASE_ROLE: \\$\\{\\{ secrets\\.STAGING_DATABASE_ROLE \\}\\}/);
+  assert.match(workflow, /database_identity_file=/);
+  assert.match(workflow, /chmod 600 "\\$database_identity_file"/);
+  assert.match(workflow, /staging-database-identity/);
+  assert.match(workflow, /STAGING_EXPECTED_DATABASE_HOST=/);
+  assert.match(workflow, /STAGING_EXPECTED_DATABASE_ROLE=/);
   assert.match(databaseInspector, /EXPECTED_STAGING_DATABASE = "persoona_staging"/);
   assert.match(databaseInspector, /KNOWN_PRODUCTION_ROLE = "persoona_app"/);
+  assert.match(databaseInspector, /independent Staging database host and role identity pins are not configured/);
+  assert.match(databaseInspector, /DATABASE_URL host does not match the independently pinned Staging database host/);
+  assert.match(databaseInspector, /DATABASE_URL role does not match the independently pinned non-Production Staging role/);
   assert.match(databaseInspector, /no connection was attempted/);
   assert.match(databaseInspector, /BEGIN TRANSACTION READ ONLY/);
   assert.match(databaseInspector, /ROLLBACK/);
   assert.match(databaseInspector, /transaction_read_only/);
+  assert.match(databaseInspector, /identity.role_name !== target.connectionRoleName/);
   assert.match(databaseInspector, /checksumMismatchNames/);
   assert.match(databaseInspector, /pendingNames/);
   assert.match(databaseInspector, /connection details and secret values are withheld/);
