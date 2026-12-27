@@ -5,7 +5,7 @@ This runbook is the release gate for the payment subsystem. It distinguishes aut
 ## Current verified baseline
 
 - Integrated release candidate: `feature/persoona-completion-pass`.
-- Latest code-bearing payment candidate: `1a6512ee2bd25309f513a86c050dde219204f819` (PR #51; the current PR head `ae9742f23484a3fa3e1849f59a90aeadec0df663` adds documentation only).
+- Latest payment implementation: `1a6512ee2bd25309f513a86c050dde219204f819` (PR #51). The latest regression test also asserts that browser `Status=OK` plus a failed provider Verify leaves the payment pending. Check CI against the exact PR head before any merge.
 - Post-merge project checks and CodeQL completed successfully on the integrated commit.
 - Project checks, browser smoke, Backend unit tests, PostgreSQL integration/concurrency tests, Outbox checks and CodeQL passed on code-bearing commit `1a6512e` (PR runs: Project `52111577590`, Outbox `52111577462`, CodeQL `52111577538`). The CI verifier is injected/mocked and is not a real provider transaction.
 - Zarinpal HTTP calls in CI are not a real provider transaction. No real Sandbox request, redirect, callback, or Verify round-trip is claimed by this document.
@@ -15,7 +15,7 @@ This runbook is the release gate for the payment subsystem. It distinguishes aut
 - The browser-returned `Status` query parameter (`OK` or `NOK`) is untrusted input. The callback controller passes only the stored `Authority` to the payment service; `Status` never decides whether a payment is accepted or rejected.
 - The service looks up the existing payment by its stored `Authority`, then sends the stored merchant snapshot, stored `amountRial` and stored provider-environment snapshot to the server-side Zarinpal Verify endpoint.
 - An order/payment can transition to `PAID` only when Verify returns code `100` or `101` and a non-empty reference ID. The reference is stored and uniqueness is enforced.
-- A browser `Status=NOK` combined with a successful Verify response is treated as paid because the provider Verify response is authoritative. A failed Verify, missing reference, timeout or transport error leaves the payment/order pending and reconcilable; it must never be treated as paid based on the redirect.
+- A browser `Status=NOK` combined with a successful Verify response is treated as paid because the provider Verify response is authoritative. Conversely, a browser `Status=OK` combined with a rejected Verify response remains pending and is not paid. A missing reference, timeout or transport error also leaves the payment/order pending and reconcilable; it must never be treated as paid based on the redirect.
 - An already-PAID record is returned idempotently without re-verifying the same callback. Concurrent callbacks converge on one financial transition and one durable `PAYMENT_PAID` outbox event.
 
 ## Environment isolation — mandatory
