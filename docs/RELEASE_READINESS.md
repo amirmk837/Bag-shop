@@ -521,3 +521,17 @@ GitHub Actions was re-queried for the exact current PR head; results are separat
 - Fresh repository metadata still reports `main.protected=false`, required-check enforcement `off`, and no rulesets. PR reviews are not APPROVED.
 
 **Decision: NOT READY for Staging acceptance or release.** Required operational gates remain: verified/restorable Staging database and upload backups; confirmation of Staging DB identity plus actual migration history/checksums; an authorized reversible Candidate upload mapping and service/frontend-root activation preserving all 118 Live untracked paths and both Live-only assets; passing exact-origin/cache Sitemap preflight; real Zarinpal Sandbox acceptance; branch protection and approved human review. Keep PR #51 OPEN and Draft. No live or Production state was changed during this verification.
+
+
+---
+
+## Staging database verification — read-only result (28 Dec 2026)
+
+- Read-only Staging diagnostics [run #52179702335](https://github.com/amirmk837/Bag-shop/actions/runs/52179702335), sanitized artifact [18003253212](https://github.com/amirmk837/Bag-shop/actions/runs/52179702335/artifacts/18003253212): **PASS**.
+- The active API process's `DATABASE_URL` was read without printing it. The diagnostic failed closed unless the configured DB name was exactly `persoona_staging`, the role was not the known Production role `persoona_app`, and the Prisma schema was `public`. The connected DB identity then independently returned the dedicated Staging DB name, a non-Production role, and `transaction_read_only=on`.
+- Candidate migration files: **61**; Staging `_prisma_migrations` rows: **61**; applied: **61**; checksum matches: **61**; pending Candidate migrations: **0**; DB-only migrations: **0**; checksum mismatches: **0**; unfinished/failed: **0**; duplicate active migration rows: **0**. No schema/data write or migration was performed.
+- This verifies the current Staging migration history against Candidate files, but it does **not** prove independent Production-vs-Staging database hosts, separate credentials/encryption keys, or backup recoverability. Those remain separate controls.
+- The same run confirms the service still uses the old Live backend checkout; Candidate Uploads remain a separate directory; Live has 118 untracked checkout paths and two additional upload assets; the Staging frontend root still points to the old `dist`.
+- Staging preflight remains **FAIL** on the public Sitemap's Production origin and public cache policy. The database migration-history gate can now be marked PASS; backup/restore, controlled Staging storage mapping/cutover, Sitemap acceptance, Sandbox payment acceptance, branch protection and approved human review remain open.
+
+**Updated decision: NOT READY FOR CUTOVER OR RELEASE.** The live Staging migration-history/checksum comparison is now PASS (61/61). No database mutation, migration, backup, service restart, Nginx change, upload mutation, payment request or Production operation occurred.
