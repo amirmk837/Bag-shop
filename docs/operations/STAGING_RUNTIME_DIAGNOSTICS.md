@@ -279,6 +279,16 @@ For remote execution, configure these secrets once under
 | `STAGING_DATABASE_HOST` | Exact Staging PostgreSQL hostname, independently obtained from the trusted hosting/database control plane |
 | `STAGING_DATABASE_ROLE` | Exact dedicated Staging database role, independently verified and not `persoona_app` |
 
+For the database pins, `STAGING_DATABASE_HOST` must be only the exact
+Staging PostgreSQL DNS hostname or IP address (no scheme, credentials, path or
+port); `STAGING_DATABASE_ROLE` must be only the exact dedicated non-Production
+PostgreSQL role name. Obtain both from the trusted hosting/database control plane
+or a DBA who can independently identify the Staging database. Do not copy them
+from the active `DATABASE_URL` and treat that as independent verification. The
+read-only helper compares these pins with the service URL before any database
+connection, then rechecks the connected database name, role and read-only
+transaction state. Missing or mismatched pins mean **no PostgreSQL connection**.
+
 An optional `STAGING_SSH_PORT` secret can override port 22. For a non-default
 port, the pinned host entry must use the OpenSSH `[hostname]:port` format.
 If a passphrase is supplied, the workflow uses it only to unlock the private key
