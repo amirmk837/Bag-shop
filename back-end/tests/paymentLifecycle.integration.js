@@ -274,6 +274,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     await assert.rejects(
       handleZarinpalCallback({
         authority: unverified.authority,
+        callbackStatus: "OK",
         verifyPayment: async () => ({ code: -1, ref_id: "" }),
       }),
       (error) => error?.status === 409,
