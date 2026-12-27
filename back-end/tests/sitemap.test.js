@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildSitemapXml,
   resolveSitemapCacheControl,
+  resolveSitemapPolicyHeaders,
   resolveSitemapSiteUrl,
 } from "../src/utils/sitemapXml.js";
 
@@ -90,4 +91,15 @@ test("disables Sitemap caching in Staging while retaining the Production cache p
     resolveSitemapCacheControl({ isStaging: false }),
     "public, max-age=900, stale-while-revalidate=3600",
   );
+});
+
+test("exposes a non-sensitive runtime policy marker for the active Sitemap mode", () => {
+  assert.deepEqual(resolveSitemapPolicyHeaders({ isStaging: true }), {
+    "Cache-Control": "no-store",
+    "X-Persoona-Sitemap-Policy": "staging-no-store-v1",
+  });
+  assert.deepEqual(resolveSitemapPolicyHeaders({ isStaging: false }), {
+    "Cache-Control": "public, max-age=900, stale-while-revalidate=3600",
+    "X-Persoona-Sitemap-Policy": "production-cache-v1",
+  });
 });
