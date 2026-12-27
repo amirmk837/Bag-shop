@@ -231,6 +231,19 @@ uses read-only GitHub token permissions, and requires strict SSH host-key
 verification from a pinned `known_hosts` value. It never uses `ssh-keyscan`
 or disables host-key checks.
 
+Before the remote helper runs, the workflow calculates Git object identifiers
+from the exact triggering GitHub commit for the application-bearing paths:
+the complete `front-end` tree; `back-end/src`; Prisma schema/migrations;
+tracked backend public assets; `server.js`; backend package manifest and
+lockfile; and `prisma.config.ts`. It passes only these non-secret SHA values
+to the remote helper. The helper compares each identifier with the selected
+Candidate checkout and fails closed on any mismatch or incomplete fingerprint
+set. This deliberately does not require the entire commit SHA to match: changes
+limited to `.github`, documentation, or backend `.gitignore` do not make an
+otherwise identical application build appear stale. A change to application
+source, migrations, frontend content, runtime entrypoint, or dependency files
+does block the check.
+
 ### One-time GitHub repository secrets
 
 For remote execution, configure these secrets once under
