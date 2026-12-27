@@ -1,7 +1,13 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
 
-const API_BASE = (process.env.PERSOONA_LIVE_API_BASE_URL || "https://staging-api.persoona.ir/api").replace(/\/+$/, "");
+const SITE_ORIGIN = new URL(
+  process.env.PERSOONA_SITE_ORIGIN || "https://staging.persoona.ir",
+).origin;
+const API_BASE = new URL(
+  process.env.PERSOONA_LIVE_API_BASE_URL || "https://staging-api.persoona.ir/api",
+  SITE_ORIGIN,
+).href.replace(/\/+$/, "");
 const PRODUCT_CODE = process.env.PERSOONA_SEO_PRODUCT_CODE || "ALX812BLY";
 const CATEGORY_SLUG = process.env.PERSOONA_SEO_CATEGORY_SLUG || "sport";
 
@@ -72,7 +78,7 @@ async function main() {
     }));
 
     assert.ok(productSeo.title.includes(liveProduct.title || PRODUCT_CODE), "Product title was not reflected in document title");
-    assert.equal(productSeo.canonical, `https://persoona.ir/product/${encodeURIComponent(PRODUCT_CODE)}`);
+    assert.equal(productSeo.canonical, `${SITE_ORIGIN}/product/${encodeURIComponent(PRODUCT_CODE)}`);
     assert.equal(productSeo.jsonLd["@type"], "Product");
     assert.equal(productSeo.jsonLd.sku, liveProduct.productCode);
 
@@ -104,7 +110,7 @@ async function main() {
     }));
 
     assert.ok(categorySeo.title.includes(liveCategory.name), "Live category name was not reflected in document title");
-    assert.equal(categorySeo.canonical, `https://persoona.ir/category/${encodeURIComponent(CATEGORY_SLUG)}`);
+    assert.equal(categorySeo.canonical, `${SITE_ORIGIN}/category/${encodeURIComponent(CATEGORY_SLUG)}`);
     assert.equal(categorySeo.jsonLd["@type"], "CollectionPage");
     assert.equal(categorySeo.jsonLd.name, liveCategory.name);
     assert.equal(categorySeo.jsonLd.breadcrumb["@type"], "BreadcrumbList");

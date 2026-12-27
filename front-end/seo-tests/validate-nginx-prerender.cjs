@@ -4,6 +4,9 @@ const path = require("node:path");
 
 const dist = path.resolve(process.env.PERSOONA_DIST_DIR || "dist");
 const origin = process.env.PERSOONA_NGINX_TEST_ORIGIN || "http://127.0.0.1:8080";
+const siteOrigin = new URL(
+  process.env.PERSOONA_SITE_ORIGIN || process.env.VITE_SITE_ORIGIN || "https://persoona.ir",
+).origin;
 
 function firstDirectory(parent) {
   const full = path.join(dist, parent);
@@ -26,8 +29,8 @@ async function verify(route, segment) {
     "Prerendered title missing for " + routePath);
   const canonical = html.match(/<link[^>]+rel="canonical"[^>]+href="([^"]+)"/i);
   assert.ok(canonical, "Canonical URL missing for " + routePath);
-  assert.ok(canonical[1].includes(routePath),
-    "Canonical URL does not match route " + routePath);
+  assert.equal(canonical[1], siteOrigin + routePath,
+    "Canonical URL does not match the configured site origin and route " + routePath);
   console.log("NGINX PASS " + routePath + " (final URL: " + response.url + ")");
 }
 
