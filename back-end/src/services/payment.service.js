@@ -139,7 +139,7 @@ const createOrderAndPayment = async (userId, shippingMethodId, merchantId, envir
     if (error?.code === "P2002") {
       const existingPayment = await prisma.payment.findUnique({
         where: { idempotencyKey },
-        include: { order: true },
+        include: { order: { include: { items: true } } },
       });
       if (existingPayment) {
         if (existingPayment.requestFingerprint !== requestFingerprint ||
