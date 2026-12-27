@@ -103,8 +103,15 @@ test("runtime diagnostics invokes the fail-closed read-only database inspector w
   assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
   assert.match(runtimeInspector, /STAGING_APP_DIR="\$APP_DIR_REAL" STAGING_API_SERVICE="\$SERVICE" node/);
   assert.ok(workflow.includes("inspect-staging-database.mjs"));
-  assert.match(workflow, /STAGING_DATABASE_HOST: \\$\\{\\{ secrets\\.STAGING_DATABASE_HOST \\}\\}/);
-  assert.match(workflow, /STAGING_DATABASE_ROLE: \\$\\{\\{ secrets\\.STAGING_DATABASE_ROLE \\}\\}/);
+  assert.ok(workflow.includes("STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}"));
+  assert.ok(workflow.includes("STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}"));
+  assert.ok(workflow.includes('[[ -n "${STAGING_DATABASE_HOST:-}" ]]'));
+  assert.ok(workflow.includes('[[ -n "${STAGING_DATABASE_ROLE:-}" ]]'));
+  const sshCheckStart = workflow.indexOf("name: Check one-time SSH configuration");
+  const databaseStepStart = workflow.indexOf("name: Run read-only diagnostics on Staging");
+  assert.ok(sshCheckStart >= 0 && databaseStepStart > sshCheckStart);
+  assert.doesNotMatch(workflow.slice(sshCheckStart, databaseStepStart), /STAGING_DATABASE_(?:HOST|ROLE):/);
+  assert.match(workflow, /chmod 600 "\\$tmp\\/staging-database-identity"/);
   assert.match(workflow, /database_identity_missing=\\(\\)/);
   assert.match(workflow, /Missing independent identity pins/);
   assert.match(workflow, /No database connection will be attempted with missing identity pins/);
