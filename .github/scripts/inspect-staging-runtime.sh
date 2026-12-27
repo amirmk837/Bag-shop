@@ -196,6 +196,23 @@ else
   failures=$((failures + 1))
 fi
 
+section "Persistent upload path mapping and service-account access (read-only)"
+MAPPING_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-upload-mapping.sh"
+if [[ -f "$MAPPING_INSPECTOR" ]]; then
+  if STAGING_LIVE_UPLOAD_ROOT="$LIVE_ROOT/back-end/public/uploads" \
+     STAGING_CANDIDATE_UPLOAD_ROOT="${STAGING_CANDIDATE_ROOT:-/var/www/persoona-staging-candidate}/back-end/public/uploads" \
+     STAGING_SERVICE_USER="${STAGING_SERVICE_USER:-deploy}" \
+     bash "$MAPPING_INSPECTOR"; then
+    echo "PASS: persistent upload path mapping inspection completed."
+  else
+    echo "FAIL: persistent upload mapping or service-account access needs review."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Upload mapping helper is missing: $MAPPING_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
 section "Result"
 if (( failures == 0 )); then
   echo "PASS: selected checkout metadata and allowlisted Staging runtime values match the documented expectations."
