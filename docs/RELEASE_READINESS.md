@@ -6,32 +6,31 @@ Last verified: 2026-12-27
 
 - Pull request: [#43 — integrated release candidate](https://github.com/amirmk837/Bag-shop/pull/43)
 - Candidate branch: `feature/persoona-release-candidate`
-- Exact candidate head at this verification: `52fd77232186e85ec4a104296996d86cf59a5b0b`
+- Exact candidate head at this verification: `4b929f0a629c83383fe5a6a3c23bb679a1589829`
 - Target branch: `feature/persoona-completion-pass`
 - Target base SHA at this verification: `9afbcfee73d5cb4ccf14902545dcecbb2c8a1eb9`
 - PR #43 is OPEN, mergeable, and UNMERGED.
-- Compare result: 59 commits ahead, 0 behind; 49 changed files (+2,858 / -372).
+- Compare result: 60 commits ahead, 0 behind; 49 changed files (+2,851 / -372).
 - No review submissions or inline review threads were present at verification.
 - Squash merge is enabled for this repository. Merge still requires explicit owner approval.
 
 ## Current-head CI evidence
 
-All three workflow runs / six underlying checks completed successfully on the exact candidate SHA above:
+All three workflow runs / six underlying jobs completed successfully on the exact candidate SHA above:
 
-1. [Project checks — Run 52037369529](https://github.com/amirmk837/Bag-shop/actions/runs/52036834489)
+1. [Project checks — Run 52037553931](https://github.com/amirmk837/Bag-shop/actions/runs/52037553931)
+   - browser-smoke — success
    - frontend — success
    - backend — success
-   - browser-smoke — success
 
-2. [Admin notification outbox — Run 52037369580](https://github.com/amirmk837/Bag-shop/actions/runs/52036834574)
-   - backend-outbox — success
+2. [Admin notification outbox — Run 52037554033](https://github.com/amirmk837/Bag-shop/actions/runs/52037554033)
    - frontend-checks — success
+   - backend-outbox — success
 
-3. [SEO browser validation — Run 52037369543](https://github.com/amirmk837/Bag-shop/actions/runs/52036834570)
+3. [SEO browser validation — Run 52037553945](https://github.com/amirmk837/Bag-shop/actions/runs/52037553945)
    - seo-browser-tests — success
 
-These results apply only to the exact SHA listed above. Any subsequent commit or merge requires fresh CI evidence.
-
+These results were re-fetched from GitHub Actions for PR head `4b929f0a629c83383fe5a6a3c23bb679a1589829`; all six jobs were independently checked and reported `completed/success`. Any subsequent commit or merge requires fresh CI evidence.
 ## Included in PR #43
 
 - Durable admin notification outbox with transactional event enqueueing, PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent recipient fan-out, retry/backoff, poison-event retention and graceful shutdown.
@@ -98,4 +97,4 @@ A CI simulation is not a substitute for live Staging acceptance. Untested cases 
 
 ## Current status
 
-The candidate code is CI-validated on the exact SHA recorded above (Project checks, notification outbox checks, and SEO browser validation all succeeded). PR #43 remains open, mergeable and unmerged. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
+The candidate code is CI-validated on the exact SHA recorded above: all three workflows and all six jobs succeeded. PR #43 remains open, mergeable and unmerged. Integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
