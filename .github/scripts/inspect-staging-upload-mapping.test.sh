@@ -24,7 +24,7 @@ separate_output="$(
 )"
 grep -Fq 'Mapping status: SEPARATE DIRECTORIES' <<<"$separate_output"
 grep -Fq 'CUTOVER BLOCKER: Candidate uploads are not yet mapped' <<<"$separate_output"
-grep -Fq 'Permission result: PASS for the configured service account.' <<<"$separate_output"
+grep -Fq 'Permission result: PASS (rwx access and read-write mounts for the configured service account).' <<<"$separate_output"
 [[ "$(find "$LIVE" -type f -printf '.' | wc -c | tr -d '[:space:]')" == "$before_live" ]]
 [[ "$(find "$CANDIDATE" -type f -printf '.' | wc -c | tr -d '[:space:]')" == "$before_candidate" ]]
 
@@ -39,7 +39,7 @@ mapped_output="$(
 )"
 grep -Fq 'Candidate root symlink:   yes' <<<"$mapped_output"
 grep -Fq 'Mapping status: SAME UNDERLYING DIRECTORY (device/inode match).' <<<"$mapped_output"
-grep -Fq 'Permission result: PASS for the configured service account.' <<<"$mapped_output"
+grep -Fq 'Permission result: PASS (rwx access and read-write mounts for the configured service account).' <<<"$mapped_output"
 
 # When run as a different account context, do not claim service-user access.
 unverified_output="$(
