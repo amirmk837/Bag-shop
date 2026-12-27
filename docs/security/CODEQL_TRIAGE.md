@@ -1,7 +1,7 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `b98d929c133b80ecbe4d7e544d2b7141f8729ba2`  
+**Reviewed SARIF:** commit `1cef3d2bf0b31f764cd4fdaea93397d25e40082e`  
 **Result count:** 74 findings (67 `js/missing-rate-limiting`, 7 `js/user-controlled-bypass`). `js/path-injection`, `js/http-to-file-access` and `js/file-system-race` are absent from this SARIF.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
@@ -121,9 +121,9 @@ The `fe38582` hardening pass extends per-user/per-admin budgets to the remaining
 - customer administration reads: 120/15m; updates/deletions: 30/15m;
 - customer bank-transfer status reads: 60/15m; private receipt reads: 30/15m per authenticated customer.
 
-Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The latest candidate `b98d929` changes only this security documentation.
+Candidate `26e96c0` adds account-scoped write limits for customer feedback and support mutations, in addition to the prior IP-scoped message budget. The route-level guards are intentionally layered: IP budgets limit anonymous/account-creation abuse while account budgets stop one signed-in account from exhausting or bypassing another account's allowance. The latest reviewed candidate `1cef3d2` changes only security/release documentation after the route-control code at `b98d929`; the SARIF run was repeated on `1cef3d2`.
 
-The limiter remains process-local; these controls do not provide cross-replica enforcement. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. The follow-on security tests passed on candidate `5e417cdf`; Project checks PR run `52108336088`, CodeQL PR run `52108335985` and Outbox PR run `52108335977` all succeeded. SARIF for `5e417cdf` contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The additional route guards do not change the CodeQL count because the query does not model this custom middleware. The alerts remain visible and are not suppressed.
+The limiter remains process-local; these controls do not provide cross-replica enforcement. `server.js` currently starts a single Node.js listener and the current systemd deployment is documented as one API service. A process restart clears its in-memory counters; multiple API replicas would require a shared store such as Redis before per-account budgets could be treated as cluster-wide. CodeQL's route-level findings may remain because this custom middleware is not modeled by its query. The follow-on security tests and complete CI passed on reviewed candidate `1cef3d2`: Project checks PR run `52109690007`, CodeQL PR run `52109690060` and Outbox PR run `52109690009` all succeeded. SARIF for `1cef3d2` contains 74 results: 67 `js/missing-rate-limiting` and 7 `js/user-controlled-bypass`; no `js/path-injection`, `js/http-to-file-access`, `js/file-system-race` or other rule IDs were present. The additional route guards do not change the CodeQL count because the query does not model this custom middleware. The alerts remain visible and are not suppressed.
 
 ## File-system race follow-up
 
