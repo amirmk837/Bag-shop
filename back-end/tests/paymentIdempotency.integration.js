@@ -111,9 +111,34 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
     await assert.rejects(
       startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
       (error) => error?.status === 409,
-      "Reusing a key with a changed non-empty cart must conflict.",
+      "Reusing a key with a changed quantity must conflict.",
+    );
+
+    await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+    await prisma.cartItem.create({
+      data: { cartId: cart.id, productId, quantity: 2, color: "Blue" },
+    });
+    await assert.rejects(
+      startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
+      (error) => error?.status === 409,
+      "Reusing a key with a changed product variant must conflict.",
+    );
+
+    await prisma.product.update({
+      where: { id: productId },
+      data: { price: 120000n },
+    });
+    await prisma.cartItem.updateMany({
+      where: { cartId: cart.id },
+      data: { color: "Black", quantity: 2 },
+    });
+    await assert.rejects(
+      startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
+      (error) => error?.status === 409,
+      "Reusing a key after the server-side product price changes must conflict.",
     );
     assert.equal(await prisma.order.count({ where: { userId } }), 1);
+    assert.equal(await prisma.payment.count({ where: { idempotencyKey } }), 1);
   } finally {
     if (orderId) {
       await prisma.adminNotification.deleteMany({ where: { eventKey: `ORDER_CREATED:${orderId}` } });
