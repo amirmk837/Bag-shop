@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import test from "node:test";
 
 import { createRateLimiter } from "../src/middlewares/rateLimit.middleware.js";
-import { limitAdminManagementMutations } from "../src/middlewares/adminRouteRateLimits.middleware.js";
+import { limitAdminManagementMutations, createAuthenticatedRouteLimiter } from "../src/middlewares/adminRouteRateLimits.middleware.js";
 
 const createResponse = () => ({
   statusCode: 200,
@@ -123,4 +123,31 @@ test("admin management mutation limiter enforces its per-admin budget", () => {
   assert.equal(firstAdminResponses[10].statusCode, 429);
   assert.equal(secondAdminResponse.statusCode, 200);
   assert.equal(nextCalls, 11);
+});
+
+
+test("authenticated route limiter isolates account buckets and rejects repeated requests", () => {
+  const limiter = createAuthenticatedRouteLimiter(
+    `account-route-test-${crypto.randomUUID()}`,
+    1,
+    60_000,
+  );
+  const createRequest = (id) => ({
+    ip: "192.0.2.40",
+    socket: { remoteAddress: "192.0.2.40" },
+    user: { id },
+  });
+  const firstAccount = createResponse();
+  const secondAccount = createResponse();
+  const firstAccountRetry = createResponse();
+  let nextCalls = 0;
+
+  limiter(createRequest(301), firstAccount, () => { nextCalls += 1; });
+  limiter(createRequest(302), secondAccount, () => { nextCalls += 1; });
+  limiter(createRequest(301), firstAccountRetry, () => { nextCalls += 1; });
+
+  assert.equal(firstAccount.statusCode, 200);
+  assert.equal(secondAccount.statusCode, 200);
+  assert.equal(firstAccountRetry.statusCode, 429);
+  assert.equal(nextCalls, 2);
 });
