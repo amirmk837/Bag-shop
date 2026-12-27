@@ -244,3 +244,26 @@ test("sanitized diagnostic artifact is retained even when diagnostics fail", () 
   assert.match(workflow, /actions\/upload-artifact@v4/);
   assert.match(workflow, /retention-days:\s*7/);
 });
+
+
+test("operational capability audit is read-only and reports Staging backup/cutover prerequisites", () => {
+  const auditPath = path.resolve(
+    process.cwd(),
+    ".github/scripts/inspect-staging-operations-access.sh"
+  );
+  const audit = fs.readFileSync(auditPath, "utf8");
+  assert.match(audit, /sudo -n -l/);
+  assert.match(audit, /STAGING_API_RESTART_RULE/);
+  assert.match(audit, /NGINX_TEST_RULE/);
+  assert.match(audit, /NGINX_RELOAD_RULE/);
+  assert.match(audit, /DATABASE_BACKUP_RULE/);
+  assert.match(audit, /DATABASE_RESTORE_RULE/);
+  assert.match(audit, /FILESYSTEM_OPERATION_RULE/);
+  assert.match(audit, /\/var\/backups\/persoona-staging/);
+  assert.match(audit, /stat -Lc/);
+  assert.match(audit, /df -Pk/);
+  assert.match(runtimeInspector, /inspect-staging-operations-access\.sh/);
+  assert.ok(workflow.includes("inspect-staging-operations-access.sh"));
+  assert.match(audit, /does not execute sudo commands, create backups, write files/);
+  assert.doesNotMatch(audit, /^\s*(?:systemctl\s+(?:restart|reload|start|stop)|nginx\s+-s\s+reload|pg_dump|pg_restore|(?:mkdir|mv|cp|ln|rsync|tar)\s)\b/im);
+});

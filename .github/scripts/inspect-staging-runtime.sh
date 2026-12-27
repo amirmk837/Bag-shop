@@ -330,6 +330,20 @@ else
   failures=$((failures + 1))
 fi
 
+section "Staging operational capability audit (read-only)"
+OPS_ACCESS_INSPECTOR="$(dirname "$0")/inspect-staging-operations-access.sh"
+if [[ -f "$OPS_ACCESS_INSPECTOR" ]]; then
+  if bash "$OPS_ACCESS_INSPECTOR"; then
+    echo "PASS: Staging operational capability audit completed."
+  else
+    echo "FAIL: Staging operational capability audit could not complete."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Operational capability helper is missing: $OPS_ACCESS_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
 section "Result"
 if (( failures == 0 )); then
   echo "PASS: selected checkout metadata and allowlisted Staging runtime values match the documented expectations."

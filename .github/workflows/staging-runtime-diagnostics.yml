@@ -253,6 +253,7 @@ jobs:
             .github/scripts/inspect-staging-data.sh \
             .github/scripts/inspect-staging-upload-mapping.sh \
             .github/scripts/inspect-staging-database.mjs \
+            .github/scripts/inspect-staging-operations-access.sh \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
