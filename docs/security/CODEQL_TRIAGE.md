@@ -59,7 +59,17 @@ Additional, narrower route limits include:
 - admin management: 20 per 15 minutes, with a separate 10 per 15 minutes for staff mutations;
 - admin order reads: 180 per 15 minutes; order/payment/inventory mutations: 60 per 15 minutes;
 - admin customer reads: 120 per 15 minutes; customer updates/deletions: 30 per 15 minutes;
-- customer bank-transfer status reads: 60 per 15 minutes; private receipt reads: 30 per 15 minutes.
+- customer bank-transfer status reads: 60 per 15 minutes; private receipt reads: 30 per 15 minutes;
+- customer cart reads: 180 per 15 minutes; cart mutations: 60 per 15 minutes per account;
+- customer order reads: 120 per 15 minutes; order creation: 10 per 15 minutes per account;
+- authenticated session reads: 120 per 15 minutes; logout operations: 30 per 15 minutes per account;
+- customer address reads: 60 per 15 minutes; address writes: 20 per 15 minutes per account;
+- customer support conversation reads: 60 per 15 minutes per account;
+- admin feedback/support reads: 120 per 15 minutes; feedback/support mutations: 60 per 15 minutes per admin;
+- public product-comment and support-settings reads: 120 per 15 minutes per IP;
+- public bank-transfer account/settings reads: 120 per 15 minutes per IP.
+
+The latest route review found that cart and order routes, authenticated session/address routes, customer support reads, feedback moderation/support administration, and public feedback/bank-transfer lookups had either only the broad API budget or no closer endpoint budget. Per-account, per-admin, and public-IP budgets have now been added at those route boundaries. Existing guards on product/category/banner/upload, FAQ/about, payment, site settings, footer trust, social links and bank-transfer administration remain in place. The bank-transfer upload integration finding is confined to a temporary localhost-only test handler, not a production route.
 
 The CodeQL results remain because its query does not infer the project's custom middleware as a known route-level rate-limiter model. The alerts are therefore not dismissed merely because a wrapper exists: the per-route defaults and endpoint-specific budgets must still be reviewed as the API evolves.
 
