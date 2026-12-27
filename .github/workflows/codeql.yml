@@ -3,9 +3,11 @@ name: CodeQL security analysis
 on:
   push:
     branches:
+      - main
       - feature/persoona-completion-pass
   pull_request:
     branches:
+      - main
       - feature/persoona-completion-pass
   schedule:
     - cron: "23 4 * * 1"
@@ -38,9 +40,12 @@ jobs:
       - name: Autobuild
         uses: github/codeql-action/autobuild@v3
       - name: Perform CodeQL analysis
+        id: analyze
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:${{ matrix.language }}"
+          output: sarif-results
+          upload: never
 
       - name: Summarize CodeQL findings for security triage
         if: always()
@@ -48,22 +53,50 @@ jobs:
         run: |
           node --input-type=commonjs <<'NODE'
           const fs = require("node:fs");
-          const path = "results/javascript.sarif";
+          const path = "sarif-results/javascript.sarif";
           if (!fs.existsSync(path)) {
-            console.log("CodeQL SARIF output is unavailable.");
-            process.exit(0);
-          }
-          const sarif = JSON.parse(fs.readFileSync(path, "utf8"));
-          let count = 0;
-          for (const run of sarif.runs ?? []) {
-            for (const result of run.results ?? []) {
-              const location = result.locations?.[0]?.physicalLocation;
-              const file = location?.artifactLocation?.uri ?? "?";
-              const line = location?.region?.startLine ?? "?";
-              const message = (result.message?.text ?? "").replace(/\\s+/g, " ").slice(0, 220);
-              console.log(`[CodeQL] ${result.level ?? "warning"} ${result.ruleId ?? "?"} ${file}:${line} ${message}`);
-              count += 1;
+            console.error("CodeQL SARIF output is unavailable.");
+            process.exitCode = 1;
+          } else {
+            const sarif = JSON.parse(fs.readFileSync(path, "utf8"));
+            let count = 0;
+            for (const run of sarif.runs ?? []) {
+              const rules = new Map((run.tool?.driver?.rules ?? []).map(rule => [rule.id, rule]));
+              for (const result of run.results ?? []) {
+                const location = result.locations?.[0]?.physicalLocation;
+                const file = location?.artifactLocation?.uri ?? "?";
+                const line = location?.region?.startLine ?? "?";
+                const rule = rules.get(result.ruleId);
+                const severity = result.properties?.["security-severity"] ?? rule?.properties?.["security-severity"] ?? result.level ?? "unknown";
+                const message = (result.message?.text ?? "").replace(/\\s+/g, " ").slice(0, 300);
+                console.log(`[CodeQL] severity=${severity} rule=${result.ruleId ?? "?"} ${file}:${line} ${message}`);
+                for (const flow of result.codeFlows ?? []) {
+                  for (const thread of flow.threadFlows ?? []) {
+                    for (const step of thread.locations ?? []) {
+                      const loc = step.location?.physicalLocation;
+                      if (loc) console.log(`  [flow] ${loc.artifactLocation?.uri ?? "?"}:${loc.region?.startLine ?? "?"}`);
+                    }
+                  }
+                }
+                count += 1;
+              }
             }
+            console.log(`CodeQL SARIF findings: ${count}`);
           }
-          console.log(`CodeQL SARIF findings: ${count}`);
           NODE
+
+      - name: Upload SARIF diagnostic artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif-${{ github.run_id }}
+          path: sarif-results/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload CodeQL results to code scanning
+        if: always() && hashFiles('sarif-results/*.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: sarif-results/javascript.sarif
+          category: "/language:${{ matrix.language }}"
