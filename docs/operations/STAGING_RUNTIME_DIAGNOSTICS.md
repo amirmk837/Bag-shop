@@ -221,9 +221,28 @@ before connecting.
 The SSH account should have the minimum read permissions required by these
 checks. The runtime environment inspection reads only the explicit non-secret
 allowlist documented above; it never dumps the EnvironmentFile or arbitrary
-process environment. Nginx inspection filters `nginx -T` output before display.
-If the SSH account cannot read a required process/configuration path, the report
-will show that limitation rather than attempting privilege escalation.
+process environment.
+
+For Nginx, the helper resolves the executable to an absolute path and first tries
+only the read-only command `sudo -n <absolute-nginx-path> -T`; if that is not
+authorized, it falls back to `<absolute-nginx-path> -T` as the SSH user. It
+never invokes a privileged shell, reload, restart, or configuration write. The
+full `nginx -T` dump is captured in a mode-0700 temporary directory, filtered
+to the approved directives, and deleted on exit. If both attempts fail because
+the account lacks permission, an administrator can grant only the exact
+read-only command. First confirm the executable path with `command -v nginx`,
+then create a sudoers drop-in using `sudo visudo -f
+/etc/sudoers.d/persoona-staging-nginx-diagnostics` containing the following
+line (replace `/usr/sbin/nginx` with the exact path returned above):
+
+```sudoers
+deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -T
+```
+
+Validate it with
+`sudo visudo -cf /etc/sudoers.d/persoona-staging-nginx-diagnostics`.
+Do not grant `deploy` unrestricted sudo access. The workflow must be rerun
+after this narrowly scoped permission is approved and installed.
 
 If all four required secrets are absent, the workflow reports
 `SKIPPED — SSH credentials are not configured` and exits without connecting.
