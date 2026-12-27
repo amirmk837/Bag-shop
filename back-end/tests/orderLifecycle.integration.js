@@ -12,16 +12,19 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
   assert.ok(["localhost", "127.0.0.1", "::1"].includes(databaseUrl.hostname), "Refusing to run integration tests against a remote database.");
   assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
 
-  const [{ default: prisma }, { archiveAdminOrder, restoreAdminOrder }, { updateAdminOrderStatus, updateAdminOrderShipping }] = await Promise.all([
+  const [{ default: prisma }, { archiveAdminOrder, restoreAdminOrder }, { updateAdminOrderStatus, updateAdminOrderShipping }, { dispatchAdminNotificationOutboxBatch }] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/services/orderLifecycle.service.js"),
     import("../src/services/adminOrder.service.js"),
+    import("../src/services/adminNotificationOutbox.service.js"),
   ]);
 
   const suffix = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   let adminId;
   let productId;
   let orderId;
+  let expiredTransferOrderId;
+  let expiredTransferPaymentId;
 
   try {
     const admin = await prisma.user.create({
@@ -109,6 +112,14 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
 
     await prisma.order.update({ where: { id: orderId }, data: { status: "PAID" } });
     await updateAdminOrderStatus(orderId, "CONFIRMED", adminId);
+    const statusAudit = await prisma.adminAuditLog.findFirst({
+      where: { orderId, action: "ORDER_STATUS_CHANGED" },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    await dispatchAdminNotificationOutboxBatch({
+      db: prisma, workerId: "order-lifecycle-test", eventKey: "ORDER_STATUS_CHANGED:" + statusAudit.id,
+    });
     const statusNotifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, orderId, eventKey: { startsWith: "ORDER_STATUS_CHANGED:" } },
       select: { id: true },
@@ -119,12 +130,71 @@ test("PostgreSQL order archive/restore is atomic, idempotent under races, and re
       shippingMethod: "CI carrier",
       trackingCode: "CI-TRACK-1234",
     }, adminId);
+    const shippingAudit = await prisma.adminAuditLog.findFirst({
+      where: { orderId, action: "ORDER_SHIPPING_UPDATED" },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    await dispatchAdminNotificationOutboxBatch({
+      db: prisma, workerId: "order-lifecycle-test", eventKey: "ORDER_SHIPPING_UPDATED:" + shippingAudit.id,
+    });
     const shippingNotifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, orderId, eventKey: { startsWith: "ORDER_SHIPPING_UPDATED:" } },
       select: { id: true },
     });
     assert.equal(shippingNotifications.length, 1, "An order shipping update must notify admins once.");
+
+    // Cancelling an order with an abandoned, unsubmitted bank transfer must
+    // expire the payment and enqueue its dedicated notification atomically.
+    const expiredTransferOrder = await prisma.order.create({
+      data: { status: "PENDING", totalAmount: 125000n, shippingCost: 0n },
+      select: { id: true },
+    });
+    expiredTransferOrderId = expiredTransferOrder.id;
+    const expiredTransferPayment = await prisma.payment.create({
+      data: {
+        orderId: expiredTransferOrderId,
+        provider: "BANK_TRANSFER",
+        status: "CREATED",
+        amountRial: 1250000,
+        createdAt: new Date(Date.now() - 16 * 60 * 1000),
+      },
+      select: { id: true },
+    });
+    expiredTransferPaymentId = expiredTransferPayment.id;
+
+    await updateAdminOrderStatus(
+      expiredTransferOrderId,
+      "CANCELLED",
+      adminId,
+      "سفارش به دلیل عدم ارسال رسید کارت‌به‌کارت لغو شد",
+    );
+    const [expiredPayment, expiryAudit] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: expiredTransferPaymentId }, select: { status: true } }),
+      prisma.adminAuditLog.findFirst({
+        where: { orderId: expiredTransferOrderId, action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED" },
+        select: { id: true },
+      }),
+    ]);
+    assert.equal(expiredPayment.status, "FAILED", "An abandoned bank transfer must be expired before order cancellation.");
+    assert.ok(expiryAudit, "The payment expiry must be audited.");
+
+    const expiryEventKey = "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + expiredTransferPaymentId;
+    await dispatchAdminNotificationOutboxBatch({
+      db: prisma, workerId: "order-lifecycle-expiry-test", eventKey: expiryEventKey,
+    });
+    const [expiryOutbox, expiryNotifications] = await Promise.all([
+      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: expiryEventKey }, select: { deliveredAt: true } }),
+      prisma.adminNotification.findMany({
+        where: { recipientAdminId: adminId, eventKey: expiryEventKey },
+        select: { id: true },
+      }),
+    ]);
+    assert.ok(expiryOutbox?.deliveredAt, "The payment-expiry outbox event must be delivered.");
+    assert.equal(expiryNotifications.length, 1, "The admin cancellation path must notify once about payment expiry.");
   } finally {
+    if (expiredTransferPaymentId) await prisma.payment.deleteMany({ where: { id: expiredTransferPaymentId } });
+    if (expiredTransferOrderId) await prisma.order.deleteMany({ where: { id: expiredTransferOrderId } });
     if (orderId) await prisma.order.deleteMany({ where: { id: orderId } });
     if (productId) await prisma.product.deleteMany({ where: { id: productId } });
     if (adminId) await prisma.user.deleteMany({ where: { id: adminId } });
