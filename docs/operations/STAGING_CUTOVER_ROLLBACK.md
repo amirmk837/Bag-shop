@@ -56,45 +56,37 @@ made. This does not justify changing Production.
 2. **Candidate integrity:** verify the Candidate branch, exact approved commit,
    clean tracked/untracked state and successful Project Checks, SEO, Outbox and
    CodeQL workflows. Do not assume the branch name alone identifies the tested code.
-3. **Persistent uploads:** the old live upload store is
-   `/var/www/persoona-staging/back-end/public/uploads`. Candidate upload code uses
-   `public/uploads` relative to the backend WorkingDirectory; the site-upload helper
-   resolves under the Candidate backend source tree. The latest read-only comparison
-   found Live **32** files and Candidate **30**; all 30 shared paths match by SHA-256,
-   Candidate-only paths are 0, content mismatches are 0, Live-only paths are 2, and
-   both trees have zero symlinks. The three banner files are identical; Live has one
-   site asset while Candidate has no `site` directory; `footer-trust` is empty in
-   Live and absent in Candidate. Candidate is a content-identical subset of Live,
-   but its populated directory must be preserved before mapping. After a separate
-   restorable Candidate-upload snapshot is verified, an approved cutover may
-   atomically rename the Candidate `uploads` directory to a unique preserved
-   backup path under Candidate `back-end/public/uploads-preserved/<UTC timestamp>/`
-   (this dedicated path is ignored by `back-end/.gitignore` and is outside the
-   `public/uploads` static-file root), then create a symlink at the original Candidate path to the Live upload root. Before
-   the rename, verify with `stat -c %d` that the Candidate source and backup parent
-   are on the same filesystem, verify the destination does not exist, and verify
-   the backup parent is writable by the operator. If the device IDs differ, stop;
-   never allow `mv` to fall back to a cross-filesystem copy/delete. This keeps the
-   preserved Candidate directory out of Git status while remaining recoverable.
-   Before restarting the service, run
-   .github/scripts/inspect-staging-upload-mapping.sh as deploy and require
-   SAME UNDERLYING DIRECTORY plus Permission result: PASS (rwx access and read-write mounts). The pre-cutover
-   result should say SEPARATE DIRECTORIES before the mapping; after the link is
-   installed it must say SAME UNDERLYING DIRECTORY and Candidate root symlink: yes.
-   Do not treat the pre-cutover state as a successful mapping. Keep the preserved
-   backup and original Live store until acceptance
-   sign-off. If any step fails before activation, remove only the newly created
-   Candidate upload-root symlink (never recursively delete its target) and atomically
-   restore the preserved Candidate directory to its original path. Never copy over
-   either non-empty tree. Any Candidate-only file, content mismatch or symlink
-   inside the resolved upload store blocks this plan and requires separate
-   reconciliation. The single approved Candidate `back-end/public/uploads`
-   root symlink is the expected exception: the mapping helper must report
-   `Candidate root symlink: yes`, `SAME UNDERLYING DIRECTORY` and
-   `Permission result: PASS`, while the SHA-256 inventory resolves that root and
-   confirms there are no symlinks inside the underlying store. A checksum comparison
-   is not a restorable backup.
-
+3. **Persistent uploads:** the old Live store is
+   `/var/www/persoona-staging/back-end/public/uploads`; Candidate uses
+   `public/uploads` relative to the backend WorkingDirectory. The latest read-only
+   comparison found Live **32** files and Candidate **30**; all 30 shared paths
+   match by SHA-256, Candidate-only paths are 0, content mismatches are 0, and
+   Live-only paths are 2. The three banner files are identical; Live has one site
+   asset while Candidate has no `site` directory; `footer-trust` is empty in Live
+   and absent in Candidate. Both original trees had zero internal symlinks.
+   Candidate is a content-identical subset of Live, but its populated directory
+   must be preserved before mapping. After a separate restorable Candidate-upload
+   snapshot is verified, an approved cutover may atomically rename Candidate's
+   `back-end/public/uploads` to a unique timestamped backup at
+   `back-end/public/uploads-preserved/<UTC timestamp>/uploads`. This backup path
+   is explicitly ignored by `back-end/.gitignore` and is outside Express's
+   `public/uploads` static root. Create the timestamp directory first; verify the
+   source and backup parent have the same device ID, that the destination does not
+   exist, and that the parent is writable. If device IDs differ, stop; do not allow
+   `mv` to fall back to a cross-filesystem copy/delete. Then create a symlink at
+   the original Candidate upload path to the Live store. Never move or copy the
+   Live upload store. Before restarting the service, run
+   `.github/scripts/inspect-staging-upload-mapping.sh` as `deploy` and require
+   `SAME UNDERLYING DIRECTORY`, `Candidate root symlink: yes`, and
+   `Permission result: PASS` (rwx access and read-write mounts). Pre-cutover
+   `SEPARATE DIRECTORIES` is expected and is not a successful mapping. If any
+   step fails before activation, remove only the newly created Candidate upload
+   symlink (never recursively delete its target) and atomically restore the
+   preserved Candidate directory. Any Candidate-only file, content mismatch or
+   symlink inside either original upload tree blocks this plan and requires
+   reconciliation; the one approved Candidate root symlink after mapping is the
+   expected exception. The preserved Candidate directory is not a restorable
+   backup; verify the separate snapshots and rollback point before activation.
 4. **Backups and restore:** obtain a verified, restorable backup/snapshot of the
    Staging database and the persistent upload store. Securely preserve the current
    systemd unit/drop-ins and Staging Nginx configuration for rollback. Do not expose
