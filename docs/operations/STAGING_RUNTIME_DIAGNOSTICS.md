@@ -105,6 +105,10 @@ Interpretation:
 The filter is covered by a shell fixture test that verifies unrelated virtual hosts,
 upstream targets and arbitrary configuration text are not printed.
 
+## After diagnostics
+
+Once the runtime, both Nginx virtual hosts and persistent asset footprints have been reviewed, use [STAGING_CUTOVER_ROLLBACK.md](STAGING_CUTOVER_ROLLBACK.md) for the Staging-only activation preconditions, controlled switch sequence and rollback. It is a planning document, not permission to execute a deployment. Do not switch the WorkingDirectory or Nginx root while asset paths, database history, backup recovery or rollback targets remain unverified.
+
 ## Expected Staging process values
 
 The helper checks the actual main process environment, not a shell's current
