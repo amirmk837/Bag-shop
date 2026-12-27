@@ -183,6 +183,7 @@ jobs:
           bash .github/scripts/inspect-staging-nginx-sitemap.test.sh
           bash .github/scripts/inspect-staging-data.test.sh
           node --test .github/scripts/staging-runtime-diagnostics-workflow.test.mjs
+          node --test .github/scripts/dependency-review-policy.test.mjs
 
   dependency-review:
     name: Review introduced runtime dependencies
