@@ -28,6 +28,54 @@ test("outbox fan-out remains retryable when no active admin recipients exist", a
   );
 });
 
+test("admin notification fan-out excludes inactive and soft-deleted administrators", { skip: !safeDatabase, timeout: 30000 }, async () => {
+  const suffix = (await import("node:crypto")).randomUUID();
+  const eventKey = "OUTBOX_RECIPIENT_FILTER:" + suffix;
+  const inactiveUsername = "outbox-inactive-" + suffix;
+  const deletedUsername = "outbox-deleted-" + suffix;
+  const activeUsername = "outbox-active-" + suffix;
+  const createdUsers = [];
+  const payload = {
+    eventKey,
+    type: "ORDER",
+    title: "Recipient filter integration test",
+    message: "Only active, non-deleted administrators should receive this event.",
+    href: "/admin/orders",
+  };
+
+  try {
+    const [inactiveAdmin, deletedAdmin, activeAdmin] = await Promise.all([
+      prisma.user.create({
+        data: { username: inactiveUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: false },
+        select: { id: true },
+      }),
+      prisma.user.create({
+        data: { username: deletedUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: true, deletedAt: new Date() },
+        select: { id: true },
+      }),
+      prisma.user.create({
+        data: { username: activeUsername, passwordHash: "integration-test-only", role: "ADMIN", isActive: true, deletedAt: null },
+        select: { id: true },
+      }),
+    ]);
+    createdUsers.push(inactiveAdmin.id, deletedAdmin.id, activeAdmin.id);
+
+    await createAdminNotification(prisma, payload);
+    const recipients = await prisma.adminNotification.findMany({
+      where: { eventKey },
+      select: { recipientAdminId: true },
+    });
+    const recipientIds = new Set(recipients.map(({ recipientAdminId }) => recipientAdminId));
+
+    assert.ok(recipientIds.has(activeAdmin.id), "An active, non-deleted administrator must receive the event.");
+    assert.equal(recipientIds.has(inactiveAdmin.id), false, "An inactive administrator must not receive the event.");
+    assert.equal(recipientIds.has(deletedAdmin.id), false, "A soft-deleted administrator must not receive the event.");
+  } finally {
+    await prisma.adminNotification.deleteMany({ where: { eventKey } });
+    if (createdUsers.length) await prisma.user.deleteMany({ where: { id: { in: createdUsers } } });
+  }
+});
+
 test("outbox transaction rollback and concurrent dispatch are safe", { skip: !safeDatabase, timeout: 30000 }, async (t) => {
   const eventKey = "OUTBOX_INTEGRATION:" + (await import("node:crypto")).randomUUID();
   const username = "outbox-test-" + (await import("node:crypto")).randomUUID();
