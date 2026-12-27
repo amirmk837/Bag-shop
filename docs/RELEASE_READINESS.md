@@ -1,3 +1,24 @@
+## Latest operator-confirmed Staging configuration — ۲۷ دسامبر ۲۰۲۶
+
+- systemd unit: `/etc/systemd/system/persoona-staging-api.service`; service user: `deploy`; no drop-ins are configured.
+- Active command: `/usr/bin/node server.js`; active PID observed by the operator: `491202`.
+- Current systemd WorkingDirectory: `/var/www/persoona-staging/back-end`. EnvironmentFile path: `/etc/persoona-staging/api.env`. The EnvironmentFile contents were not read or exposed.
+- Candidate frontend Staging build variables were confirmed as:
+  - `VITE_API_URL=https://staging-api.persoona.ir/api`
+  - `VITE_SITE_ORIGIN=https://staging.persoona.ir`
+- These values exactly match the tracked `front-end/.env.staging.example`; no source/config change is needed for them. The generated `front-end/.env.staging` is untracked and local to the Candidate Worktree; do not commit it or copy it to the original checkout.
+- The active systemd WorkingDirectory still points to the original checkout, not Candidate. No systemd unit, EnvironmentFile, Nginx config, process, or server file was modified by this GitHub-only update.
+- The prior requested read-only output for old-vs-Candidate upload directory sizes/counts, frontend dist footprints, and the complete Nginx vhost was not included in the operator's latest message. Those facts remain unverified. In particular, do not switch WorkingDirectory until the existing upload store is preserved and the Staging frontend root is confirmed.
+- Nginx API routing previously confirmed: `staging-api.persoona.ir` proxies to `http://127.0.0.1:5001`. Production hosts/configuration must remain untouched.
+
+### Next safe gate
+
+The remaining operational work cannot be performed through GitHub: verify the persistent upload paths and frontend Nginx root, then prepare a reversible Staging-only activation plan. Keep the current active service running until the plan is reviewed. Do not expose secrets, overwrite the old checkout, run migrations against a live database, or restart the service without explicit approval.
+
+**Current decision: NOT READY FOR STAGING ACTIVATION OR PRODUCTION RELEASE.** Candidate build, unit tests, Prisma validation and CI PostgreSQL integration passed; runtime activation, persistent storage preservation, live Sandbox payment acceptance, and backup/restore remain outstanding.
+
+---
+
 # Persoona Release Readiness
 
 Last verified: 2026-12-27 (UTC)
