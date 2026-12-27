@@ -10,8 +10,32 @@ const detectImageType = (buffer) => {
   if (buffer.length >= 2 && buffer.toString("ascii", 0, 2) === "BM") return "bmp";
   if (buffer.length >= 4 && (buffer.subarray(0, 4).equals(Buffer.from([0x49, 0x49, 0x2a, 0x00])) || buffer.subarray(0, 4).equals(Buffer.from([0x4d, 0x4d, 0x00, 0x2a])))) return "tiff";
   const text = buffer.toString("utf8").replace(/^\uFEFF/, "").trimStart();
-  if (/^(?:<\?xml[\s\S]*?\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg(?:\s|>)/i.test(text)) return "svg";
+  if (startsWithSvgDocument(text)) return "svg";
   return null;
+};
+
+// Walk XML declarations and leading comments without a backtracking-prone regex.
+const startsWithSvgDocument = (text) => {
+  let cursor = 0;
+
+  if (text.startsWith("<?xml")) {
+    const declarationEnd = text.indexOf("?>", cursor + 5);
+    if (declarationEnd === -1) return false;
+    cursor = declarationEnd + 2;
+  }
+
+  while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
+
+  while (text.startsWith("<!--", cursor)) {
+    const commentEnd = text.indexOf("-->", cursor + 4);
+    if (commentEnd === -1) return false;
+    cursor = commentEnd + 3;
+    while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
+  }
+
+  if (!text.startsWith("<svg", cursor)) return false;
+  const next = text[cursor + 4];
+  return next === ">" || (next !== undefined && /\s/.test(next));
 };
 
 const IMAGE_FORMATS = {
