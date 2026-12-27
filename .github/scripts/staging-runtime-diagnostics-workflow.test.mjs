@@ -30,6 +30,15 @@ test("runtime diagnostics allow only the known generated Staging env file", () =
   assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
 
+test("runtime diagnostics reports active Live checkout identity without exposing local paths or contents", () => {
+  assert.match(runtimeInspector, /LIVE_ROOT="\$\{STAGING_LIVE_ROOT:-\/var\/www\/persoona-staging\}"/);
+  assert.match(runtimeInspector, /git -C "\$LIVE_ROOT_REAL" rev-parse HEAD/);
+  assert.match(runtimeInspector, /git -C "\$LIVE_ROOT_REAL" status --porcelain=v1 --untracked-files=all/);
+  assert.match(runtimeInspector, /names and contents withheld/);
+  assert.match(runtimeInspector, /Process cwd is inside the configured Live Staging root/);
+  assert.doesNotMatch(runtimeInspector, /printf '%s\\n' "\$live_status"/);
+});
+
 test("workflow has read-only GitHub permissions and pinned SSH host verification", () => {
   assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
   assert.match(workflow, /StrictHostKeyChecking=yes/);
