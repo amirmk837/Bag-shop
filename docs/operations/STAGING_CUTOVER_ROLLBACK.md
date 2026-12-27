@@ -142,9 +142,11 @@ approves this Staging-only operation.
    subdirectory, then run
    .github/scripts/inspect-staging-upload-mapping.sh as deploy; require
    SAME UNDERLYING DIRECTORY and Permission result: PASS (rwx access and
-   read-write mounts). Do not restart the service if permissions are NOT VERIFIED
-   or the two roots still report as separate. Keep the Candidate backup until
-   Staging acceptance and rollback sign-off.
+   read-write mounts). These checks verify path identity, Unix access bits and
+   mount flags only; they do not prove a successful file create/write or account
+   for SELinux, ACL, quota or free-space failures. Do not restart the service if
+   permissions are NOT VERIFIED or the two roots still report as separate. Keep
+   the Candidate backup until Staging acceptance and rollback sign-off.
 
 3. Confirm Candidate dependencies and build state: backend `npm ci`, Prisma Client
    generation/validation as required, frontend Staging build with the exact two
@@ -179,9 +181,15 @@ approves this Staging-only operation.
    Staging-only smoke tests for customer login, product image display, admin upload,
    site/footer-trust image reads and payment Sandbox initiation/verification.
 8. Observe service logs and error rate. Confirm the Outbox worker is running and no
-   duplicate or stuck event pattern is present. Verify a newly uploaded test image
-   is written to the persistent store and is visible after a service restart test
-   only if separately approved. Keep the old checkout and rollback configuration
+   duplicate or stuck event pattern is present. After the approved Cutover and
+   backup verification, perform one controlled Staging-only upload smoke test
+   using a harmless, uniquely named test asset and a test identity: verify the API
+   upload response, confirm the file is written under the resolved persistent
+   upload root, and read it back through the Staging API. The earlier read-only
+   mapping/permission check is not a write test. Do not run this test against Live
+   before Cutover approval, and do not use customer content. Preserve the test
+   result and remove only that exact test object after acceptance, under a separate
+   approved cleanup step. Keep the old checkout and rollback configuration
    available until acceptance is signed off.
 
 ## Rollback sequence
