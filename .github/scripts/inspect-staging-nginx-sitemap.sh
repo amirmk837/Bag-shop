@@ -39,27 +39,12 @@ fi
 
 echo "Nginx inspection mode: $inspection_mode."
 awk -v target="$TARGET_SERVER_NAME" '
-  function brace_delta(source, i, c, quote, escaped, delta) {
-    quote = ""
-    escaped = 0
-    delta = 0
-    for (i = 1; i <= length(source); i++) {
-      c = substr(source, i, 1)
-      if (quote != "") {
-        if (escaped) escaped = 0
-        else if (c == "\\") escaped = 1
-        else if (c == quote) quote = ""
-        continue
-      }
-      if (c == "\"" || c == sprintf("%c", 39)) {
-        quote = c
-        continue
-      }
-      if (c == "#") break
-      if (c == "{") delta++
-      else if (c == "}") delta--
-    }
-    return delta
+  function brace_delta(source, copy, opens, closes) {
+    copy = source
+    sub(/[[:space:]]*#.*/, "", copy)
+    opens = gsub(/\{/, "", copy)
+    closes = gsub(/\}/, "", copy)
+    return opens - closes
   }
 
   function is_relevant(line) {
@@ -72,54 +57,35 @@ awk -v target="$TARGET_SERVER_NAME" '
        line ~ /[Cc]ache-[Cc]ontrol|X-Persoona-Sitemap-Policy/)
   }
 
-  function name_matches(name, suffix) {
-    if (name == target) {
-      match_type = "exact"
-      return 1
-    }
-    if (substr(name, 1, 2) == "*.") {
-      suffix = substr(name, 2)
-      if (length(target) > length(suffix) &&
-          substr(target, length(target) - length(suffix) + 1) == suffix) {
-        match_type = "wildcard"
-        return 1
-      }
-    }
-    if (substr(name, 1, 1) == ".") {
-      suffix = name
-      if (target == substr(suffix, 2) ||
-          (length(target) > length(suffix) &&
-           substr(target, length(target) - length(suffix) + 1) == suffix)) {
-        match_type = "wildcard"
-        return 1
-      }
-    }
-    return 0
-  }
-
-  function server_matches(block, count, lines, i, line, reading, value, token_count, tokens, j) {
+  # nginx -T prints the main nginx.conf and included files as separate
+  # sections. Included server blocks may therefore appear after the main
+  # http { } block has closed. Scan server blocks across the complete dump,
+  # rather than assuming include contents are inlined at their include site.
+  function server_matches(block, count, lines, i, line, token_count, tokens, j, collecting, names) {
     count = split(block, lines, "\n")
-    reading = 0
-    value = ""
+    collecting = 0
+    names = ""
     for (i = 1; i <= count; i++) {
       line = lines[i]
       sub(/[[:space:]]*#.*/, "", line)
-      if (!reading && line ~ /^[[:space:]]*server_name[[:space:]]+/) {
-        server_name_directives_seen++
+
+      if (!collecting && line ~ /^[[:space:]]*server_name[[:space:]]/) {
+        server_name_directives++
         sub(/^[[:space:]]*server_name[[:space:]]+/, "", line)
-        value = line
-        reading = 1
-      } else if (reading) {
-        value = value " " line
+        names = line
+        collecting = 1
+      } else if (collecting) {
+        names = names " " line
       }
-      if (reading && index(value, ";")) {
-        sub(/;.*/, "", value)
-        token_count = split(value, tokens, /[[:space:]]+/)
+
+      if (collecting && line ~ /;/) {
+        sub(/;.*/, "", names)
+        token_count = split(names, tokens, /[[:space:]]+/)
         for (j = 1; j <= token_count; j++) {
-          if (tokens[j] != "" && name_matches(tokens[j])) return 1
+          if (tokens[j] == target) return 1
         }
-        reading = 0
-        value = ""
+        collecting = 0
+        names = ""
       }
     }
     return 0
@@ -127,69 +93,66 @@ awk -v target="$TARGET_SERVER_NAME" '
 
   function emit_server(block, count, lines, i, line) {
     count = split(block, lines, "\n")
-    printf "Matched server block (%s; %s name match):\n", target, match_type
+    printf "Matched server block (%s):\n", target
     for (i = 1; i <= count; i++) {
       line = lines[i]
       if (is_relevant(line)) printf "  %s\n", line
     }
   }
 
-  # Scan server blocks directly instead of assuming they are at one exact
-  # indentation/depth within a single http block. nginx -T flattens includes.
-  /^[[:space:]]*server[[:space:]]*\{/ && !in_server {
-    in_server = 1
-    server_blocks_seen++
-    server_depth = brace_delta($0)
-    server_block = $0 "\n"
-    next
-  }
+  {
+    cleaned = $0
+    sub(/[[:space:]]*#.*/, "", cleaned)
 
-  /^[[:space:]]*server[[:space:]]*$/ && !in_server {
-    pending_server = 1
-    pending_server_line = $0 "\n"
-    next
-  }
-
-  pending_server && /^[[:space:]]*\{/ && !in_server {
-    in_server = 1
-    pending_server = 0
-    server_blocks_seen++
-    server_depth = brace_delta($0)
-    server_block = pending_server_line $0 "\n"
-    pending_server_line = ""
-    next
-  }
-
-  pending_server {
-    pending_server = 0
-    pending_server_line = ""
-  }
-
-  in_server {
-    server_block = server_block $0 "\n"
-    server_depth += brace_delta($0)
-    if (server_depth <= 0) {
-      if (server_matches(server_block)) {
-        matched++
-        emit_server(server_block)
-      }
-      in_server = 0
-      server_depth = 0
-      server_block = ""
+    if (!in_server && !in_http &&
+        cleaned ~ /^[[:space:]]*http[[:space:]]*\{/) {
+      in_http = 1
+      http_depth = brace_delta(cleaned)
+      http_contexts++
+      next
     }
-    next
+
+    if (!in_server && in_http && http_depth == 1 && is_relevant($0)) {
+      printf "HTTP context: %s\n", $0
+    }
+
+    if (!in_server && cleaned ~ /^[[:space:]]*server[[:space:]]*\{/) {
+      in_server = 1
+      server_depth = brace_delta(cleaned)
+      server_block = $0 "\n"
+      server_blocks_scanned++
+      next
+    }
+
+    if (in_server) {
+      server_block = server_block $0 "\n"
+      server_depth += brace_delta($0)
+      if (server_depth <= 0) {
+        if (server_matches(server_block)) {
+          matched++
+          emit_server(server_block)
+        }
+        in_server = 0
+        server_depth = 0
+        server_block = ""
+      }
+      next
+    }
+
+    if (in_http) {
+      http_depth += brace_delta(cleaned)
+      if (http_depth <= 0) in_http = 0
+    }
   }
 
   END {
-    if (server_blocks_seen == 0) {
-      print "ERROR: no Nginx server blocks could be parsed from nginx -T output."
-      exit 1
-    }
     if (matched == 0) {
-      printf "ERROR: parsed %d Nginx server blocks and %d server_name directives; none declares an exact or supported wildcard match for %s.\n", server_blocks_seen, server_name_directives_seen, target
+      printf "Nginx parser summary: http blocks=%d, server blocks scanned=%d, server_name directives=%d.\n", http_contexts, server_blocks_scanned, server_name_directives
+      printf "ERROR: no nginx server block declares server_name %s.\n", target
       exit 1
     }
-    printf "Parsed Nginx server blocks: %d; server_name directives: %d; matching Staging blocks: %d\n", server_blocks_seen, server_name_directives_seen, matched
+    printf "Matched Staging server blocks: %d\n", matched
   }
+
 ' "$NGINX_DUMP"
 echo "NOTE: directives shown are configuration text only; they do not prove which proxy process currently serves public traffic."
