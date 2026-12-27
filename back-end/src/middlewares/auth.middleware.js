@@ -45,8 +45,15 @@ export const requireAuth = async (req, res, next) => {
 
     const payload = verifyToken(token);
 
-    const userId = Number(payload?.sub);
-    if (!Number.isSafeInteger(userId) || userId < 1) {
+    const subject = payload?.sub;
+    if (typeof subject !== "string" || !/^[1-9]\\d*$/.test(subject)) {
+      return res.status(401).json({
+        message: "توکن نامعتبر یا منقضی شده است.",
+      });
+    }
+
+    const userId = Number(subject);
+    if (!Number.isSafeInteger(userId)) {
       return res.status(401).json({
         message: "توکن نامعتبر یا منقضی شده است.",
       });
@@ -66,7 +73,7 @@ export const requireAuth = async (req, res, next) => {
       });
     }
 
-    const tokenVersion = Number(payload?.tokenVersion);
+    const tokenVersion = payload?.tokenVersion;
     if (
       !Number.isSafeInteger(tokenVersion) ||
       tokenVersion < 0 ||

@@ -32,6 +32,9 @@ const auditAdminAuthEvent = async (user, action) => {
 
 const COOKIE_NAME = AUTH_COOKIE_NAME;
 
+const hasObjectBody = (body) =>
+  body !== null && typeof body === "object" && !Array.isArray(body);
+
 const getCookieOptions = () => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
@@ -59,9 +62,19 @@ const toPublicUser = (user) => ({
 
 export const loginController = async (req, res) => {
   try {
-    const { identifier, password } = req.body ?? {};
+    if (!hasObjectBody(req.body)) {
+      return res.status(400).json({
+        message: "نام کاربری یا شماره تماس و رمز عبور الزامی است.",
+      });
+    }
 
-    if (!identifier || !password) {
+    const { identifier, password } = req.body;
+    if (
+      typeof identifier !== "string" ||
+      !identifier.trim() ||
+      typeof password !== "string" ||
+      !password
+    ) {
       return res.status(400).json({
         message: "نام کاربری یا شماره تماس و رمز عبور الزامی است.",
       });
@@ -121,9 +134,21 @@ export const loginController = async (req, res) => {
 
 export const registerController = async (req, res) => {
   try {
-    const { username, phone, password } = req.body ?? {};
+    if (!hasObjectBody(req.body)) {
+      return res.status(400).json({
+        message: "نام کاربری، شماره تماس و رمز عبور الزامی است.",
+      });
+    }
 
-    if (!username || !phone || !password) {
+    const { username, phone, password } = req.body;
+    if (
+      typeof username !== "string" ||
+      !username.trim() ||
+      typeof phone !== "string" ||
+      !phone.trim() ||
+      typeof password !== "string" ||
+      !password
+    ) {
       return res.status(400).json({
         message: "نام کاربری، شماره تماس و رمز عبور الزامی است.",
       });

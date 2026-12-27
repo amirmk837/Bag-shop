@@ -6,6 +6,12 @@ import { isValidPassword } from "../utils/passwordPolicy.js";
 
 export { createAuthToken, verifyToken, isValidPassword };
 
+const createInputValidationError = (message) => {
+  const error = new Error(message);
+  error.status = 400;
+  return error;
+};
+
 // =========================================
 // PHONE
 // =========================================
@@ -107,23 +113,23 @@ export const loginUser = async (identifier, password) => {
 
 export const registerUser = async (username, phone, password) => {
   if (typeof username !== "string") {
-    throw new Error("نام کاربری نامعتبر است.");
+    throw createInputValidationError("نام کاربری نامعتبر است.");
   }
 
   const normalizedUsername = username.trim();
 
   if (normalizedUsername.length < 3 || normalizedUsername.length > 30) {
-    throw new Error("نام کاربری باید بین ۳ تا ۳۰ کاراکتر باشد.");
+    throw createInputValidationError("نام کاربری باید بین ۳ تا ۳۰ کاراکتر باشد.");
   }
 
   const normalizedPhone = normalizePhone(phone);
 
   if (!normalizedPhone) {
-    throw new Error("شماره موبایل نامعتبر است.");
+    throw createInputValidationError("شماره موبایل نامعتبر است.");
   }
 
   if (!isValidPassword(password)) {
-    throw new Error(
+    throw createInputValidationError(
       "رمز عبور باید حداقل ۸ کاراکتر و فقط شامل حروف انگلیسی، اعداد و نمادها باشد.",
     );
   }

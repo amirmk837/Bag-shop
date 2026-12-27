@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import jwt from "jsonwebtoken";
 
 const enabled = process.env.RUN_DB_INTEGRATION_TESTS === "1";
 
@@ -77,6 +78,33 @@ test("PostgreSQL authentication rejects client-controlled role escalation and in
   let userId;
 
   try {
+    // Malformed payload shapes and non-string credentials must fail as client
+    // errors before any authentication service/database work is attempted.
+    for (const body of [
+      null,
+      [],
+      { identifier: { value: username }, password },
+      { identifier: username, password: 123 },
+    ]) {
+      const response = createResponse();
+      await loginController({ body }, response);
+      assert.equal(response.statusCode, 400);
+      assert.equal(response.cookies.length, 0);
+    }
+
+    for (const body of [
+      { username: [], phone, password },
+      { username: "x", phone, password },
+      { username, phone: 123, password },
+      { username, phone: "invalid-phone", password },
+      { username, phone, password: "short" },
+    ]) {
+      const response = createResponse();
+      await registerController({ body }, response);
+      assert.equal(response.statusCode, 400);
+      assert.equal(response.cookies.length, 0);
+    }
+
     // Extra privilege fields supplied by a client must be ignored. The service
     // creates a customer role and an empty permission list server-side.
     const registration = createResponse();
@@ -141,6 +169,30 @@ test("PostgreSQL authentication rejects client-controlled role escalation and in
     assert.equal(validSession.nextCalled, true);
     assert.equal(validSession.request.user.role, "USER");
     assert.deepEqual(validSession.request.user.permissions, []);
+
+    // Even correctly signed JWTs must use the exact canonical claim types and
+    // formats emitted by createAuthToken; coercible strings are not accepted.
+    const malformedClaimTokens = [
+      { sub: ` ${userId} `, tokenVersion: 0 },
+      { sub: `${userId}e0`, tokenVersion: 0 },
+      { sub: `0x${userId.toString(16)}`, tokenVersion: 0 },
+      { sub: `0${userId}`, tokenVersion: 0 },
+      { sub: String(userId), tokenVersion: "0" },
+    ].map((claims) => jwt.sign(claims, process.env.JWT_SECRET, {
+      algorithm: "HS256",
+      expiresIn: "1h",
+      issuer: "bag-shop-api",
+      audience: "bag-shop-client",
+    }));
+
+    for (const malformedToken of malformedClaimTokens) {
+      const malformedSession = await invokeAuthentication(
+        requireAuth,
+        `${AUTH_COOKIE_NAME}=${encodeURIComponent(malformedToken)}`,
+      );
+      assert.equal(malformedSession.nextCalled, false);
+      assert.equal(malformedSession.response.statusCode, 401);
+    }
 
     // Even a correctly signed token claiming ADMIN cannot override the role
     // loaded from PostgreSQL; route permission checks consume the DB identity.
