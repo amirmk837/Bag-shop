@@ -44,7 +44,7 @@ if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
     echo "The generated front-end/.env.staging file is not read, modified, or printed."
   else
     echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
-    printf '%s\\n' "$checkout_status"
+    printf '%s\n' "$checkout_status"
     failures=$((failures + 1))
   fi
 else
