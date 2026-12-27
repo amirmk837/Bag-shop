@@ -3,6 +3,8 @@ name: Admin notification outbox checks
 on:
   push:
     branches:
+      - main
+      - feature/persoona-completion-pass
       - feature/persoona-payment-outbox-final-rc2
     paths:
       - "back-end/**"
@@ -10,6 +12,7 @@ on:
       - ".github/workflows/project-checks.yml"
   pull_request:
     branches:
+      - main
       - feature/persoona-completion-pass
     paths:
       - "back-end/**"
