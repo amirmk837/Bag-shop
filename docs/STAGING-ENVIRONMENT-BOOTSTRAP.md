@@ -60,7 +60,7 @@ Guardهای برنامه باید startup را در صورت هرکدام از �
 ## 3. ترتیب استقرار Staging
 
 1. مالک زیرساخت جداسازی DNS، TLS، سرویس، DB، role، storage و Secret Store را تأیید کند.
-2. commit دقیق PR #43 پس از ادغام مجاز و CI سبز انتخاب شود؛ از شاخه متغیر یا `latest` استفاده نشود.
+2. نسخه Staging باید از Candidate تأییدشده PR #51 انتخاب شود. تا وقتی PR #51 همچنان Draft است، آن را deploy نکنید. پس از تأیید و ادغام مجاز، SHA دقیق commit ادغام‌شده در `main` را ثبت کنید؛ از PR قدیمی #43، شاخه متغیر یا `latest` استفاده نکنید.
 3. artifact/build با SHA ثبت‌شده تولید و checksum آن ذخیره شود.
 4. پیش از Migration از دیتابیس Staging backup تهیه و بازیابی آن آزمایش شود.
 5. متغیرهای محیطی را در Secret Store ثبت کنید؛ هیچ secret در command history، GitHub Actions log یا فایل داخل repo قرار نگیرد.
