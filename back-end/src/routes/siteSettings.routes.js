@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
@@ -37,10 +38,8 @@ const upload = multer({
     destination: (_req, _file, callback) => callback(null, uploadDir),
     filename: (_req, file, callback) => {
       const extension = extensions[file.mimetype];
-      callback(
-        null,
-        `site-${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`,
-      );
+      if (!extension) return callback(new Error("فرمت تصویر مجاز نیست."));
+      callback(null, `site-${crypto.randomUUID()}${extension}`);
     },
   }),
   fileFilter: (_req, file, callback) =>
