@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getSiteSettings, saveSiteSettings } from "../../services/siteSettingsApi";
 import { useSiteSettings } from "../../context/useSiteSettings";
+import { getSafeImageSrc } from "../../utils/safeImageSrc";
 
 const initial = { storeName: "Persoona", phone: "", headerText: "", footerAbout: "", footerCaption: "", showPopularShowcase: true, showDiscountShowcase: true, storeBenefits: [{ icon: "◈", title: "انتخاب متنوع", detail: "دسته‌بندی‌های کاربردی" }, { icon: "٪", title: "پیشنهادهای ویژه", detail: "قیمت‌های تخفیف‌دار" }, { icon: "↗", title: "خرید آسان", detail: "دسترسی سریع به محصولات" }], contactEmail: "", storeAddress: "", mapUrl: "", legalContent: "", showFooterSocialLinks: true, showFooterContact: true, showFooterTrustBadges: true, showFooterAboutLinks: true, showFooterShippingLinks: true, showFooterCaption: true, logoUrl: "", footerLogoUrl: "", logoFile: null, footerLogoFile: null };
 
@@ -77,7 +78,7 @@ export default function AdminSiteSettings() {
         </div>
         <div className="relative mt-4 flex min-h-40 items-center justify-center overflow-hidden rounded-xl border border-dashed border-slate-600/80 bg-slate-950/70 p-4">
           {preview ? (
-            <img src={preview} alt={title} className="max-h-36 max-w-full object-contain drop-shadow-[0_8px_24px_rgba(34,211,238,0.12)]" />
+            <img src={getSafeImageSrc(preview)} alt={title} className="max-h-36 max-w-full object-contain drop-shadow-[0_8px_24px_rgba(34,211,238,0.12)]" />
           ) : (
             <div className="text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-300/20 bg-cyan-300/10 text-2xl text-cyan-200">✦</div>
