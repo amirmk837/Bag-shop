@@ -1,3 +1,17 @@
+## Latest Staging preflight diagnostics — 27 December 2026
+
+- Candidate head at this verification: `b1906501c60163bcfe8910956bcf124c2596a134`; PR #51 remains open and Draft.
+- The Staging Preflight now records Sitemap policy failures and continues into the independent product/category prerender checks using the same cache-busted Sitemap body. A final enforcement step still fails the workflow when either required policy header is missing. This makes the failure report more complete without weakening the release gate.
+- The policy-workflow regression suite passed **6/6** in Project Checks' Staging host-isolation job; the same job's existing allowlist/runtime workflow tests passed **5/5**, **7/7**, and **3/3**.
+- [Staging Preflight #52148304651](https://github.com/amirmk837/Bag-shop/actions/runs/52148304651): frontend, backend root and Products API returned success. The Sitemap XML itself returned HTTP 200, but the live response still has `Cache-Control: public, max-age=900, stale-while-revalidate=3600` and no `X-Persoona-Sitemap-Policy: staging-no-store-v1`.
+- The new independent prerender check also exposed the second live mismatch: the Sitemap contains `https://persoona.ir/product/11`, which is a Production origin, not `https://staging.persoona.ir`. The candidate preflight correctly rejects this. The final Cache Policy gate failed as designed.
+- These results are consistent with the previously operator-confirmed active systemd process still running from the old Staging checkout. The current GitHub-hosted Runtime Diagnostics still cannot establish SSH because the four one-time GitHub Secrets are not configured; no live SSH connection was made.
+- The next operational gate remains a least-privilege SSH setup and a read-only comparison of Live/Candidate process, Nginx directives and Upload/Dist footprints. Preserve all existing Uploads and backups. No deploy, restart, Nginx edit, migration or payment request is authorized or performed by these diagnostic checks.
+
+**Decision: NOT READY.** The Staging Sitemap requires both correct Staging origin generation and its no-store policy marker before the Preflight can pass.
+
+---
+
 ## Latest release verification — 27 December 2026
 
 - Current PR #51 head: `bd19cddc8dc99bbc3ef1ef01c01ffba2a70f1639`; OPEN and Draft; 1,247 commits, 348 changed files (+31,760 / -4,264). Candidate is 1,247 commits ahead of `main` and 0 behind. Full human review remains required.
