@@ -32,6 +32,16 @@ These findings point to conditions involving request values, but the reviewed re
 
 These are assessed as likely data-flow false positives based on the current code path, not suppressed findings. Re-review if these flows change.
 
+### Negative-test coverage added after the reviewed SARIF
+
+- `tests/authSecurity.integration.js` exercises the real registration and login controllers against the disposable PostgreSQL CI database. It submits forged `role`, `permissions`, `isActive` and `tokenVersion` fields and asserts that the stored account remains `USER` with no admin permissions; a wrong password returns 401 without issuing a cookie.
+- The same integration test signs a valid JWT whose role claim says `ADMIN` for that customer account. `requireAuth` must reload the account from PostgreSQL, restore the actual `USER` role, and the privileged permission middleware must return 403.
+- The integration test also rejects duplicate authentication cookies, malformed percent-encoding, a tampered signature, a revoked token version and an inactive account.
+- `tests/jwtTokens.test.js` now explicitly rejects JWTs with an untrusted issuer, audience or signing algorithm, in addition to signature tampering and weak secrets.
+- `tests/paymentLifecycle.integration.js` already verifies that a browser-supplied `NOK` callback does not invoke Verify (zero calls), that a Verify timeout stays pending, and that a negative Verify code without a reference cannot change either payment or order to `PAID`.
+
+These tests strengthen the evidence for the current triage. They do not suppress the seven CodeQL alerts; a fresh SARIF run is required after these tests land.
+
 ## `js/missing-rate-limiting` (67 findings)
 
 All `/api` requests pass through the global `createRateLimiter` middleware in `src/app.js` before route handlers are mounted (1,200 requests per IP per 15 minutes). A separate admin-prefix limiter is also applied to `/api/admin` (600 requests per IP per 15 minutes).
