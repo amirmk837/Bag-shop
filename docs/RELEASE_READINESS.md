@@ -2,52 +2,51 @@
 
 Last verified: 2026-12-27
 
-## Exact release candidate
+## Canonical consolidated release candidate
 
-- Pull request: [#43 — integrated release candidate](https://github.com/amirmk837/Bag-shop/pull/43)
-- Candidate branch: `feature/persoona-release-candidate`
-- Exact candidate head at this verification: `a80ef55d5b9697c6ce282389eb79e3058b46ce08`
+- Pull request: [#48 — payment idempotency integrated on latest release candidate](https://github.com/amirmk837/Bag-shop/pull/48)
+- Candidate branch: `feature/persoona-payment-outbox-final-rc2`
+- Candidate head verified for this report: `9c8f0054a4b426d70dda9d007fd46c94c8d9afc7`
 - Target branch: `feature/persoona-completion-pass`
-- Target base SHA at this verification: `9afbcfee73d5cb4ccf14902545dcecbb2c8a1eb9`
-- PR #43 is OPEN, mergeable, and UNMERGED.
-- Compare result: 61 commits ahead, 0 behind; 49 changed files (+2,850 / -372).
-- No review submissions or inline review threads were present at verification.
-- Squash merge is enabled for this repository. Merge still requires explicit owner approval.
+- Target base SHA: `9afbcfee73d5cb4ccf14902545dcecbb2c8a1eb9`
+- PR #48 is OPEN, non-draft, mergeable, and UNMERGED.
+- Compare result: 82 commits ahead, 0 behind; 60 changed files (+3,530 / -386).
+- No merge, deployment, migration, or live payment request is authorized by this document.
 
 ## Current-head CI evidence
 
-All three workflow runs / six underlying jobs completed successfully on the exact candidate SHA above:
+All three workflows and all six jobs completed successfully on the exact candidate head above:
 
-1. [Project checks — Run 52037899831](https://github.com/amirmk837/Bag-shop/actions/runs/52037899831)
-   - browser-smoke — success
+1. [Project Checks — Run 52038551442](https://github.com/amirmk837/Bag-shop/actions/runs/52038551442)
    - frontend — success
    - backend — success
+   - browser-smoke — success
 
-2. [Admin notification outbox — Run 52037899867](https://github.com/amirmk837/Bag-shop/actions/runs/52037899867)
-   - frontend-checks — success
+2. [Admin notification outbox — Run 52038551420](https://github.com/amirmk837/Bag-shop/actions/runs/52038551420)
    - backend-outbox — success
+   - frontend-checks — success
 
-3. [SEO browser validation — Run 52037899847](https://github.com/amirmk837/Bag-shop/actions/runs/52037899847)
+3. [SEO browser validation — Run 52038551447](https://github.com/amirmk837/Bag-shop/actions/runs/52038551447)
    - seo-browser-tests — success
 
-These results were re-fetched from GitHub Actions for PR head `a80ef55d5b9697c6ce282389eb79e3058b46ce08`; all six jobs were independently checked and reported `completed/success`. Any subsequent commit or merge requires fresh CI evidence.
-## Included in PR #43
+All jobs were re-fetched from GitHub Actions and reported `completed/success`. Any subsequent code commit requires fresh CI evidence.
 
-- Durable admin notification outbox with transactional event enqueueing, PostgreSQL `FOR UPDATE SKIP LOCKED` leasing, idempotent recipient fan-out, retry/backoff, poison-event retention and graceful shutdown.
-- Admin order/payment/support lifecycle notifications and reconciliation workflow.
-- Public popular-products analytics endpoint with bounded ranges/limits, in-stock filtering, parameterized SQL and BigInt-safe JSON serialization.
-- Product/category SEO metadata, canonical/Open Graph tags and JSON-LD.
-- Sitemap-driven static prerendering and Nginx routing verification.
-- Strict Staging origin allowlist and regression coverage.
-- Staging bootstrap runbook with isolated database, role, storage and secrets; Sandbox-only payment requirements; independent 32-byte encryption key.
+## Included scope
+
+- Durable transactional admin notification Outbox for order, payment and support lifecycle events; PostgreSQL `FOR UPDATE SKIP LOCKED` worker leasing, idempotent recipient fan-out, retry/backoff and pending-event retention.
+- Payment request idempotency for Zarinpal and bank transfer, request fingerprints, immutable checkout replay validation and additive unique-key migration.
+- Synchronous checkout submit guard and session-scoped idempotency key.
+- Payment callback verification, duplicate callback protection, reconciliation signals and lifecycle notifications.
+- Analytics API, product/category SEO metadata, sitemap-driven prerendering, Nginx validation and strict Staging preflight.
+- PostgreSQL integration/concurrency coverage for checkout retries, callback replay, Outbox event uniqueness and concurrent cancellation/stock release.
 
 ## Release gates
 
-### 1. Integration
+### 1. Integration approval
 
-- [ ] Obtain explicit owner approval to squash-merge PR #43 into `feature/persoona-completion-pass`.
-- [ ] After merge, record the resulting integration SHA and run/check all required CI on that exact SHA.
-- [ ] Do not separately merge superseded component PRs #24, #25 or #35.
+- [ ] Obtain explicit owner approval to squash-merge PR #48 into `feature/persoona-completion-pass`.
+- [ ] After merge, record the resulting integration SHA and verify all required CI on that exact SHA.
+- [ ] Do not separately merge superseded component PRs; PR #48 is the consolidated candidate.
 
 ### 2. Isolated Staging provisioning
 
@@ -62,11 +61,11 @@ Required independent resources:
 - `STAGING_ENVIRONMENT=true`, `ZARINPAL_SANDBOX=true`, and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`.
 - No shared Production database, uploads, credentials, encryption keys or live merchant.
 
-Once those resources exist, run the manual [Staging preflight workflow](https://github.com/amirmk837/Bag-shop/actions/workflows/staging-preflight.yml) with the exact two HTTPS origins. The workflow checks the host allowlist, frontend, backend, products API, sitemap and prerendered product/category routes. It performs no database migration, payment request or deployment.
+Once provisioned, run the manual [Staging preflight workflow](https://github.com/amirmk837/Bag-shop/actions/workflows/staging-preflight.yml) with the exact two HTTPS origins. It checks the host allowlist, frontend, backend, products API, sitemap and prerendered product/category routes. It does not perform a migration, payment request or deployment.
 
 ### 3. Staging acceptance
 
-Execute and record all 28 scenarios in [Staging Release Gate](STAGING-RELEASE-GATE.md), including:
+Execute and record all scenarios in [Staging Release Gate](STAGING-RELEASE-GATE.md), including:
 - Product browsing, cart, checkout, shipping and order creation.
 - Zarinpal Sandbox request, redirect, callback, verification, duplicate callback and uncertain-payment reconciliation.
 - Bank-transfer receipt upload, private access control, approval, rejection and resubmission.
@@ -76,7 +75,7 @@ Execute and record all 28 scenarios in [Staging Release Gate](STAGING-RELEASE-GA
 - Mobile/desktop RTL browser checks, console/network errors and Lighthouse evidence.
 - Staging database backup and restore rehearsal.
 
-A CI simulation is not a substitute for live Staging acceptance. Untested cases remain BLOCKED, not PASS.
+CI simulation is not a substitute for live Staging acceptance. Untested cases remain BLOCKED, not PASS.
 
 ### 4. Production release
 
@@ -97,4 +96,14 @@ A CI simulation is not a substitute for live Staging acceptance. Untested cases 
 
 ## Current status
 
-The candidate code is CI-validated on the exact SHA recorded above: all three workflows and all six jobs succeeded. PR #43 remains open, mergeable and unmerged. Integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
+The consolidated PR #48 candidate is branch-conflict-free and all six CI jobs across the three workflows passed on the recorded head. This validates the automated code/test gates only.
+
+Still outstanding:
+1. Owner approval and merge, followed by CI on the resulting integration SHA.
+2. Isolated Staging provisioning and preflight.
+3. Manual Staging acceptance, especially the Zarinpal Sandbox end-to-end flow and bank-transfer receipt workflow.
+4. Backup/restore rehearsal and final release review.
+5. Separately authorized Production deployment and post-deploy monitoring.
+
+The payment gateway is **not yet confirmed operational end-to-end**: CI uses mocked provider behavior and does not prove live Sandbox callback reachability, merchant configuration or real provider verification. Production payment readiness must remain BLOCKED until Staging Sandbox acceptance passes.
+

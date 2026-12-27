@@ -113,6 +113,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(duplicateCallback.status, "success");
     assert.equal(duplicateCallback.referenceId, "CI-ZARINPAL-REFERENCE-001");
     assert.equal(verificationCalls, 1, "A duplicate callback must not re-verify an already paid transaction.");
+    assert.equal(await prisma.adminNotificationOutbox.count({ where: { eventKey: `PAYMENT_PAID:${online.paymentId}` } }), 1, "Duplicate callbacks must retain one durable payment-success event.");
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "PAYMENT_PAID:" + online.paymentId });
     const paidNotifications = await prisma.adminNotification.findMany({
       where: { recipientAdminId: adminId, eventKey: `PAYMENT_PAID:${online.paymentId}` },
@@ -161,6 +162,7 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     ]);
     assert.deepEqual(concurrentResults.map((result) => result.status), ["success", "success"]);
     assert.equal(concurrentVerifyCalls, 2);
+    assert.equal(await prisma.adminNotificationOutbox.count({ where: { eventKey: `PAYMENT_PAID:${concurrent.paymentId}` } }), 1, "Concurrent callbacks must commit one durable payment-success event.");
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "PAYMENT_PAID:" + concurrent.paymentId });
     const [concurrentPayment, concurrentOrder] = await Promise.all([
       prisma.payment.findUnique({ where: { id: concurrent.paymentId }, select: { status: true, refId: true } }),
