@@ -114,12 +114,35 @@ jobs:
           printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
           chmod 600 "$key_file" "$known_hosts_file"
 
-          # A public-key fingerprint is safe to report and lets the operator
-          # compare the configured GitHub Actions identity with authorized_keys.
-          if ! key_fingerprint="$(ssh-keygen -y -f "$key_file" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk 'NR == 1 {print $2}')"; then
-            echo "ERROR: STAGING_SSH_PRIVATE_KEY could not be parsed as an unencrypted SSH private key."
+          # Detect common configuration mistakes without printing any key material.
+          key_header="$(head -n 1 "$key_file" | tr -d '\r')"
+          case "$key_header" in
+            ssh-*|ecdsa-sha2-*|sk-*)
+              echo "ERROR: STAGING_SSH_PRIVATE_KEY contains a public authorized_keys line, not a private key file."
+              exit 2
+              ;;
+            "-----BEGIN OPENSSH PRIVATE KEY-----"|"-----BEGIN RSA PRIVATE KEY-----"|"-----BEGIN EC PRIVATE KEY-----"|"-----BEGIN DSA PRIVATE KEY-----"|"-----BEGIN PRIVATE KEY-----"|"-----BEGIN ENCRYPTED PRIVATE KEY-----")
+              ;;
+            *)
+              echo "ERROR: STAGING_SSH_PRIVATE_KEY does not start with a recognized OpenSSH/PEM private-key header."
+              echo "Store the complete multiline private-key file contents without quotes or literal \\n escapes."
+              exit 2
+              ;;
+          esac
+
+          public_key_file="$RUNNER_TEMP/staging_diagnostics_public_key"
+          keygen_error="$RUNNER_TEMP/staging_diagnostics_keygen_error"
+          if ! ssh-keygen -y -P "" -f "$key_file" > "$public_key_file" 2> "$keygen_error"; then
+            if grep -qi "passphrase" "$keygen_error"; then
+              echo "ERROR: STAGING_SSH_PRIVATE_KEY is passphrase-protected; this workflow expects an unencrypted dedicated diagnostics key."
+            else
+              echo "ERROR: ssh-keygen rejected the private-key block; verify that the complete key was copied without truncation."
+            fi
+            rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error"
             exit 2
           fi
+          key_fingerprint="$(ssh-keygen -lf "$public_key_file" 2>/dev/null | awk 'NR == 1 {print $2}')"
+          rm -f -- "$public_key_file" "$keygen_error"
           if [[ "$key_fingerprint" != SHA256:* ]]; then
             echo "ERROR: unable to derive the SSH public-key fingerprint from STAGING_SSH_PRIVATE_KEY."
             exit 2
