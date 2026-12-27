@@ -127,19 +127,14 @@ jobs:
           {
             echo "Configured SSH login user: $STAGING_SSH_USER"
             echo "GitHub Actions SSH public-key fingerprint: $key_fingerprint"
-            echo "Compare this SHA256 fingerprint with the target account's authorized_keys entries."
+            echo "Expected Staging authorized-key fingerprint: SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc"
           } | tee -a "$report"
+          if [[ "$key_fingerprint" != "SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc" ]]; then
+            echo "ERROR: GitHub Actions SSH key does not match the pinned Staging authorized key."
+            exit 2
+          fi
+          echo "GitHub Actions SSH key matches the pinned Staging authorized key."
 
-          if ! derived_fingerprint="$(ssh-keygen -y -f "$key_file" 2>/dev/null | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')"; then
-            echo "ERROR: STAGING_SSH_PRIVATE_KEY is not a readable, unencrypted OpenSSH private key."
-            exit 2
-          fi
-          echo "GitHub private-key fingerprint: $derived_fingerprint"
-          if [[ "$derived_fingerprint" != "SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc" ]]; then
-            echo "ERROR: GitHub private-key fingerprint does not match the Staging authorized key."
-            exit 2
-          fi
-          echo "GitHub private-key fingerprint matches the Staging authorized key."
 
           host_key_name="$STAGING_SSH_HOST"
           if [[ "$STAGING_SSH_PORT" != "22" ]]; then
