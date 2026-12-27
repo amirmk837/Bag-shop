@@ -88,7 +88,30 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
     await assert.rejects(
       startBankTransferOrder(userId, secondShippingMethodId, accountId, idempotencyKey),
       (error) => error?.status === 409,
-      "Reusing a key with a different checkout payload must conflict.",
+      "Reusing a key with a different shipping method must conflict.",
+    );
+
+    await prisma.userAddress.update({
+      where: { userId },
+      data: { addressLine: "Changed after checkout" },
+    });
+    await assert.rejects(
+      startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
+      (error) => error?.status === 409,
+      "Reusing a key after changing the delivery address must conflict.",
+    );
+
+    await prisma.userAddress.update({
+      where: { userId },
+      data: { addressLine: "Disposable integration address" },
+    });
+    await prisma.cartItem.create({
+      data: { cartId: cart.id, productId, quantity: 1, color: "Black" },
+    });
+    await assert.rejects(
+      startBankTransferOrder(userId, shippingMethodId, accountId, idempotencyKey),
+      (error) => error?.status === 409,
+      "Reusing a key with a changed non-empty cart must conflict.",
     );
     assert.equal(await prisma.order.count({ where: { userId } }), 1);
   } finally {
