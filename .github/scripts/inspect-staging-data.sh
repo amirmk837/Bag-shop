@@ -18,15 +18,15 @@ compare_tree_contents() {
   local live_files candidate_files common_files live_only_count candidate_only_count
   local changed=0 live_links candidate_links
 
-  printf '\\n--- Integrity comparison: %s ---\\n' "$label"
+  printf '\n--- Integrity comparison: %s ---\n' "$label"
   if [[ ! -d "$live_dir" || ! -d "$candidate_dir" ]]; then
     echo "Status: BLOCKED (one or both directories are missing)"
     failures=$((failures + 1))
     return
   fi
 
-  if ! find "$live_dir" -type f -printf '%P\\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list" ||
-     ! find "$candidate_dir" -type f -printf '%P\\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
+  if ! find "$live_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$live_list" ||
+     ! find "$candidate_dir" -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z > "$candidate_list"; then
     echo "Status: BLOCKED (file-path inventory failed)"
     failures=$((failures + 1))
     return
@@ -40,11 +40,11 @@ compare_tree_contents() {
     return
   fi
 
-  live_files="$(tr -cd '\\000' < "$live_list" | wc -c | tr -d '[:space:]')"
-  candidate_files="$(tr -cd '\\000' < "$candidate_list" | wc -c | tr -d '[:space:]')"
-  common_files="$(tr -cd '\\000' < "$common" | wc -c | tr -d '[:space:]')"
-  live_only_count="$(tr -cd '\\000' < "$live_only" | wc -c | tr -d '[:space:]')"
-  candidate_only_count="$(tr -cd '\\000' < "$candidate_only" | wc -c | tr -d '[:space:]')"
+  live_files="$(tr -cd '\000' < "$live_list" | wc -c | tr -d '[:space:]')"
+  candidate_files="$(tr -cd '\000' < "$candidate_list" | wc -c | tr -d '[:space:]')"
+  common_files="$(tr -cd '\000' < "$common" | wc -c | tr -d '[:space:]')"
+  live_only_count="$(tr -cd '\000' < "$live_only" | wc -c | tr -d '[:space:]')"
+  candidate_only_count="$(tr -cd '\000' < "$candidate_only" | wc -c | tr -d '[:space:]')"
 
   while IFS= read -r -d '' rel; do
     if ! live_hash="$(sha256sum < "$live_dir/$rel" | awk '{print $1}')" ||
@@ -61,9 +61,9 @@ compare_tree_contents() {
   live_links="$(find "$live_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
   candidate_links="$(find "$candidate_dir" -type l -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
 
-  printf 'Live files: %s; Candidate files: %s; shared paths: %s\\n' "$live_files" "$candidate_files" "$common_files"
-  printf 'Live-only paths: %s; Candidate-only paths: %s; content mismatches: %s\\n' "$live_only_count" "$candidate_only_count" "$changed"
-  printf 'Symlinks: Live %s; Candidate %s\\n' "$live_links" "$candidate_links"
+  printf 'Live files: %s; Candidate files: %s; shared paths: %s\n' "$live_files" "$candidate_files" "$common_files"
+  printf 'Live-only paths: %s; Candidate-only paths: %s; content mismatches: %s\n' "$live_only_count" "$candidate_only_count" "$changed"
+  printf 'Symlinks: Live %s; Candidate %s\n' "$live_links" "$candidate_links"
   echo "No filenames, file hashes, or file contents are printed."
 
   if (( live_only_count > 0 || candidate_only_count > 0 || changed > 0 ||
