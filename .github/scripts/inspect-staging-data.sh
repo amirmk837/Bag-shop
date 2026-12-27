@@ -32,8 +32,16 @@ report_tree() {
     return
   fi
 
-  bytes="$(du -sb -- "$resolved" 2>/dev/null | awk 'NR == 1 {print $1}')"
-  files="$(find "$resolved" -type f -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"
+  if ! bytes="$(du -sb -- "$resolved" 2>/dev/null | awk 'NR == 1 {print $1}')"; then
+    echo "Status: ERROR (directory size could not be collected)"
+    failures=$((failures + 1))
+    return
+  fi
+  if ! files="$(find "$resolved" -type f -printf '.' 2>/dev/null | wc -c | tr -d '[:space:]')"; then
+    echo "Status: ERROR (file count could not be collected)"
+    failures=$((failures + 1))
+    return
+  fi
   if [[ ! "$bytes" =~ ^[0-9]+$ || ! "$files" =~ ^[0-9]+$ ]]; then
     echo "Status: ERROR (metadata could not be collected)"
     failures=$((failures + 1))
