@@ -28,6 +28,7 @@ export const receivePrivateBankTransferReceipt = (req, res, next) => {
     }
     const extension = ({ "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/avif": ".avif" })[mime];
     const filename = `${crypto.randomUUID()}${extension}`;
+    let createdFilePath = null;
     try {
       await fs.mkdir(privateReceiptDirectory, { recursive: true, mode: 0o700 });
       await fs.chmod(privateReceiptDirectory, 0o700);
@@ -37,6 +38,7 @@ export const receivePrivateBankTransferReceipt = (req, res, next) => {
         throw new Error("Private receipt path escaped its storage directory.");
       }
       const handle = await fs.open(filePath, "wx", 0o600);
+      createdFilePath = filePath;
       try {
         await handle.writeFile(req.file.buffer);
       } finally {
@@ -46,6 +48,7 @@ export const receivePrivateBankTransferReceipt = (req, res, next) => {
       req.file.buffer = undefined;
       return next();
     } catch {
+      if (createdFilePath) await fs.unlink(createdFilePath).catch(() => {});
       return res.status(500).json({ success: false, message: "ذخیره امن تصویر رسید ناموفق بود." });
     }
   });
