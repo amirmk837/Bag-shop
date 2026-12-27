@@ -102,7 +102,7 @@ test("runtime diagnostics invokes the persistent upload mapping inspector", () =
 test("runtime diagnostics invokes the fail-closed read-only database inspector", () => {
   assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
   assert.match(runtimeInspector, /STAGING_APP_DIR="\$APP_DIR_REAL" STAGING_API_SERVICE="\$SERVICE" node/);
-  assert.match(workflow, /inspect-staging-database\\.mjs/);
+  assert.ok(workflow.includes("inspect-staging-database.mjs"));
   assert.match(databaseInspector, /EXPECTED_STAGING_DATABASE = "persoona_staging"/);
   assert.match(databaseInspector, /KNOWN_PRODUCTION_ROLE = "persoona_app"/);
   assert.match(databaseInspector, /no connection was attempted/);
