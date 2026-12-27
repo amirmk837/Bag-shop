@@ -79,7 +79,7 @@ test("PostgreSQL authentication rejects client-controlled role escalation and in
 
   try {
     // Malformed payload shapes and non-string credentials must fail as client
-    // errors before any authentication service/database work is attempted.
+    // errors and must never result in an authentication cookie.
     for (const body of [
       null,
       [],
@@ -212,6 +212,11 @@ test("PostgreSQL authentication rejects client-controlled role escalation and in
     );
     assert.equal(privilegedRouteReached, false);
     assert.equal(deniedResponse.statusCode, 403);
+
+    // A request without an authentication cookie must still fail closed.
+    const missingCookie = await invokeAuthentication(requireAuth, undefined);
+    assert.equal(missingCookie.nextCalled, false);
+    assert.equal(missingCookie.response.statusCode, 401);
 
     // Ambiguous duplicate cookies, malformed encoding, and signature tampering
     // must all fail closed before any protected route is reached.

@@ -37,13 +37,9 @@ export const requireAuth = async (req, res, next) => {
   try {
     const token = getTokenFromCookie(req);
 
-    if (!token) {
-      return res.status(401).json({
-        message: "احراز هویت الزامی است.",
-      });
-    }
-
-    const payload = verifyToken(token);
+    // Always perform signature verification. Missing, duplicate or malformed
+    // cookies become an empty token and are rejected by the JWT verifier.
+    const payload = verifyToken(token ?? "");
 
     const subject = payload?.sub;
     if (typeof subject !== "string" || !/^[1-9]\d*$/.test(subject)) {
