@@ -66,7 +66,7 @@ awk -v target="$TARGET_SERVER_NAME" '
           substr(target, length(target) - length(suffix) + 1) == suffix) return 1
     }
 
-    # Nginx's leading-dot shorthand matches the bare domain and its subdomains.
+    # Nginx leading-dot shorthand matches the bare domain and its subdomains.
     if (name ~ /^\./) {
       suffix = name
       if (target == substr(name, 2) ||
