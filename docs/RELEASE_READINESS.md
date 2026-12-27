@@ -34,6 +34,19 @@ Last verified: 2026-12-27
 - Confirm backup integrity and rollback procedure before any production switch.
 - Verify the exact commit SHA, artifact checksum, environment origins, and migration status at every release boundary.
 
+
+## Branch synchronization gate (checked 2026-12-27)
+
+The open feature PRs have successful CI on their recorded heads, but their source branches have drifted from their target branches. Re-run CI after synchronization; do not treat the earlier green checks as validation of a future merge commit.
+
+| PR | Target | Current source-branch drift | Required next action |
+|---|---|---:|---|
+| #35 transactional outbox | `feature/persoona-completion-pass` | 4 target commits not in source branch | Synchronize with latest integration head, then rerun outbox PostgreSQL concurrency workflow. |
+| #24 SEO metadata | `feature/persoona-completion-pass` | 5 target commits not in source branch | Synchronize with latest integration head, then rerun SEO browser/build workflow. |
+| #25 SEO prerender | `feature/persoona-product-seo` | 8 target commits not in source branch | Synchronize with latest PR #24 head, then rerun prerender and Nginx validation. |
+
+Comments documenting these exact head/base SHAs and required validation were added to PRs #24, #25, and #35. PR #27 remains a duplicate staging-allowlist hardening change already covered by PR #25; defer closing it until the dependent change is integrated.
+
 ## Remaining validation
 
 - Staging environment access and end-to-end validation are not yet confirmed.
