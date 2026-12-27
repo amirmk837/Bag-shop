@@ -311,7 +311,7 @@ jobs:
 
             set +e
             ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
-              "bash -s -- '$remote_tmp' '$GITHUB_SHA'" 2>&1 | tee -a "$report" <<'REMOTE_BACKUP'
+              "bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"
           set -Eeuo pipefail
           set +x
           tmp="$1"

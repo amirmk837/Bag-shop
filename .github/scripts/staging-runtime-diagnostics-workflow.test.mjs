@@ -227,6 +227,8 @@ test("only read-only inspectors and the exact-marker Staging backup helper are t
   assert.match(workflow, /ops\(staging\): create protected data backups \[RUN-STAGING-DATA-BACKUP\]/);
   assert.match(workflow, /if \[\[ "\$remote_status" -eq 0 &&/);
   assert.match(workflow, /node "\$tmp\/backup-staging-data\.mjs"/);
+  assert.ok(workflow.includes(`"bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"`));
+  assert.doesNotMatch(workflow, /2>&1 \| tee -a "\$report" <<'REMOTE_BACKUP'/);
   assert.match(workflow, /No exact backup marker or read-only diagnostics did not pass; no backup was executed/);
   assert.doesNotMatch(workflow, /workflow_dispatch[\s\S]*backup-staging-data/);
 });
