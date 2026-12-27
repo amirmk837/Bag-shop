@@ -8,12 +8,25 @@ const workflowPath = path.resolve(
   ".github/workflows/staging-runtime-diagnostics.yml"
 );
 const workflow = fs.readFileSync(workflowPath, "utf8");
+const runtimeInspectorPath = path.resolve(
+  process.cwd(),
+  ".github/scripts/inspect-staging-runtime.sh"
+);
+const runtimeInspector = fs.readFileSync(runtimeInspectorPath, "utf8");
 
 test("Staging diagnostics is restricted to the Candidate branch and repository owner", () => {
   assert.match(workflow, /feature\/persoona-completion-pass/);
   assert.match(workflow, /github\.actor == github\.repository_owner/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/feature\/persoona-completion-pass'/);
   assert.doesNotMatch(workflow, /^\s*pull_request\s*:/m);
+});
+
+test("runtime diagnostics allow only the known generated Staging env file", () => {
+  assert.match(runtimeInspector, /status --porcelain --untracked-files=all/);
+  assert.match(runtimeInspector, /\?\? front-end\\/\\.env\\.staging/);
+  assert.match(runtimeInspector, /-f "\$APP_DIR_REAL\\/front-end\\/\\.env\\.staging"/);
+  assert.match(runtimeInspector, /! -L "\$APP_DIR_REAL\\/front-end\\/\\.env\\.staging"/);
+  assert.match(runtimeInspector, /All other dirty paths/);
 });
 
 test("workflow has read-only GitHub permissions and pinned SSH host verification", () => {
