@@ -13,7 +13,7 @@
 2. [Project checks — Push run 52144974876](https://github.com/amirmk837/Bag-shop/actions/runs/52144974876): PASS.
 3. [SEO browser validation — PR run 52144984143](https://github.com/amirmk837/Bag-shop/actions/runs/52144984143): PASS.
 4. [Admin notification Outbox — PR run 52144984104](https://github.com/amirmk837/Bag-shop/actions/runs/52144984104): PASS.
-5. [CodeQL — PR run 52144984111](https://github.com/amirmk837/Bag-shop/actions/runs/52144984111): PASS; SARIF artifact `17990011234` contains **zero findings**.
+5. [CodeQL — PR run 52144984111](https://github.com/amirmk837/Bag-shop/actions/runs/52144984111): PASS; SARIF artifact `17990531640` contains **zero findings**.
 6. [CodeQL — Push run 52144974807](https://github.com/amirmk837/Bag-shop/actions/runs/52144974807): PASS; SARIF artifact `17989354275` contains **zero findings**.
 7. [Staging preflight — run 52144974848](https://github.com/amirmk837/Bag-shop/actions/runs/52144974848): FAIL at Sitemap `Cache-Control`; the live endpoint still sends `public, max-age=900, stale-while-revalidate=3600` instead of `no-store`.
 
