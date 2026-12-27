@@ -152,3 +152,14 @@ jobs:
         run: |
           node --check server.js
           while IFS= read -r -d '' file; do node --check "$file"; done < <(find src tests -type f \( -name '*.js' -o -name '*.integration.js' \) -print0)
+
+  staging-preflight-policy:
+    name: Staging host-isolation policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test strict Staging origin allowlist
+        run: node --test .github/scripts/staging-preflight.test.mjs
