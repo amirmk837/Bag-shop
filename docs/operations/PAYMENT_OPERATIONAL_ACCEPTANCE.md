@@ -5,10 +5,18 @@ This runbook is the release gate for the payment subsystem. It distinguishes aut
 ## Current verified baseline
 
 - Integrated release candidate: `feature/persoona-completion-pass`.
-- Verified integrated commit: `2dd6c9ce08b533cb4b597ad5f053ecae7a41af78`.
+- Latest code-bearing payment candidate: `1a6512ee2bd25309f513a86c050dde219204f819` (PR #51; the current PR head `ae9742f23484a3fa3e1849f59a90aeadec0df663` adds documentation only).
 - Post-merge project checks and CodeQL completed successfully on the integrated commit.
-- Backend integration tests run against disposable PostgreSQL 16 in CI.
+- Project checks, browser smoke, Backend unit tests, PostgreSQL integration/concurrency tests, Outbox checks and CodeQL passed on code-bearing commit `1a6512e` (PR runs: Project `52111577590`, Outbox `52111577462`, CodeQL `52111577538`). The CI verifier is injected/mocked and is not a real provider transaction.
 - Zarinpal HTTP calls in CI are not a real provider transaction. No real Sandbox request, redirect, callback, or Verify round-trip is claimed by this document.
+
+## Callback verification authority
+
+- The browser-returned `Status` query parameter (`OK` or `NOK`) is untrusted input. The callback controller passes only the stored `Authority` to the payment service; `Status` never decides whether a payment is accepted or rejected.
+- The service looks up the existing payment by its stored `Authority`, then sends the stored merchant snapshot, stored `amountRial` and stored provider-environment snapshot to the server-side Zarinpal Verify endpoint.
+- An order/payment can transition to `PAID` only when Verify returns code `100` or `101` and a non-empty reference ID. The reference is stored and uniqueness is enforced.
+- A browser `Status=NOK` combined with a successful Verify response is treated as paid because the provider Verify response is authoritative. A failed Verify, missing reference, timeout or transport error leaves the payment/order pending and reconcilable; it must never be treated as paid based on the redirect.
+- An already-PAID record is returned idempotently without re-verifying the same callback. Concurrent callbacks converge on one financial transition and one durable `PAYMENT_PAID` outbox event.
 
 ## Environment isolation — mandatory
 
@@ -27,9 +35,9 @@ Run each case once with a unique test customer/order unless the case explicitly 
 |---|---|---|
 | PAY-01 | Settings and isolation | Sandbox is READY on Staging; Production live-payments gate remains disabled. |
 | PAY-02 | Start payment | A single order/payment is created, inventory is reserved once, and the browser is redirected to the Sandbox StartPay URL. |
-| PAY-03 | Successful provider payment | Provider Verify returns a success code; payment and order become PAID exactly once; reference ID is persisted. |
+| PAY-03 | Successful provider payment | Server-side Verify returns code `100` or `101` with a non-empty reference ID; payment and order become PAID exactly once; reference ID is persisted. This remains true even if the browser query says `Status=NOK`. |
 | PAY-04 | Duplicate callback | Replaying the same callback does not create another order, payment, stock mutation, or duplicate PAYMENT_PAID notification. |
-| PAY-05 | Failed/cancelled checkout | Order is not marked PAID; inventory is not released solely because the browser returned with a failed status; reconciliation path remains available. |
+| PAY-05 | Failed/cancelled checkout | The browser `Status` value alone never changes payment state. Verify is still called for the stored Authority: a valid successful Verify makes the order PAID; a negative/non-success Verify leaves it pending and not PAID. Inventory is not released solely because the browser returned `NOK`; reconciliation remains available. |
 | PAY-06 | Verify rejection / timeout | No false PAID state; ambiguous provider result remains pending/reconcilable and is surfaced to admins. |
 | PAY-07 | Duplicate submit / retry | Repeated request with same idempotency key reuses the same logical checkout; changed address/cart/shipping/price with same key returns conflict. |
 | PAY-08 | Bank transfer alternative | One order/payment and one stock reservation; receipt upload is private; admin approval/rejection changes state once. |
