@@ -43,6 +43,8 @@ jobs:
           STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
           STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
           STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+          STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}
+          STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -112,10 +114,11 @@ jobs:
           known_hosts_file="$RUNNER_TEMP/staging_known_hosts"
           public_key_file="$RUNNER_TEMP/staging_diagnostics_public_key"
           keygen_error="$RUNNER_TEMP/staging_diagnostics_keygen_error"
+          database_identity_file="$RUNNER_TEMP/staging_database_identity"
           report="$RUNNER_TEMP/staging-runtime-diagnostics.txt"
 
           cleanup_local() {
-            rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error"
+            rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error" "$database_identity_file"
           }
           # Install cleanup before writing any private key material so every
           # validation/connection failure removes the temporary local files.
@@ -124,6 +127,10 @@ jobs:
           printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
           printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
           chmod 600 "$key_file" "$known_hosts_file"
+          # Independent DB identity pins are metadata, not credentials.
+          # Keep them out of logs and transfer only inside the protected temp dir.
+          printf '%s\n%s\n' "$STAGING_DATABASE_HOST" "$STAGING_DATABASE_ROLE" > "$database_identity_file"
+          chmod 600 "$database_identity_file"
 
           # Detect common configuration mistakes without printing any key material.
           key_header="$(head -n 1 "$key_file" | tr -d '\r')"
@@ -245,6 +252,8 @@ jobs:
             .github/scripts/inspect-staging-upload-mapping.sh \
             .github/scripts/inspect-staging-database.mjs \
             "$target:$remote_tmp/"
+          scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+            "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
 
           {
             echo
@@ -261,6 +270,10 @@ jobs:
             *) echo "ERROR: unsafe temporary path."; exit 2 ;;
           esac
           trap 'rm -rf -- "$tmp"' EXIT
+          mapfile -t database_identity < "$tmp/staging-database-identity"
+          export STAGING_EXPECTED_DATABASE_HOST="${database_identity[0]:-}"
+          export STAGING_EXPECTED_DATABASE_ROLE="${database_identity[1]:-}"
+          unset database_identity
 
           STAGING_EXPECT_BACKEND_SRC_TREE_SHA="$GITHUB_EXPECT_BACKEND_SRC_TREE_SHA" \
           STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA="$GITHUB_EXPECT_BACKEND_PRISMA_TREE_SHA" \
