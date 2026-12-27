@@ -24,3 +24,19 @@ export const limitSocialLinksAdmin = createAdminRouteLimiter("social-links", 30)
 export const limitAdminBankTransfers = createAdminRouteLimiter("bank-transfers", 120);
 export const limitBankTransferReview = createAdminRouteLimiter("bank-transfer-review", 30);
 export const limitAdminShippingMethods = createAdminRouteLimiter("shipping-methods", 40);
+
+// Additional limits for high-impact administrative surfaces.
+export const limitAdminAnalytics = createAdminRouteLimiter("analytics", 120);
+export const limitAdminDashboard = createAdminRouteLimiter("dashboard", 120);
+export const limitAdminNotifications = createAdminRouteLimiter("notifications", 300);
+export const limitAdminPageVisits = createAdminRouteLimiter("page-visits", 240);
+export const limitAdminManagement = createAdminRouteLimiter("management", 20);
+export const limitAdminManagementMutations = createAdminRouteLimiter("management-mutations", 10);
+export const limitAdminOrderReads = createAdminRouteLimiter("order-reads", 180);
+export const limitAdminOrderMutations = createAdminRouteLimiter("order-mutations", 60);
+export const limitAdminUsers = createAdminRouteLimiter("users", 120);
+export const limitAdminUserMutations = createAdminRouteLimiter("user-mutations", 30);
+
+// Customer-owned transfer status and private-receipt reads.
+export const limitCustomerBankTransferStatus = createAdminRouteLimiter("customer-bank-transfer-status", 60);
+export const limitCustomerBankTransferReceipt = createAdminRouteLimiter("customer-bank-transfer-receipt", 30);
