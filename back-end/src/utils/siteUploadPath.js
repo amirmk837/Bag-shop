@@ -1,6 +1,8 @@
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const SITE_UPLOAD_DIRECTORY = path.resolve("public/uploads/site");
+const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const SITE_UPLOAD_DIRECTORY = path.join(BACKEND_ROOT, "public", "uploads", "site");
 
 const SITE_UPLOAD_URL_PREFIX = "/uploads/site/";
 const SITE_UPLOAD_FILENAME = /^site-[a-z0-9_-]+\.(?:jpg|jpeg|png|webp|avif|gif|bmp|tiff|svg)$/i;
