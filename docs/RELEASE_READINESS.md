@@ -2,55 +2,50 @@
 
 Last verified: 2026-12-27 (UTC)
 
-## Current verification addendum — authoritative status for PR head `3f96e9a9740ca47c799001d8ba55a5e761ffef2e`
+## Current verification addendum — authoritative source status for PR head `19982f0a9211782afbbdfa6ab8eab2369f71f851`
 
-This section is the current record; older snapshots below are retained for historical traceability.
+This section supersedes earlier CI and head snapshots below. The source candidate at this SHA has passed the repository CI checks listed here; the later documentation-only sync does not change application code.
 
-- PR #51 is OPEN and remains **Draft**. Base: `main`; no merge or Production deployment is authorized.
-- Current PR head: `3f96e9a9740ca47c799001d8ba55a5e761ffef2e`.
-- PR metadata at this head: 1,168 commits, 333 changed files (+29,326 / -4,264). This very large consolidated diff still requires human review.
-- `main` remains unprotected in GitHub; branch protection and required approvals/checks are outstanding.
+- PR #51 is OPEN and remains **Draft**; base: `main`; no merge is authorized.
+- Application/source head: `19982f0a9211782afbbdfa6ab8eab2369f71f851`.
+- PR metadata: 1,169 commits, 333 changed files (+29,280 / -4,264). This remains a very large consolidated diff and requires deliberate human review.
+- `main` is still `protected=false` with no required branch rules in the latest check. A repository administrator must enable branch protection and required review/checks before any merge.
 
-### Prisma 7 dependency alignment — completed and verified
+### CI evidence on this candidate
 
-The backend now pins these packages to the same exact release:
+All four pull-request workflows and the core push workflows completed successfully on this source candidate:
 
-- `prisma: 7.10.1`
-- `@prisma/client: 7.10.1`
-- `@prisma/adapter-pg: 7.10.1`
+1. [Project checks — PR run 52122682441](https://github.com/amirmk837/Bag-shop/actions/runs/52122682441): **success**.
+   - Backend dependency install, Prisma schema validation/client generation, migration deployment against disposable PostgreSQL 16, backend unit tests and PostgreSQL integration/concurrency tests — success.
+   - Frontend dependency audit, lint, production build and isolated Staging build — success.
+   - Browser smoke and Staging host-isolation policy — success.
+2. [SEO browser validation — PR run 52122682427](https://github.com/amirmk837/Bag-shop/actions/runs/52122682427): **success**. Fixture product/category SEO, read-only Production API validation, sitemap-driven HTML prerender and Nginx routing validation all passed.
+3. [Admin notification Outbox — PR run 52122682373](https://github.com/amirmk837/Bag-shop/actions/runs/52122682373): **success**.
+4. [CodeQL — PR run 52122682382](https://github.com/amirmk837/Bag-shop/actions/runs/52122682382): **success**; the SARIF summary reports **zero findings** (artifact `17981950412`).
+5. Push Project checks — [run 52122674409](https://github.com/amirmk837/Bag-shop/actions/runs/52122674409): **success**.
+6. Push CodeQL — [run 52122674370](https://github.com/amirmk837/Bag-shop/actions/runs/52122674370): **success**.
 
-The lockfile also resolves the related Prisma 7 runtime packages to `7.10.1`, including `@prisma/config`, `@prisma/driver-adapter-utils`, `@prisma/client-runtime-utils`, `@prisma/debug` and the Prisma engine packages.
+### Prisma ORM 7 alignment
 
-Verification: [Prisma 7 alignment run 52122301195](https://github.com/amirmk837/Bag-shop/actions/runs/52122301195) completed successfully. It regenerated the lockfile with npm on the CI runner, installed it with `npm ci`, verified exact package versions, ran `prisma validate` and `prisma generate`, applied migrations only to a disposable PostgreSQL 16 CI database, then passed backend unit tests and PostgreSQL integration/concurrency tests. Artifact `17981246651` (`persoona-prisma-7.10.1-alignment`) contains the resulting `package.json`, `package-lock.json` and SHA-256 checksums.
+The backend now pins `prisma`, `@prisma/client` and `@prisma/adapter-pg` to exact version `7.10.1`. The Prisma 7 runtime/driver dependencies in the lockfile are also aligned to `7.10.1`.
 
-This project deliberately remains on Prisma ORM 7 for this release. Prisma ORM 8.0.1 was announced as GA on 25 December 2026 and has a separate upgrade path; the official support notice says Prisma 7 remains supported until 22 June 2028. A Prisma 8 upgrade is not bundled into this dependency-alignment change. See [Prisma release status](https://www.prisma.io/docs/orm/release-status) and [Prisma 8 GA notes](https://www.prisma.io/changelog/2026-12-25).
+[Prisma dependency alignment run 52122301195](https://github.com/amirmk837/Bag-shop/actions/runs/52122301195) passed: npm generated the lockfile, `npm ci` installed it, exact versions were asserted, Prisma validation and generation passed, migrations were applied only to disposable CI PostgreSQL, and backend unit/integration/concurrency tests passed. Artifact `17981246651` contains the exact generated package files and SHA-256 checksums. The temporary generator workflow was removed after verification; permanent guidance is in [PRISMA_7_DEPENDENCY_ALIGNMENT.md](operations/PRISMA_7_DEPENDENCY_ALIGNMENT.md).
 
-The temporary lockfile-generation workflow used for verification has been removed after producing the tested dependency files. No schema change or migration was applied to Staging or Production in this step.
+Prisma ORM 8.0.1 is a separate major upgrade and is deliberately not included in this release. Prisma's current release status says Prisma 7 remains supported until 22 June 2028. References: [release status](https://www.prisma.io/docs/orm/release-status), [Prisma 8 GA](https://www.prisma.io/changelog/2026-12-25).
 
-### Latest broader CI evidence before Prisma dependency alignment
+### Live Staging — still BLOCKED
 
-The previous complete full-PR validation on head `065114a6c8242782ade0e2b6f402e0b8a8d7e990` succeeded:
+The latest [Staging preflight run 52122674341](https://github.com/amirmk837/Bag-shop/actions/runs/52122674341) failed only at the product/category prerender-origin assertion:
 
-1. [Project checks — run 52120201019](https://github.com/amirmk837/Bag-shop/actions/runs/52120201019): success, including backend unit/integration, frontend lint/build, isolated Staging build and browser smoke.
-2. [SEO browser validation — run 52120578676](https://github.com/amirmk837/Bag-shop/actions/runs/52120578676): success, including fixture SEO, read-only Production API validation, sitemap prerender and Nginx routing.
-3. [Admin notification Outbox — run 52120200976](https://github.com/amirmk837/Bag-shop/actions/runs/52120200976): success.
-4. [CodeQL — run 52120578714](https://github.com/amirmk837/Bag-shop/actions/runs/52120578714): success; SARIF reported zero findings.
-
-The automatic PR workflows initially returned `action_required` on the bot-created dependency commit because GitHub did not start new PR runs for that `GITHUB_TOKEN` push. A follow-up repository commit is used to trigger the normal push and PR workflows on the completed source tree; no `action_required` result is counted as a pass.
-
-### Staging SEO origin defect — source fixed, live service not updated
-
-The automatic [Staging preflight run 52120574001](https://github.com/amirmk837/Bag-shop/actions/runs/52120574001) still failed at the prerender-origin assertion:
-
-- Frontend, Backend root, Products API and Sitemap all returned HTTP 200.
-- The running Staging API still emitted `https://persoona.ir/product/11` instead of `https://staging.persoona.ir/product/11`.
-- Source changes already make Sitemap origin derive from validated `FRONTEND_URL`; Frontend canonical metadata derives from `VITE_SITE_ORIGIN`; Staging Vite build fails closed unless the exact Staging API/site origins are supplied.
-- This is a runtime/deployment mismatch: the corrected source has not yet been deployed to the isolated Staging service. The actual live backend's deployed SHA and effective environment still need an authorized Staging inspection.
-- No Staging deployment or runtime configuration change was performed.
+- Staging Frontend root, Backend root, Products API and Sitemap all returned HTTP 200.
+- The live API still emitted `https://persoona.ir/product/11` instead of `https://staging.persoona.ir/product/11`.
+- Source fixes are present and covered by CI: the backend Sitemap now derives its origin from validated `FRONTEND_URL`; Frontend canonical/SEO uses `VITE_SITE_ORIGIN`; Staging Vite build fails closed unless exact Frontend and API origins are configured.
+- The currently running Staging service has not yet been updated to the corrected source and/or its effective Staging environment remains mismatched. The Preflight output alone cannot distinguish an old deployed backend from an incorrect runtime `FRONTEND_URL`; verify the deployed SHA and effective non-secret environment in Staging before changing anything.
+- No Staging deployment, runtime configuration change or database operation was performed.
 
 ### Current release decision
 
-**NOT READY for merge or Production release.** Prisma dependency alignment is complete and verified in disposable CI. Full PR workflows must pass again on the follow-up repository commit. Live Staging SEO preflight, PAY-01..PAY-10 Sandbox acceptance, read-only database migration-history/checksum comparison, infrastructure isolation verification, Production callback confirmation, topology review, backup/restore rehearsal, branch protection and human review remain outstanding.
+**NOT READY for merge or Production release.** Automated repository code validation, including the Prisma 7.10.1 alignment, is PASS. Live Staging SEO Preflight remains FAIL/BLOCKED. PAY-01..PAY-10 Sandbox acceptance, read-only live migration-history/checksum comparison, infrastructure isolation verification, Production callback confirmation, topology review, backup/restore rehearsal, branch protection and human review remain outstanding.
 
 No Production deployment, migration, restart, DNS/firewall change, live payment request, or Production configuration change was performed. PR #51 remains Draft.
 
