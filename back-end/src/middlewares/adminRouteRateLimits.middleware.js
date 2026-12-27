@@ -8,8 +8,8 @@ const adminIdentity = (req) => {
   return `ip:${req.ip || req.socket?.remoteAddress || "unknown"}`;
 };
 
-const createAdminRouteLimiter = (scope, max) => createRateLimiter({
-  windowMs: 15 * 60 * 1000,
+const createAdminRouteLimiter = (scope, max, windowMs = 15 * 60 * 1000) => createRateLimiter({
+  windowMs,
   max,
   scope: `admin-route:${scope}`,
   keyGenerator: adminIdentity,
@@ -29,6 +29,9 @@ export const limitAdminShippingMethods = createAdminRouteLimiter("shipping-metho
 export const limitAdminAnalytics = createAdminRouteLimiter("analytics", 120);
 export const limitAdminDashboard = createAdminRouteLimiter("dashboard", 120);
 export const limitAdminNotifications = createAdminRouteLimiter("notifications", 300);
+export const limitAdminPaymentSettingsReads = createAdminRouteLimiter("payment-settings-reads", 60);
+export const limitAdminPaymentSettingsUpdates = createAdminRouteLimiter("payment-settings-updates", 20, 10 * 60 * 1000);
+export const limitAdminPaymentSecretReveals = createAdminRouteLimiter("payment-secret-reveals", 5, 10 * 60 * 1000);
 export const limitAdminPageVisits = createAdminRouteLimiter("page-visits", 240);
 export const limitAdminManagement = createAdminRouteLimiter("management", 20);
 export const limitAdminManagementMutations = createAdminRouteLimiter("management-mutations", 10);
