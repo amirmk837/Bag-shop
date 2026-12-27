@@ -1,0 +1,77 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const workflowPath = path.resolve(
+  process.cwd(),
+  ".github/workflows/staging-runtime-diagnostics.yml"
+);
+const workflow = fs.readFileSync(workflowPath, "utf8");
+
+test("Staging diagnostics is restricted to the Candidate branch and repository owner", () => {
+  assert.match(workflow, /feature\/persoona-completion-pass/);
+  assert.match(workflow, /github\.actor == github\.repository_owner/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/feature\/persoona-completion-pass'/);
+  assert.doesNotMatch(workflow, /^\s*pull_request\s*:/m);
+});
+
+test("workflow has read-only GitHub permissions and pinned SSH host verification", () => {
+  assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
+  assert.match(workflow, /StrictHostKeyChecking=yes/);
+  assert.match(workflow, /UserKnownHostsFile=/);
+  assert.match(workflow, /ssh-keygen -F/);
+  assert.doesNotMatch(workflow, /ssh-keyscan/);
+  assert.doesNotMatch(workflow, /StrictHostKeyChecking=no/);
+  assert.doesNotMatch(workflow, /accept-new/);
+});
+
+test("workflow handles missing one-time SSH secrets without exposing their values", () => {
+  for (const secret of [
+    "STAGING_SSH_HOST",
+    "STAGING_SSH_USER",
+    "STAGING_SSH_PRIVATE_KEY",
+    "STAGING_SSH_KNOWN_HOSTS"
+  ]) {
+    assert.match(workflow, new RegExp(secret));
+  }
+  assert.match(workflow, /configured=false/);
+  assert.match(workflow, /configured=true/);
+  assert.match(workflow, /set \+x/);
+});
+
+test("only the three allowlisted read-only helpers are transferred and executed", () => {
+  for (const helper of [
+    "inspect-staging-runtime.sh",
+    "inspect-staging-nginx-sitemap.sh",
+    "inspect-staging-data.sh"
+  ]) {
+    assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
+  }
+  assert.match(workflow, /STAGING_APP_DIR=\/var\/www\/persoona-staging-candidate/);
+  assert.match(workflow, /STAGING_API_SERVICE=persoona-staging-api/);
+  assert.match(workflow, /STAGING_EXPECT_PROCESS_CWD_INSIDE=false/);
+  assert.match(workflow, /STAGING_LIVE_ROOT=\/var\/www\/persoona-staging/);
+  assert.match(workflow, /STAGING_CANDIDATE_ROOT=\/var\/www\/persoona-staging-candidate/);
+});
+
+test("remote temporary cleanup is restricted to its generated diagnostic directory", () => {
+  assert.match(workflow, /mktemp -d \/tmp\/persoona-staging-diagnostics\.XXXXXX/);
+  assert.match(workflow, /case "\$remote_tmp" in[\s\S]*?\/tmp\/persoona-staging-diagnostics\.\*\)/);
+  assert.match(workflow, /rm -rf -- '\$remote_tmp'/);
+  assert.doesNotMatch(workflow, /rm -rf -- \/var\/www/);
+});
+
+test("workflow cannot deploy, restart services, or mutate the live database", () => {
+  assert.doesNotMatch(workflow, /systemctl\s+(restart|reload|stop|start)/i);
+  assert.doesNotMatch(workflow, /git\s+(reset|clean|checkout|switch)\b/i);
+  assert.doesNotMatch(workflow, /prisma\s+migrate|prisma\s+db\s+push|dropdb|createdb/i);
+  assert.doesNotMatch(workflow, /deploy\s+--force|rsync\s+.*--delete/i);
+  assert.match(workflow, /No checkout, service, Nginx config, database, or payment state was changed/);
+});
+
+test("sanitized diagnostic artifact is retained even when diagnostics fail", () => {
+  assert.match(workflow, /if:\s*always\(\)/);
+  assert.match(workflow, /actions\/upload-artifact@v4/);
+  assert.match(workflow, /retention-days:\s*7/);
+});
