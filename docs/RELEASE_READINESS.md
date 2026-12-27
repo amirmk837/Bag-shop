@@ -6,28 +6,28 @@ Last verified: 2026-12-27
 
 - Pull request: [#43 — integrated release candidate](https://github.com/amirmk837/Bag-shop/pull/43)
 - Candidate branch: `feature/persoona-release-candidate`
-- Exact candidate head at this verification: `9d602e8db96095334043e7121e9afe1e4f33b146`
+- Exact candidate head at this verification: `52fd77232186e85ec4a104296996d86cf59a5b0b`
 - Target branch: `feature/persoona-completion-pass`
 - Target base SHA at this verification: `9afbcfee73d5cb4ccf14902545dcecbb2c8a1eb9`
 - PR #43 is OPEN, mergeable, and UNMERGED.
-- Compare result: 58 commits ahead, 0 behind; 49 changed files (+2,858 / -372).
+- Compare result: 59 commits ahead, 0 behind; 49 changed files (+2,858 / -372).
 - No review submissions or inline review threads were present at verification.
 - Squash merge is enabled for this repository. Merge still requires explicit owner approval.
 
 ## Current-head CI evidence
 
-All six jobs completed successfully on the exact candidate SHA above:
+All three workflow runs / six underlying checks completed successfully on the exact candidate SHA above:
 
-1. [Project checks — Run 52036834489](https://github.com/amirmk837/Bag-shop/actions/runs/52036834489)
+1. [Project checks — Run 52037369529](https://github.com/amirmk837/Bag-shop/actions/runs/52036834489)
    - frontend — success
    - backend — success
    - browser-smoke — success
 
-2. [Admin notification outbox — Run 52036834574](https://github.com/amirmk837/Bag-shop/actions/runs/52036834574)
+2. [Admin notification outbox — Run 52037369580](https://github.com/amirmk837/Bag-shop/actions/runs/52036834574)
    - backend-outbox — success
    - frontend-checks — success
 
-3. [SEO browser validation — Run 52036834570](https://github.com/amirmk837/Bag-shop/actions/runs/52036834570)
+3. [SEO browser validation — Run 52037369543](https://github.com/amirmk837/Bag-shop/actions/runs/52036834570)
    - seo-browser-tests — success
 
 These results apply only to the exact SHA listed above. Any subsequent commit or merge requires fresh CI evidence.
@@ -98,4 +98,4 @@ A CI simulation is not a substitute for live Staging acceptance. Untested cases 
 
 ## Current status
 
-The candidate code is CI-validated on the exact SHA recorded above. PR #43 remains open, mergeable and unmerged. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
+The candidate code is CI-validated on the exact SHA recorded above (Project checks, notification outbox checks, and SEO browser validation all succeeded). PR #43 remains open, mergeable and unmerged. The integration approval, post-merge CI, isolated Staging provisioning, Staging acceptance (including Sandbox payment verification), and separately authorized Production release remain outstanding. CI success alone does not complete these gates.
