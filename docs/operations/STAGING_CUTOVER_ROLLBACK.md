@@ -14,9 +14,12 @@ operations, or deletion of existing uploads. PR #51 must remain OPEN and Draft u
 all release gates and human review are complete.
 
 Never run `git reset --hard`, `git clean`, bulk copy-overwrite, or a command that
-replaces the old checkout. Preserve every existing untracked file, including product
-and site uploads, `front-end/.env.production`, generated dist backups, and the
-unexpected file named `===` reported in the earlier Staging status output.
+replaces the old checkout. The latest read-only status count for the Live root is
+**118 untracked paths** and zero tracked changes; their names and contents were
+intentionally withheld. Preserve all 118 paths, including product/site uploads,
+`front-end/.env.production`, generated dist backups, the previously observed file
+named `===`, and any other untracked path. Do not infer that the earlier short list
+was exhaustive. Recheck the count immediately before cutover, because it may change.
 
 ## Verified deployment topology
 
@@ -56,19 +59,25 @@ made. This does not justify changing Production.
 3. **Persistent uploads:** the old live upload store is
    `/var/www/persoona-staging/back-end/public/uploads`. Candidate upload code uses
    `public/uploads` relative to the backend WorkingDirectory; the site-upload helper
-   resolves under the Candidate backend source tree. Before activation, the Candidate
-   `back-end/public/uploads` path must resolve to the preserved persistent Staging
-   upload store (for example through an explicitly reviewed mount or symlink).
-   Compare the complete trees and the four app subdirectories: `products`,
-   `banners`, `site` and `footer-trust`. The read-only inventory now compares
-   relative paths and SHA-256 contents but prints only counts, never filenames,
-   hashes or asset contents. Candidate may safely reuse the Live store only when
-   every Candidate file exists unchanged in Live and neither tree contains
-   symlinks. Live-only files are preserved by that mapping; any Candidate-only
-   file, content mismatch or symlink blocks the operation and requires a separate
-   reconciliation plan. Do not replace or create a symlink over a non-empty
-   Candidate path before this check. Verify permissions for service user `deploy`.
-   A checksum comparison is not a restorable backup.
+   resolves under the Candidate backend source tree. The latest read-only comparison
+   found Live **32** files and Candidate **30**; all 30 shared paths match by SHA-256,
+   Candidate-only paths are 0, content mismatches are 0, Live-only paths are 2, and
+   both trees have zero symlinks. The three banner files are identical; Live has one
+   site asset while Candidate has no `site` directory; `footer-trust` is empty in
+   Live and absent in Candidate. Candidate is a content-identical subset of Live,
+   but its populated directory must be preserved before mapping. After a separate
+   restorable Candidate-upload snapshot is verified, an approved cutover may
+   atomically rename the Candidate `uploads` directory to a unique preserved
+   sibling backup, then create a symlink at the original Candidate path to the Live
+   upload root. Verify the symlink target and service-user read/write permissions
+   before restarting the service. Keep the preserved sibling backup and original
+   Live store until acceptance sign-off. If any step fails before activation, remove
+   only the newly created symlink (never recursively delete its target) and restore
+   the preserved Candidate directory to its original path. Never copy over either
+   non-empty tree. Any later Candidate-only file, content mismatch or symlink blocks
+   this plan and requires a separate reconciliation. A checksum comparison is not
+   a restorable backup.
+
 4. **Backups and restore:** obtain a verified, restorable backup/snapshot of the
    Staging database and the persistent upload store. Securely preserve the current
    systemd unit/drop-ins and Staging Nginx configuration for rollback. Do not expose
@@ -107,12 +116,19 @@ approves this Staging-only operation.
    headers/body, one product and one category page, current service state, current
    Nginx config test result, and upload/dist metadata. Keep Production endpoints
    out of the test list.
-2. Prepare the Candidate persistent upload path. If and only if a reviewed plan
-   confirms that the Candidate path is empty or safely replaceable, connect it to
-   the existing persistent upload store using the approved mount/symlink method.
-   Verify `readlink -f` for the Candidate root and each required upload subdirectory;
-   verify the service user can read/write the intended store. Do not move or copy
-   the old upload store.
+2. Prepare the Candidate persistent upload path. The current Candidate
+   `back-end/public/uploads` is non-empty (30 files) and must not be overwritten.
+   After the Candidate-upload snapshot/restore test and final SHA-256 subset check
+   pass, preserve the original Candidate directory under a unique sibling backup
+   name (atomic rename on the same filesystem), then create the reviewed symlink
+   from the original Candidate upload path to
+   `/var/www/persoona-staging/back-end/public/uploads`. This retains the Candidate
+   directory as a recoverable backup and exposes all Live assets—including the two
+   Live-only files—to the Candidate service. Never move or copy the Live upload
+   store. Verify `readlink -f` for the Candidate root and each application
+   subdirectory; verify the service user can read/write the intended store. Keep
+   the Candidate backup until Staging acceptance and rollback sign-off.
+
 3. Confirm Candidate dependencies and build state: backend `npm ci`, Prisma Client
    generation/validation as required, frontend Staging build with the exact two
    origins, and a non-empty Candidate `front-end/dist/index.html`. The current
