@@ -185,17 +185,22 @@ jobs:
           node --test .github/scripts/staging-runtime-diagnostics-workflow.test.mjs
           node --test .github/scripts/dependency-review-policy.test.mjs
 
-  dependency-review:
-    name: Review introduced runtime dependencies
+  runtime-dependency-audit:
+    name: Audit all runtime dependency graphs
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: Reject new high or critical runtime vulnerabilities
-        uses: actions/dependency-review-action@v5
+      - name: Checkout tested candidate
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          fail-on-severity: high
-          fail-on-scopes: runtime
-          show-patched-versions: true
-          retry-on-snapshot-warnings: true
+          node-version: 22
+      - name: Audit frontend production dependency graph
+        working-directory: front-end
+        run: npm audit --omit=dev --audit-level=high
+      - name: Audit backend production dependency graph
+        working-directory: back-end
+        run: npm audit --omit=dev --audit-level=high
