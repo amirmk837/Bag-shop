@@ -1,8 +1,16 @@
 # CodeQL security triage
 
 **Reviewed candidate:** `feature/persoona-completion-pass`  
-**Reviewed SARIF:** commit `352d8d48e7e2dbfb89894e603ed87cff1bfd1c66`  
+**Reviewed SARIF:** commit `f7850ba3a9b61a8efaf08f3cc84b15044280cdd9`  
 **Result count:** 0 CodeQL results. The six previous `js/user-controlled-bypass` findings are absent from this SARIF, as are `js/missing-rate-limiting`, `js/path-injection`, `js/http-to-file-access` and `js/file-system-race`.
+
+
+## Latest validation — candidate `f7850ba`
+
+- Project checks PR run [52116049264](https://github.com/amirmk837/Bag-shop/actions/runs/52116049264): PASS, including frontend lint/build, Backend unit tests, PostgreSQL integration/concurrency tests, browser smoke and the Staging host-isolation policy.
+- Admin notification Outbox PR run [52116049305](https://github.com/amirmk837/Bag-shop/actions/runs/52116049305): PASS, including disposable PostgreSQL migrations, unit tests and Outbox integration/concurrency tests.
+- CodeQL PR run [52116049282](https://github.com/amirmk837/Bag-shop/actions/runs/52116049282): PASS. SARIF artifact `17978771746` contains zero results.
+- The candidate restores the dedicated `/privacy` page and browser-local analytics opt-out. Playwright verifies that opting out stores the preference and removes the visitor ID; the privacy route is also included in the public sitemap.
 
 This document records the code paths and compensating controls observed during review. It does not suppress CodeQL alerts or claim that all findings are exploitable or harmless.
 
