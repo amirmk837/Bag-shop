@@ -173,3 +173,5 @@ jobs:
           node-version: 22
       - name: Test strict Staging origin allowlist
         run: node --test .github/scripts/staging-preflight.test.mjs
+      - name: Validate read-only Staging runtime diagnostic syntax
+        run: bash -n .github/scripts/inspect-staging-runtime.sh
