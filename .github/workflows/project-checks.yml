@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass, feature/persoona-payment-outbox-final-rc2]
   pull_request:
     branches: [main, feature/store-redesign, feature/persoona-completion-pass, feature/persoona-release-candidate]
   workflow_dispatch:
