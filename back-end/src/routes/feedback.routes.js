@@ -5,7 +5,7 @@ import { enqueueAdminNotification } from "../services/adminNotification.service.
 import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { requireCustomer } from "../middlewares/customer.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
-import { limitCustomerSupportReads, limitAdminFeedbackReads, limitAdminFeedbackMutations } from "../middlewares/adminRouteRateLimits.middleware.js";
+import { limitCustomerSupportReads, limitCustomerSupportMutations, limitCustomerFeedbackMutations, limitAdminFeedbackReads, limitAdminFeedbackMutations } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 const limitPublicFeedbackReads = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 120, scope: "public-feedback-reads" });
@@ -128,7 +128,7 @@ router.get("/products/:productCode/comments", limitPublicFeedbackReads, async (r
   }
 });
 
-router.post("/products/:productCode/comments", ...customerOnly, limitCustomerMessage, async (req, res) => {
+router.post("/products/:productCode/comments", ...customerOnly, limitCustomerMessage, limitCustomerFeedbackMutations, async (req, res) => {
   try {
     const validation = commentSchema.safeParse(req.body);
     if (!validation.success) return sendError(res, 400, "متن دیدگاه باید بین ۱۰ تا ۱۵۰۰ نویسه باشد.");
@@ -289,7 +289,7 @@ router.put("/admin/support/settings", requireAuth, requirePermission("MANAGE_SUP
 });
 
 // Customer support: one ticket per conversation, with a persistent message history.
-router.post("/support", ...customerOnly, limitCustomerMessage, async (req, res) => {
+router.post("/support", ...customerOnly, limitCustomerMessage, limitCustomerSupportMutations, async (req, res) => {
   try {
     const validation = supportCreateSchema.safeParse(req.body);
     if (!validation.success) return sendError(res, 400, "موضوع یا متن پیام نامعتبر است.");
@@ -391,7 +391,7 @@ router.get("/support/:id", ...customerOnly, limitCustomerSupportReads, async (re
   }
 });
 
-router.post("/support/:id/messages", ...customerOnly, limitCustomerMessage, async (req, res) => {
+router.post("/support/:id/messages", ...customerOnly, limitCustomerMessage, limitCustomerSupportMutations, async (req, res) => {
   try {
     const id = parseId(req.params.id);
     if (!id) return sendError(res, 400, "شناسه درخواست نامعتبر است.");
