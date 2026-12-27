@@ -35,17 +35,36 @@ test("runtime diagnostics allow only the known generated Staging env file", () =
   assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
 
-test("remote diagnostics pins both application source trees to the exact triggering commit", () => {
-  assert.match(workflow, /git rev-parse "\$GITHUB_SHA:back-end"/);
-  assert.match(workflow, /git rev-parse "\$GITHUB_SHA:front-end"/);
-  assert.match(workflow, /GITHUB_EXPECTED_BACKEND_TREE_SHA=/);
-  assert.match(workflow, /GITHUB_EXPECTED_FRONTEND_TREE_SHA=/);
-  assert.match(workflow, /STAGING_EXPECT_BACKEND_TREE_SHA="\$GITHUB_EXPECTED_BACKEND_TREE_SHA"/);
-  assert.match(workflow, /STAGING_EXPECT_FRONTEND_TREE_SHA="\$GITHUB_EXPECTED_FRONTEND_TREE_SHA"/);
-  assert.match(runtimeInspector, /STAGING_EXPECT_BACKEND_TREE_SHA/);
-  assert.match(runtimeInspector, /STAGING_EXPECT_FRONTEND_TREE_SHA/);
-  assert.match(runtimeInspector, /Candidate Frontend and Backend source trees match the exact GitHub Actions commit/);
-  assert.match(runtimeInspector, /Candidate Frontend\/Backend source trees do not match/);
+test("remote diagnostics pins deployed application source and migration trees to the exact triggering commit", () => {
+  for (const sourcePath of [
+    "back-end/src",
+    "back-end/prisma",
+    "back-end/public",
+    "back-end/server.js",
+    "back-end/package.json",
+    "back-end/package-lock.json",
+    "back-end/prisma.config.ts",
+    "front-end"
+  ]) {
+    assert.ok(workflow.includes(`$GITHUB_SHA:${sourcePath}`), `Missing expected source fingerprint: ${sourcePath}`);
+  }
+  for (const name of [
+    "BACKEND_SRC_TREE_SHA",
+    "BACKEND_PRISMA_TREE_SHA",
+    "BACKEND_PUBLIC_TREE_SHA",
+    "BACKEND_SERVER_BLOB_SHA",
+    "BACKEND_PACKAGE_BLOB_SHA",
+    "BACKEND_LOCK_BLOB_SHA",
+    "BACKEND_PRISMA_CONFIG_BLOB_SHA",
+    "FRONTEND_TREE_SHA"
+  ]) {
+    assert.ok(workflow.includes(`GITHUB_EXPECT_${name}=`), `Missing remote fingerprint: ${name}`);
+    assert.ok(workflow.includes(`STAGING_EXPECT_${name}=`), `Missing helper fingerprint: ${name}`);
+    assert.ok(runtimeInspector.includes(`STAGING_EXPECT_${name}`), `Helper does not verify: ${name}`);
+  }
+  assert.match(runtimeInspector, /Candidate source matches exact GitHub/);
+  assert.match(runtimeInspector, /Candidate source differs from exact GitHub/);
+  assert.match(runtimeInspector, /refusing partial verification/);
 });
 
 test("runtime diagnostics reports active Live checkout identity without exposing local paths or contents", () => {
