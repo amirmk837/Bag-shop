@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -Eexuo pipefail
+set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 INSPECTOR="$SCRIPT_DIR/inspect-staging-nginx-sitemap.sh"
@@ -80,6 +80,67 @@ if grep -Fq 'PRODUCTION_ONLY_SHOULD_NOT_APPEAR' <<<"$api_output" ||
    grep -Fq 'server_name persoona.ir;' <<<"$api_output" ||
    grep -Fq 'proxy_pass' <<<"$api_output"; then
   echo "FAIL: unrelated host, upstream target or unapproved config text was exposed."
+  exit 1
+fi
+
+# Model nginx -T output where included files are emitted after the main
+# nginx.conf has closed its http block.
+cat > "$TEMP_DIR/nginx-split" <<'FAKE_NGINX_SPLIT'
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${1:-}" == "-T" ]] || exit 2
+cat <<'SPLIT_NGINX_CONFIG'
+# configuration file /etc/nginx/nginx.conf:
+http {
+    add_header Cache-Control "public, max-age=900, stale-while-revalidate=3600";
+    include /etc/nginx/conf.d/*.conf;
+}
+# configuration file /etc/nginx/conf.d/staging-api.conf:
+server {
+    listen 443 ssl;
+    server_name
+        staging-api.persoona.ir;
+    location /api/seo/ {
+        add_header X-Persoona-Sitemap-Policy "staging-no-store-v1";
+    }
+}
+# configuration file /etc/nginx/conf.d/staging-frontend.conf:
+server {
+    listen 443 ssl;
+    server_name staging.persoona.ir;
+    root /var/www/persoona-staging/front-end/dist;
+    location /uploads/ {
+        alias /var/www/persoona-staging/back-end/public/uploads/;
+    }
+}
+# configuration file /etc/nginx/conf.d/production.conf:
+server {
+    listen 443 ssl;
+    server_name persoona.ir;
+    root PRODUCTION_FRONTEND_ROOT;
+    add_header Cache-Control "PRODUCTION_ONLY_SHOULD_NOT_APPEAR";
+}
+SPLIT_NGINX_CONFIG
+FAKE_NGINX_SPLIT
+chmod +x "$TEMP_DIR/nginx-split"
+
+split_api_output="$(PATH="$TEMP_DIR/bin:$PATH" FAKE_SUDO_MODE=allow NGINX_BIN="$TEMP_DIR/nginx-split" bash "$INSPECTOR")"
+grep -Fq 'Matched server block (staging-api.persoona.ir; exact name match):' <<<"$split_api_output"
+grep -Fq 'Parsed Nginx server blocks: 3;' <<<"$split_api_output"
+if grep -Fq 'PRODUCTION_ONLY_SHOULD_NOT_APPEAR' <<<"$split_api_output" ||
+   grep -Fq 'server_name persoona.ir;' <<<"$split_api_output" ||
+   grep -Fq 'PRODUCTION_FRONTEND_ROOT' <<<"$split_api_output"; then
+  echo "FAIL: split-file API inspection exposed Production configuration."
+  exit 1
+fi
+
+split_frontend_output="$(PATH="$TEMP_DIR/bin:$PATH" FAKE_SUDO_MODE=allow STAGING_NGINX_SERVER_NAME=staging.persoona.ir NGINX_BIN="$TEMP_DIR/nginx-split" bash "$INSPECTOR")"
+grep -Fq 'Matched server block (staging.persoona.ir; exact name match):' <<<"$split_frontend_output"
+grep -Fq 'root /var/www/persoona-staging/front-end/dist;' <<<"$split_frontend_output"
+grep -Fq 'alias /var/www/persoona-staging/back-end/public/uploads/;' <<<"$split_frontend_output"
+if grep -Fq 'PRODUCTION_FRONTEND_ROOT' <<<"$split_frontend_output" ||
+   grep -Fq 'server_name persoona.ir;' <<<"$split_frontend_output"; then
+  echo "FAIL: split-file frontend inspection exposed Production configuration."
   exit 1
 fi
 
