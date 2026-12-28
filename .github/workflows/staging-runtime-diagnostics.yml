@@ -92,6 +92,7 @@ jobs:
           STAGING_BACKUP_TRIGGER: ${{ github.event.head_commit.message }}
           STAGING_CANDIDATE_REFRESH_TRIGGER: ${{ github.event.head_commit.message }}
           STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER: ${{ github.event.head_commit.message }}
+          STAGING_MIGRATION_TRIGGER: ${{ github.event.head_commit.message }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -264,11 +265,12 @@ jobs:
             .github/scripts/check-staging-candidate-mapped-worktree.sh \
             .github/scripts/refresh-staging-candidate-frontend.sh \
             .github/scripts/refresh-staging-candidate-backend.sh \
+            .github/scripts/migrate-staging-candidate-database.mjs \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
 
-          if [[ "$STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER" == "ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]" ]]; then
+          if [[ "$STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER" == "ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]" || "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
             echo "Exact Candidate backend refresh marker confirmed; importing only the pinned Git commit into the inactive Staging Candidate checkout." | tee -a "$report"
             candidate_base_head="c0c0ed141b66c59024673705ceff557eed44231d"
             candidate_bundle_ref="refs/heads/persoona-staging-refresh"
@@ -306,6 +308,64 @@ jobs:
             if (( candidate_refresh_status != 0 )); then
               echo "ERROR: Candidate backend refresh failed; the helper attempted a bounded rollback. No active service, Nginx configuration, database or Production path was targeted." | tee -a "$report"
               exit "$candidate_refresh_status"
+            fi
+          fi
+
+          if [[ "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
+            echo "Exact Staging migration marker confirmed; creating a fresh verified Staging backup before applying the one pinned additive migration." | tee -a "$report"
+            scp -P "$STAGING_SSH_PORT" "\${ssh_options[@]}" \
+              .github/scripts/backup-staging-data.mjs \
+              "$target:$remote_tmp/"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "\${ssh_options[@]}" "$target" \
+              "bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_STAGING_MIGRATION' 2>&1 | tee -a "$report"
+          set -Eeuo pipefail
+          set +x
+          tmp="$1"
+          expected_commit="$2"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe Staging migration temporary path."; exit 2 ;;
+          esac
+          [[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: invalid Staging migration source commit."
+            exit 2
+          }
+          [[ "$(id -un)" == "deploy" ]] || {
+            echo "ERROR: Staging migration must run as the dedicated deploy account."
+            exit 2
+          }
+          chmod 600 "$tmp/staging-database-identity"
+          mapfile -t identities < "$tmp/staging-database-identity"
+          [[ "\${#identities[@]}" -eq 2 && -n "\${identities[0]}" && -n "\${identities[1]}" ]] || {
+            echo "ERROR: independent Staging database identity pins are incomplete."
+            exit 2
+          }
+          export STAGING_EXPECTED_DATABASE_HOST="\${identities[0]}"
+          export STAGING_EXPECTED_DATABASE_ROLE="\${identities[1]}"
+          unset identities
+
+          backup_output="$tmp/staging-migration-backup-output.txt"
+          if ! node "$tmp/backup-staging-data.mjs" >"$backup_output" 2>&1; then
+            echo "ERROR: fresh Staging backup failed; Prisma migration was not attempted."
+            exit 1
+          fi
+          cat "$backup_output"
+          backup_name="$(awk -F= '/^BACKUP_DIRECTORY_NAME=/ {print $2}' "$backup_output")"
+          [[ "$backup_name" =~ ^persoona-staging-backup-[0-9TZ-]+-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || {
+            echo "ERROR: fresh Staging backup directory name failed validation."
+            exit 2
+          }
+          backup_path="$HOME/persoona-staging-backups/$backup_name"
+          node "$tmp/verify-staging-backup.mjs" "$backup_path"
+          node "$tmp/migrate-staging-candidate-database.mjs" "$tmp" "$expected_commit" "$backup_path"
+          REMOTE_STAGING_MIGRATION
+            migration_status=\${PIPESTATUS[0]}
+            set -e
+            if (( migration_status != 0 )); then
+              echo "ERROR: Staging migration operation failed. The verified backup was retained; the API service, Nginx and Production were not changed." | tee -a "$report"
+              exit "$migration_status"
             fi
           fi
 
