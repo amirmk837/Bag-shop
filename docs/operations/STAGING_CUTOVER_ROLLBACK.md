@@ -46,9 +46,9 @@ Candidate source checkout SHA: `a13e4c5d7f957eec34911e552495717f5167a9fc`. The 1
 
 ### 1. One-time restricted Staging administrator action
 
-The current SSH identity can inspect Nginx with `nginx -T`, but cannot run `nginx -t`, reload Nginx, or restart `persoona-staging-api.service`. Do not bypass these restrictions and do not request blanket root access.
+The current SSH identity can inspect Nginx with `nginx -T`, but cannot run `nginx -t`, reload Nginx, or restart `persoona-staging-api.service`. The reviewed no-argument wrapper now reduces the remaining host action to a one-time root-owned install and one exact sudoers entry; do not bypass the restrictions or request blanket root access.
 
-The server administrator must install a root-owned, non-writable-to-`deploy` fixed-path wrapper such as `/usr/local/sbin/persoona-staging-cutover`, and allow only that exact executable for `deploy`. The wrapper must accept no arguments and no caller-selected commands or paths. It must:
+A fixed-path, no-argument root wrapper is now provided in `.github/scripts/persoona-staging-cutover-root.sh`, with the Nginx vhost editor in `.github/scripts/nginx-staging-root.py`. The administrator should install the reviewed helpers and grant only `deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-cutover ""` as documented in [STAGING_ADMIN_ENABLEMENT.md](STAGING_ADMIN_ENABLEMENT.md). The wrapper verifies the existing backup and isolated database restore evidence, preserves root-only rollback copies, and has automated rollback for failed API/Nginx health checks.
 
 1. Verify the protected backup, database restore evidence, Candidate uploads symlink and preserved Candidate upload snapshot.
 2. Save root-owned rollback copies of the current Staging systemd unit/drop-ins and `/etc/nginx/conf.d/persoona-staging.conf` in a private rollback directory.

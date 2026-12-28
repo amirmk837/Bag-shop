@@ -44,6 +44,14 @@ class NginxStagingRootTests(unittest.TestCase):
         self.assertIn("root /var/www/api-static;", updated)
         self.assertIn("try_files $uri $uri/ /index.html;", updated)
 
+    def test_conf_d_file_without_http_wrapper_is_supported(self):
+        original = self.fixture()
+        conf_d = "".join(original.splitlines(keepends=True)[1:-1])
+        updated, previous = MODULE.transform_config(conf_d)
+        self.assertEqual(previous, "LIVE")
+        self.assertIn(f"root {self.candidate};", updated)
+        self.assertIn("root /var/www/letsencrypt;", updated)
+
     def test_candidate_root_is_idempotent(self):
         original = self.fixture().replace(self.live, self.candidate)
         updated, state = MODULE.transform_config(original)

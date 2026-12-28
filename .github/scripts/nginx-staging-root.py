@@ -59,7 +59,7 @@ def find_server_blocks(lines):
     base_depth = 0
     for index, line in enumerate(lines):
         code = strip_comment(line)
-        if current is None and depth == 1 and re.match(r"^\s*server\s*\{", code):
+        if current is None and depth in (0, 1) and re.match(r"^\s*server\s*\{", code):
             current = []
             base_depth = depth
         if current is not None:

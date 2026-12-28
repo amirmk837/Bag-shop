@@ -34,7 +34,34 @@ This is a Candidate-only frontend preparation. The API process still runs from `
 
 ## Required one-time administrator action
 
-The current SSH identity has no permission for the final service/configuration cutover. The audit found:
+The current SSH identity has no permission for the final service/configuration cutover. A fixed-path, no-argument implementation is now included in the repository:
+
+- `.github/scripts/persoona-staging-cutover-root.sh` — root-owned wrapper; permits only the dedicated `deploy` caller.
+- `.github/scripts/nginx-staging-root.py` — changes only the server-level `root` in the exact TLS vhost `staging.persoona.ir`, leaving the API vhost, ACME location and SPA routing unchanged.
+- `.github/scripts/verify-staging-backup.mjs` — full protected backup checksum/upload restore verifier, executed as `deploy`.
+- `.github/scripts/verify-staging-restore-evidence.mjs` — validates the private PostgreSQL 16 isolated-restore record and all 61 migrations.
+
+Install from a trusted checkout of this branch, not from an old Candidate worktree:
+
+```sh
+sudo install -d -o root -g root -m 0755 /usr/local/libexec/persoona-staging
+sudo install -o root -g root -m 0644 .github/scripts/verify-staging-backup.mjs /usr/local/libexec/persoona-staging/verify-staging-backup.mjs
+sudo install -o root -g root -m 0644 .github/scripts/verify-staging-restore-evidence.mjs /usr/local/libexec/persoona-staging/verify-staging-restore-evidence.mjs
+sudo install -o root -g root -m 0755 .github/scripts/nginx-staging-root.py /usr/local/libexec/persoona-staging/nginx-staging-root.py
+sudo install -o root -g root -m 0755 .github/scripts/persoona-staging-cutover-root.sh /usr/local/sbin/persoona-staging-cutover
+sudo chown root:root /usr/local/libexec/persoona-staging /usr/local/sbin/persoona-staging-cutover
+sudo chmod 0755 /usr/local/libexec/persoona-staging /usr/local/sbin/persoona-staging-cutover
+```
+
+Add only this no-argument sudoers rule using `visudo`:
+
+```sudoers
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-cutover ""
+```
+
+Validate with `sudo visudo -cf /etc/sudoers.d/persoona-staging-cutover`. Do not grant blanket `NOPASSWD: ALL`, general root shell access, or unrestricted `systemctl`/Nginx editing. The wrapper verifies the backup and restore evidence, saves root-only rollback copies, restarts only the Staging API, switches only the Staging frontend root after `nginx -t`, and performs loopback/TLS health checks. On failure it restores the prior Staging systemd drop-ins and Nginx config.
+
+The current audit found:
 
 - `sudo /usr/sbin/nginx -T`: allowed (read-only).
 - `nginx -t`: not allowed.
@@ -59,6 +86,8 @@ The wrapper should reject any invocation that targets `persoona-api`, `/var/www/
 
 ## Acceptance after the administrator action
 
-Run the protected Staging diagnostics and core preflight again. Confirm the API CWD and frontend root both point to Candidate, the service is active, the existing uploads remain readable/writable, and customer/admin smoke tests pass. Then execute the documented Zarinpal Sandbox StartPay, redirect, callback and server-side Verify test cases. Do not enable Production live payments as part of this Staging operation.
+After installation, run exactly `sudo /usr/local/sbin/persoona-staging-cutover` as `deploy`. The wrapper takes no arguments. A single Staging API restart may briefly interrupt Staging requests; Nginx receives a configuration reload only after the fixed Staging root change passes `nginx -t`.
+
+Then rerun the protected Staging diagnostics and core preflight. Confirm the API CWD and frontend root both point to Candidate, the service is active, the existing uploads remain readable/writable, and customer/admin smoke tests pass. Then execute the documented Zarinpal Sandbox StartPay, redirect, callback and server-side Verify test cases. Do not enable Production live payments as part of this Staging operation.
 
 A Staging service restart may cause a brief Staging-only interruption. Production is not to be restarted or edited.
