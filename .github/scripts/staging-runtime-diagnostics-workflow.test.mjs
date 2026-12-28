@@ -268,6 +268,38 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
   assert.match(workflow, /No exact backup marker or read-only diagnostics did not pass; no backup was executed/);
 });
 
+test("Staging migration marker expands SSH options and captures the remote exit status", () => {
+  const migrationStep = workflow.split(
+    'if [[ "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then'
+  )[1]?.split(
+    'if [[ "$STAGING_CANDIDATE_REFRESH_TRIGGER"'
+  )[0] || "";
+
+  assert.ok(migrationStep.length > 0, "Expected the guarded Staging migration block.");
+  assert.ok(
+    migrationStep.includes('scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}"'),
+    "The local scp command must expand the SSH option array."
+  );
+  assert.ok(
+    migrationStep.includes('ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target"'),
+    "The local ssh command must expand the SSH option array."
+  );
+  assert.ok(
+    migrationStep.includes('[[ "${#identities[@]}" -eq 2'),
+    "The quoted remote script must expand the identity array length."
+  );
+  assert.ok(
+    migrationStep.includes('export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"') &&
+    migrationStep.includes('export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"'),
+    "The quoted remote script must expand both pinned database identities."
+  );
+  assert.ok(
+    migrationStep.includes('migration_status=${PIPESTATUS[0]}'),
+    "The workflow must capture the SSH pipeline exit status."
+  );
+  assert.equal(migrationStep.includes('\\${'), false, "Shell variables must not be escaped as literal text.");
+});
+
 test("remote temporary cleanup is restricted to its generated diagnostic directory", () => {
   assert.match(workflow, /mktemp -d \/tmp\/persoona-staging-diagnostics\.XXXXXX/);
   assert.match(workflow, /case "\$remote_tmp" in[\s\S]*?\/tmp\/persoona-staging-diagnostics\.\*\)/);
