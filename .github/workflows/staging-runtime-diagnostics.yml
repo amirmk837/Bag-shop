@@ -272,7 +272,7 @@ jobs:
 
           if [[ "$STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER" == "ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]" || "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
             echo "Exact Candidate backend refresh marker confirmed; importing only the pinned Git commit into the inactive Staging Candidate checkout." | tee -a "$report"
-            candidate_base_head="c0c0ed141b66c59024673705ceff557eed44231d"
+            candidate_base_head="b653820f48856fb4b6512cb79050e5697097204d"
             candidate_bundle_ref="refs/heads/persoona-staging-refresh"
             if git show-ref --verify --quiet "$candidate_bundle_ref"; then
               echo "ERROR: temporary Candidate bundle ref already exists on the runner." | tee -a "$report"
