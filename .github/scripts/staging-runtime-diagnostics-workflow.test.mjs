@@ -392,3 +392,27 @@ test("Staging migration marker synchronizes Candidate, verifies a fresh backup, 
     "Read-only exact-head diagnostics must validate the database after migration."
   );
 });
+
+
+test("Staging database restore marker creates a fresh backup of the current 62-migration Candidate before isolated restore", () => {
+  const marker = workflow.indexOf("Exact Staging database restore marker confirmed");
+  assert.notEqual(marker, -1);
+  const end = workflow.indexOf('"$STAGING_BACKUP_TRIGGER" == "ops(staging): link Candidate uploads', marker);
+  assert.notEqual(end, -1);
+  const restoreBlock = workflow.slice(marker, end);
+  assert.match(restoreBlock, /restore-test-staging-database\.mjs/);
+  assert.match(restoreBlock, /backup-staging-data\.mjs/);
+  assert.match(restoreBlock, /verify-staging-backup\.mjs/);
+  assert.match(restoreBlock, /expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"/);
+  assert.match(restoreBlock, /STAGING_BACKUP_SOURCE_SHA="\$candidate_head"/);
+  assert.ok(
+    restoreBlock.indexOf('node "$tmp/backup-staging-data.mjs"') <
+    restoreBlock.indexOf('node "$tmp/verify-staging-backup.mjs"'),
+    "The fresh current-state backup must be created before backup verification."
+  );
+  assert.ok(
+    restoreBlock.indexOf('node "$tmp/verify-staging-backup.mjs"') <
+    restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"'),
+    "The exact fresh backup must be verified before isolated restore."
+  );
+});
