@@ -67,6 +67,17 @@ The protected read-only runtime audit confirms the Staging payment settings row 
 
 This establishes configuration and inactive Candidate Checkout-build readiness only. The new Candidate frontend contains the Zarinpal option, but Nginx does not yet serve it and the API process still runs from the old Staging checkout. No Sandbox StartPay, redirect, callback or server-side Verify round-trip has been completed. PAY-02 through PAY-10 remain unaccepted until the restricted Staging cutover activates Candidate and those tests are executed. Production live payments remain disabled.
 
+## Sandbox test-order cleanup — current safety limitation
+
+The current application has a deliberately narrow stock-release path:
+
+- The admin `expire-unsent` operation accepts only a Zarinpal payment in `CREATED` with no saved Authority, a `PENDING` order, and an age of at least 15 minutes. It atomically changes the payment to `FAILED`, cancels the order, and releases reserved stock once.
+- Normal order cancellation is blocked while a Zarinpal payment is `REQUESTING` or `REQUESTED`, because the provider may have accepted the payment even when the callback has not arrived.
+- The admin `forceOverride` switch bypasses those payment and order-state protections. It is **not** an approved Sandbox cleanup mechanism and must not be used to cancel an order whose provider payment could have succeeded.
+- A failed or ambiguous server-side Verify currently leaves the payment `REQUESTED` and the order pending for reconciliation. This is the safe financial behavior, but it does not provide an automatic way to release a Sandbox test order.
+
+Accordingly, do not start a full Checkout Sandbox transaction until the test operator can preserve an ambiguous or successfully paid Sandbox record, or a separately reviewed provider-confirmed-not-paid cleanup transition has been implemented. Never delete or rewrite test orders/payments with direct SQL. PAY-10 cannot be signed off until a supported cleanup path is demonstrated to release stock exactly once without overriding a potentially successful payment.
+
 ## Release decision
 
 The automated integration/concurrency baseline is verified by CI. Operational acceptance is **NOT YET SIGNED OFF** until PAY-01 through PAY-10 are executed against the actual Zarinpal Sandbox from the isolated Staging environment and the evidence is recorded. This requires a valid Sandbox Merchant ID and access to the Staging environment. No Production payment, database write, migration, deployment, or live gateway request is part of this runbook.
