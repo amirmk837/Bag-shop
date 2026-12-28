@@ -47,7 +47,7 @@ if ! bash "$CHECKER" "${paths[0]}" "${paths[1]}"; then
 fi
 
 readarray -t ignored_paths < <(make_fixture ignored_preserved)
-printf '/public/uploads-preserved/\\n' >> "${ignored_paths[0]}/back-end/.gitignore"
+printf '/public/uploads-preserved/\n' >> "${ignored_paths[0]}/back-end/.gitignore"
 git -C "${ignored_paths[0]}" add back-end/.gitignore
 git -C "${ignored_paths[0]}" commit -qm "ignore the preserved Candidate upload snapshot"
 if ! bash "$CHECKER" "${ignored_paths[0]}" "${ignored_paths[1]}"; then
