@@ -114,12 +114,17 @@ awk -v target="$TARGET_SERVER_NAME" '
     return wildcard_found
   }
 
-  function emit_server(block, match_type, count, lines, i, line) {
+  function emit_server(block, match_type, source_file, count, lines, i, line) {
     count = split(block, lines, "\n")
     if (match_type == 2) {
       printf "Matched server block (%s; exact name match):\n", target
     } else {
       printf "Matched server block (%s; wildcard name match):\n", target
+    }
+    if (source_file ~ /^\/etc\/nginx\/[A-Za-z0-9._/-]+$/) {
+      printf "Source config file: %s\n", source_file
+    } else {
+      printf "Source config file: <outside /etc/nginx withheld>\n"
     }
     for (i = 1; i <= count; i++) {
       line = lines[i]
@@ -133,6 +138,12 @@ awk -v target="$TARGET_SERVER_NAME" '
   }
 
   {
+    if ($0 ~ /^# configuration file \/etc\/nginx\//) {
+      current_config_file = $0
+      sub(/^# configuration file /, "", current_config_file)
+      sub(/:$/, "", current_config_file)
+    }
+
     cleaned = $0
     sub(/[[:space:]]*#.*/, "", cleaned)
 
@@ -152,6 +163,7 @@ awk -v target="$TARGET_SERVER_NAME" '
       in_server = 1
       server_depth = brace_delta(cleaned)
       server_block = $0 "\n"
+      server_config_file = current_config_file
       server_blocks_scanned++
       next
     }
@@ -163,7 +175,7 @@ awk -v target="$TARGET_SERVER_NAME" '
         match_type = server_matches(server_block)
         if (match_type > 0) {
           matched++
-          emit_server(server_block, match_type)
+          emit_server(server_block, match_type, server_config_file)
         }
         in_server = 0
         server_depth = 0
