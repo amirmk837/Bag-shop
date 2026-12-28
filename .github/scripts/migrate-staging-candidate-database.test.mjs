@@ -87,8 +87,8 @@ test("preflight rejects any second pending migration, unknown migration, checksu
 });
 
 test("Staging migration runner is pinned to one approved target, role, backup and additive Prisma command", () => {
-  assert.match(script, /CANDIDATE_ROOT="\/var\/www\/persoona-staging-candidate"/);
-  assert.match(script, /LIVE_BACKEND="\/var\/www\/persoona-staging\/back-end"/);
+  assert.match(script, /const CANDIDATE_ROOT = "\/var\/www\/persoona-staging-candidate"/);
+  assert.match(script, /const LIVE_BACKEND = "\/var\/www\/persoona-staging\/back-end"/);
   assert.match(script, /SERVICE = "persoona-staging-api\.service"/);
   assert.match(script, /EXPECTED_DATABASE = "persoona_staging"/);
   assert.match(script, /PRODUCTION_ROLE = "persoona_app"/);
@@ -122,12 +122,12 @@ test("exact migration marker refreshes the inactive Candidate first, backs up, m
   assert.match(workflow, /CANDIDATE_BACKEND_REFRESH_TRIGGER/);
   assert.ok(
     workflow.indexOf("refresh-staging-candidate-backend.sh") <
-    workflow.indexOf("migrate-staging-candidate-database.mjs"),
+    workflow.indexOf('node "$tmp/migrate-staging-candidate-database.mjs"'),
     "Candidate source must be synchronized before the migration runner executes."
   );
   assert.ok(
-    workflow.indexOf("backup-staging-data.mjs") <
-    workflow.indexOf("migrate-staging-candidate-database.mjs"),
+    workflow.indexOf('node "$tmp/backup-staging-data.mjs"') <
+    workflow.indexOf('node "$tmp/migrate-staging-candidate-database.mjs"'),
     "A fresh verified Staging backup must precede migrate deploy."
   );
   assert.ok(
