@@ -347,8 +347,8 @@ test("Staging migration marker synchronizes Candidate, verifies a fresh backup, 
     "Candidate source must be synchronized before the migration runner executes."
   );
   assert.ok(
-    workflow.indexOf("backup-staging-data.mjs") <
-    workflow.indexOf("migrate-staging-candidate-database.mjs"),
+    workflow.indexOf('node "$tmp/backup-staging-data.mjs"') <
+    workflow.indexOf('node "$tmp/migrate-staging-candidate-database.mjs"'),
     "A fresh verified Staging backup must precede migrate deploy."
   );
   assert.ok(
