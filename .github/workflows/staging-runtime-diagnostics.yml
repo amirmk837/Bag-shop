@@ -482,6 +482,7 @@ jobs:
               .github/scripts/restore-test-staging-database.mjs \
               .github/scripts/inspect-staging-database.mjs \
               .github/scripts/verify-staging-backup.mjs \
+              .github/scripts/private-file-io.mjs \
               "$target:$remote_tmp/"
 
             set +e
