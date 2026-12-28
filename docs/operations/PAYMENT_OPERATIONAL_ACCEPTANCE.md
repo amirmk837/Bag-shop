@@ -64,7 +64,7 @@ Stop immediately and disable the Staging payment setting if:
 
 ## Latest Staging payment readiness — 2026-12-28
 
-**Candidate source synchronized; Staging migration 62/62 is verified. Candidate API cutover and the real provider Sandbox round-trip remain pending.**
+**Candidate source synchronized; Staging migration 62/62 and both rollback/cutover restore rehearsals are verified. Candidate API cutover and the real provider Sandbox round-trip remain pending.**
 
 The inactive Staging Candidate application checkout is synchronized to
 `c700625f4f9eb380d8e45220654ca9921540b726`. All 13 application source
@@ -79,38 +79,52 @@ checksums, zero pending or failed rows, zero checksum mismatches, and no
 database-only migration records. The active API process PID/CWD remained
 unchanged while the migration ran.
 
-A fresh private pre-migration rollback backup was created for Candidate commit
-`c700625f4f9eb380d8e45220654ca9921540b726`:
+### Pre-migration rollback point
 
-- Backup: `persoona-staging-backup-20261228T190952Z-c700625f4f9e-f5956d`
+A private backup was created immediately before the additive migration for
+Candidate commit `c700625f4f9eb380d8e45220654ca9921540b726`:
+
+- Backup: `persoona-staging-backup-20261228T190952Z-c700625f4f9e-f5956d`.
 - Directory mode 0700; backup files mode 0600.
 - Six backup files passed SHA-256 verification.
 - PostgreSQL dump structure verification passed (304 TOC entries).
 - Upload archive checks passed: Live 32 files and Candidate 30 files.
 - Upload restore rehearsal passed; both source upload trees were left unchanged.
-- The database dump is intentionally from before the migration and therefore
-  contains 61 applied migration records. This preserves the exact rollback
-  point; the live Staging database has 62 applied records after migration.
+- This intentional pre-migration rollback point contains 61 applied migration
+  records; the live Staging database now has 62.
 
-The isolated database restore rehearsal completed successfully in
-[Staging runtime diagnostics run #52366501533](https://github.com/amirmk837/Bag-shop/actions/runs/52366501533):
+Its isolated restore rehearsal passed in
+[run #52366501533](https://github.com/amirmk837/Bag-shop/actions/runs/52366501533):
+31 public tables and all 61 pre-migration records were restored to a private
+local PostgreSQL 16 cluster. The live Staging database was inspected read-only.
+The temporary cluster was stopped and removed, and private restore evidence
+was written with mode 0600.
 
-- The live Staging database was inspected in a read-only transaction; the
-  application role was not granted `CREATEDB`.
-- A private local PostgreSQL 16 cluster with TCP listeners disabled and
-  Unix-socket-only access restored the pre-migration dump.
-- The restored database contained 31 public tables and all 61 migration
-  records that existed at backup time.
-- The temporary PostgreSQL cluster was stopped and its private temporary
-  directory removed.
-- The restore evidence was written to the protected backup directory as
-  `database-restore-rehearsal.json` with mode 0600.
-- Result: `DATABASE_RESTORE_REHEARSAL=PASS`,
-  `DATABASE_RESTORE_TEMP_CLEANUP=PASS`, and
-  `STAGING_DATABASE_ACCESS=READ_ONLY`.
+### Current 62-migration Candidate backup
 
-The 61-migration restore is intentional: the backup is the rollback point from
-before the additive migration; the live Staging database remains at 62/62.
+A second backup was created after the migration, pinned to the exact Candidate
+revision rather than the newer documentation/workflow commit:
+
+- Backup: `persoona-staging-backup-20261228T192435Z-c700625f4f9e-3f3208`.
+- `STAGING_DATA_BACKUP=CREATED`; `BACKUP_VERIFY_STATUS=PASS`.
+- PostgreSQL dump structure verification passed (304 TOC entries).
+- Live upload archive: 32 files; preserved Candidate archive: 30 files.
+- The backup's source commit is the Candidate checkout SHA
+  `c700625f4f9eb380d8e45220654ca9921540b726`.
+
+The current-state isolated restore passed in
+[run #52367924297](https://github.com/amirmk837/Bag-shop/actions/runs/52367924297):
+31 public tables and all 62 applied migration records were restored to a
+private local PostgreSQL 16 cluster. The live Staging database remained
+read-only. The temporary cluster was stopped and removed; the restore
+evidence was recorded in the protected backup directory as
+`database-restore-rehearsal.json` with mode 0600.
+
+The second backup is the latest verified Staging backup and is the one the
+restricted Candidate cutover wrapper will validate. The first 61-migration
+backup is retained separately as the pre-migration rollback point.
+
+### Payment configuration and remaining operations
 
 The Staging payment settings remain READY for Zarinpal Sandbox:
 encrypted Merchant ID present, the exact Staging callback is configured,
