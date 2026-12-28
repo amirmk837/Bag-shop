@@ -92,12 +92,25 @@ A fresh private pre-migration rollback backup was created for Candidate commit
   contains 61 applied migration records. This preserves the exact rollback
   point; the live Staging database has 62 applied records after migration.
 
-The fresh database dump's isolated restore rehearsal is the remaining backup
-verification. The Staging application role lacks `CREATEDB`, so the rehearsal
-must use a private, local PostgreSQL cluster with TCP listeners disabled,
-Unix-socket-only access, and a read-only inspection of the live Staging DB.
-It must restore the pre-migration snapshot and verify all 61 applied migrations
-before recording private evidence in the backup directory.
+The isolated database restore rehearsal completed successfully in
+[Staging runtime diagnostics run #52366501533](https://github.com/amirmk837/Bag-shop/actions/runs/52366501533):
+
+- The live Staging database was inspected in a read-only transaction; the
+  application role was not granted `CREATEDB`.
+- A private local PostgreSQL 16 cluster with TCP listeners disabled and
+  Unix-socket-only access restored the pre-migration dump.
+- The restored database contained 31 public tables and all 61 migration
+  records that existed at backup time.
+- The temporary PostgreSQL cluster was stopped and its private temporary
+  directory removed.
+- The restore evidence was written to the protected backup directory as
+  `database-restore-rehearsal.json` with mode 0600.
+- Result: `DATABASE_RESTORE_REHEARSAL=PASS`,
+  `DATABASE_RESTORE_TEMP_CLEANUP=PASS`, and
+  `STAGING_DATABASE_ACCESS=READ_ONLY`.
+
+The 61-migration restore is intentional: the backup is the rollback point from
+before the additive migration; the live Staging database remains at 62/62.
 
 The Staging payment settings remain READY for Zarinpal Sandbox:
 encrypted Merchant ID present, the exact Staging callback is configured,
