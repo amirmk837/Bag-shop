@@ -7,7 +7,7 @@ import { parsePostgresMajor, parseRestoreSummary } from "./restore-test-staging-
 test("restore helper imports crypto before generating its isolated port", () => {
   const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/restore-test-staging-database.mjs"), "utf8");
   assert.match(script, /import crypto from "node:crypto"/);
-  assert.match(script, /crypto\\.randomInt/);
+  assert.match(script, /crypto\.randomInt/);
 });
 
 test("restore rehearsal requires matching PostgreSQL major versions", () => {
