@@ -490,6 +490,7 @@ jobs:
             echo "Exact Staging database restore marker confirmed; rehearsing only against a private local PostgreSQL cluster." | tee -a "$report"
             scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
               .github/scripts/backup-staging-data.mjs \
+              .github/scripts/backup-staging-data.mjs \
               .github/scripts/restore-test-staging-database.mjs \
               .github/scripts/inspect-staging-database.mjs \
               .github/scripts/verify-staging-backup.mjs \
