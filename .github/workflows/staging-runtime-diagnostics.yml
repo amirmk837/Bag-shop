@@ -344,6 +344,7 @@ jobs:
           }
           export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
           export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
+          export STAGING_BACKUP_SOURCE_SHA="$expected_commit"
           unset identities
 
           backup_output="$tmp/staging-migration-backup-output.txt"
