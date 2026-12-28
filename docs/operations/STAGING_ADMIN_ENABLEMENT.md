@@ -5,6 +5,7 @@
 ## Verified current state
 
 - Candidate checkout: `/var/www/persoona-staging-candidate`
+- Verified Candidate source SHA: `c0c0ed141b66c59024673705ceff557eed44231d` (all 13 application fingerprints and Staging runtime diagnostics passed).
 - Candidate backend working directory: `/var/www/persoona-staging-candidate/back-end`
 - Candidate frontend build: `/var/www/persoona-staging-candidate/front-end/dist`
 - Live Staging checkout: `/var/www/persoona-staging`
@@ -32,6 +33,24 @@ The inactive Candidate frontend has now been refreshed successfully by the exact
 - The operation did not restart the API, reload Nginx, write to the database, alter Live Staging uploads, or touch Production.
 
 This is a Candidate-only frontend preparation. The API process still runs from `/var/www/persoona-staging/back-end`, and Nginx still serves `/var/www/persoona-staging/front-end/dist`. The updated Checkout is not yet exposed at `staging.persoona.ir`, and no payment Sandbox round-trip has been executed.
+
+## Latest Candidate source synchronization — verified 2026-12-28
+
+The inactive Candidate source checkout now matches
+`c0c0ed141b66c59024673705ceff557eed44231d`. The complete source synchronization
+and subsequent read-only diagnostics passed in
+[run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836).
+All 13 application fingerprints, the 30-file preserved upload snapshot and
+Live-Staging upload symlink, Nginx vhosts, asset roots, Staging DB identity and
+all 61 migration checksums were verified. The exact-head Project, preflight,
+CodeQL, PR Project and Admin Outbox checks also passed.
+
+The active API process still runs from
+`/var/www/persoona-staging/back-end`; Nginx still serves
+`/var/www/persoona-staging/front-end/dist`. Candidate is not active. The
+root-owned cutover wrapper is pinned to the synchronized Candidate SHA but has
+not been installed or executed. No service restart, Nginx reload, database
+write, payment request or Production action occurred during source refresh.
 
 ## Required one-time administrator action
 
