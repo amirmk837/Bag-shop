@@ -190,3 +190,6 @@ The automated integration/concurrency baseline is verified by CI. Operational ac
   Sandbox acceptance remains a separate gated step after Candidate activation
   and health verification.
 
+The protected pre-migration database restore rehearsal is the next Staging-only
+verification step. It restores only into a private local PostgreSQL cluster;
+the live Staging database is inspected read-only and is never restored into.
