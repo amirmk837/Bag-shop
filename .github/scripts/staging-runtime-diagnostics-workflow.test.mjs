@@ -243,7 +243,7 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
   assert.match(workflow, /RUN-STAGING-CANDIDATE-BACKEND-REFRESH/);
   assert.match(workflow, /STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER:/);
   assert.match(workflow, /git bundle create/);
-  assert.match(workflow, /fetch-depth:\s*0/);
+  assert.match(workflow, /fetch-depth:\s*350/);
   assert.ok(workflow.includes("refresh-staging-candidate-backend.sh"));
   assert.match(workflow, /expected_frontend_vite_config_blob_sha/);
   assert.doesNotMatch(workflow, /expected_frontend_vite_config_sha/);
