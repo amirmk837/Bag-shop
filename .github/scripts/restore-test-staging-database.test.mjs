@@ -18,8 +18,8 @@ test("restore rehearsal requires matching PostgreSQL major versions", () => {
 });
 
 test("restored database must contain public tables and all applied Staging migrations", () => {
-  assert.deepEqual(parseRestoreSummary("87|61\n"), { tableCount:87, migrationCount:61 });
-  assert.throws(() => parseRestoreSummary("0|61"));
+  assert.deepEqual(parseRestoreSummary("87|62\n"), { tableCount:87, migrationCount:62 });
+  assert.throws(() => parseRestoreSummary("0|62"));
   assert.throws(() => parseRestoreSummary("87|61"));
   assert.throws(() => parseRestoreSummary("87|not-a-number"));
 });
