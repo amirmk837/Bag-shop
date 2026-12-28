@@ -14,6 +14,7 @@ const STATUS = {
   CREATED: "ایجادشده؛ ارسال‌نشده",
   REQUESTING: "ارسال درخواست؛ پاسخ نامشخص",
   REQUESTED: "در انتظار بازگشت یا تأیید",
+  FAILED: "درگاه ناموفق بودن پرداخت را تأیید کرده",
 };
 
 export default function AdminPaymentReconciliation() {
@@ -104,7 +105,7 @@ export default function AdminPaymentReconciliation() {
                   <p className="text-sm font-extrabold text-white">پرداخت #{item.id} · سفارش #{item.orderId}</p>
                   <p className="mt-1 text-xs text-zinc-400">{STATUS[item.status] || item.status}</p>
                 </div>
-                <span className={`rounded-lg px-3 py-1.5 text-xs font-bold ${item.status === "REQUESTING" ? "bg-amber-400/10 text-amber-200" : item.status === "REQUESTED" ? "bg-cyan-400/10 text-cyan-200" : "bg-zinc-700/40 text-zinc-300"}`}>{item.status}</span>
+                <span className={`rounded-lg px-3 py-1.5 text-xs font-bold ${item.status === "REQUESTING" || item.status === "FAILED" ? "bg-amber-400/10 text-amber-200" : item.status === "REQUESTED" ? "bg-cyan-400/10 text-cyan-200" : "bg-zinc-700/40 text-zinc-300"}`}>{item.status}</span>
               </div>
 
               <div className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -113,6 +114,13 @@ export default function AdminPaymentReconciliation() {
                 <div><p className="text-xs text-zinc-500">سن تراکنش</p><p className="mt-1 font-bold">{Number(item.ageMinutes || 0).toLocaleString("fa-IR")} دقیقه</p></div>
                 <div><p className="text-xs text-zinc-500">مشتری</p><p className="mt-1 text-xs text-zinc-300">{item.order?.user?.username || item.order?.user?.phone || "—"}</p></div>
               </div>
+
+              {item.status === "FAILED" && (
+                <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-3 text-sm leading-7 text-amber-100">
+                  <div className="flex items-center gap-2 font-bold"><FiAlertTriangle /> نتیجهٔ ناموفق فقط برای پرداخت Sandbox تأیید شده است</div>
+                  <p className="mt-1 text-amber-100/80">رکورد پرداخت بسته شده، اما سفارش هنوز در انتظار است و موجودی عمداً آزاد نشده است. سفارش را در فهرست سفارش‌ها بازبینی کنید؛ فقط پس از اطمینان از نتیجه، آن را جداگانه لغو کنید تا آزادسازی موجودی با ثبت سابقه انجام شود.</p>
+                </div>
+              )}
 
               {item.status === "REQUESTING" && (
                 <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-3 text-sm leading-7 text-amber-100">
@@ -130,6 +138,7 @@ export default function AdminPaymentReconciliation() {
                   <button type="button" onClick={() => expire(item)} disabled={busyId === item.id} className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-400/20 disabled:opacity-50">بستن تراکنش ارسال‌نشده</button>
                 )}
                 {item.status === "REQUESTING" && <span className="inline-flex items-center gap-1 text-xs text-amber-200"><FiAlertTriangle /> اقدام خودکار غیرفعال است</span>}
+                {item.canCancelOrder && <span className="inline-flex items-center gap-1 text-xs text-amber-200"><FiAlertTriangle /> لغو سفارش نیازمند تصمیم جداگانهٔ مدیر است</span>}
               </div>
             </article>
           ))}
