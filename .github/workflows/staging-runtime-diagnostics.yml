@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout trusted Candidate
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Initialize diagnostic report
         shell: bash
@@ -31,7 +33,7 @@ jobs:
             echo "Persoona Staging runtime diagnostics"
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo "Scope: exact-marker Candidate frontend refresh plus read-only host, systemd process, Nginx policy, database, and asset diagnostics."
+            echo "Scope: exact-marker Candidate source/frontend refresh plus read-only host, systemd process, Nginx policy, database, and asset diagnostics."
             echo
           } > "$RUNNER_TEMP/staging-runtime-diagnostics.txt"
 
@@ -89,6 +91,7 @@ jobs:
           STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}
           STAGING_BACKUP_TRIGGER: ${{ github.event.head_commit.message }}
           STAGING_CANDIDATE_REFRESH_TRIGGER: ${{ github.event.head_commit.message }}
+          STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER: ${{ github.event.head_commit.message }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -260,9 +263,47 @@ jobs:
             .github/scripts/prepare-staging-candidate-uploads-link.mjs \
             .github/scripts/check-staging-candidate-mapped-worktree.sh \
             .github/scripts/refresh-staging-candidate-frontend.sh \
+            .github/scripts/refresh-staging-candidate-backend.sh \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
+
+          if [[ "$STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER" == "ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]" ]]; then
+            echo "Exact Candidate backend refresh marker confirmed; importing only the pinned Git commit into the inactive Staging Candidate checkout." | tee -a "$report"
+            candidate_base_head="a13e4c5d7f957eec34911e552495717f5167a9fc"
+            candidate_bundle_ref="refs/heads/persoona-staging-refresh"
+            candidate_bundle="$RUNNER_TEMP/candidate-source-update.bundle"
+            expected_candidate_vite_blob_sha="$(git rev-parse "$GITHUB_SHA:front-end/vite.config.js")"
+
+            git merge-base --is-ancestor "$candidate_base_head" "$GITHUB_SHA" || {
+              echo "ERROR: target Candidate commit is not a descendant of the independently pinned Staging baseline." | tee -a "$report"
+              exit 2
+            }
+            git update-ref "$candidate_bundle_ref" "$GITHUB_SHA"
+            if ! git bundle create "$candidate_bundle" "$candidate_bundle_ref" "^$candidate_base_head"; then
+              git update-ref -d "$candidate_bundle_ref" || true
+              echo "ERROR: could not create the exact Staging Candidate source bundle." | tee -a "$report"
+              exit 2
+            fi
+            git update-ref -d "$candidate_bundle_ref"
+            git bundle verify "$candidate_bundle" || {
+              echo "ERROR: exact Candidate source bundle verification failed." | tee -a "$report"
+              exit 2
+            }
+            scp -P "$STAGING_SSH_PORT" "\${ssh_options[@]}" \
+              "$candidate_bundle" "$target:$remote_tmp/candidate-source-update.bundle"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "\${ssh_options[@]}" "$target" \
+              "bash '$remote_tmp/refresh-staging-candidate-backend.sh' '$remote_tmp' '$candidate_base_head' '$GITHUB_SHA' '$expected_candidate_vite_blob_sha'" \
+              2>&1 | tee -a "$report"
+            candidate_refresh_status=\${PIPESTATUS[0]}
+            set -e
+            if (( candidate_refresh_status != 0 )); then
+              echo "ERROR: Candidate backend refresh failed; the helper attempted a bounded rollback. No active service, Nginx configuration, database or Production path was targeted." | tee -a "$report"
+              exit "$candidate_refresh_status"
+            fi
+          fi
 
           if [[ "$STAGING_CANDIDATE_REFRESH_TRIGGER" == "ops(staging): refresh Candidate frontend for Sandbox [RUN-STAGING-CANDIDATE-FRONTEND-REFRESH]" ]]; then
             echo "Exact Candidate frontend refresh marker confirmed; refreshing only the inactive Candidate Vite config and frontend dist." | tee -a "$report"
