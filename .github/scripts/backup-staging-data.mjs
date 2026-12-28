@@ -7,12 +7,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
+import { resolveCandidateArchiveSource } from "./verify-staging-backup.mjs";
 
 const SERVICE = "persoona-staging-api.service";
 const LIVE_UPLOAD_ROOT = "/var/www/persoona-staging/back-end/public/uploads";
 const CANDIDATE_UPLOAD_ROOT = "/var/www/persoona-staging-candidate/back-end/public/uploads";
 const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
 const BACKUP_PARENT = path.join(os.homedir(), "persoona-staging-backups");
+let backupPhase = "startup";
 const EXPECTED_DB = "persoona_staging";
 const REQUIRED_RUNTIME = {
   NODE_ENV: "production",
@@ -205,6 +207,7 @@ function safeCommand(command, args, optional = false) {
 
 async function main() {
   process.umask(0o077);
+  backupPhase = "verify_service_runtime";
   const executionUser = execFileSync("id", ["-un"], {
     encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000
   }).trim();
@@ -216,6 +219,7 @@ async function main() {
   const runtimeCheck = validateStagingRuntime(runtime);
   if (!runtimeCheck.ok) throw new Error("Staging runtime isolation checks failed.");
 
+  backupPhase = "verify_database_identity";
   const parsed = parseStagingDatabaseUrl(runtime.DATABASE_URL, {
     host: process.env.STAGING_EXPECTED_DATABASE_HOST,
     roleName: process.env.STAGING_EXPECTED_DATABASE_ROLE
@@ -228,6 +232,7 @@ async function main() {
     throw new Error("Staging database target does not satisfy the independent identity pins.");
   }
 
+  backupPhase = "inspect_read_only_database";
   const db = await inspectDatabase(parsed.connectionString);
   if (!Number.isFinite(db.databaseSizeBytes) || db.databaseSizeBytes <= 0) {
     throw new Error("Staging database size could not be established.");
@@ -248,10 +253,20 @@ async function main() {
   }
   fs.chmodSync(BACKUP_PARENT, 0o700);
   fs.accessSync(BACKUP_PARENT, fs.constants.W_OK | fs.constants.X_OK);
+  backupPhase = "verify_private_backup_storage";
   const fsInfo = fs.statfsSync(BACKUP_PARENT);
   const freeBytes = Number(fsInfo.bavail) * Number(fsInfo.bsize);
+  backupPhase = "snapshot_upload_sources";
   const liveBefore = snapshotDirectory(LIVE_UPLOAD_ROOT);
-  const candidateBefore = snapshotDirectory(CANDIDATE_UPLOAD_ROOT);
+  const candidateArchiveSource = resolveCandidateArchiveSource(
+    CANDIDATE_UPLOAD_ROOT,
+    LIVE_UPLOAD_ROOT,
+    path.join(CANDIDATE_ROOT, "back-end", "public", "uploads-preserved")
+  );
+  const candidateBefore = snapshotDirectory(candidateArchiveSource.sourceRoot);
+  if (candidateBefore.length !== 30) {
+    throw new Error("Preserved Candidate upload source must contain exactly 30 regular files.");
+  }
   const uploadBytes = [...liveBefore, ...candidateBefore].reduce((total, file) => total + file.size, 0);
   const requiredBytes = Math.ceil(db.databaseSizeBytes * 1.5) + uploadBytes + (512 * 1024 * 1024);
   if (freeBytes < requiredBytes) throw new Error("Staging backup disk-space safety threshold was not met.");
@@ -273,18 +288,22 @@ async function main() {
   try {
     const dumpPath = path.join(backupDirectory, "staging-database.dump");
     const restoreListPath = path.join(backupDirectory, "staging-database-restore-list.txt");
+    backupPhase = "create_database_dump";
     const dumpEntries = runPgDump(pgEnv, dumpPath, restoreListPath);
 
+    backupPhase = "archive_live_uploads";
     const liveArchive = path.join(backupDirectory, "live-uploads.tar.gz");
     runTar(LIVE_UPLOAD_ROOT, liveArchive);
     const liveAfter = snapshotDirectory(LIVE_UPLOAD_ROOT);
     if (JSON.stringify(liveBefore) !== JSON.stringify(liveAfter)) throw new Error("Live Staging uploads changed during their backup snapshot.");
 
+    backupPhase = "archive_preserved_candidate_uploads";
     const candidateArchive = path.join(backupDirectory, "candidate-uploads.tar.gz");
-    runTar(CANDIDATE_UPLOAD_ROOT, candidateArchive);
-    const candidateAfter = snapshotDirectory(CANDIDATE_UPLOAD_ROOT);
+    runTar(candidateArchiveSource.sourceRoot, candidateArchive);
+    const candidateAfter = snapshotDirectory(candidateArchiveSource.sourceRoot);
     if (JSON.stringify(candidateBefore) !== JSON.stringify(candidateAfter)) throw new Error("Candidate uploads changed during their backup snapshot.");
 
+    backupPhase = "snapshot_staging_configuration";
     const systemdText = safeCommand("systemctl", ["cat", SERVICE]);
     const systemdPath = path.join(backupDirectory, "staging-api-systemd-unit.txt");
     fs.writeFileSync(systemdPath, systemdText, { mode: 0o600, flag: "wx" });
@@ -314,6 +333,7 @@ async function main() {
       };
     }
 
+    backupPhase = "write_private_manifest";
     const manifest = {
       createdAt: new Date().toISOString(),
       sourceCommit: sourceSha,
@@ -333,7 +353,7 @@ async function main() {
       },
       uploads: {
         live: { fileCount: liveBefore.length, bytes: liveBefore.reduce((n, f) => n + f.size, 0), archive: checksums["live-uploads.tar.gz"] },
-        candidate: { fileCount: candidateBefore.length, bytes: candidateBefore.reduce((n, f) => n + f.size, 0), archive: checksums["candidate-uploads.tar.gz"] },
+        candidate: { fileCount: candidateBefore.length, bytes: candidateBefore.reduce((n, f) => n + f.size, 0), sourceKind: candidateArchiveSource.kind, archive: checksums["candidate-uploads.tar.gz"] },
         liveSnapshotStable: true,
         candidateSnapshotStable: true
       },
@@ -354,7 +374,7 @@ async function main() {
     console.log("STAGING_DATA_BACKUP=CREATED");
     console.log("DATABASE_DUMP=PASS; archive index entries=" + dumpEntries);
     console.log("LIVE_UPLOAD_ARCHIVE=PASS; files=" + liveBefore.length);
-    console.log("CANDIDATE_UPLOAD_ARCHIVE=PASS; files=" + candidateBefore.length);
+    console.log("CANDIDATE_UPLOAD_ARCHIVE=PASS; files=" + candidateBefore.length + "; source=" + candidateArchiveSource.kind);
     console.log("SYSTEMD_UNIT_SNAPSHOT=PASS");
     console.log("NGINX_EFFECTIVE_CONFIG_SNAPSHOT=" + nginxSnapshot);
     console.log("DATABASE_RESTORE_REHEARSAL=" + (db.canCreateDatabase ? "NOT_RUN" : "BLOCKED_ROLE_LACKS_CREATEDB"));
@@ -378,7 +398,7 @@ if (invokedPath === fileURLToPath(import.meta.url)) {
   try {
     await main();
   } catch {
-    console.error("STAGING_DATA_BACKUP=FAILED; failure details and database credentials were withheld.");
+    console.error("STAGING_DATA_BACKUP=FAILED; phase=" + backupPhase + "; failure details and database credentials were withheld.");
     process.exitCode = 1;
   }
 }
