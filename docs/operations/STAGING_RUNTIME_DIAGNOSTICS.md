@@ -254,10 +254,10 @@ application checkout:
 \`ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]\`.
 The workflow creates and verifies a Git bundle for the exact triggering commit,
 excluding the independently pinned Candidate baseline
-\`a13e4c5d7f957eec34911e552495717f5167a9fc\`, then transfers that bundle through
+\`c0c0ed141b66c59024673705ceff557eed44231d\`, then transfers that bundle through
 the same unique SSH temporary directory. The remote helper runs as the dedicated
 \`deploy\` account and fails closed unless the Candidate is still exactly on that
-baseline, the current API process remains active on the separate Live Staging
+baseline (`${base}` for the currently synchronized Candidate), the current API process remains active on the separate Live Staging
 backend, and the read-only Nginx inspection still shows the fixed Live Staging
 frontend root. It also requires the existing Candidate uploads symlink to point
 to Live Staging, the preserved original upload snapshot to contain exactly 30
