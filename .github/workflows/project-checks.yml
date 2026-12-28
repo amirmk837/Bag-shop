@@ -190,6 +190,8 @@ jobs:
           node --test .github/scripts/inspect-staging-database.test.mjs
           node --test .github/scripts/backup-staging-data.test.mjs
           node --test .github/scripts/verify-staging-backup.test.mjs
+          node --check .github/scripts/restore-test-staging-database.mjs
+          node --test .github/scripts/restore-test-staging-database.test.mjs
           node --test .github/scripts/staging-runtime-diagnostics-workflow.test.mjs
           node --test .github/scripts/dependency-review-policy.test.mjs
           node --test .github/scripts/staging-preflight-workflow.test.mjs

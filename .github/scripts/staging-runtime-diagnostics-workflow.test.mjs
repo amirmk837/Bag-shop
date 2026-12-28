@@ -215,6 +215,7 @@ test("only read-only inspectors and the exact-marker Staging backup helper are t
     "inspect-staging-upload-mapping.sh",
     "inspect-staging-database.mjs",
     "verify-staging-backup.mjs",
+    "restore-test-staging-database.mjs",
     "backup-staging-data.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
@@ -229,6 +230,10 @@ test("only read-only inspectors and the exact-marker Staging backup helper are t
   assert.match(workflow, /if \[\[ "\$remote_status" -eq 0 &&/);
   assert.match(workflow, /node "\$tmp\/backup-staging-data\.mjs"/);
   assert.match(workflow, /node "\$tmp\/verify-staging-backup\.mjs"/);
+  assert.match(workflow, /RUN-STAGING-DB-RESTORE-REHEARSAL/);
+  assert.match(workflow, /node "\$tmp\/restore-test-staging-database\.mjs"/);
+  assert.match(workflow, /listen_addresses/);
+
   assert.ok(workflow.includes(`"bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"`));
   assert.doesNotMatch(workflow, /2>&1 \| tee -a "\$report" <<'REMOTE_BACKUP'/);
   assert.match(workflow, /No exact backup marker or read-only diagnostics did not pass; no backup was executed/);

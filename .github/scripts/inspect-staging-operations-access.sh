@@ -35,7 +35,7 @@ else
   echo "POSTGRESQL_BINDIR: pg_config unavailable"
 fi
 
-for binary in initdb pg_ctl postgres createdb pg_isready; do
+for binary in initdb pg_ctl postgres createdb pg_isready psql; do
   location="$(command -v "$binary" 2>/dev/null || true)"
   if [[ -z "$location" && -n "$pg_bindir" && -x "$pg_bindir/$binary" ]]; then
     location="$pg_bindir/$binary"
