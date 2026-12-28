@@ -599,3 +599,18 @@ sudoers permission. Do not execute Sandbox StartPay/Callback/Verify until a
 safe REQUESTED/PAID test-order reconciliation path is implemented and tested.
 Production live payments remain disabled. PR #51 remains OPEN and Draft, with
 no merge or Production deployment authorized.
+
+
+---
+
+## Post-cutover Staging status — 29 Dec 2026
+
+- **Staging Candidate cutover: PASS** at 2026-12-28T20:54:09Z. The root-owned cutover result records Candidate backend activation, Candidate frontend content under the fixed Staging Nginx root, 68 frontend assets, Products API HTTP 200, no Nginx configuration edit/reload, and `livePaymentsAllowed=false`.
+- **Post-cutover operator readback:** API root HTTP 200; Products API HTTP 200 with JSON; frontend HTTPS response SHA-256 equals Candidate index SHA-256 `fd22e0b5e33783aae1f585fa3603218dddb9cdca6f43f55bc76a0f3b67c5f447`. The prior frontend remains at the designated rollback tree and its old index hash matches the protected manifest.
+- The active systemd drop-in sets the Staging API WorkingDirectory to the Candidate backend. Nginx continues to use the unchanged fixed Staging document-root path; only the directory contents were atomically exchanged.
+- Pre-cutover read-only diagnostics recorded Staging DB identity as dedicated, migration history/checksums 62/62 with zero pending/mismatch/failed/database-only records, Sandbox payment settings READY, Sandbox mode true, and live-payment allowance false. A protected post-migration backup was successfully restored in an isolated PostgreSQL 16 cluster before cutover. These records predate the final Candidate activation and must not be presented as a fresh post-cutover inspection.
+- Exact branch commit `6050c0f3ad09b40c81da17d5e1353effcc6c7c0f` passed Project Checks, CodeQL, Staging runtime diagnostics, and core Staging preflight. The latter two runs occurred before final cutover; this documentation commit triggers a fresh read-only runtime diagnostic and core HTTP preflight for the post-cutover state.
+- **Still NOT READY for production sales:** no real Zarinpal Sandbox StartPay/redirect/callback/Verify round-trip has been completed; PAY-02 through PAY-10 remain open. Interactive registration, address, cart, checkout, duplicate callback/idempotency and cleanup acceptance must be exercised against Staging. Payment live gate remains false.
+- PR #51 remains OPEN / Draft with no APPROVED human review. `main` branch protection/required checks remain outstanding. No merge, Production deploy, Production database mutation, or live payment operation has occurred.
+
+**Decision:** Staging cutover is PASS; operational payment acceptance and Production release remain NOT READY.
