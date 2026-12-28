@@ -226,6 +226,18 @@ Sandbox behavior deviates from the documented expectations.
    clear data-loss window and verified backup. If additive migrations were applied,
    restore the previous application only if it is compatible with the new schema.
 
+## Latest verified Staging evidence — 2026-12-28
+
+A protected Staging-only backup was created on 2026-12-27 at 23:56:39 UTC from source commit `32d49efb9f7eb5a70523392ebd5175681800e66e`.
+
+- Private location: `$HOME/persoona-staging-backups/persoona-staging-backup-20261227T235638Z-32d49efb9f7e-e2e389`. Backup directory permissions are `0700`; backup files and manifest are `0600`. The data archives remain on the Staging host and are not uploaded to GitHub Actions.
+- PostgreSQL custom-format dump: non-empty and independently checked by `pg_restore --list`; 304 TOC entries. Database identity is the pinned `persoona_staging` target.
+- Upload archives: Live 32 files and Candidate 30 files. Archive SHA-256 values match the private manifest. A subsequent read-only verifier extracted both archives into temporary directories under the private backup root and compared relative paths, sizes and SHA-256 values with their unchanged source trees. Both upload restore rehearsals passed; temporary directories were removed.
+- Staging API systemd unit and effective Nginx configuration snapshots were captured successfully. No service, Nginx configuration, database contents, or source upload files were changed.
+- Verification: runtime diagnostics run [`52191236815`](https://github.com/amirmk837/Bag-shop/actions/runs/52191236815); private archive verification and upload restore rehearsal [`52191664274`](https://github.com/amirmk837/Bag-shop/actions/runs/52191664274).
+
+**Database restore rehearsal remains blocked.** The Staging application role does not have `CREATEDB`; no scratch database restore was attempted. The backup is a verified archive, but it is not yet a proven database rollback point. The current Candidate upload root is also still separate from Live storage. The active API remains on the old Staging checkout. The SSH account has no permitted Staging API restart or Nginx reload rule; only read-only `nginx -T` is available. Therefore no Candidate cutover is authorized by the current operational state.
+
 ## Acceptance record
 
 Do not mark Staging complete until all evidence below is attached to the release record:

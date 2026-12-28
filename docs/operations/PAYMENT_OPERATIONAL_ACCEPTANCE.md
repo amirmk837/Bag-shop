@@ -58,6 +58,12 @@ Stop immediately and disable the Staging payment setting if:
 - payment settings report an unexpected environment or callback URL;
 - a provider response is ambiguous and the application attempts a second provider request rather than reconciliation.
 
+## Latest Staging payment readiness — 2026-12-28
+
+The protected read-only runtime audit confirms the Staging payment settings row is present and enabled for Zarinpal Sandbox, an encrypted Merchant ID is present, the callback matches `https://staging-api.persoona.ir/api/payments/callback`, and the Staging runtime keeps `ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`. The Staging encryption key passed canonical 32-byte Base64 validation; its value was never printed.
+
+This establishes configuration readiness only. No live Sandbox StartPay, redirect, callback or server-side Verify round-trip has been completed. PAY-02 through PAY-10 remain unaccepted until the Candidate app is running on isolated Staging and those tests are executed. Production live payments remain disabled.
+
 ## Release decision
 
 The automated integration/concurrency baseline is verified by CI. Operational acceptance is **NOT YET SIGNED OFF** until PAY-01 through PAY-10 are executed against the actual Zarinpal Sandbox from the isolated Staging environment and the evidence is recorded. This requires a valid Sandbox Merchant ID and access to the Staging environment. No Production payment, database write, migration, deployment, or live gateway request is part of this runbook.
