@@ -44,9 +44,10 @@ test("backup helper is restricted to Staging paths and private non-root backups"
   assert.match(script, /\/var\/www\/persoona-staging\/back-end\/public\/uploads/);
   assert.match(script, /\/var\/www\/persoona-staging-candidate\/back-end\/public\/uploads/);
   assert.match(script, /resolveCandidateArchiveSource/);
-  assert.match(script, /preservedCandidate/);
+  assert.match(script, /uploads-preserved/);
   assert.doesNotMatch(script, /snapshotDirectory\(CANDIDATE_UPLOAD_ROOT\)/);
-  assert.match(script, /backupPhase.*FAILED/);
+  assert.match(script, /STAGING_DATA_BACKUP=FAILED; phase=/);
+  assert.match(script, /backupPhase/);
   assert.match(script, /os\.homedir\(\)/);
   assert.match(script, /persoona-staging-backups/);
   assert.match(script, /process\.getuid\?\.\(\) === 0/);
