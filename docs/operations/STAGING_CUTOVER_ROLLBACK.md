@@ -234,10 +234,12 @@ A protected Staging-only backup was created on 2026-12-27 at 23:56:39 UTC from s
 - Private location: `$HOME/persoona-staging-backups/persoona-staging-backup-20261227T235638Z-32d49efb9f7e-e2e389`. Backup directory permissions are `0700`; backup files and manifest are `0600`. The data archives remain on the Staging host and are not uploaded to GitHub Actions.
 - PostgreSQL custom-format dump: non-empty and independently checked by `pg_restore --list`; 304 TOC entries. Database identity is the pinned `persoona_staging` target.
 - Upload archives: Live 32 files and Candidate 30 files. Archive SHA-256 values match the private manifest. A subsequent read-only verifier extracted both archives into temporary directories under the private backup root and compared relative paths, sizes and SHA-256 values with their unchanged source trees. Both upload restore rehearsals passed; temporary directories were removed.
-- Staging API systemd unit and effective Nginx configuration snapshots were captured successfully. No service, Nginx configuration, database contents, or source upload files were changed.
-- Verification: runtime diagnostics run [`52191236815`](https://github.com/amirmk837/Bag-shop/actions/runs/52191236815); private archive verification and upload restore rehearsal [`52191664274`](https://github.com/amirmk837/Bag-shop/actions/runs/52191664274).
+- Staging API systemd unit and effective Nginx configuration snapshots were captured successfully. No Staging service, Nginx configuration, live Staging database contents, or original upload source files were changed.
+- Verification: backup creation [`52191236815`](https://github.com/amirmk837/Bag-shop/actions/runs/52191236815); upload archive SHA-256 and extraction rehearsal [`52191664274`](https://github.com/amirmk837/Bag-shop/actions/runs/52191664274); isolated PostgreSQL database restore rehearsal [`52193163799`](https://github.com/amirmk837/Bag-shop/actions/runs/52193163799).
 
-**Database restore rehearsal remains blocked.** The Staging application role does not have `CREATEDB`; no scratch database restore was attempted. The backup is a verified archive, but it is not yet a proven database rollback point. The current Candidate upload root is also still separate from Live storage. The active API remains on the old Staging checkout. The SSH account has no permitted Staging API restart or Nginx reload rule; only read-only `nginx -T` is available. Therefore no Candidate cutover is authorized by the current operational state.
+**Database restore rehearsal: PASS.** The application role still lacks `CREATEDB`, so the dump was restored into a separate temporary PostgreSQL 16.16 cluster under the private backup directory, not into the live Staging database. The isolated cluster listened only on its private Unix socket (`listen_addresses=''`, host authentication rejected). Full `pg_restore` completed; the restored database contained 31 public tables and all 61 applied Prisma migrations. The temporary server shut down and its data directory was removed successfully. The live Staging database was accessed only inside a read-only transaction.
+
+The remaining blockers are operational: Candidate uploads are not yet mapped to the Live Staging store; the active API still runs the old checkout; the SSH account has no permission to restart `persoona-staging-api.service`, run `nginx -t`, or reload Nginx. The current Nginx permission is read-only `nginx -T`. No Candidate cutover has been performed.
 
 ## Acceptance record
 
@@ -246,7 +248,7 @@ Do not mark Staging complete until all evidence below is attached to the release
 - [ ] Read-only runtime, Nginx and persistent asset diagnostics reviewed.
 - [ ] Candidate SHA and clean state independently verified.
 - [ ] Old upload store preserved and Candidate paths resolve to the approved persistent store.
-- [ ] Staging DB backup/restore rehearsal passed; read-only migration-history/checksum audit is clean (latest audit: 61/61).
+- [x] Staging DB dump restored successfully into an isolated PostgreSQL 16.16 test cluster; 31 public tables and all 61 applied migrations verified. The live Staging DB was read-only.
 - [ ] Only Staging systemd/Nginx configuration changed; Production unchanged.
 - [ ] Nginx config test and systemd service health passed.
 - [ ] Staging core-health preflight completed successfully (frontend, backend and Products API HTTP 200 with valid responses).
