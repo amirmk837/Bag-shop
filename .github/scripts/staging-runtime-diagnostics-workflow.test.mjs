@@ -227,6 +227,7 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
     "prepare-staging-candidate-uploads-link.mjs",
     "check-staging-candidate-mapped-worktree.sh",
     "refresh-staging-candidate-frontend.sh",
+    "refresh-staging-candidate-backend.sh",
     "backup-staging-data.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
@@ -239,6 +240,11 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
   assert.match(workflow, /STAGING_BACKUP_TRIGGER: \$\{\{ github\.event\.head_commit\.message \}\}/);
   assert.match(workflow, /STAGING_CANDIDATE_REFRESH_TRIGGER: \$\{\{ github\.event\.head_commit\.message \}\}/);
   assert.match(workflow, /RUN-STAGING-CANDIDATE-FRONTEND-REFRESH/);
+  assert.match(workflow, /RUN-STAGING-CANDIDATE-BACKEND-REFRESH/);
+  assert.match(workflow, /STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER:/);
+  assert.match(workflow, /git bundle create/);
+  assert.match(workflow, /fetch-depth:\s*0/);
+  assert.ok(workflow.includes("refresh-staging-candidate-backend.sh"));
   assert.match(workflow, /expected_frontend_vite_config_blob_sha/);
   assert.doesNotMatch(workflow, /expected_frontend_vite_config_sha/);
   assert.match(workflow, /refresh-staging-candidate-frontend\.sh/);
