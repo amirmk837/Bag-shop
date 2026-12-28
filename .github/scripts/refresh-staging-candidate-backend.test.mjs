@@ -13,7 +13,7 @@ test("Candidate backend refresh is pinned to one inactive Staging checkout and b
   assert.match(refresh, /EXPECTED_CALLER="deploy"/);
   assert.match(refresh, /CANDIDATE_ROOT="\/var\/www\/persoona-staging-candidate"/);
   assert.match(refresh, /LIVE_ROOT="\/var\/www\/persoona-staging"/);
-  assert.match(refresh, /EXPECTED_BASE_HEAD="a13e4c5d7f957eec34911e552495717f5167a9fc"/);
+  assert.match(refresh, /EXPECTED_BASE_HEAD="c0c0ed141b66c59024673705ceff557eed44231d"/);
   assert.match(refresh, /id -un.*EXPECTED_CALLER/);
   assert.match(refresh, /"\$old_head" == "\$baseline_head"/);
   assert.match(refresh, /candidate_real.*CANDIDATE_ROOT/);
