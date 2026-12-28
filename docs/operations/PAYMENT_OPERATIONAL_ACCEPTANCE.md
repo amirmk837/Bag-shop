@@ -2,15 +2,16 @@
 
 This runbook is the release gate for the payment subsystem. It distinguishes automated verification from a real provider round-trip. A green CI run is not evidence that Zarinpal accepted a live request or delivered a callback.
 
-## Current verified baseline
+## Current verified baseline — 2026-12-28
 
-- Integrated release candidate: `feature/persoona-completion-pass`.
-- The Staging Checkout flag fix is in commit `fa02e4b7eb6590bf02c8c83853affce0643da590`: Staging build requires `VITE_PAYMENT_FLOW_READY=true`, while the server's Sandbox/live-payment policy remains authoritative.
-- The inactive Candidate frontend has now been built with the flag enabled (68 assets; 278 modules transformed) and exact Vite blob verification. Evidence: [Staging refresh run 52320193847](https://github.com/amirmk837/Bag-shop/actions/runs/52320193847). This build is not yet served; the API process and Nginx frontend root still use the old Live Staging checkout.
-- Latest payment implementation: `1a6512ee2bd25309f513a86c050dde219204f819` (PR #51). The latest regression test also asserts that browser `Status=OK` plus a failed provider Verify leaves the payment pending. Check CI against the exact PR head before any merge.
-- Post-merge project checks and CodeQL completed successfully on the integrated commit.
-- Project checks, browser smoke, Backend unit tests, PostgreSQL integration/concurrency tests, Outbox checks and CodeQL passed on code-bearing commit `1a6512e` (PR runs: Project `52111577590`, Outbox `52111577462`, CodeQL `52111577538`). The CI verifier is injected/mocked and is not a real provider transaction.
-- Zarinpal HTTP calls in CI are not a real provider transaction. No real Sandbox request, redirect, callback, or Verify round-trip is claimed by this document.
+- Current integrated candidate: `feature/persoona-completion-pass`, commit `843abecc66cd1197684300747aebba054a05505f`; PR #51 remains OPEN and Draft.
+- Candidate frontend is built with `VITE_PAYMENT_FLOW_READY=true` (278 modules; 68 assets). Its build metadata confirms the Staging API/site origins and `serverLivePaymentsAllowed=false`. The build is not yet served by Nginx.
+- The Staging runtime diagnostic [run #52335702376](https://github.com/amirmk837/Bag-shop/actions/runs/52335702376) passed read-only checks: dedicated Staging DB identity, 61/61 Candidate migrations with all checksums matching, Sandbox payment settings row/encrypted merchant present, callback URL correct, and `ZARINPAL_SANDBOX=true` with `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`.
+- Candidate upload mapping now resolves to the existing Staging upload store. The diagnostic compared 32 files in each root; all shared paths matched, with zero extra/missing paths or content mismatches. The original Candidate upload snapshot remains separately preserved.
+- Core Staging HTTP preflight [run #52335702401](https://github.com/amirmk837/Bag-shop/actions/runs/52335702401) passed: frontend, backend root and Products API responded successfully. This check is health-only; it does not prove Candidate is active and sends no payment request.
+- The API process still runs from `/var/www/persoona-staging/back-end`, and the frontend vhost still serves the old `front-end/dist`. The Candidate backend and frontend have not been cut over. No Staging service restart or Nginx reload has been performed.
+- Exact PR-head checks on `843abecc` passed: Project Checks [#52335710737](https://github.com/amirmk837/Bag-shop/actions/runs/52335710737), CodeQL [#52335710736](https://github.com/amirmk837/Bag-shop/actions/runs/52335710736) (zero new alerts), and Admin Outbox [#52335710673](https://github.com/amirmk837/Bag-shop/actions/runs/52335710673). The new descriptor-based private backup/evidence I/O tests also passed.
+- CI payment tests use controlled/mocked provider responses. They do not prove that Zarinpal accepted a real Sandbox request or sent a callback. No Sandbox StartPay, redirect, callback or provider Verify round-trip has been completed.
 
 ## Callback verification authority
 
@@ -63,9 +64,13 @@ Stop immediately and disable the Staging payment setting if:
 
 ## Latest Staging payment readiness — 2026-12-28
 
-The protected read-only runtime audit confirms the Staging payment settings row is present and enabled for Zarinpal Sandbox, an encrypted Merchant ID is present, the callback matches `https://staging-api.persoona.ir/api/payments/callback`, and the Staging runtime keeps `ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`. The Staging encryption key passed canonical 32-byte Base64 validation; its value was never printed.
+**Configuration: verified. Provider round-trip: not yet tested.**
 
-This establishes configuration and inactive Candidate Checkout-build readiness only. The new Candidate frontend contains the Zarinpal option, but Nginx does not yet serve it and the API process still runs from the old Staging checkout. No Sandbox StartPay, redirect, callback or server-side Verify round-trip has been completed. PAY-02 through PAY-10 remain unaccepted until the restricted Staging cutover activates Candidate and those tests are executed. Production live payments remain disabled.
+The read-only Staging audit confirms a dedicated `persoona_staging` database, 61 applied migrations with matching checksums, a Zarinpal Sandbox settings row, an encrypted merchant credential, and the callback URL `https://staging-api.persoona.ir/api/payments/callback`. The Staging service policy keeps Sandbox enabled and live payments disabled. The Candidate frontend build exposes the payment option, while the Production frontend flag remains disabled by default.
+
+The remaining activation step is an administrator-authorized Staging-only cutover. The fixed-path root wrapper is in the repository but is not installed on the host. The current SSH identity cannot restart `persoona-staging-api.service`, run `nginx -t`, or reload Nginx. A shared Nginx graceful reload affects the whole master, including Production vhosts if they share that master; do not execute the wrapper until the site owner explicitly authorizes that shared reload or the administrator confirms a dedicated Staging Nginx instance.
+
+After the Candidate is exposed, execute and record the real Sandbox sequence. PAY-01 is configuration-verified but its complete operational acceptance remains pending; PAY-02 through PAY-10 remain pending. A green CI run or HTTP 200 response is not a substitute for provider acceptance.
 
 ## Sandbox test-order cleanup — current safety limitation
 
