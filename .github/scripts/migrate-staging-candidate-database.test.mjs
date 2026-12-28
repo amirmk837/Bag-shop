@@ -101,7 +101,8 @@ test("Staging migration runner is pinned to one approved target, role, backup an
   assert.match(script, /STAGING_EXPECTED_DATABASE_HOST/);
   assert.match(script, /STAGING_EXPECTED_DATABASE_ROLE/);
   assert.match(script, /verifyRecentBackup\(backupPath, expectedCommit\)/);
-  assert.match(script, /prisma", \["migrate", "deploy"/);
+  assert.match(script, /node_modules", ".bin", "prisma"/);
+  assert.match(script, /\["migrate", "deploy", "--schema", "prisma\/schema\.prisma"\]/);
   assert.match(script, /transaction_read_only/);
   assert.match(script, /processCwd !== LIVE_BACKEND/);
   assert.match(script, /serviceAfter\.pid !== serviceBefore\.pid/);
