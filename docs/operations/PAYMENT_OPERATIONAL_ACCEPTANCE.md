@@ -161,3 +161,23 @@ ambiguous and paid orders remain protected.
 ## Release decision
 
 The automated integration/concurrency baseline is verified by CI. Operational acceptance is **NOT YET SIGNED OFF** until PAY-01 through PAY-10 are executed against the actual Zarinpal Sandbox from the isolated Staging environment and the evidence is recorded. This requires a valid Sandbox Merchant ID and access to the Staging environment. No Production payment, database write, migration, deployment, or live gateway request is part of this runbook.
+
+## Controlled Staging migration execution — approved 2026-12-28
+
+- Scope: Staging database `persoona_staging` only.
+- Authorized operation: apply the single reviewed additive migration
+  `20261228180500_add_provider_confirmed_unpaid_audit_action`.
+- Preconditions: verify the independent database host and non-Production role,
+  require all 61 existing migration checksums to match, require this exact
+  migration to be the only pending migration, create and verify a fresh
+  protected database/upload backup for the exact Candidate commit, then apply
+  the migration and verify 62/62 matching migration records.
+- The workflow must stop without applying the migration if any precondition,
+  backup, identity check, or checksum check fails.
+- Production database, Production API, Production frontend, Nginx configuration,
+  and Production payment settings are explicitly out of scope. No Production
+  migration, restart, deployment, gateway request, or payment setting change
+  is authorized by this Staging approval.
+- No real Sandbox transaction is included in the migration operation. Sandbox
+  acceptance is a separate gated step after Candidate activation and health
+  verification.
