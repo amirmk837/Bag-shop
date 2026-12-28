@@ -14,10 +14,11 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
   assert.equal(databaseUrl.pathname, "/persoona_test", "Integration tests are restricted to the disposable persoona_test database.");
 
   process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString("base64");
-  const [{ default: prisma }, { handleZarinpalCallback }, { reviewBankTransfer }, { encryptPaymentSecret }, { dispatchAdminNotificationOutboxBatch }] = await Promise.all([
+  const [{ default: prisma }, { handleZarinpalCallback, reconcileRequestedPaymentById }, { reviewBankTransfer }, { updateAdminOrderStatus }, { encryptPaymentSecret }, { dispatchAdminNotificationOutboxBatch }] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/services/paymentCallback.service.js"),
     import("../src/services/bankTransfer.service.js"),
+    import("../src/services/adminOrder.service.js"),
     import("../src/utils/paymentSettings.crypto.js"),
     import("../src/services/adminNotificationOutbox.service.js"),
   ]);
@@ -27,8 +28,17 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
   const orderIds = [];
   const paymentIds = [];
   const submissionIds = [];
+  const outboxEventKeys = [];
 
-  const createOrderAndPayment = async ({ label, provider, paymentStatus, amount = 125000, legacySnapshot = false }) => {
+  const createOrderAndPayment = async ({
+    label,
+    provider,
+    paymentStatus,
+    amount = 125000,
+    legacySnapshot = false,
+    providerEnvironment = provider === "ZARINPAL" ? "SANDBOX" : undefined,
+    updatedAt,
+  }) => {
     const order = await prisma.order.create({
       data: { status: "PENDING", totalAmount: BigInt(amount), shippingCost: 0n },
       select: { id: true },
@@ -42,6 +52,8 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
         amountRial: amount * 10,
         ...(provider === "ZARINPAL" ? {
           authority: `CI-${label}-${suffix}`,
+          providerEnvironment,
+          ...(updatedAt ? { updatedAt } : {}),
           ...(legacySnapshot
             ? { merchantIdSnapshot: "ci-only-merchant-snapshot" }
             : { merchantIdSnapshotEncrypted: encryptPaymentSecret("ci-only-merchant-snapshot") }),
