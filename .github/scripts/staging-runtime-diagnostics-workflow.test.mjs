@@ -332,3 +332,28 @@ test("operational capability audit is read-only and reports Staging backup/cutov
   assert.match(audit, /does not execute sudo commands, create backups, write files/);
   assert.doesNotMatch(audit, /^\s*(?:systemctl\s+(?:restart|reload|start|stop)|nginx\s+-s\s+reload|pg_dump|pg_restore|(?:mkdir|mv|cp|ln|rsync|tar)\s)\b/im);
 });
+
+
+test("Staging migration marker synchronizes Candidate, verifies a fresh backup, applies only the pinned migration, then re-inspects", () => {
+  assert.match(workflow, /STAGING_MIGRATION_TRIGGER:/);
+  assert.match(workflow, /RUN-STAGING-CANDIDATE-MIGRATION/);
+  assert.match(workflow, /migrate-staging-candidate-database\.mjs/);
+  assert.match(workflow, /backup-staging-data\.mjs/);
+  assert.match(workflow, /verify-staging-backup\.mjs/);
+  assert.match(workflow, /CANDIDATE_BACKEND_REFRESH_TRIGGER/);
+  assert.ok(
+    workflow.indexOf("refresh-staging-candidate-backend.sh") <
+    workflow.indexOf("migrate-staging-candidate-database.mjs"),
+    "Candidate source must be synchronized before the migration runner executes."
+  );
+  assert.ok(
+    workflow.indexOf("backup-staging-data.mjs") <
+    workflow.indexOf("migrate-staging-candidate-database.mjs"),
+    "A fresh verified Staging backup must precede migrate deploy."
+  );
+  assert.ok(
+    workflow.indexOf("migrate-staging-candidate-database.mjs") <
+    workflow.indexOf("<<'REMOTE_DIAGNOSTICS'"),
+    "Read-only exact-head diagnostics must validate the database after migration."
+  );
+});
