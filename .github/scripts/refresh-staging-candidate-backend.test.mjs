@@ -46,6 +46,10 @@ test("Candidate source refresh preserves the mapped upload snapshot and can roll
   assert.match(refresh, /git -C "\$CANDIDATE_ROOT" reset --hard "\$old_head"/);
   assert.match(refresh, /ln -s "\$LIVE_UPLOADS" "\$source"/);
   assert.match(refresh, /CANDIDATE_BACKEND_ROLLBACK=PASS/);
+  assert.match(refresh, /git -C "\$CANDIDATE_ROOT" update-ref -d "\$bundle_ref"/);
+  assert.match(refresh, /systemctl show "\$SERVICE" --property=MainPID/);
+  assert.match(refresh, /candidate-refresh-nginx-inspection-after/);
+  assert.match(refresh, /Nginx frontend root changed during Candidate refresh/);
   assert.match(refresh, /candidate-source-update\.bundle/);
   assert.match(refresh, /previous-vite\.config\.js/);
   assert.match(refresh, /NO_API_RESTART=PASS; NO_NGINX_RELOAD=PASS; NO_DATABASE_WRITE=PASS/);
