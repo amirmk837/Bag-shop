@@ -206,3 +206,51 @@ separate Staging cutover gate. Real Zarinpal Sandbox acceptance remains pending
 until the Candidate API is safely activated and its order reconciliation flow
 is operationally demonstrated.
 
+
+
+## Post-cutover Staging activation record — 29 Dec 2026
+
+The pinned Staging Candidate was activated successfully at
+2026-12-28T20:54:09Z. The protected cutover result records
+`CUTOVER_PASS`, Candidate API working directory
+`/var/www/persoona-staging-candidate/back-end`, Candidate frontend content
+under the existing Staging Nginx document-root path, 68 frontend assets,
+HTTP 200 for the Products API, unchanged Nginx configuration, no Nginx
+reload, and `livePaymentsAllowed=false`.
+
+Post-cutover operator checks independently confirmed:
+
+- Staging API root: HTTP 200 with the expected backend health marker.
+- Staging Products API: HTTP 200 and valid JSON.
+- HTTPS frontend response SHA-256:
+  `fd22e0b5e33783aae1f585fa3603218dddb9cdca6f43f55bc76a0f3b67c5f447`,
+  matching the pinned Candidate `index.html`.
+- Previous frontend rollback tree remains present at
+  `/var/www/persoona-staging/front-end/.persoona-candidate-dist-next`;
+  its index fingerprint matches the recorded old frontend.
+- Candidate systemd drop-in points to the pinned Candidate backend.
+
+The immediately preceding read-only diagnostics recorded the dedicated
+Staging database identity, 62/62 applied migration checksums with no pending,
+failed, mismatched, or database-only migrations, Sandbox settings READY,
+`ZARINPAL_SANDBOX=true`, and
+`ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`. The current post-migration
+PostgreSQL backup had passed an isolated PostgreSQL 16 restore rehearsal
+before cutover. These diagnostics predate the final cutover; a fresh
+post-cutover read-only diagnostics run is required to close the runtime gate.
+
+The latest exact-code branch checks on
+`6050c0f3ad09b40c81da17d5e1353effcc6c7c0f` passed Project Checks,
+CodeQL, Staging runtime diagnostics, and Staging core preflight. The runtime
+diagnostics and core preflight runs were recorded before the final cutover;
+the new run triggered by this documentation update must be used for
+post-cutover confirmation.
+
+**Payment acceptance remains NOT SIGNED OFF.** The cutover did not send a
+Zarinpal StartPay request and did not exercise the provider redirect,
+callback, or Verify. PAY-01 configuration is evidenced by the prior
+read-only runtime audit, but PAY-02 through PAY-10 remain pending until the
+real Staging Sandbox sequence is executed and reconciled. No Production
+endpoint, Production database, live merchant, or live payment path was used.
+PR #51 remains OPEN and Draft; no Production deployment or merge is
+authorized.
