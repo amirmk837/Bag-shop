@@ -228,7 +228,8 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
     "check-staging-candidate-mapped-worktree.sh",
     "refresh-staging-candidate-frontend.sh",
     "refresh-staging-candidate-backend.sh",
-    "backup-staging-data.mjs"
+    "backup-staging-data.mjs",
+    "private-file-io.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
   }
