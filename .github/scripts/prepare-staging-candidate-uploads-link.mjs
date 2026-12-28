@@ -113,7 +113,7 @@ async function main() {
       STAGING_CANDIDATE_UPLOAD_ROOT:CANDIDATE,
       STAGING_SERVICE_USER:"deploy"
     });
-    if(!report.includes("SAME UNDERLYING DIRECTORY")||!report.includes("Candidate root symlink:   yes")||!report.includes("Permission result: PASS")) throw new Error("Independent upload mapping inspection failed.");
+    if(!report.includes("SAME UNDERLYING DIRECTORY")||!/Candidate root symlink:\s+yes/.test(report)||!report.includes("Permission result: PASS")) throw new Error("Independent upload mapping inspection failed.");
     ok=true;
     console.log("CANDIDATE_UPLOAD_MAPPING=PASS");
     console.log("CANDIDATE_UPLOAD_SYMLINK=PASS");
