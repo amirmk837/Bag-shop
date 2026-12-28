@@ -300,6 +300,131 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
     assert.equal(unchangedOrder.status, "PENDING");
     await dispatchAdminNotificationOutboxBatch({ db: prisma, workerId: "payment-lifecycle-test", eventKey: "PAYMENT_VERIFY_NOT_CONFIRMED:" + unverified.paymentId });
 
+    // Only an admin Verify with an aged Sandbox authority and a provider code
+    // explicitly meaning "no financial operation" or "unsuccessful" may close
+    // the payment record. The order and stock remain pending until a separate
+    // admin cancellation action is performed.
+    const providerUnpaid = await createOrderAndPayment({
+      label: "SANDBOX-CONFIRMED-UNPAID",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+      providerEnvironment: "SANDBOX",
+      updatedAt: new Date(Date.now() - 16 * 60 * 1000),
+    });
+    const providerUnpaidEventKey = "PAYMENT_PROVIDER_CONFIRMED_UNPAID:" + providerUnpaid.paymentId;
+    outboxEventKeys.push(providerUnpaidEventKey);
+    const providerUnpaidResult = await reconcileRequestedPaymentById(
+      providerUnpaid.paymentId,
+      adminId,
+      {
+        verifyPayment: async ({ merchantId, amountRial, authority, sandbox }) => {
+          assert.equal(merchantId, "ci-only-merchant-snapshot");
+          assert.equal(amountRial, 1250000);
+          assert.equal(authority, providerUnpaid.authority);
+          assert.equal(sandbox, true);
+          return { code: -21, refId: null };
+        },
+      },
+    );
+    assert.equal(providerUnpaidResult.status, "failed");
+    assert.equal(providerUnpaidResult.providerCode, -21);
+    assert.equal(providerUnpaidResult.paymentStatus, "FAILED");
+    assert.equal(providerUnpaidResult.orderStatus, "PENDING");
+    assert.equal(providerUnpaidResult.stockReleased, false);
+    const [providerUnpaidPayment, providerUnpaidOrder, providerUnpaidAudit, providerUnpaidEvent] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: providerUnpaid.paymentId }, select: { status: true, refId: true, providerEnvironment: true } }),
+      prisma.order.findUnique({ where: { id: providerUnpaid.orderId }, select: { status: true, stockReleasedAt: true } }),
+      prisma.adminAuditLog.findFirst({
+        where: { orderId: providerUnpaid.orderId, action: "PAYMENT_PROVIDER_CONFIRMED_UNPAID" },
+        select: { details: true, adminId: true },
+      }),
+      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: providerUnpaidEventKey }, select: { eventKey: true, eventType: true, payload: true } }),
+    ]);
+    assert.equal(providerUnpaidPayment.status, "FAILED");
+    assert.equal(providerUnpaidPayment.refId, null);
+    assert.equal(providerUnpaidPayment.providerEnvironment, "SANDBOX");
+    assert.equal(providerUnpaidOrder.status, "PENDING");
+    assert.equal(providerUnpaidOrder.stockReleasedAt, null);
+    assert.equal(providerUnpaidAudit.adminId, adminId);
+    assert.equal(providerUnpaidAudit.details.verificationCode, -21);
+    assert.equal(providerUnpaidAudit.details.stockReleased, false);
+    assert.ok(providerUnpaidEvent);
+    assert.equal(providerUnpaidEvent.eventType, "PAYMENT_FAILED");
+    assert.equal(providerUnpaidEvent.payload.orderId, providerUnpaid.orderId);
+    await dispatchAdminNotificationOutboxBatch({
+      db: prisma,
+      workerId: "payment-lifecycle-test",
+      eventKey: providerUnpaidEventKey,
+    });
+    const failedPaymentNotifications = await prisma.adminNotification.findMany({
+      where: { recipientAdminId: adminId, eventKey: providerUnpaidEventKey, type: "PAYMENT_FAILED" },
+      select: { id: true },
+    });
+    assert.equal(failedPaymentNotifications.length, 1);
+
+    // Releasing stock is a separate, explicit order cancellation after review.
+    await updateAdminOrderStatus(
+      providerUnpaid.orderId,
+      "CANCELLED",
+      adminId,
+      "Provider confirmed Sandbox payment failure; stock release reviewed",
+    );
+    const providerUnpaidCancelledOrder = await prisma.order.findUnique({
+      where: { id: providerUnpaid.orderId },
+      select: { status: true, stockReleasedAt: true },
+    });
+    assert.equal(providerUnpaidCancelledOrder.status, "CANCELLED");
+    assert.ok(providerUnpaidCancelledOrder.stockReleasedAt);
+
+    // A definitive provider failure is not enough while the latest request state is too recent.
+    const recentProviderFailure = await createOrderAndPayment({
+      label: "SANDBOX-FAILURE-TOO-RECENT",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+      providerEnvironment: "SANDBOX",
+    });
+    const recentFailureEventKey = "PAYMENT_VERIFY_NOT_CONFIRMED:" + recentProviderFailure.paymentId;
+    outboxEventKeys.push(recentFailureEventKey);
+    await assert.rejects(
+      reconcileRequestedPaymentById(recentProviderFailure.paymentId, adminId, {
+        verifyPayment: async () => ({ code: -22, refId: null }),
+      }),
+      (error) => error?.status === 409,
+      "A recent request must remain unresolved even when Verify returns an unsuccessful code.",
+    );
+    const [recentFailurePayment, recentFailureOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: recentProviderFailure.paymentId }, select: { status: true } }),
+      prisma.order.findUnique({ where: { id: recentProviderFailure.orderId }, select: { status: true, stockReleasedAt: true } }),
+    ]);
+    assert.equal(recentFailurePayment.status, "REQUESTED");
+    assert.equal(recentFailureOrder.status, "PENDING");
+    assert.equal(recentFailureOrder.stockReleasedAt, null);
+
+    // Production failures are never auto-finalized by this Sandbox-only path.
+    const productionProviderFailure = await createOrderAndPayment({
+      label: "PRODUCTION-FAILURE-REMAINS-REQUESTED",
+      provider: "ZARINPAL",
+      paymentStatus: "REQUESTED",
+      providerEnvironment: "PRODUCTION",
+      updatedAt: new Date(Date.now() - 16 * 60 * 1000),
+    });
+    const productionFailureEventKey = "PAYMENT_VERIFY_NOT_CONFIRMED:" + productionProviderFailure.paymentId;
+    outboxEventKeys.push(productionFailureEventKey);
+    await assert.rejects(
+      reconcileRequestedPaymentById(productionProviderFailure.paymentId, adminId, {
+        verifyPayment: async () => ({ code: -21, refId: null }),
+      }),
+      (error) => error?.status === 409,
+      "The Sandbox failure finalizer must never change a Production payment.",
+    );
+    const [productionFailurePayment, productionFailureOrder] = await Promise.all([
+      prisma.payment.findUnique({ where: { id: productionProviderFailure.paymentId }, select: { status: true } }),
+      prisma.order.findUnique({ where: { id: productionProviderFailure.orderId }, select: { status: true, stockReleasedAt: true } }),
+    ]);
+    assert.equal(productionFailurePayment.status, "REQUESTED");
+    assert.equal(productionFailureOrder.status, "PENDING");
+    assert.equal(productionFailureOrder.stockReleasedAt, null);
+
     // Approval changes submission, payment and order in one transaction.
     const approval = await createOrderAndPayment({
       label: "BANK-APPROVE",
@@ -369,6 +494,10 @@ test("PostgreSQL payment lifecycle verifies Zarinpal callbacks idempotently and 
       "A second review must not reject an already reviewed receipt.",
     );
   } finally {
+    if (outboxEventKeys.length) {
+      await prisma.adminNotification.deleteMany({ where: { eventKey: { in: outboxEventKeys } } });
+      await prisma.adminNotificationOutbox.deleteMany({ where: { eventKey: { in: outboxEventKeys } } });
+    }
     if (submissionIds.length) {
       await prisma.bankTransferSubmission.deleteMany({ where: { id: { in: submissionIds } } });
     }
