@@ -1,0 +1,353 @@
+#!/usr/bin/env node
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
+
+const SERVICE = "persoona-staging-api.service";
+const LIVE_BACKEND = "/var/www/persoona-staging/back-end";
+const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
+const CANDIDATE_BACKEND = path.join(CANDIDATE_ROOT, "back-end");
+const EXPECTED_DATABASE = "persoona_staging";
+const PRODUCTION_ROLE = "persoona_app";
+const REQUIRED_RUNTIME = {
+  NODE_ENV: "production",
+  STAGING_ENVIRONMENT: "true",
+  PORT: "5001",
+  ZARINPAL_SANDBOX: "true",
+  ZARINPAL_LIVE_PAYMENTS_ALLOWED: "false",
+  PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
+};
+const TARGET_MIGRATION = "20261228180500_add_provider_confirmed_unpaid_audit_action";
+const TARGET_SQL = 'ALTER TYPE "AdminAuditAction"\nADD VALUE IF NOT EXISTS \'PAYMENT_PROVIDER_CONFIRMED_UNPAID\';\n';
+const EXPECTED_PRE_MIGRATION_COUNT = 61;
+const EXPECTED_POST_MIGRATION_COUNT = 62;
+
+function fail(message) {
+  throw new Error(message);
+}
+
+function safeCommand(command, args, options = {}) {
+  return execFileSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: options.timeout ?? 10000,
+    cwd: options.cwd,
+    env: options.env,
+    maxBuffer: 8 * 1024 * 1024,
+  }).trim();
+}
+
+function getServiceSnapshot() {
+  const activeState = safeCommand("systemctl", ["show", SERVICE, "--property=ActiveState", "--value"]);
+  const pidText = safeCommand("systemctl", ["show", SERVICE, "--property=MainPID", "--value"]);
+  const serviceUser = safeCommand("systemctl", ["show", SERVICE, "--property=User", "--value"]);
+  const workingDirectory = safeCommand("systemctl", ["show", SERVICE, "--property=WorkingDirectory", "--value"]);
+  if (activeState !== "active" || !/^[1-9][0-9]*$/.test(pidText)) {
+    fail("Staging API service is not active with a valid process identity.");
+  }
+  if (serviceUser !== "deploy" || workingDirectory !== LIVE_BACKEND) {
+    fail("Staging API service is not bound to the approved Live Staging checkout.");
+  }
+  const pid = Number(pidText);
+  const processCwd = fs.realpathSync("/proc/" + pid + "/cwd");
+  if (processCwd !== LIVE_BACKEND) {
+    fail("Active Staging API process is not running from the expected Live Staging backend.");
+  }
+  return { pid, processCwd };
+}
+
+function readServiceEnvironment(pid) {
+  const raw = fs.readFileSync("/proc/" + pid + "/environ");
+  const allowed = new Set([...Object.keys(REQUIRED_RUNTIME), "DATABASE_URL"]);
+  const environment = {};
+  for (const entry of raw.toString("utf8").split("\0")) {
+    const index = entry.indexOf("=");
+    if (index <= 0) continue;
+    const key = entry.slice(0, index);
+    if (allowed.has(key)) environment[key] = entry.slice(index + 1);
+  }
+  const mismatches = Object.entries(REQUIRED_RUNTIME)
+    .filter(([key, expected]) => environment[key] !== expected)
+    .map(([key]) => key);
+  if (mismatches.length) fail("Staging runtime allowlist check failed.");
+  return environment;
+}
+
+function readDatabaseIdentityFile(tempDirectory) {
+  const file = path.join(tempDirectory, "staging-database-identity");
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o777) !== 0o600 || stat.size > 1024) {
+    fail("Independent Staging database identity file is missing or unsafe.");
+  }
+  const [host, role, ...extra] = fs.readFileSync(file, "utf8").split(/\r?\n/);
+  if (!host?.trim() || !role?.trim() || extra.some((value) => value.trim())) {
+    fail("Independent Staging database identity pins are incomplete.");
+  }
+  return { host: host.trim(), role: role.trim() };
+}
+
+function readMigrationFiles() {
+  const directory = path.join(CANDIDATE_BACKEND, "prisma", "migrations");
+  const result = new Map();
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory()) continue;
+    const file = path.join(directory, entry.name, "migration.sql");
+    let fd;
+    try {
+      fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    } catch (error) {
+      if (error?.code === "ENOENT") continue;
+      throw error;
+    }
+    try {
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile()) fail("A Candidate Prisma migration is not a regular file.");
+      const bytes = fs.readFileSync(fd);
+      result.set(entry.name, crypto.createHash("sha256").update(bytes).digest("hex"));
+      if (entry.name === TARGET_MIGRATION && bytes.toString("utf8") !== TARGET_SQL) {
+        fail("The pinned Candidate migration content differs from the reviewed enum-only SQL.");
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  if (result.size !== EXPECTED_POST_MIGRATION_COUNT || !result.has(TARGET_MIGRATION)) {
+    fail("Candidate migration inventory is not the expected 62-migration set.");
+  }
+  const lockFile = fs.readFileSync(path.join(directory, "migration_lock.toml"), "utf8");
+  if (!/^\s*provider\s*=\s*"postgresql"\s*$/m.test(lockFile)) {
+    fail("Candidate Prisma migration provider is not PostgreSQL.");
+  }
+  return result;
+}
+
+export function reconcileMigrationHistory(candidateMigrations, rows) {
+  const applied = new Map();
+  const failed = [];
+  const duplicate = [];
+  const databaseOnly = [];
+  const mismatched = [];
+
+  for (const row of rows) {
+    if (row.rolled_back_at) continue;
+    if (!row.finished_at) {
+      failed.push(row.migration_name);
+      continue;
+    }
+    const current = applied.get(row.migration_name) ?? [];
+    current.push(row);
+    applied.set(row.migration_name, current);
+  }
+  for (const [name, migrationRows] of applied) {
+    if (migrationRows.length > 1) duplicate.push(name);
+    const expected = candidateMigrations.get(name);
+    if (!expected) {
+      databaseOnly.push(name);
+      continue;
+    }
+    if (migrationRows.some((row) => String(row.checksum ?? "").toLowerCase() !== expected)) {
+      mismatched.push(name);
+    }
+  }
+  const pending = [...candidateMigrations.keys()].filter((name) => !applied.has(name)).sort();
+  return {
+    appliedCount: applied.size,
+    failed: failed.sort(),
+    duplicate: duplicate.sort(),
+    databaseOnly: databaseOnly.sort(),
+    mismatched: mismatched.sort(),
+    pending,
+    ok: failed.length === 0 && duplicate.length === 0 && databaseOnly.length === 0 && mismatched.length === 0,
+  };
+}
+
+function createReadOnlyClient(connectionString) {
+  const candidateRequire = createRequire(path.join(CANDIDATE_BACKEND, "package.json"));
+  const { Client } = candidateRequire("pg");
+  return new Client({
+    connectionString,
+    connectionTimeoutMillis: 8000,
+    statement_timeout: 8000,
+    query_timeout: 10000,
+  });
+}
+
+async function inspectDatabase(connectionString, candidateMigrations) {
+  const client = createReadOnlyClient(connectionString);
+  let opened = false;
+  try {
+    await client.connect();
+    await client.query("BEGIN TRANSACTION READ ONLY");
+    opened = true;
+    const identity = await client.query(
+      "SELECT current_database() AS database_name, current_user AS role_name, " +
+      "current_setting('transaction_read_only') AS transaction_read_only"
+    );
+    const row = identity.rows[0] ?? {};
+    if (row.database_name !== EXPECTED_DATABASE || row.role_name === PRODUCTION_ROLE ||
+        row.transaction_read_only !== "on") {
+      fail("Connected database identity is not the dedicated read-only Staging database.");
+    }
+    const migrationRows = await client.query(
+      'SELECT migration_name, checksum, finished_at, rolled_back_at FROM "_prisma_migrations" ORDER BY started_at'
+    );
+    const history = reconcileMigrationHistory(candidateMigrations, migrationRows.rows);
+    const enumValue = await client.query(
+      "SELECT EXISTS (" +
+      "SELECT 1 FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid " +
+      "WHERE t.typname = 'AdminAuditAction' AND e.enumlabel = 'PAYMENT_PROVIDER_CONFIRMED_UNPAID'" +
+      ") AS present"
+    );
+    await client.query("ROLLBACK");
+    opened = false;
+    return {
+      identity: { databaseName: row.database_name, roleName: row.role_name },
+      history,
+      enumValuePresent: enumValue.rows[0]?.present === true,
+    };
+  } finally {
+    if (opened) {
+      try { await client.query("ROLLBACK"); } catch {}
+    }
+    try { await client.end(); } catch {}
+  }
+}
+
+function verifyRecentBackup(backupPath, expectedCommit) {
+  const root = path.join(os.homedir(), "persoona-staging-backups");
+  const resolvedRoot = fs.realpathSync(root);
+  const resolved = fs.realpathSync(backupPath);
+  if (path.dirname(resolved) !== resolvedRoot || !path.basename(resolved).startsWith("persoona-staging-backup-")) {
+    fail("Backup path is outside the private Staging backup directory.");
+  }
+  const directoryStat = fs.lstatSync(resolved);
+  if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink() || (directoryStat.mode & 0o777) !== 0o700) {
+    fail("Fresh Staging backup directory permissions are invalid.");
+  }
+  const manifestPath = path.join(resolved, "manifest.json");
+  const manifestStat = fs.lstatSync(manifestPath);
+  if (!manifestStat.isFile() || manifestStat.isSymbolicLink() || (manifestStat.mode & 0o777) !== 0o600) {
+    fail("Fresh Staging backup manifest is missing or unsafe.");
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const createdAt = Date.parse(manifest.createdAt);
+  if (
+    manifest.environment !== "STAGING_ONLY" ||
+    manifest.sourceCommit !== expectedCommit ||
+    manifest.database?.name !== EXPECTED_DATABASE ||
+    manifest.database?.roleIdentityVerified !== true ||
+    manifest.database?.hostIdentityIndependentlyPinned !== true ||
+    !Number.isFinite(createdAt) ||
+    Date.now() - createdAt > 20 * 60 * 1000 ||
+    createdAt > Date.now() + 5 * 60 * 1000
+  ) {
+    fail("Fresh Staging backup manifest does not match the approved migration target.");
+  }
+  if (!fs.statSync(path.join(resolved, "staging-database.dump")).isFile()) {
+    fail("Fresh Staging database dump is missing.");
+  }
+}
+
+function runPrismaMigration(databaseUrl) {
+  const prismaBin = path.join(CANDIDATE_BACKEND, "node_modules", ".bin", "prisma");
+  if (!fs.existsSync(prismaBin)) fail("Candidate Prisma CLI is unavailable.");
+  const env = {
+    ...process.env,
+    DATABASE_URL: databaseUrl,
+    NODE_ENV: "production",
+    STAGING_ENVIRONMENT: "true",
+    PORT: "5001",
+    ZARINPAL_SANDBOX: "true",
+    ZARINPAL_LIVE_PAYMENTS_ALLOWED: "false",
+    PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
+  };
+  try {
+    execFileSync(prismaBin, ["migrate", "deploy", "--schema", "prisma/schema.prisma"], {
+      cwd: CANDIDATE_BACKEND,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 120000,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+  } catch (error) {
+    // Prisma output can contain connection details. Never echo stdout/stderr.
+    fail("Prisma migrate deploy failed; connection details were withheld (" + (error?.name || "Error") + ").");
+  }
+}
+
+export async function executeStagingMigration({ tempDirectory, expectedCommit, backupPath }) {
+  if (process.getuid?.() === 0 || safeCommand("id", ["-un"]) !== "deploy") {
+    fail("Staging migration must run as the dedicated non-root deploy account.");
+  }
+  if (!/^[0-9a-f]{40}$/.test(expectedCommit || "")) fail("Expected Candidate commit is invalid.");
+  const tempReal = fs.realpathSync(tempDirectory);
+  if (!/^\/tmp\/persoona-staging-diagnostics\.[A-Za-z0-9]+$/.test(tempReal)) {
+    fail("Temporary migration directory is outside the approved Staging prefix.");
+  }
+
+  const candidateReal = fs.realpathSync(CANDIDATE_ROOT);
+  if (candidateReal !== CANDIDATE_ROOT || fs.realpathSync(CANDIDATE_BACKEND) !== CANDIDATE_BACKEND) {
+    fail("Candidate checkout path is redirected.");
+  }
+  const currentHead = safeCommand("git", ["-C", CANDIDATE_ROOT, "rev-parse", "HEAD"]);
+  if (currentHead !== expectedCommit) fail("Candidate Git HEAD differs from the exact migration commit.");
+
+  const serviceBefore = getServiceSnapshot();
+  const serviceEnvironment = readServiceEnvironment(serviceBefore.pid);
+  const identityPins = readDatabaseIdentityFile(tempReal);
+  const target = parseStagingDatabaseUrl(serviceEnvironment.DATABASE_URL, identityPins);
+  if (!target.ok) fail("Active Staging DATABASE_URL does not match the independent Staging host/role identity pins.");
+
+  verifyRecentBackup(backupPath, expectedCommit);
+  const migrations = readMigrationFiles();
+  const before = await inspectDatabase(target.connectionString, migrations);
+  if (before.identity.databaseName !== EXPECTED_DATABASE || before.identity.roleName !== identityPins.role) {
+    fail("The connected PostgreSQL database identity differs from the exact Staging pins.");
+  }
+  if (!before.history.ok || before.history.appliedCount !== EXPECTED_PRE_MIGRATION_COUNT ||
+      before.history.pending.length !== 1 || before.history.pending[0] !== TARGET_MIGRATION ||
+      before.enumValuePresent) {
+    fail("Staging migration preflight did not find exactly the one reviewed pending enum migration.");
+  }
+
+  runPrismaMigration(serviceEnvironment.DATABASE_URL);
+
+  const after = await inspectDatabase(target.connectionString, migrations);
+  if (!after.history.ok || after.history.appliedCount !== EXPECTED_POST_MIGRATION_COUNT ||
+      after.history.pending.length !== 0 || after.history.failed.length !== 0 ||
+      !after.enumValuePresent) {
+    fail("Post-migration read-only verification did not confirm the complete Candidate migration set.");
+  }
+
+  const serviceAfter = getServiceSnapshot();
+  if (serviceAfter.pid !== serviceBefore.pid || serviceAfter.processCwd !== serviceBefore.processCwd) {
+    fail("Staging API process identity changed during database migration.");
+  }
+
+  console.log("STAGING_DATABASE_MIGRATION=PASS; exact reviewed additive Prisma migration applied.");
+  console.log("STAGING_DATABASE_IDENTITY=PASS; dedicated Staging database and pinned non-Production role verified.");
+  console.log("STAGING_MIGRATION_HISTORY=PASS; 62/62 Candidate migrations applied with matching checksums.");
+  console.log("STAGING_PAYMENT_AUDIT_ENUM=PASS; provider-confirmed-unpaid action is present.");
+  console.log("STAGING_API_UNTOUCHED=PASS; active API PID/CWD unchanged.");
+  console.log("NO_DB_PUSH=PASS; NO_RESET=PASS; NO_MANUAL_SQL=PASS; NO_NGINX_RELOAD=PASS; PRODUCTION_UNTOUCHED=PASS.");
+}
+
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
+if (invokedPath === fileURLToPath(import.meta.url)) {
+  try {
+    await executeStagingMigration({
+      tempDirectory: process.argv[2],
+      expectedCommit: process.argv[3],
+      backupPath: process.argv[4],
+    });
+  } catch (error) {
+    console.error("STAGING_DATABASE_MIGRATION=FAIL; " + (error?.message || "Staging migration failed."));
+    process.exitCode = 1;
+  }
+}
