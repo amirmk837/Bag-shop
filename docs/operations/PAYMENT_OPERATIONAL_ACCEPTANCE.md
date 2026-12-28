@@ -64,26 +64,28 @@ Stop immediately and disable the Staging payment setting if:
 
 ## Latest Staging payment readiness — 2026-12-28
 
-**Candidate source synchronized. One additive Staging migration is pending. API cutover and provider round-trip remain pending.**
+**Candidate source synchronized; one additive Staging migration is pending. API cutover and provider Sandbox round-trip remain pending.**
 
-The inactive Staging Candidate checkout is synchronized to
-`b653820f48856fb4b6512cb79050e5697097204d`. Its Backend source, Prisma schema
-and migration files, Frontend source, and 13 application fingerprints were
-verified by the successful Candidate refresh operation. The source now contains
-62 Prisma migrations; the dedicated Staging database still has the previous 61
-applied with matching checksums and exactly one pending migration:
+The inactive Staging Candidate checkout has been synchronized to
+`55b89b8ee6d2ff651daf6aa5b8faa4ca1d82bbc9`. Its Backend application source,
+Prisma schema/migrations, Frontend source and 13 application fingerprints pass
+the exact-head Staging inspection. Candidate contains 62 Prisma migrations;
+the dedicated Staging database still has 61 applied with matching checksums
+and exactly one pending migration:
 `20261228180500_add_provider_confirmed_unpaid_audit_action`.
 
-This one additive migration adds the audit enum value used when an administrator
-reconciles a definitive unpaid Sandbox result. It uses
-`ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS`; no prior migration,
-table, row or production database is rewritten. The Staging-only workflow is
-pinned to the exact migration, requires a fresh protected backup of the same
-Candidate SHA, verifies the dedicated `persoona_staging` database and its
-independently pinned non-Production role, requires 61/61 existing checksums with
-only this migration pending, then runs Candidate `prisma migrate deploy` and
-verifies 62/62 checksums and the new enum value. Runtime diagnostics now fail
-closed while any Candidate migration remains pending.
+This is one additive enum migration:
+`ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS`.
+It changes no existing table, order, payment record or prior migration. The
+marker-gated Staging workflow synchronizes Candidate from its exact baseline,
+creates and verifies a fresh protected backup of the same commit, verifies
+the dedicated `persoona_staging` database and independently pinned
+non-Production role, requires only this one migration to be pending, then runs
+Candidate `prisma migrate deploy` and checks 62/62 checksums and the new audit
+enum value. The Backup helper now archives the preserved 30-file Candidate
+upload snapshot rather than following Candidate's intentional Live-Uploads
+symlink; its symlink target is separately verified against Live Staging.
+Runtime diagnostics fail closed while any Candidate migration remains pending.
 
 The Staging payment settings remain configured for Zarinpal Sandbox with the
 encrypted merchant credential present, Staging callback URL,
@@ -104,7 +106,7 @@ only the Staging API service after changing its working directory to Candidate
 and atomically exchanges frontend directory contents at the existing document
 root.
 
-The payment reconciliation code and PostgreSQL integration tests now cover the
+The payment reconciliation code and PostgreSQL integration tests cover the
 safe unpaid Sandbox path below. No actual StartPay, redirect, callback or
 provider Verify transaction has been sent yet. PAY-01 configuration is verified
 but operational acceptance is not signed off; PAY-02 through PAY-10 remain
