@@ -468,7 +468,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
 
           // سفارش دارای پرداخت موفق تا زمان پیاده‌سازی بازپرداخت نباید لغو شود؛
           // آزادسازی موجودی بدون بازپرداخت می‌تواند باعث زیان مالی و فروش مجدد کالا شود.
-          if (nextStatus === "CANCELLED" && !forceOverride) {
+          if (nextStatus === "CANCELLED") {
             const successfulPayment = await tx.payment.findFirst({
               where: {
                 orderId: order.id,
@@ -487,7 +487,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reaso
 
           // تراکنش در حال انجام را نمی‌توان با لغو سفارش بی‌اثر کرد؛
           // ممکن است پرداخت در درگاه انجام شده باشد و callback هنوز نرسیده باشد.
-          if (order.status === "PENDING" && nextStatus === "CANCELLED" && !forceOverride) {
+          if (order.status === "PENDING" && nextStatus === "CANCELLED") {
             const inFlightPayments = await tx.payment.findMany({
               where: {
                 orderId: order.id,
