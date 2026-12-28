@@ -39,10 +39,10 @@ This is a Candidate-only frontend preparation. The API process still runs from `
 The inactive Candidate source checkout now matches
 `c700625f4f9eb380d8e45220654ca9921540b726`. The complete source synchronization
 and subsequent read-only diagnostics passed in
-[run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836).
+[run 52367924297](https://github.com/amirmk837/Bag-shop/actions/runs/52367924297).
 All 13 application fingerprints, the 30-file preserved upload snapshot and
 Live-Staging upload symlink, Nginx vhosts, asset roots, Staging DB identity and
-all 61 migration checksums were verified. The exact-head Project, preflight,
+all 62 migration checksums were verified. The exact-head Project, preflight,
 CodeQL, PR Project and Admin Outbox checks also passed.
 
 The Staging API process still runs from
@@ -61,7 +61,7 @@ The current SSH identity has no permission for the final service/configuration c
 - `.github/scripts/nginx-staging-root.py` — read-only parser that confirms the exact Staging TLS vhost still points to the fixed Live Staging document-root.
 - `.github/scripts/staging-frontend-swap-root.py` — builds a merged static tree and atomically exchanges the contents at that existing document-root path, retaining the previous build for rollback; it fails closed if `renameat2(RENAME_EXCHANGE)` is unavailable or a cached asset path conflicts.
 - `.github/scripts/verify-staging-backup.mjs` — full protected backup checksum/upload restore verifier, executed as `deploy`.
-- `.github/scripts/verify-staging-restore-evidence.mjs` — validates the private PostgreSQL 16 isolated-restore record and all 61 migrations.
+- `.github/scripts/verify-staging-restore-evidence.mjs` — validates the private PostgreSQL 16 isolated-restore record and all 62 migrations.
 - `.github/scripts/private-file-io.mjs` — shared descriptor-based private-file reader/checksum/writer; install beside the evidence verifier.
 
 Install from a trusted checkout of this branch, not from an old Candidate worktree:
