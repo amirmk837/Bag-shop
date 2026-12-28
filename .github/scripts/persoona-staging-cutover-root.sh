@@ -389,7 +389,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [[ "$CANDIDATE_API_HTTP_READY" != "true" ]]; then
-  printf 'http_status=%s\\n' "$API_HTTP_STATUS" > "$BACKUP_DIR/candidate-api-root-status.txt"
+  printf 'http_status=%s\n' "$API_HTTP_STATUS" > "$BACKUP_DIR/candidate-api-root-status.txt"
   cp -- "$TMP_ROOT/api-root-error.txt" "$BACKUP_DIR/candidate-api-root-error.txt" 2>/dev/null || true
   cp -- "$TMP_ROOT/api-root-response.txt" "$BACKUP_DIR/candidate-api-root-response.txt" 2>/dev/null || true
   chmod 600 "$BACKUP_DIR"/candidate-api-root-* 2>/dev/null || true
@@ -411,7 +411,7 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [[ "$PRODUCTS_API_HTTP_READY" != "true" ]]; then
-  printf 'http_status=%s\\n' "$PRODUCTS_STATUS" > "$BACKUP_DIR/candidate-products-status.txt"
+  printf 'http_status=%s\n' "$PRODUCTS_STATUS" > "$BACKUP_DIR/candidate-products-status.txt"
   cp -- "$TMP_ROOT/products-error.txt" "$BACKUP_DIR/candidate-products-error.txt" 2>/dev/null || true
   cp -- "$TMP_ROOT/products.json" "$BACKUP_DIR/candidate-products-response.json" 2>/dev/null || true
   chmod 600 "$BACKUP_DIR"/candidate-products-* 2>/dev/null || true
