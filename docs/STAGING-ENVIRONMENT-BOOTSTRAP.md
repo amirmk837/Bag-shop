@@ -20,7 +20,7 @@
 | DNS | دو رکورد A مستقل یا مقصدهای کنترل‌شده به همان Staging ingress؛ هیچ‌کدام به Production ingress اشاره نکند. |
 | TLS | گواهی معتبر برای هر دو hostname؛ تمدید خودکار فعال و زنجیره کامل معتبر باشد. |
 | Backend | سرویس مستقل، پورت داخلی `5001`، health check و restart policy مستقل. |
-| Frontend | Build جداگانه با `VITE_API_URL=https://staging-api.persoona.ir/api` و `VITE_SITE_ORIGIN=https://staging.persoona.ir` از طریق `npm run build:staging`؛ انتشار در DocumentRoot اختصاصی Staging. |
+| Frontend | Build جداگانه با `VITE_API_URL=https://staging-api.persoona.ir/api`، `VITE_SITE_ORIGIN=https://staging.persoona.ir` و `VITE_PAYMENT_FLOW_READY=true` از طریق `npm run build:staging`؛ انتشار در DocumentRoot اختصاصی Staging. |
 | PostgreSQL | پایگاه داده دقیق `persoona_staging` و role مستقل؛ هیچ grant یا credential مشترک با Production. |
 | Storage | مسیر مستقل برای upload و private receipt؛ مسیر از DocumentRoot عمومی خارج باشد. |
 | Secrets | JWT secret و کلید رمزنگاری مستقل و تصادفی؛ فقط در Secret Store سرور، نه Git یا artifact. |
@@ -34,9 +34,10 @@
 ```dotenv
 VITE_API_URL=https://staging-api.persoona.ir/api
 VITE_SITE_ORIGIN=https://staging.persoona.ir
+VITE_PAYMENT_FLOW_READY=true
 ```
 
-از مسیر `front-end/` دستور `npm run build:staging` را اجرا کنید. Vite در حالت Staging در صورت اشتباه بودن API origin یا site origin، Build را متوقف می‌کند. این دو متغیر عمومی‌اند؛ هیچ secret یا Merchant credential نباید با پیشوند `VITE_` تعریف شود. خروجی باید فقط به DocumentRoot اختصاصی Staging منتقل شود.
+`VITE_PAYMENT_FLOW_READY=true` فقط گزینه زرین‌پال را در رابط Checkout آزمایشی قابل انتخاب می‌کند؛ مجوز واقعی شروع پرداخت را ایجاد نمی‌کند. Backend در Staging همچنان باید `ZARINPAL_SANDBOX=true` و `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false` را enforce کند. Vite در mode staging در صورت نبودن یا اشتباه بودن هر سه مقدار، Build را متوقف می‌کند. این متغیرها عمومی‌اند؛ هیچ secret یا Merchant credential نباید با پیشوند `VITE_` تعریف شود. خروجی باید فقط به DocumentRoot اختصاصی Staging منتقل شود.
 
 ## 3. تنظیمات Backend
 

@@ -52,6 +52,7 @@ jobs:
         env:
           VITE_API_URL: https://staging-api.persoona.ir/api
           VITE_SITE_ORIGIN: https://staging.persoona.ir
+          VITE_PAYMENT_FLOW_READY: "true"
         run: npm run build:staging
 
 

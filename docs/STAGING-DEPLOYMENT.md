@@ -47,7 +47,7 @@ ZARINPAL_LIVE_PAYMENTS_ALLOWED=false
 
 این نمونه فقط برای سرویس Staging مستقل است. در Production واقعی، `STAGING_ENVIRONMENT` باید خاموش و `ZARINPAL_SANDBOX=false` باشد. قبل از استفاده، اطمینان حاصل کنید DNS، TLS، دیتابیس و فایل‌استوریج جداگانه‌اند. مقدارهای محرمانه را در Git، Issue، PR یا گفتگو قرار ندهید.
 
-Frontend Staging باید با هر دو مقدار `VITE_API_URL=https://staging-api.persoona.ir/api` و `VITE_SITE_ORIGIN=https://staging.persoona.ir` build شود. فایل نمونه `front-end/.env.staging.example` این مقادیر را دارد؛ آن را به `.env.staging` کپی کنید و از `npm run build:staging` (یعنی `vite build --mode staging`) استفاده کنید. پیکربندی Vite در mode staging در صورت نبودن یا اشتباه بودن هرکدام از این دو مقدار Build را متوقف می‌کند. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
+Frontend Staging باید با `VITE_API_URL=https://staging-api.persoona.ir/api`، `VITE_SITE_ORIGIN=https://staging.persoona.ir` و `VITE_PAYMENT_FLOW_READY=true` build شود. فایل نمونه `front-end/.env.staging.example` این مقادیر را دارد؛ آن را به `.env.staging` کپی کنید و از `npm run build:staging` (یعنی `vite build --mode staging`) استفاده کنید. Vite در mode staging نبودن یا اشتباه بودن هرکدام از این سه مقدار را خطای Build می‌داند. متغیر سوم فقط نمایش/انتخاب گزینه زرین‌پال را در UI فعال می‌کند؛ سرور با سیاست Sandbox تنها مرجع مجاز بودن پرداخت است. متغیرهای `VITE_*` محرمانه نیستند و نباید هیچ کلید خصوصی در آن‌ها قرار گیرد.
 
 ## پیش‌نیازهای Nginx و سرویس
 

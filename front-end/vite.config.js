@@ -14,6 +14,9 @@ export default defineConfig(({ mode }) => {
     if (env.VITE_API_URL !== "https://staging-api.persoona.ir/api") {
       throw new Error("Staging builds require VITE_API_URL=https://staging-api.persoona.ir/api.");
     }
+    if (env.VITE_PAYMENT_FLOW_READY !== "true") {
+      throw new Error("Staging builds require VITE_PAYMENT_FLOW_READY=true so the Sandbox checkout can be accepted.");
+    }
   }
 
   return {
