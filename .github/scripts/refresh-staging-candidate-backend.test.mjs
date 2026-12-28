@@ -70,7 +70,7 @@ test("refresh does not touch the live service, Nginx configuration, database, or
 });
 
 test("Candidate runtime workflow uses a one-time exact-marker bundle refresh before read-only diagnostics", () => {
-  assert.match(workflow, /fetch-depth:\s*0/);
+  assert.match(workflow, /fetch-depth:\s*350/);
   assert.match(workflow, /STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER:/);
   assert.match(workflow, /RUN-STAGING-CANDIDATE-BACKEND-REFRESH/);
   assert.match(workflow, /git bundle create/);
