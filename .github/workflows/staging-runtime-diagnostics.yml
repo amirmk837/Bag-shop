@@ -440,7 +440,7 @@ jobs:
 
             set +e
             ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
-              "bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"
+              "bash -s -- '$remote_tmp' 'c700625f4f9eb380d8e45220654ca9921540b726'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"
           set -Eeuo pipefail
           set +x
           tmp="$1"
@@ -449,8 +449,18 @@ jobs:
             /tmp/persoona-staging-diagnostics.*) ;;
             *) echo "ERROR: unsafe Staging backup temporary path."; exit 2 ;;
           esac
-          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]] || {
-            echo "ERROR: invalid Staging backup source revision."
+          [[ "$source_sha" == "c700625f4f9eb380d8e45220654ca9921540b726" ]] || {
+            echo "ERROR: Staging backup must be bound to the exact verified Candidate revision."
+            exit 2
+          }
+          candidate_root="/var/www/persoona-staging-candidate"
+          [[ -d "$candidate_root" && ! -L "$candidate_root" ]] || {
+            echo "ERROR: the fixed Candidate checkout is missing or symbolic."
+            exit 2
+          }
+          candidate_head="$(git -C "$candidate_root" rev-parse HEAD)"
+          [[ "$candidate_head" == "$source_sha" ]] || {
+            echo "ERROR: Candidate checkout differs from the independently verified Staging release."
             exit 2
           }
           chmod 600 "$tmp/staging-database-identity"
