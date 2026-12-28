@@ -5,7 +5,7 @@
 ## Verified current state
 
 - Candidate checkout: `/var/www/persoona-staging-candidate`
-- Verified Candidate source SHA: `c0c0ed141b66c59024673705ceff557eed44231d` (all 13 application fingerprints and Staging runtime diagnostics passed).
+- Verified Candidate source SHA: `c700625f4f9eb380d8e45220654ca9921540b726` (all 13 application fingerprints and Staging runtime diagnostics passed).
 - Candidate backend working directory: `/var/www/persoona-staging-candidate/back-end`
 - Candidate frontend build: `/var/www/persoona-staging-candidate/front-end/dist`
 - Live Staging checkout: `/var/www/persoona-staging`
@@ -37,7 +37,7 @@ This is a Candidate-only frontend preparation. The API process still runs from `
 ## Latest Candidate source synchronization — verified 2026-12-28
 
 The inactive Candidate source checkout now matches
-`c0c0ed141b66c59024673705ceff557eed44231d`. The complete source synchronization
+`c700625f4f9eb380d8e45220654ca9921540b726`. The complete source synchronization
 and subsequent read-only diagnostics passed in
 [run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836).
 All 13 application fingerprints, the 30-file preserved upload snapshot and
@@ -45,12 +45,13 @@ Live-Staging upload symlink, Nginx vhosts, asset roots, Staging DB identity and
 all 61 migration checksums were verified. The exact-head Project, preflight,
 CodeQL, PR Project and Admin Outbox checks also passed.
 
-The active API process still runs from
+The Staging API process still runs from
 `/var/www/persoona-staging/back-end`; Nginx still serves
 `/var/www/persoona-staging/front-end/dist`. Candidate is not active. The
-root-owned cutover wrapper is pinned to the synchronized Candidate SHA but has
-not been installed or executed. No service restart, Nginx reload, database
-write, payment request or Production action occurred during source refresh.
+root-owned cutover wrapper is now pinned to the verified Candidate SHA and Vite
+blob SHA. It has not been installed or executed. The 62/62 Staging migration
+and isolated PostgreSQL 16 restore rehearsal are complete; no Staging API
+restart or Nginx reload has occurred.
 
 ## Required one-time administrator action
 
