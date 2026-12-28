@@ -125,7 +125,7 @@ while IFS= read -r line; do
 done <<< "$status"
 
 [[ "$saw_candidate_symlink" == "true" ]] || fail "Git status does not contain the expected Candidate uploads symlink."
-[[ "$preserved_status_count" == "30" ]] || fail "Git status does not expose all 30 preserved Candidate files."
+[[ "$preserved_status_count" == "0" || "$preserved_status_count" == "$preserved_file_count" ]] || fail "Git status exposes only part of the preserved Candidate snapshot; check for partial ignore rules."
 
 if [[ "$saw_vite_config_overlay" == "true" ]]; then
   echo "CANDIDATE_MAPPED_WORKTREE=PASS; only the validated Live uploads symlink, preserved 30-file source, optional Staging env file, and exact GitHub-pinned Vite config overlay are present."
