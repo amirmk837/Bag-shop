@@ -40,7 +40,7 @@ expected_vite_sha="$4"
 exec 9>"$LOCK_FILE"
 flock -n 9 || fail "another Candidate source refresh is running."
 
-for required in git systemctl readlink find diff cmp cp chmod mkdir rm rmdir ln stat sha256sum awk wc tr grep date; do
+for required in git systemctl readlink find diff cmp cp chmod mkdir rm rmdir ln stat sha256sum awk wc tr grep date id flock; do
   command -v "$required" >/dev/null 2>&1 || fail "a required fixed-purpose utility is unavailable."
 done
 
@@ -91,6 +91,7 @@ bundle="$tmp_remote/candidate-source-update.bundle"
 [[ -f "$checker" && ! -L "$checker" ]] || fail "the trusted mapped-worktree checker is missing."
 [[ -f "$nginx_inspector" && ! -L "$nginx_inspector" ]] || fail "the read-only Nginx inspector is missing."
 [[ -f "$bundle" && ! -L "$bundle" && -s "$bundle" ]] || fail "the exact Candidate source bundle is missing."
+chmod 600 "$bundle"
 
 STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
   bash "$checker" "$CANDIDATE_ROOT" "$LIVE_ROOT" >/dev/null ||
@@ -119,6 +120,10 @@ if grep -Fq "root $CANDIDATE_ROOT/front-end/dist;" "$nginx_report"; then
 fi
 
 bundle_ref="refs/persoona-staging-refresh/$target_head"
+cleanup_bundle_ref() {
+  git -C "$CANDIDATE_ROOT" update-ref -d "$bundle_ref" >/dev/null 2>&1 || true
+}
+trap cleanup_bundle_ref EXIT
 if git -C "$CANDIDATE_ROOT" show-ref --verify --quiet "$bundle_ref"; then
   fail "the Candidate refresh target ref already exists; manual review is required."
 fi
@@ -332,6 +337,17 @@ fi
   fail "the Staging API service state changed during the Candidate source refresh."
 [[ "$(readlink -f -- "/proc/$main_pid/cwd" 2>/dev/null || true)" == "$LIVE_BACKEND" ]] ||
   fail "the active Staging API process moved away from Live Staging during Candidate refresh."
+[[ "$(systemctl show "$SERVICE" --property=MainPID --value 2>/dev/null || true)" == "$main_pid" ]] ||
+  fail "the active Staging API process identity changed during Candidate refresh."
+nginx_report_after="$tmp_remote/candidate-refresh-nginx-inspection-after.txt"
+if ! STAGING_NGINX_SERVER_NAME=staging.persoona.ir bash "$nginx_inspector" >"$nginx_report_after" 2>&1; then
+  fail "the Staging Nginx vhost could not be re-inspected after Candidate refresh."
+fi
+grep -Fq "root $LIVE_ROOT/front-end/dist;" "$nginx_report_after" ||
+  fail "the Staging Nginx frontend root changed during Candidate refresh."
+if grep -Fq "root $CANDIDATE_ROOT/front-end/dist;" "$nginx_report_after"; then
+  fail "Nginx unexpectedly began serving Candidate frontend content during source refresh."
+fi
 [[ -f "$CANDIDATE_ROOT/front-end/dist/index.html" && ! -L "$CANDIDATE_ROOT/front-end/dist/index.html" ]] ||
   fail "the existing Candidate frontend build entrypoint is not a regular file."
 
