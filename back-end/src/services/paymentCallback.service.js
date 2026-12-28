@@ -1,7 +1,7 @@
 import prisma from "../config/prisma.js";
 import { verifyZarinpalPayment } from "./zarinpal.service.js";
 import { decryptPaymentSecret } from "../utils/paymentSettings.crypto.js";
-import { isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
+import { getDefinitiveFailedZarinpalCode, isOnlinePaymentCallbackReady } from "../utils/paymentWorkflow.rules.js";
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 import { enqueueAdminNotification, enqueueAdminNotificationSafely } from "./adminNotification.service.js";
@@ -14,6 +14,111 @@ const fail = (status, message) => {
 
 const runSerializablePaymentTransaction = (callback) =>
   runSerializableTransaction(prisma, callback, { maxAttempts: 5, baseDelayMs: 40 });
+
+const MIN_SANDBOX_FAILURE_RECONCILIATION_AGE_MS = 15 * 60 * 1000;
+
+// A definitive unsuccessful Sandbox Verify result may close the payment record,
+// but the order and reserved stock remain pending for a separate admin decision.
+const finalizeProviderConfirmedUnpaidSandboxPayment = async ({
+  paymentId,
+  authority,
+  providerCode,
+  adminId,
+}) => runSerializablePaymentTransaction(async (tx) => {
+  const currentPayment = await tx.payment.findUnique({
+    where: { id: paymentId },
+    include: {
+      order: {
+        select: {
+          status: true,
+          deletedAt: true,
+          archivedAt: true,
+        },
+      },
+    },
+  });
+
+  if (!currentPayment) throw fail(404, "تراکنش پرداخت پیدا نشد.");
+  if (
+    currentPayment.provider !== "ZARINPAL" ||
+    currentPayment.providerEnvironment !== "SANDBOX" ||
+    currentPayment.status !== "REQUESTED" ||
+    currentPayment.authority !== authority ||
+    currentPayment.refId !== null ||
+    currentPayment.order.status !== "PENDING" ||
+    currentPayment.order.deletedAt ||
+    currentPayment.order.archivedAt
+  ) {
+    throw fail(409, "وضعیت فعلی تراکنش یا سفارش برای ثبت نتیجه ناموفق درگاه معتبر نیست؛ بررسی دستی لازم است.");
+  }
+
+  const ageMs = Date.now() - currentPayment.updatedAt.getTime();
+  if (ageMs < MIN_SANDBOX_FAILURE_RECONCILIATION_AGE_MS) {
+    throw fail(409, "برای اطمینان از نهایی‌شدن وضعیت درگاه، باید حداقل ۱۵ دقیقه از آخرین تغییر تراکنش گذشته باشد.");
+  }
+
+  const normalizedAdminId = Number(adminId);
+  if (!Number.isSafeInteger(normalizedAdminId) || normalizedAdminId < 1) {
+    throw fail(401, "شناسه مدیر معتبر نیست.");
+  }
+
+  const claimed = await tx.payment.updateMany({
+    where: {
+      id: currentPayment.id,
+      provider: "ZARINPAL",
+      providerEnvironment: "SANDBOX",
+      status: "REQUESTED",
+      authority,
+      refId: null,
+      updatedAt: currentPayment.updatedAt,
+    },
+    data: { status: "FAILED" },
+  });
+
+  if (claimed.count !== 1) {
+    throw fail(409, "وضعیت تراکنش هم‌زمان تغییر کرده است؛ موجودی و سفارش دست‌نخورده باقی ماندند.");
+  }
+
+  await tx.adminAuditLog.create({
+    data: {
+      adminId: normalizedAdminId,
+      action: "PAYMENT_PROVIDER_CONFIRMED_UNPAID",
+      targetType: "PAYMENT",
+      targetId: currentPayment.id,
+      orderId: currentPayment.orderId,
+      details: {
+        result: "provider_confirmed_unpaid",
+        provider: "ZARINPAL",
+        providerEnvironment: "SANDBOX",
+        verificationCode: providerCode,
+        orderStatus: "PENDING",
+        stockReleased: false,
+        minimumAgeMinutes: 15,
+      },
+    },
+  });
+
+  await enqueueAdminNotification(tx, {
+    eventKey: "PAYMENT_PROVIDER_CONFIRMED_UNPAID:" + currentPayment.id,
+    type: "PAYMENT_FAILED",
+    title: "زرین‌پال ناموفق بودن پرداخت آزمایشی را تأیید کرد",
+    message: "درگاه ناموفق بودن پرداخت Sandbox سفارش شماره " + currentPayment.orderId + " را تأیید کرد. سفارش و موجودی برای تصمیم جداگانه مدیریت حفظ شده‌اند.",
+    href: "/admin/payment-reconciliation",
+    orderId: currentPayment.orderId,
+    paymentId: currentPayment.id,
+  });
+
+  return {
+    status: "failed",
+    orderId: currentPayment.orderId,
+    paymentId: currentPayment.id,
+    paymentStatus: "FAILED",
+    orderStatus: "PENDING",
+    providerCode,
+    stockReleased: false,
+    nextStep: "ADMIN_REVIEW_AND_CANCEL_ORDER_SEPARATELY",
+  };
+});
 
 export const handleZarinpalCallback = async ({ authority, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
@@ -32,6 +137,8 @@ export const handleZarinpalCallback = async ({ authority, auditAdminId = null, v
       id: true,
       orderId: true,
       status: true,
+      provider: true,
+      updatedAt: true,
       amountRial: true,
       refId: true,
       merchantIdSnapshot: true,
@@ -41,6 +148,7 @@ export const handleZarinpalCallback = async ({ authority, auditAdminId = null, v
         select: {
           status: true,
           deletedAt: true,
+          archivedAt: true,
         },
       },
     },
@@ -122,6 +230,21 @@ export const handleZarinpalCallback = async ({ authority, auditAdminId = null, v
   const referenceId = getVerifiedZarinpalReference(verification);
 
   if (!referenceId) {
+    const definitiveFailureCode = getDefinitiveFailedZarinpalCode(verification);
+    if (
+      auditAdminId !== null &&
+      payment.provider === "ZARINPAL" &&
+      payment.providerEnvironment === "SANDBOX" &&
+      definitiveFailureCode !== null
+    ) {
+      return finalizeProviderConfirmedUnpaidSandboxPayment({
+        paymentId: payment.id,
+        authority: normalizedAuthority,
+        providerCode: definitiveFailureCode,
+        adminId: auditAdminId,
+      });
+    }
+
     console.error("ZARINPAL PAYMENT NEEDS REVIEW:", {
       paymentId: payment.id,
       orderId: payment.orderId,
@@ -278,7 +401,7 @@ export const handleZarinpalCallback = async ({ authority, auditAdminId = null, v
 
 
 // بررسی مجدد پرداخت REQUESTED از پنل مدیریت؛ فقط Verify درگاه مرجع تصمیم است.
-export const reconcileRequestedPaymentById = async (paymentId, adminId) => {
+export const reconcileRequestedPaymentById = async (paymentId, adminId, { verifyPayment = verifyZarinpalPayment } = {}) => {
   const id = Number(paymentId);
 
   if (!Number.isSafeInteger(id) || id < 1) {
@@ -309,5 +432,6 @@ export const reconcileRequestedPaymentById = async (paymentId, adminId) => {
   return handleZarinpalCallback({
     authority: payment.authority,
     auditAdminId: normalizedAdminId,
+    verifyPayment,
   });
 };
