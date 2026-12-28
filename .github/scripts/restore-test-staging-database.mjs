@@ -56,6 +56,12 @@ function versionOf(command) {
   }).trim();
 }
 
+async function hashFile(filePath) {
+  const hash = crypto.createHash("sha256");
+  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
+  return hash.digest("hex");
+}
+
 function shellQuote(value) {
   return "'" + String(value).replace(/'/g, "'\\''") + "'";
 }
@@ -186,6 +192,9 @@ async function main() {
   if (!liveEnvironment.DATABASE_URL) throw new Error("Staging database connection is unavailable.");
   const liveDatabase = await inspectLiveStagingDatabase(liveEnvironment.DATABASE_URL);
   const backup = findLatestBackup();
+  if (await hashFile(backup.dumpPath) !== backup.manifest.files["staging-database.dump"].sha256) {
+    throw new Error("Staging database dump checksum does not match the protected backup manifest.");
+  }
 
   const initdbVersion = versionOf("initdb");
   const postgresVersion = versionOf("postgres");
@@ -222,6 +231,7 @@ async function main() {
   let started = false;
   let stopped = false;
   let cleanupAllowed = true;
+  let restoreSummary = null;
 
   try {
     run("initdb", [
@@ -288,13 +298,7 @@ async function main() {
       "--dbname", databaseName,
       "--command", query
     ], { env: localEnv, timeout: 30000 });
-    const summary = parseRestoreSummary(summaryOutput);
-
-    console.log("DATABASE_RESTORE_REHEARSAL=PASS");
-    console.log("RESTORE_TARGET=isolated-local-postgresql; major=" + liveDatabase.majorVersion);
-    console.log("RESTORED_PUBLIC_TABLES=" + summary.tableCount);
-    console.log("RESTORED_APPLIED_MIGRATIONS=" + summary.migrationCount);
-    console.log("STAGING_DATABASE_ACCESS=READ_ONLY; no writes were sent to the Staging database.");
+    restoreSummary = parseRestoreSummary(summaryOutput);
   } finally {
     const pidFile = path.join(dataDirectory, "postmaster.pid");
     if (started || fs.existsSync(pidFile)) {
@@ -324,8 +328,41 @@ async function main() {
       }
     } else {
       console.error("DATABASE_RESTORE_TEMP_CLEANUP=BLOCKED; temporary PostgreSQL shutdown requires operator review.");
+      throw new Error("Temporary PostgreSQL server did not stop cleanly.");
     }
   }
+
+  if (!restoreSummary) throw new Error("Database restore result was not verified.");
+  const evidence = {
+    version: 1,
+    status: "PASS",
+    environment: "STAGING_ONLY",
+    testedAt: new Date().toISOString(),
+    sourceBackupDirectory: backup.name,
+    stagingDatabase: EXPECTED_DATABASE,
+    stagingDatabaseAccess: "READ_ONLY",
+    isolatedRestoreTarget: "local-postgresql-unix-socket",
+    networkListener: "disabled",
+    postgresMajorVersion: liveDatabase.majorVersion,
+    restoredPublicTables: restoreSummary.tableCount,
+    restoredAppliedMigrations: restoreSummary.migrationCount,
+    temporaryClusterStopped: true,
+    temporaryClusterRemoved: true
+  };
+  const evidencePath = path.join(backup.full, "database-restore-rehearsal.json");
+  if (fs.existsSync(evidencePath)) throw new Error("A database restore evidence record already exists.");
+  fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + "\n", {
+    mode: 0o600,
+    flag: "wx"
+  });
+  fs.chmodSync(evidencePath, 0o600);
+
+  console.log("DATABASE_RESTORE_REHEARSAL=PASS");
+  console.log("RESTORE_TARGET=isolated-local-postgresql; major=" + liveDatabase.majorVersion);
+  console.log("RESTORED_PUBLIC_TABLES=" + restoreSummary.tableCount);
+  console.log("RESTORED_APPLIED_MIGRATIONS=" + restoreSummary.migrationCount);
+  console.log("DATABASE_RESTORE_EVIDENCE=RECORDED; private mode=0600");
+  console.log("STAGING_DATABASE_ACCESS=READ_ONLY; no writes were sent to the Staging database.");
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";

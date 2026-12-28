@@ -28,6 +28,9 @@ test("restore rehearsal is isolated from live Staging and Production targets", (
   assert.match(script,/persoona_staging/);
   assert.match(script,/persoona_app/);
   assert.match(script,/--exit-on-error/);
+  assert.match(script,/database-restore-rehearsal\.json/);
+  assert.match(script,/temporaryClusterRemoved: true/);
+  assert.match(script,/hashFile\(backup\.dumpPath\)/);
   assert.match(script,/createRequire/);
   assert.doesNotMatch(script,/systemctl["\s,]+(?:restart|stop|start|reload)/i);
   assert.doesNotMatch(script,/nginx\s+-s\s+reload|prisma\s+migrate|prisma\s+db\s+push/i);
