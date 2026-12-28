@@ -30,7 +30,7 @@ The latest successful host inspection, [run 52320193847](https://github.com/amir
 
 The inactive Candidate frontend was refreshed successfully by the exact Staging-only marker commit `a024a9283808f09a8b2f58b1c09dc51d437cafb6`: the exact Vite configuration blob was installed, the frontend build produced 68 assets after transforming 278 modules, and the mapped-worktree checker passed. A private rollback archive of the previous Candidate dist/config was retained at `$HOME/persoona-staging-candidate-build-backups/20261228T145641Z-647647`. No API restart, Nginx reload, database write, Live upload change or Production operation occurred.
 
-Candidate source checkout SHA: `a13e4c5d7f957eec34911e552495717f5167a9fc`. The 13 application source/build fingerprints match the triggering GitHub revision. Candidate tracked application files pass the mapped-worktree inspection.
+Candidate source checkout SHA: `c0c0ed141b66c59024673705ceff557eed44231d`. The 13 application source/build fingerprints match the triggering GitHub revision. Candidate tracked application files pass the mapped-worktree inspection.
 
 ## Completed and independently verified
 
@@ -51,6 +51,40 @@ Candidate source checkout SHA: `a13e4c5d7f957eec34911e552495717f5167a9fc`. The 1
 - The no-reload static frontend exchange and its rollback tests pass. No host cutover was executed: the current service CWD remains the old Staging backend, and the static Nginx document-root still serves the old frontend content.
 - The revised activation wrapper changes no Nginx config and performs no Nginx reload. It preserves the configured document-root path and atomically exchanges the complete static directory contents.
 
+
+
+## Latest Candidate source synchronization — 2026-12-28
+
+The inactive Candidate source checkout is now synchronized to
+`c0c0ed141b66c59024673705ceff557eed44231d`. Exact-head Staging runtime diagnostics
+[run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836)
+passed. The report confirms all 13 backend/frontend source fingerprints,
+the 30-file preserved upload snapshot and Live-Staging upload symlink, Nginx
+vhosts, asset roots, Staging database identity, and all 61 applied migration
+checksums. Candidate source is ready for the separate root-owned cutover
+procedure; it has not been activated.
+
+Exact-head automation also passed: Project Checks
+[run 52351569820](https://github.com/amirmk837/Bag-shop/actions/runs/52351569820),
+Staging preflight
+[run 52351569807](https://github.com/amirmk837/Bag-shop/actions/runs/52351569807),
+CodeQL
+[run 52351569793](https://github.com/amirmk837/Bag-shop/actions/runs/52351569793),
+PR Project Checks
+[run 52351587306](https://github.com/amirmk837/Bag-shop/actions/runs/52351587306),
+PR CodeQL
+[run 52351587330](https://github.com/amirmk837/Bag-shop/actions/runs/52351587330),
+and Admin Notification Outbox
+[run 52351587069](https://github.com/amirmk837/Bag-shop/actions/runs/52351587069).
+
+The Staging API remains on the original Live Staging checkout
+`/var/www/persoona-staging/back-end`; Nginx still serves the fixed
+`/var/www/persoona-staging/front-end/dist` path. The source refresh did not
+restart the API, reload Nginx, change a database, send a payment request or
+touch Production. The root-owned cutover wrapper has been re-pinned to this
+exact Candidate SHA but is not installed or executed. PR #51 remains OPEN and
+Draft. A successful Candidate sync is not an operational payment acceptance
+or authorization to deploy to Production.
 
 ## Remaining blockers
 
