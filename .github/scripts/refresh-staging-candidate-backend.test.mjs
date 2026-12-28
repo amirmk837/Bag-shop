@@ -21,6 +21,9 @@ test("Candidate backend refresh is pinned to one inactive Staging checkout and b
   assert.match(refresh, /persoona-staging-api\.service/);
   assert.match(refresh, /\/proc\/\$main_pid\/cwd/);
   assert.match(refresh, /EXPECTED_BASE_HEAD/);
+  assert.doesNotMatch(refresh, /\\\\\$\\{/);
+  assert.match(refresh, /"\$\{#preserved_runs\[@\]\}"/);
+  assert.match(refresh, /PRESERVED_ROOT\/\$\{preserved_runs\[0\]\}\/uploads/);
   assert.match(refresh, /another Candidate source refresh is running/);
 });
 
