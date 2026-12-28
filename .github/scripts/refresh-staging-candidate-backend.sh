@@ -93,9 +93,11 @@ bundle="$tmp_remote/candidate-source-update.bundle"
 [[ -f "$bundle" && ! -L "$bundle" && -s "$bundle" ]] || fail "the exact Candidate source bundle is missing."
 chmod 600 "$bundle"
 
-STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
-  bash "$checker" "$CANDIDATE_ROOT" "$LIVE_ROOT" >/dev/null ||
+if ! mapped_check_output="$(STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
+    bash "$checker" "$CANDIDATE_ROOT" "$LIVE_ROOT" 2>&1)"; then
+  printf '%s\n' "$mapped_check_output" >&2
   fail "the current Candidate mapped-worktree baseline did not pass."
+fi
 
 # The current service and Nginx must continue serving the separate Live Staging checkout.
 active_state="$(systemctl show "$SERVICE" --property=ActiveState --value 2>/dev/null || true)"
@@ -308,9 +310,12 @@ remove_restored_upload_snapshot "$CANDIDATE_UPLOADS"
   fail "the final Candidate uploads link is not mapped to Live Staging storage."
 [[ "$(readlink -f -- "$CANDIDATE_UPLOADS")" == "$LIVE_UPLOADS" ]] ||
   fail "the final Candidate upload path does not resolve to Live Staging storage."
-STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
-  bash "$checker" "$CANDIDATE_ROOT" "$LIVE_ROOT" >/dev/null ||
+if ! mapped_check_output="$(STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
+    bash "$checker" "$CANDIDATE_ROOT" "$LIVE_ROOT" 2>&1)"; then
+  printf '%s\n' "$mapped_check_output" >&2
   fail "the refreshed Candidate mapped-worktree did not pass the strict preservation checker."
+fi
+printf '%s\n' "$mapped_check_output"
 
 if [[ -n "$frontend_index_before" ]]; then
   [[ -f "$CANDIDATE_ROOT/front-end/dist/index.html" && ! -L "$CANDIDATE_ROOT/front-end/dist/index.html" ]] ||
