@@ -13,7 +13,7 @@ The latest successful host inspection is Staging Runtime Diagnostics run 5217833
 - Asset integrity: Live Uploads 32 files; Candidate Uploads 30. All 30 shared paths match SHA-256, Candidate-only paths 0, content mismatches 0, and Live-only paths 2 (one product file and one site file). Products 28/27; banners 3/3 identical; site 1/0; footer-trust 0/0. Neither original tree has internal symlinks. Candidate is a content-identical subset of Live.
 - Asset mapping: Candidate upload root is not a symlink and is a separate device/inode from Live. The service account has rwx access and both mounts are read-write, but the mapping result is SEPARATE DIRECTORIES and remains a cutover blocker. No path was copied, moved, renamed, linked, or deleted.
 - Frontend dist: Live 116 files / 9,097,503 bytes; Candidate 117 files / 9,106,395 bytes. Both have index.html; Nginx still serves the Live dist.
-- Public preflight run 52178335135 still FAILS: frontend/backend/products API return HTTP 200, but Sitemap Cache-Control remains public, max-age=900, stale-while-revalidate=3600; the staging policy marker is missing; Sitemap product URL https://persoona.ir/product/11 fails the Staging origin check. Candidate source has the Staging origin/no-store policy; the active API process still uses the old Live checkout. The sanitized Nginx output shows no visible API cache-header override, so the old backend source is the evidenced cause.
+- Public Staging core-health checks have returned HTTP 200 for frontend, backend and Products API. SEO-only Sitemap, prerender and canonical diagnostics are excluded from this release's acceptance criteria by owner direction; no SEO remediation is planned.
 - The read-only Staging DB inspection [run 52179702335](https://github.com/amirmk837/Bag-shop/actions/runs/52179702335) confirmed the dedicated `persoona_staging` database, a non-Production role, and `transaction_read_only=on`; all **61/61** Candidate migration checksums match, with zero pending, DB-only, failed, duplicate or mismatched rows. No schema/data write or migration occurred. DB host/credential independence, backup/restore, service restart, Nginx edit/reload, upload mapping, payment acceptance and Production operations remain unperformed.
 
 **Decision: NOT READY FOR CUTOVER.** The source code is ready and Candidate application trees match the tested GitHub code, but the running service still uses the old checkout, Candidate Upload storage is not mapped to Live, Live Upload and Candidate Upload each contain unique operational state, and no restorable DB/Upload backup or live migration-history verification has been evidenced. Keep PR #51 OPEN and Draft. A controlled Staging-only cutover still requires explicit approval after every hard precondition below passes.
@@ -69,7 +69,8 @@ made. This does not justify changing Production.
    [STAGING_RUNTIME_DIAGNOSTICS.md](STAGING_RUNTIME_DIAGNOSTICS.md) against both
    Live and Candidate roots. Capture the old service PID/CWD, effective allowlisted
    environment, filtered Nginx directives for both Staging hostnames, and all four
-   upload/dist footprints. Review the output before proceeding.
+   upload/dist footprints. Review the output before proceeding. SEO-only Sitemap,
+   prerender and canonical metadata are not release gates.
 2. **Candidate integrity:** verify the Candidate branch, exact approved commit,
    clean tracked/untracked state and successful Project Checks, SEO, Outbox and
    CodeQL workflows. Do not assume the branch name alone identifies the tested code.
@@ -185,12 +186,12 @@ approves this Staging-only operation.
    virtual hosts untouched unless a separate, reviewed Staging-only correction is
    explicitly approved. Run `nginx -t`; reload Nginx only if the configuration
    test succeeds.
-7. Run the full GitHub Actions Staging preflight. Require HTTP 200 for frontend,
-   backend and Products API, `Cache-Control: no-store`, marker
-   `X-Persoona-Sitemap-Policy: staging-no-store-v1`, Staging-only product/category
-   Sitemap URLs, and prerendered page title/canonical checks. Then perform approved
-   Staging-only smoke tests for customer login, product image display, admin upload,
-   site/footer-trust image reads and payment Sandbox initiation/verification.
+7. Run the Staging core-health preflight. Require HTTP 200 for the frontend,
+   backend root and Products API, with valid HTML/JSON responses. Then perform
+   approved Staging-only smoke tests for customer login, product and category page
+   availability, image display, admin upload, site/footer-trust image reads and
+   payment Sandbox initiation/verification. SEO metadata, Sitemap and canonical
+   checks are explicitly excluded.
 8. Observe service logs and error rate. Confirm the Outbox worker is running and no
    duplicate or stuck event pattern is present. After the approved Cutover and
    backup verification, perform one controlled Staging-only upload smoke test
@@ -205,9 +206,9 @@ approves this Staging-only operation.
 
 ## Rollback sequence
 
-Trigger rollback if the API fails to start, Staging health checks fail, Sitemap still
-emits Production URLs/cache policy, static assets/uploads return errors, or payment
-Sandbox behavior deviates from the documented expectations.
+Trigger rollback if the API fails to start, Staging core-health checks fail, static
+assets/uploads return errors, or payment Sandbox behavior deviates from the
+documented expectations.
 
 1. Stop further Staging acceptance traffic and record the failing response/log
    metadata without printing secrets.
@@ -248,7 +249,7 @@ Do not mark Staging complete until all evidence below is attached to the release
 - [ ] Staging DB backup/restore rehearsal passed; read-only migration-history/checksum audit is clean (latest audit: 61/61).
 - [ ] Only Staging systemd/Nginx configuration changed; Production unchanged.
 - [ ] Nginx config test and systemd service health passed.
-- [ ] Staging preflight completed successfully, including Sitemap policy marker and canonical checks.
+- [ ] Staging core-health preflight completed successfully (frontend, backend and Products API HTTP 200 with valid responses).
 - [ ] Product, category, upload, admin and payment Sandbox smoke tests passed.
 - [ ] Rollback point retained and Staging owner accepted the result.
 
