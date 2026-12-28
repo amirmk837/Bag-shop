@@ -161,7 +161,7 @@ rollback() {
         -H "Accept-Encoding: identity" -o "$TMP_ROOT/rollback-served-index.html" \
         https://staging.persoona.ir/ 2>/dev/null && /usr/bin/sha256sum "$TMP_ROOT/rollback-served-index.html" | awk '{print $1}')"
       [[ "$served_index" == "$OLD_INDEX_SHA" ]] || rollback_ok=false
-      body="$("$CURL_BIN" --fail --silent --show-error --max-time 10 http://127.0.0.1:5001/ 2>/dev/null || true)"
+      body="$("$CURL_BIN" --fail --silent --show-error --max-time 10 --resolve "staging-api.persoona.ir:443:127.0.0.1" https://staging-api.persoona.ir/ 2>/dev/null || true)"
       [[ "$body" == "$EXPECTED_BACKEND_ROOT_TEXT" ]] || rollback_ok=false
       nginx_state="$("$PYTHON_BIN" "$NGINX_ROOT_HELPER" --inspect 2>/dev/null || true)"
       [[ "$nginx_state" == "NGINX_STAGING_FRONTEND_ROOT=LIVE" ]] || rollback_ok=false
@@ -357,10 +357,10 @@ for _ in $(seq 1 30); do
 done
 [[ "$CANDIDATE_API_READY" == "true" ]] || fail "Candidate API did not become active from the exact Candidate backend directory."
 
-API_BODY="$("$CURL_BIN" --fail --silent --show-error --max-time 10 http://127.0.0.1:5001/ 2>"$TMP_ROOT/api-root-error.txt")" ||
+API_BODY="$("$CURL_BIN" --fail --silent --show-error --max-time 10 --resolve "staging-api.persoona.ir:443:127.0.0.1" https://staging-api.persoona.ir/ 2>"$TMP_ROOT/api-root-error.txt")" ||
   fail "Candidate API root health check failed."
 [[ "$API_BODY" == "$EXPECTED_BACKEND_ROOT_TEXT" ]] || fail "Candidate API root health response did not match."
-PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --max-time 15 -o "$TMP_ROOT/products.json" -w '%{http_code}' http://127.0.0.1:5001/api/products 2>"$TMP_ROOT/products-error.txt")" ||
+PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --max-time 15 --resolve "staging-api.persoona.ir:443:127.0.0.1" -o "$TMP_ROOT/products.json" -w '%{http_code}' https://staging-api.persoona.ir/api/products 2>"$TMP_ROOT/products-error.txt")" ||
   fail "Candidate Products API health check failed."
 [[ "$PRODUCTS_STATUS" == "200" ]] || fail "Candidate Products API did not return HTTP 200."
 "$NODE_BIN" -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))' "$TMP_ROOT/products.json" ||

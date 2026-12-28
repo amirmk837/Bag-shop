@@ -63,6 +63,13 @@ test("cutover requires the isolated Sandbox runtime and public health checks", (
   assert.match(wrapper, /CANDIDATE_DIST\/index\.html/);
 });
 
+test("Candidate and rollback API health checks use the Staging HTTPS vhost over loopback", () => {
+  assert.match(wrapper, /--resolve "staging-api\\.persoona\\.ir:443:127\\.0\\.0\\.1"/);
+  assert.match(wrapper, /https:\\/\\/staging-api\\.persoona\\.ir\\//);
+  assert.match(wrapper, /https:\\/\\/staging-api\\.persoona\\.ir\\/api\\/products/);
+  assert.doesNotMatch(wrapper, /http:\\/\\/127\\.0\\.0\\.1:5001/);
+});
+
 test("Nginx editor scopes the change to one exact Staging TLS server-level root", () => {
   assert.match(nginx, /staging\.persoona\.ir/);
   assert.match(nginx, /tls_443/);
