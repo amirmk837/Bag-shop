@@ -2,6 +2,14 @@
 export const isOnlinePaymentCallbackReady = ({ paymentStatus, orderStatus }) =>
   paymentStatus === "REQUESTED" && orderStatus === "PENDING";
 
+// Only these provider verification codes explicitly describe an unpaid transaction.
+// Unknown codes, transport errors, and responses carrying a reference remain unresolved.
+export const getDefinitiveFailedZarinpalCode = (verification) => {
+  const code = Number(verification?.code);
+  const reference = verification?.refId == null ? "" : String(verification.refId).trim();
+  return [-21, -22].includes(code) && !reference ? code : null;
+};
+
 export const isBankTransferReceiptSubmissionReady = ({
   paymentStatus,
   submissionStatus,
