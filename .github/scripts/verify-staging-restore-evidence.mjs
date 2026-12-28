@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { assertPrivateDirectory, readPrivateRegularFile } from "./private-file-io.mjs";
 
 const REQUIRED_MIGRATIONS = 61;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -33,18 +34,16 @@ async function main() {
   }
   const realBackup = fs.realpathSync(backupDirectory);
   if (realBackup !== path.resolve(backupDirectory)) throw new Error("Backup directory redirected.");
-  const backupStat = fs.lstatSync(realBackup);
-  if (!backupStat.isDirectory() || backupStat.isSymbolicLink() ||
-      backupStat.uid !== process.getuid() || (backupStat.mode & 0o777) !== 0o700) {
-    throw new Error("Backup directory permissions rejected.");
-  }
+  assertPrivateDirectory(realBackup, {
+    expectedUid: process.getuid(),
+    expectedMode: 0o700
+  });
   const evidencePath = path.join(realBackup, "database-restore-rehearsal.json");
-  const evidenceStat = fs.lstatSync(evidencePath);
-  if (!evidenceStat.isFile() || evidenceStat.isSymbolicLink() ||
-      evidenceStat.uid !== process.getuid() || (evidenceStat.mode & 0o777) !== 0o600) {
-    throw new Error("Restore evidence permissions rejected.");
-  }
-  const evidence = JSON.parse(fs.readFileSync(evidencePath, "utf8"));
+  const evidence = JSON.parse(readPrivateRegularFile(evidencePath, {
+    expectedUid: process.getuid(),
+    expectedMode: 0o600,
+    maxBytes: 64 * 1024
+  }).toString("utf8"));
   if (!validateRestoreEvidence(evidence, path.basename(realBackup))) {
     throw new Error("Restore evidence content rejected.");
   }

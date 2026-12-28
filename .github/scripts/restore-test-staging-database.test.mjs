@@ -20,6 +20,7 @@ test("restored database must contain public tables and all applied Staging migra
 
 test("restore rehearsal is isolated from live Staging and Production targets", () => {
   const script=fs.readFileSync(path.resolve(process.cwd(),".github/scripts/restore-test-staging-database.mjs"),"utf8");
+  const privateIo=fs.readFileSync(path.resolve(process.cwd(),".github/scripts/private-file-io.mjs"),"utf8");
   assert.match(script,/listen_addresses=''/);
   assert.match(script,/unix_socket_directories/);
   assert.match(script,/--auth-host=reject/);
@@ -30,7 +31,12 @@ test("restore rehearsal is isolated from live Staging and Production targets", (
   assert.match(script,/--exit-on-error/);
   assert.match(script,/database-restore-rehearsal\.json/);
   assert.match(script,/temporaryClusterRemoved: true/);
-  assert.match(script,/hashFile\(backup\.dumpPath\)/);
+  assert.match(script,/hashPrivateRegularFile\(dumpPath/);
+  assert.match(script,/readPrivateRegularFile\(manifestPath/);
+  assert.match(script,/writeNewPrivateFile\(evidencePath/);
+  assert.doesNotMatch(script,/lstatSync\(manifestPath\)|existsSync\(evidencePath\)/);
+  assert.match(privateIo,/O_NOFOLLOW/);
+  assert.match(privateIo,/O_EXCL/);
   assert.match(script,/createRequire/);
   assert.doesNotMatch(script,/systemctl["\s,]+(?:restart|stop|start|reload)/i);
   assert.doesNotMatch(script,/nginx\s+-s\s+reload|prisma\s+migrate|prisma\s+db\s+push/i);

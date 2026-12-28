@@ -40,6 +40,7 @@ The current SSH identity has no permission for the final service/configuration c
 - `.github/scripts/nginx-staging-root.py` — changes only the server-level `root` in the exact TLS vhost `staging.persoona.ir`, leaving the API vhost, ACME location and SPA routing unchanged.
 - `.github/scripts/verify-staging-backup.mjs` — full protected backup checksum/upload restore verifier, executed as `deploy`.
 - `.github/scripts/verify-staging-restore-evidence.mjs` — validates the private PostgreSQL 16 isolated-restore record and all 61 migrations.
+- `.github/scripts/private-file-io.mjs` — shared descriptor-based private-file reader/checksum/writer; install beside the evidence verifier.
 
 Install from a trusted checkout of this branch, not from an old Candidate worktree:
 
@@ -47,6 +48,7 @@ Install from a trusted checkout of this branch, not from an old Candidate worktr
 sudo install -d -o root -g root -m 0755 /usr/local/libexec/persoona-staging
 sudo install -o root -g root -m 0644 .github/scripts/verify-staging-backup.mjs /usr/local/libexec/persoona-staging/verify-staging-backup.mjs
 sudo install -o root -g root -m 0644 .github/scripts/verify-staging-restore-evidence.mjs /usr/local/libexec/persoona-staging/verify-staging-restore-evidence.mjs
+sudo install -o root -g root -m 0644 .github/scripts/private-file-io.mjs /usr/local/libexec/persoona-staging/private-file-io.mjs
 sudo install -o root -g root -m 0755 .github/scripts/nginx-staging-root.py /usr/local/libexec/persoona-staging/nginx-staging-root.py
 sudo install -o root -g root -m 0755 .github/scripts/persoona-staging-cutover-root.sh /usr/local/sbin/persoona-staging-cutover
 sudo chown root:root /usr/local/libexec/persoona-staging /usr/local/sbin/persoona-staging-cutover

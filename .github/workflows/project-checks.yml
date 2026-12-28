@@ -198,6 +198,8 @@ jobs:
           node --test .github/scripts/backup-staging-data.test.mjs
           node --test .github/scripts/verify-staging-backup.test.mjs
           node --check .github/scripts/restore-test-staging-database.mjs
+          node --check .github/scripts/private-file-io.mjs
+          node --test .github/scripts/private-file-io.test.mjs
           node --test .github/scripts/restore-test-staging-database.test.mjs
           node --test .github/scripts/verify-staging-restore-evidence.test.mjs
           node --test .github/scripts/persoona-staging-cutover-root.test.mjs

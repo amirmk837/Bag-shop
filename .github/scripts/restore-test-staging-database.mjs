@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import crypto from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -8,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
 import { validateBackupManifest } from "./verify-staging-backup.mjs";
+import { assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile, writeNewPrivateFile } from "./private-file-io.mjs";
 
 const SERVICE = "persoona-staging-api.service";
 const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
@@ -56,11 +56,6 @@ function versionOf(command) {
   }).trim();
 }
 
-async function hashFile(filePath) {
-  const hash = crypto.createHash("sha256");
-  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
-  return hash.digest("hex");
-}
 
 function shellQuote(value) {
   return "'" + String(value).replace(/'/g, "'\\''") + "'";
@@ -139,20 +134,16 @@ async function inspectLiveStagingDatabase(connectionString) {
 
 function findLatestBackup() {
   const uid = process.getuid?.();
-  const rootStat = fs.lstatSync(BACKUP_ROOT);
-  if (!rootStat.isDirectory() || rootStat.isSymbolicLink() ||
-      rootStat.uid !== uid || (rootStat.mode & 0o777) !== 0o700) {
-    throw new Error("Private Staging backup root ownership or permissions are invalid.");
+  if (!Number.isInteger(uid) || uid < 0) {
+    throw new Error("Staging backup ownership cannot be verified.");
   }
+  assertPrivateDirectory(BACKUP_ROOT, { expectedUid: uid, expectedMode: 0o700 });
 
   const candidates = fs.readdirSync(BACKUP_ROOT, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && entry.name.startsWith("persoona-staging-backup-"))
     .map(entry => {
       const full = path.join(BACKUP_ROOT, entry.name);
-      const stat = fs.lstatSync(full);
-      if (stat.isSymbolicLink() || stat.uid !== uid || (stat.mode & 0o777) !== 0o700) {
-        throw new Error("Staging backup directory ownership or permissions are invalid.");
-      }
+      const stat = assertPrivateDirectory(full, { expectedUid: uid, expectedMode: 0o700 });
       return { name: entry.name, full, mtimeMs: stat.mtimeMs };
     })
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
@@ -160,24 +151,25 @@ function findLatestBackup() {
   if (candidates.length === 0) throw new Error("No protected Staging database backup exists.");
   const backup = candidates[0];
   const manifestPath = path.join(backup.full, "manifest.json");
-  const manifestStat = fs.lstatSync(manifestPath);
-  if (!manifestStat.isFile() || manifestStat.isSymbolicLink() ||
-      manifestStat.uid !== uid || (manifestStat.mode & 0o777) !== 0o600) {
-    throw new Error("Staging backup manifest is not private.");
-  }
-
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const manifest = JSON.parse(readPrivateRegularFile(manifestPath, {
+    expectedUid: uid,
+    expectedMode: 0o600,
+    maxBytes: 1024 * 1024
+  }).toString("utf8"));
   const validation = validateBackupManifest(manifest, backup.name, backup.full);
   if (!validation.ok) throw new Error("Staging backup manifest is not valid.");
 
   const dumpPath = path.join(backup.full, "staging-database.dump");
-  const dumpStat = fs.lstatSync(dumpPath);
-  if (!dumpStat.isFile() || dumpStat.isSymbolicLink() ||
-      dumpStat.uid !== uid || (dumpStat.mode & 0o777) !== 0o600 ||
-      dumpStat.size !== manifest.files["staging-database.dump"].bytes) {
-    throw new Error("Staging database dump file is not private or its size changed.");
+  const expectedDumpBytes = manifest.files["staging-database.dump"].bytes;
+  const dumpSha256 = hashPrivateRegularFile(dumpPath, {
+    expectedUid: uid,
+    expectedMode: 0o600,
+    expectedSize: expectedDumpBytes
+  });
+  if (dumpSha256 !== manifest.files["staging-database.dump"].sha256) {
+    throw new Error("Staging database dump checksum does not match the protected backup manifest.");
   }
-  return { ...backup, manifest, dumpPath, dumpBytes: dumpStat.size };
+  return { ...backup, manifest, dumpPath, dumpBytes: expectedDumpBytes };
 }
 
 async function main() {
@@ -192,9 +184,6 @@ async function main() {
   if (!liveEnvironment.DATABASE_URL) throw new Error("Staging database connection is unavailable.");
   const liveDatabase = await inspectLiveStagingDatabase(liveEnvironment.DATABASE_URL);
   const backup = findLatestBackup();
-  if (await hashFile(backup.dumpPath) !== backup.manifest.files["staging-database.dump"].sha256) {
-    throw new Error("Staging database dump checksum does not match the protected backup manifest.");
-  }
 
   const initdbVersion = versionOf("initdb");
   const postgresVersion = versionOf("postgres");
@@ -350,12 +339,10 @@ async function main() {
     temporaryClusterRemoved: true
   };
   const evidencePath = path.join(backup.full, "database-restore-rehearsal.json");
-  if (fs.existsSync(evidencePath)) throw new Error("A database restore evidence record already exists.");
-  fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + "\n", {
-    mode: 0o600,
-    flag: "wx"
+  writeNewPrivateFile(evidencePath, JSON.stringify(evidence, null, 2) + "\n", {
+    expectedUid: process.getuid(),
+    mode: 0o600
   });
-  fs.chmodSync(evidencePath, 0o600);
 
   console.log("DATABASE_RESTORE_REHEARSAL=PASS");
   console.log("RESTORE_TARGET=isolated-local-postgresql; major=" + liveDatabase.majorVersion);
