@@ -306,7 +306,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   const currentPageSize = parsePositiveInt(pageSize, 20, 100);
   const where = {
     provider: "ZARINPAL",
-    status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
+    status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED"] },
     order: { status: "PENDING" },
   };
 
@@ -348,20 +348,25 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       return {
         ...safePayment,
         ageMinutes,
-        requiresManualReview: payment.status === "REQUESTING" && ageMinutes >= 2,
+        requiresManualReview: (payment.status === "REQUESTING" && ageMinutes >= 2) || payment.status === "FAILED",
         canVerify: payment.status === "REQUESTED" && Boolean(authority),
         safeNextStep: payment.status === "REQUESTING"
           ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY_OR_STOCK_RELEASE"
           : payment.status === "REQUESTED"
             ? "VERIFY_WITH_GATEWAY"
-            : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
+            : payment.status === "FAILED"
+              ? "ADMIN_REVIEW_AND_CANCEL_ORDER_SEPARATELY"
+              : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
         reconciliationHint:
           payment.status === "CREATED"
             ? "NOT_SENT_TO_GATEWAY_YET"
             : payment.status === "REQUESTING"
               ? "REQUEST_RESULT_UNKNOWN_NO_AUTHORITY_SAVED"
-              : "AWAITING_CALLBACK_OR_VERIFICATION",
+              : payment.status === "REQUESTED"
+                ? "AWAITING_CALLBACK_OR_VERIFICATION"
+                : "PROVIDER_CONFIRMED_UNPAID_STOCK_HELD_FOR_MANUAL_ORDER_CANCELLATION",
         hasAuthority: Boolean(authority),
+        canCancelOrder: payment.status === "FAILED",
         canExpireUnsent:
           payment.status === "CREATED" && !authority && isOldEnough,
       };
