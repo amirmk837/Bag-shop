@@ -207,7 +207,7 @@ test("workflow handles missing one-time SSH secrets without exposing their value
   assert.match(workflow, /set \+x/);
 });
 
-test("only read-only inspectors and the exact-marker Staging backup helper are transferred", () => {
+test("inspectors and exact-marker guarded Staging helpers are transferred", () => {
   for (const helper of [
     "inspect-staging-runtime.sh",
     "inspect-staging-nginx-sitemap.sh",
@@ -216,6 +216,7 @@ test("only read-only inspectors and the exact-marker Staging backup helper are t
     "inspect-staging-database.mjs",
     "verify-staging-backup.mjs",
     "restore-test-staging-database.mjs",
+    "prepare-staging-candidate-uploads-link.mjs",
     "backup-staging-data.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
@@ -232,6 +233,10 @@ test("only read-only inspectors and the exact-marker Staging backup helper are t
   assert.match(workflow, /node "\$tmp\/verify-staging-backup\.mjs"/);
   assert.match(workflow, /RUN-STAGING-DB-RESTORE-REHEARSAL/);
   assert.match(workflow, /node "\$tmp\/restore-test-staging-database\.mjs"/);
+  assert.match(workflow, /RUN-STAGING-CANDIDATE-UPLOAD-LINK/);
+  assert.match(workflow, /node "\$tmp\/prepare-staging-candidate-uploads-link\.mjs"/);
+  assert.match(workflow, /CANDIDATE_UPLOAD_MAPPING/);
+
 
   assert.ok(workflow.includes(`"bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"`));
   assert.doesNotMatch(workflow, /2>&1 \| tee -a "\$report" <<'REMOTE_BACKUP'/);

@@ -256,6 +256,7 @@ jobs:
             .github/scripts/inspect-staging-database.mjs \
             .github/scripts/inspect-staging-operations-access.sh \
             .github/scripts/verify-staging-backup.mjs \
+            .github/scripts/prepare-staging-candidate-uploads-link.mjs \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
@@ -388,6 +389,31 @@ jobs:
               echo "ERROR: isolated Staging database restore rehearsal failed; no live database or service was changed." | tee -a "$report"
               exit "$restore_status"
             fi
+          elif [[ "$remote_status" -eq 0 &&
+                  "$STAGING_BACKUP_TRIGGER" == "ops(staging): link Candidate uploads to Staging store [RUN-STAGING-CANDIDATE-UPLOAD-LINK]" ]]; then
+            echo "Exact Candidate upload-link marker confirmed; preserving the Candidate upload tree before mapping it to Live Staging storage." | tee -a "$report"
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash -s -- '$remote_tmp'" <<'REMOTE_CANDIDATE_LINK' 2>&1 | tee -a "$report"
+          set -Eeuo pipefail
+          set +x
+          tmp="$1"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe Candidate upload-link temporary path."; exit 2 ;;
+          esac
+          [[ "$(id -un)" == "deploy" ]] || {
+            echo "ERROR: Candidate upload-link must run as the Staging deploy account."
+            exit 2
+          }
+          node "$tmp/prepare-staging-candidate-uploads-link.mjs"
+          REMOTE_CANDIDATE_LINK
+            link_status=${PIPESTATUS[0]}
+            set -e
+            if (( link_status != 0 )); then
+              echo "ERROR: Candidate upload mapping failed; no active service or Live upload content was intentionally changed." | tee -a "$report"
+              exit "$link_status"
+            fi
           else
             echo "No exact backup marker or read-only diagnostics did not pass; no backup was executed." | tee -a "$report"
           fi
@@ -395,7 +421,7 @@ jobs:
           {
             echo
             echo "Remote diagnostic exit status: $remote_status"
-            echo "No application checkout, service, Nginx config, database contents, or source upload files were changed; optional private backup artifacts remain on Staging only."
+            echo "No active service, Nginx config, database contents, or Live upload contents were changed; Candidate upload mapping is permitted only behind its exact Staging marker."
           } >> "$report"
 
           exit "$remote_status"
