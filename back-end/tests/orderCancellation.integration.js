@@ -167,6 +167,11 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
       updateAdminOrderStatus(paid.orderId, "CANCELLED", adminId, "Paid order cancellation attempt"),
       (error) => error?.status === 409,
     );
+    await assert.rejects(
+      updateAdminOrderStatus(paid.orderId, "CANCELLED", adminId, "Forced paid order cancellation attempt", true),
+      (error) => error?.status === 409,
+      "forceOverride must not bypass the successful-payment cancellation guard.",
+    );
     const paidState = await prisma.order.findUnique({
       where: { id: paid.orderId },
       select: { status: true, stockReleasedAt: true },
@@ -187,6 +192,11 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
       updateAdminOrderStatus(requested.orderId, "CANCELLED", adminId, "Requested payment cancellation attempt"),
       (error) => error?.status === 409,
     );
+    await assert.rejects(
+      updateAdminOrderStatus(requested.orderId, "CANCELLED", adminId, "Forced requested-payment cancellation attempt", true),
+      (error) => error?.status === 409,
+      "forceOverride must not bypass the in-flight provider payment guard.",
+    );
     assert.deepEqual(await readInventory(requested.productId), { product: 1, color: 1 });
 
     // A bank transfer under review must also block cancellation.
@@ -200,6 +210,11 @@ test("PostgreSQL order cancellation enforces payment guards, releases stock once
     await assert.rejects(
       updateAdminOrderStatus(review.orderId, "CANCELLED", adminId, "Receipt review cancellation attempt"),
       (error) => error?.status === 409,
+    );
+    await assert.rejects(
+      updateAdminOrderStatus(review.orderId, "CANCELLED", adminId, "Forced transfer-review cancellation attempt", true),
+      (error) => error?.status === 409,
+      "forceOverride must not bypass the bank-transfer review guard.",
     );
     assert.deepEqual(await readInventory(review.productId), { product: 1, color: 1 });
 
