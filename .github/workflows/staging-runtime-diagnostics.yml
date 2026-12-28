@@ -313,12 +313,12 @@ jobs:
 
           if [[ "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
             echo "Exact Staging migration marker confirmed; creating a fresh verified Staging backup before applying the one pinned additive migration." | tee -a "$report"
-            scp -P "$STAGING_SSH_PORT" "\${ssh_options[@]}" \
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
               .github/scripts/backup-staging-data.mjs \
               "$target:$remote_tmp/"
 
             set +e
-            ssh -p "$STAGING_SSH_PORT" "\${ssh_options[@]}" "$target" \
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
               "bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_STAGING_MIGRATION' 2>&1 | tee -a "$report"
           set -Eeuo pipefail
           set +x
@@ -338,12 +338,12 @@ jobs:
           }
           chmod 600 "$tmp/staging-database-identity"
           mapfile -t identities < "$tmp/staging-database-identity"
-          [[ "\${#identities[@]}" -eq 2 && -n "\${identities[0]}" && -n "\${identities[1]}" ]] || {
+          [[ "${#identities[@]}" -eq 2 && -n "${identities[0]}" && -n "${identities[1]}" ]] || {
             echo "ERROR: independent Staging database identity pins are incomplete."
             exit 2
           }
-          export STAGING_EXPECTED_DATABASE_HOST="\${identities[0]}"
-          export STAGING_EXPECTED_DATABASE_ROLE="\${identities[1]}"
+          export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
+          export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
           unset identities
 
           backup_output="$tmp/staging-migration-backup-output.txt"
@@ -361,7 +361,7 @@ jobs:
           node "$tmp/verify-staging-backup.mjs" "$backup_path"
           node "$tmp/migrate-staging-candidate-database.mjs" "$tmp" "$expected_commit" "$backup_path"
           REMOTE_STAGING_MIGRATION
-            migration_status=\${PIPESTATUS[0]}
+            migration_status=${PIPESTATUS[0]}
             set -e
             if (( migration_status != 0 )); then
               echo "ERROR: Staging migration operation failed. The verified backup was retained; the API service, Nginx and Production were not changed." | tee -a "$report"
