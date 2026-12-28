@@ -18,6 +18,9 @@ readonly CANDIDATE_ROOT="/var/www/persoona-staging-candidate"
 readonly LIVE_ROOT="/var/www/persoona-staging"
 readonly CANDIDATE_BACKEND="$CANDIDATE_ROOT/back-end"
 readonly LIVE_BACKEND="$LIVE_ROOT/back-end"
+readonly LIVE_FRONTEND="$LIVE_ROOT/front-end"
+readonly LIVE_FRONTEND_DIST="$LIVE_FRONTEND/dist"
+readonly FRONTEND_NEXT_DIST="$LIVE_FRONTEND/.persoona-candidate-dist-next"
 readonly CANDIDATE_FRONTEND="$CANDIDATE_ROOT/front-end"
 readonly CANDIDATE_DIST="$CANDIDATE_FRONTEND/dist"
 readonly CANDIDATE_UPLOADS="$CANDIDATE_BACKEND/public/uploads"
@@ -32,6 +35,7 @@ readonly BACKUP_VERIFY_SCRIPT="/usr/local/libexec/persoona-staging/verify-stagin
 readonly RESTORE_EVIDENCE_SCRIPT="/usr/local/libexec/persoona-staging/verify-staging-restore-evidence.mjs"
 readonly PRIVATE_FILE_IO_HELPER="/usr/local/libexec/persoona-staging/private-file-io.mjs"
 readonly NGINX_ROOT_HELPER="/usr/local/libexec/persoona-staging/nginx-staging-root.py"
+readonly FRONTEND_SWAP_HELPER="/usr/local/libexec/persoona-staging/staging-frontend-swap-root.py"
 readonly ROLLBACK_ROOT="/var/backups/persoona-staging-cutover"
 
 fail() {
@@ -68,11 +72,12 @@ require_root_file "$BACKUP_VERIFY_SCRIPT"
 require_root_file "$RESTORE_EVIDENCE_SCRIPT"
 require_root_file "$PRIVATE_FILE_IO_HELPER"
 require_root_file "$NGINX_ROOT_HELPER"
+require_root_file "$FRONTEND_SWAP_HELPER"
 
 [[ "$CANDIDATE_ROOT" != "/var/www/persoona" && "$LIVE_ROOT" != "/var/www/persoona" ]] ||
   fail "a Production path was detected in the fixed Staging configuration."
 
-for directory in "$CANDIDATE_ROOT" "$LIVE_ROOT" "$CANDIDATE_BACKEND" "$LIVE_BACKEND" "$CANDIDATE_FRONTEND" "$CANDIDATE_DIST"; do
+for directory in "$CANDIDATE_ROOT" "$LIVE_ROOT" "$CANDIDATE_BACKEND" "$LIVE_BACKEND" "$CANDIDATE_FRONTEND" "$CANDIDATE_DIST" "$LIVE_FRONTEND" "$LIVE_FRONTEND_DIST"; do
   [[ -d "$directory" && ! -L "$directory" ]] || fail "a required Staging directory is missing or symbolic."
   [[ "$(readlink -f -- "$directory")" == "$directory" ]] || fail "a Staging directory resolves outside its approved path."
 done
@@ -94,14 +99,17 @@ TMP_ROOT="$(mktemp -d /run/persoona-staging-cutover.XXXXXX)"
 chmod 700 "$TMP_ROOT"
 BACKUP_DIR=""
 CUTOVER_STARTED=0
-NGINX_CHANGE_ATTEMPTED=0
+FRONTEND_SWAP_COMPLETED=0
+OLD_INDEX_SHA=""
+CANDIDATE_INDEX_SHA=""
+DROPIN_CHANGE_ATTEMPTED=0
 DROPIN_WAS_PRESENT=false
 
 cleanup() {
   local status="$1"
   rm -rf -- "$TMP_ROOT"
   if [[ "$status" -eq 0 ]]; then
-    echo "STAGING_CUTOVER=PASS; Candidate API and frontend are active on Staging."
+    echo "STAGING_CUTOVER=PASS; Candidate API and frontend content are active on Staging (Nginx config unchanged)."
     echo "STAGING_ONLY=PASS; Production service, database, paths and configuration were not targeted."
     echo "ROLLBACK_SNAPSHOT=$BACKUP_DIR"
   else
@@ -110,34 +118,29 @@ cleanup() {
 }
 
 rollback() {
-  local rollback_ok=true nginx_ok=false restored=false pid cwd active body
+  local rollback_ok=true restored=false pid cwd active body served_index nginx_state
   set +e
   if [[ -n "$BACKUP_DIR" && -d "$BACKUP_DIR" ]]; then
-    if [[ "$NGINX_CHANGE_ATTEMPTED" -eq 1 ]]; then
-      if [[ -f "$BACKUP_DIR/nginx.conf" && ! -L "$BACKUP_DIR/nginx.conf" ]]; then
-        /usr/bin/cp -a -- "$BACKUP_DIR/nginx.conf" "$NGINX_CONFIG" || rollback_ok=false
+    if [[ "$FRONTEND_SWAP_COMPLETED" -eq 1 ]]; then
+      if "$PYTHON_BIN" "$FRONTEND_SWAP_HELPER" rollback "$OLD_INDEX_SHA" "$CANDIDATE_INDEX_SHA" >/dev/null 2>&1; then
+        FRONTEND_SWAP_COMPLETED=0
       else
         rollback_ok=false
       fi
+    elif [[ -n "$OLD_INDEX_SHA" && -n "$CANDIDATE_INDEX_SHA" ]]; then
+      "$PYTHON_BIN" "$FRONTEND_SWAP_HELPER" discard "$OLD_INDEX_SHA" "$CANDIDATE_INDEX_SHA" >/dev/null 2>&1 || rollback_ok=false
     fi
 
-    if [[ "$DROPIN_WAS_PRESENT" == "true" ]]; then
-      /usr/bin/rm -rf -- "$DROPIN_DIR"
-      /usr/bin/tar -xzf "$BACKUP_DIR/systemd-dropins.tar.gz" -C /etc/systemd/system || rollback_ok=false
-    else
-      /usr/bin/rm -rf -- "$DROPIN_DIR"
-    fi
-
-    if [[ "$NGINX_CHANGE_ATTEMPTED" -eq 1 ]]; then
-      if "$NGINX_BIN" -t >/dev/null 2>&1; then
-        nginx_ok=true
+    if [[ "$DROPIN_CHANGE_ATTEMPTED" -eq 1 ]]; then
+      if [[ "$DROPIN_WAS_PRESENT" == "true" ]]; then
+        /usr/bin/rm -rf -- "$DROPIN_DIR"
+        /usr/bin/tar -xzf "$BACKUP_DIR/systemd-dropins.tar.gz" -C /etc/systemd/system || rollback_ok=false
       else
-        rollback_ok=false
+        /usr/bin/rm -rf -- "$DROPIN_DIR"
       fi
+      "$SYSTEMCTL_BIN" daemon-reload >/dev/null 2>&1 || rollback_ok=false
+      "$SYSTEMCTL_BIN" restart "$SERVICE" >/dev/null 2>&1 || rollback_ok=false
     fi
-
-    "$SYSTEMCTL_BIN" daemon-reload >/dev/null 2>&1 || rollback_ok=false
-    "$SYSTEMCTL_BIN" restart "$SERVICE" >/dev/null 2>&1 || rollback_ok=false
 
     for _ in $(seq 1 30); do
       active="$("$SYSTEMCTL_BIN" show "$SERVICE" --property=ActiveState --value 2>/dev/null || true)"
@@ -152,18 +155,22 @@ rollback() {
     done
     [[ "$restored" == "true" ]] || rollback_ok=false
 
-    if [[ "$NGINX_CHANGE_ATTEMPTED" -eq 1 && "$nginx_ok" == "true" ]]; then
-      "$NGINX_BIN" -s reload >/dev/null 2>&1 || rollback_ok=false
-    fi
     if [[ "$restored" == "true" ]]; then
+      served_index="$("$CURL_BIN" --fail --silent --show-error --max-time 20 \
+        --resolve "staging.persoona.ir:443:127.0.0.1" \
+        -H "Accept-Encoding: identity" -o "$TMP_ROOT/rollback-served-index.html" \
+        https://staging.persoona.ir/ 2>/dev/null && /usr/bin/sha256sum "$TMP_ROOT/rollback-served-index.html" | awk '{print $1}')"
+      [[ "$served_index" == "$OLD_INDEX_SHA" ]] || rollback_ok=false
       body="$("$CURL_BIN" --fail --silent --show-error --max-time 10 http://127.0.0.1:5001/ 2>/dev/null || true)"
       [[ "$body" == "$EXPECTED_BACKEND_ROOT_TEXT" ]] || rollback_ok=false
+      nginx_state="$("$PYTHON_BIN" "$NGINX_ROOT_HELPER" --inspect 2>/dev/null || true)"
+      [[ "$nginx_state" == "NGINX_STAGING_FRONTEND_ROOT=LIVE" ]] || rollback_ok=false
     fi
   else
     rollback_ok=false
   fi
   if [[ "$rollback_ok" == "true" ]]; then
-    echo "STAGING_CUTOVER_ROLLBACK=PASS; original Staging API CWD and frontend root restored." >&2
+    echo "STAGING_CUTOVER_ROLLBACK=PASS; original Staging API and frontend restored without Nginx reload." >&2
   else
     echo "STAGING_CUTOVER_ROLLBACK=BLOCKED; administrator review is required. Rollback snapshot retained at $BACKUP_DIR." >&2
   fi
@@ -264,7 +271,8 @@ for variable in \
     fail "the active Staging API environment does not match its approved isolated configuration."
 done
 
-# Confirm the exact Nginx file is active and only the old Staging frontend root is configured.
+# Inspect Nginx read-only. The configured Staging document-root remains unchanged;
+# only the contents of that fixed path are atomically exchanged below.
 NGINX_DUMP="$TMP_ROOT/nginx-effective-config.txt"
 if ! "$NGINX_BIN" -T >"$NGINX_DUMP" 2>"$TMP_ROOT/nginx-dump-error.txt"; then
   fail "the effective Nginx configuration could not be inspected."
@@ -274,9 +282,7 @@ grep -Fqx "# configuration file $NGINX_CONFIG:" "$NGINX_DUMP" ||
 "$PYTHON_BIN" "$NGINX_ROOT_HELPER" --inspect >"$TMP_ROOT/nginx-root-before.txt" ||
   fail "the Staging Nginx vhost root could not be parsed safely."
 grep -qx "NGINX_STAGING_FRONTEND_ROOT=LIVE" "$TMP_ROOT/nginx-root-before.txt" ||
-  fail "the current Staging Nginx frontend root is not the approved Live path."
-"$NGINX_BIN" -t >"$TMP_ROOT/nginx-test-before.txt" 2>&1 ||
-  fail "the existing Nginx configuration does not pass its pre-cutover test."
+  fail "the current Staging Nginx root is not the fixed Live document-root path."
 
 # Preserve root-owned rollback snapshots before changing the service or Nginx.
 /usr/bin/install -d -o root -g root -m 0700 "$ROLLBACK_ROOT"
@@ -287,7 +293,6 @@ BACKUP_DIR="$ROLLBACK_ROOT/$BACKUP_NAME"
 mkdir -- "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 cp -a -- "$SYSTEMD_UNIT" "$BACKUP_DIR/systemd-unit"
-cp -a -- "$NGINX_CONFIG" "$BACKUP_DIR/nginx.conf"
 if [[ -e "$DROPIN_DIR" ]]; then
   [[ -d "$DROPIN_DIR" && ! -L "$DROPIN_DIR" ]] || fail "the Staging systemd drop-in path is unsafe."
   if find "$DROPIN_DIR" -type l -print -quit | grep -q .; then
@@ -301,11 +306,27 @@ else
 fi
 chmod 600 "$BACKUP_DIR/systemd-dropins-absent" 2>/dev/null || true
 chmod 600 "$BACKUP_DIR/systemd-dropins.tar.gz" 2>/dev/null || true
+PREPARE_OUTPUT="$("$PYTHON_BIN" "$FRONTEND_SWAP_HELPER" prepare)" ||
+  fail "the Candidate frontend could not be prepared as an atomic Staging directory exchange."
+if [[ "$PREPARE_OUTPUT" =~ ^FRONTEND_PREPARE=PASS\;\ old_index_sha256=([a-f0-9]{64})\;\ candidate_index_sha256=([a-f0-9]{64})$ ]]; then
+  OLD_INDEX_SHA="${BASH_REMATCH[1]}"
+  CANDIDATE_INDEX_SHA="${BASH_REMATCH[2]}"
+else
+  fail "the atomic frontend preparation did not return valid SHA-256 fingerprints."
+fi
+CUTOVER_STARTED=1
+[[ -s "$FRONTEND_NEXT_DIST/index.html" ]] ||
+  fail "the prepared Staging frontend index is missing."
+cmp -s "$FRONTEND_NEXT_DIST/index.html" "$CANDIDATE_DIST/index.html" ||
+  fail "the prepared Staging frontend index differs from the Candidate build."
+printf '%s  %s\n' "$OLD_INDEX_SHA" "$LIVE_FRONTEND_DIST/index.html" > "$BACKUP_DIR/frontend-original-index.sha256"
+printf '%s  %s\n' "$CANDIDATE_INDEX_SHA" "$CANDIDATE_DIST/index.html" > "$BACKUP_DIR/frontend-candidate-index.sha256"
+chmod 600 "$BACKUP_DIR/frontend-original-index.sha256" "$BACKUP_DIR/frontend-candidate-index.sha256"
 cat > "$BACKUP_DIR/manifest.json" <<EOF
-{"schemaVersion":1,"environment":"STAGING_ONLY","createdAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","candidateHead":"$CANDIDATE_HEAD","viteConfigBlobSha":"$VITE_SHA","oldApiWorkingDirectory":"$CURRENT_WORKDIR","oldFrontendRoot":"$EXPECTED_OLD_FRONTEND_ROOT","systemdDropinDirectoryExisted":$DROPIN_WAS_PRESENT}
+{"schemaVersion":1,"environment":"STAGING_ONLY","createdAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","candidateHead":"$CANDIDATE_HEAD","viteConfigBlobSha":"$VITE_SHA","oldApiWorkingDirectory":"$CURRENT_WORKDIR","nginxConfigChanged":false,"nginxReloadRequired":false,"nginxDocumentRoot":"$EXPECTED_OLD_FRONTEND_ROOT","frontendRollbackTree":"$FRONTEND_NEXT_DIST","oldFrontendIndexSha256":"$OLD_INDEX_SHA","candidateFrontendIndexSha256":"$CANDIDATE_INDEX_SHA","systemdDropinDirectoryExisted":$DROPIN_WAS_PRESENT}
 EOF
 chmod 600 "$BACKUP_DIR/manifest.json"
-[[ -s "$BACKUP_DIR/systemd-unit" && -s "$BACKUP_DIR/nginx.conf" ]] ||
+[[ -s "$BACKUP_DIR/systemd-unit" && -s "$BACKUP_DIR/frontend-original-index.sha256" ]] ||
   fail "the Staging rollback snapshots are incomplete."
 
 [[ ! -e "$DROPIN_FILE" ]] || fail "the fixed Candidate systemd drop-in already exists; manual review is required."
@@ -346,19 +367,13 @@ PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --max-time 15 -o "$TMP_ROOT
 "$NODE_BIN" -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))' "$TMP_ROOT/products.json" ||
   fail "Candidate Products API did not return valid JSON."
 
-# A reload applies to the whole Nginx master. Only the Staging vhost file is edited;
-# the caller must separately approve that shared graceful reload when Production
-# is served by this same Nginx instance.
-NGINX_CHANGE_ATTEMPTED=1
-# Change only the root directive in the exact staging.persoona.ir TLS server block.
-"$PYTHON_BIN" "$NGINX_ROOT_HELPER" --apply >"$TMP_ROOT/nginx-root-apply.txt" ||
-  fail "the fixed Staging Nginx root could not be changed safely."
-grep -qx "NGINX_STAGING_FRONTEND_ROOT=CANDIDATE" "$TMP_ROOT/nginx-root-apply.txt" ||
-  fail "the Staging Nginx root edit did not validate."
-"$NGINX_BIN" -t >"$TMP_ROOT/nginx-test-after.txt" 2>&1 ||
-  fail "Nginx configuration validation failed after the Staging-only root change."
-"$NGINX_BIN" -s reload >/dev/null 2>&1 ||
-  fail "Nginx did not accept the validated configuration reload."
+# Atomically exchange only the contents under the existing Staging document-root path.
+# No Nginx configuration edit, nginx -t, or Nginx reload is performed.
+"$PYTHON_BIN" "$FRONTEND_SWAP_HELPER" activate "$OLD_INDEX_SHA" "$CANDIDATE_INDEX_SHA" >"$TMP_ROOT/frontend-swap.txt" ||
+  fail "the Staging frontend could not be atomically switched to the Candidate build."
+grep -qx "FRONTEND_SWAP=ACTIVE; Nginx document-root path unchanged; no reload performed" "$TMP_ROOT/frontend-swap.txt" ||
+  fail "the Staging frontend swap did not return its exact success marker."
+FRONTEND_SWAP_COMPLETED=1
 
 # Validate the actual Staging TLS vhosts through loopback Host/SNI and compare served index bytes.
 "$CURL_BIN" --fail --silent --show-error --max-time 20 \
@@ -387,13 +402,16 @@ API_VHOST_PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --max-time 15 \
 
 FINAL_CWD="$(readlink -f "/proc/$NEW_PID/cwd" 2>/dev/null || true)"
 FINAL_FRONTEND_STATE="$("$PYTHON_BIN" "$NGINX_ROOT_HELPER" --inspect)"
+FINAL_FRONTEND_SHA="$(/usr/bin/sha256sum "$LIVE_FRONTEND_DIST/index.html" | awk '{print $1}')"
 [[ "$FINAL_CWD" == "$CANDIDATE_BACKEND" ]] ||
   fail "final Candidate API process CWD verification failed."
-[[ "$FINAL_FRONTEND_STATE" == "NGINX_STAGING_FRONTEND_ROOT=CANDIDATE" ]] ||
-  fail "final Staging frontend root verification failed."
+[[ "$FINAL_FRONTEND_STATE" == "NGINX_STAGING_FRONTEND_ROOT=LIVE" ]] ||
+  fail "the fixed Staging Nginx document-root path changed unexpectedly."
+[[ "$FINAL_FRONTEND_SHA" == "$CANDIDATE_INDEX_SHA" ]] ||
+  fail "final Staging frontend contents do not match the Candidate build."
 
 cat > "$BACKUP_DIR/result.json" <<EOF
-{"schemaVersion":1,"environment":"STAGING_ONLY","status":"CUTOVER_PASS","completedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","apiWorkingDirectory":"$FINAL_CWD","frontendRoot":"$CANDIDATE_DIST","frontendAssets":$ASSET_COUNT,"productsApiHttpStatus":200,"livePaymentsAllowed":false}
+{"schemaVersion":1,"environment":"STAGING_ONLY","status":"CUTOVER_PASS","completedAt":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","apiWorkingDirectory":"$FINAL_CWD","nginxDocumentRoot":"$EXPECTED_OLD_FRONTEND_ROOT","frontendContent":"CANDIDATE","frontendRollbackTree":"$FRONTEND_NEXT_DIST","frontendAssets":$ASSET_COUNT,"productsApiHttpStatus":200,"nginxConfigChanged":false,"nginxReloadPerformed":false,"livePaymentsAllowed":false}
 EOF
 chmod 600 "$BACKUP_DIR/result.json"
 CUTOVER_STARTED=0

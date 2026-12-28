@@ -7,6 +7,7 @@ const wrapper = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/per
 const nginx = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/nginx-staging-root.py"), "utf8");
 const evidence = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/verify-staging-restore-evidence.mjs"), "utf8");
 const privateFileIo = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/private-file-io.mjs"), "utf8");
+const frontendSwap = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/staging-frontend-swap-root.py"), "utf8");
 
 test("Staging cutover wrapper has a fixed caller, target and no user-controlled arguments", () => {
   assert.match(wrapper, /SUDO_USER:-.*EXPECTED_CALLER/);
@@ -22,13 +23,27 @@ test("Staging cutover wrapper has a fixed caller, target and no user-controlled 
   assert.doesNotMatch(wrapper, /(?:WorkingDirectory=|readlink -f |cp -a -- )"\/var\/www\/persoona(\/|[" ]|$)/);
 });
 
-test("cutover backs up and rolls back only the Staging unit/drop-in and Nginx file", () => {
+test("frontend cutover is atomic at the existing Staging root and never reloads Nginx", () => {
+  assert.match(wrapper, /FRONTEND_SWAP_HELPER/);
+  assert.match(wrapper, /FRONTEND_SWAP_COMPLETED=1/);
+  assert.match(wrapper, /FRONTEND_SWAP_HELPER" activate/);
+  assert.match(wrapper, /FRONTEND_SWAP_HELPER" rollback/);
+  assert.match(wrapper, /FRONTEND_SWAP_HELPER" discard/);
+  assert.match(wrapper, /NGINX_STAGING_FRONTEND_ROOT=LIVE/);
+  assert.doesNotMatch(wrapper, /NGINX_CHANGE_ATTEMPTED|NGINX_ROOT_HELPER" --apply|nginx -s reload|NGINX_BIN" -t/);
+  assert.doesNotMatch(wrapper, /cp -a -- "\$NGINX_CONFIG"|nginx\.conf/);
+  assert.match(frontendSwap, /RENAME_EXCHANGE/);
+  assert.match(frontendSwap, /renameat2/);
+  assert.match(frontendSwap, /O_NOFOLLOW/);
+  assert.match(frontendSwap, /ALLOWED_REPLACEMENTS/);
+  assert.match(frontendSwap, /refusing a non-atomic frontend switch/);
+});
+
+test("cutover backs up and rolls back only the Staging API drop-in and atomic frontend tree", () => {
   assert.match(wrapper, /ROLLBACK_ROOT=.*persoona-staging-cutover/);
   assert.match(wrapper, /systemd-dropins\.tar\.gz/);
   assert.match(wrapper, /rollback\(\)/);
-  assert.match(wrapper, /NGINX_CHANGE_ATTEMPTED/);
   assert.match(wrapper, /STAGING_CUTOVER_ROLLBACK=PASS/);
-  assert.match(wrapper, /NGINX_BIN" -t/);
   assert.match(wrapper, /systemctl/);
   assert.match(wrapper, /DATABASE_RESTORE_EVIDENCE=PASS/);
   assert.match(wrapper, /PRIVATE_FILE_IO_HELPER/);

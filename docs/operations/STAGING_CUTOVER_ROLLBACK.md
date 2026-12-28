@@ -46,22 +46,23 @@ Candidate source checkout SHA: `a13e4c5d7f957eec34911e552495717f5167a9fc`. The 1
 
 ### 1. One-time restricted Staging administrator action
 
-The current SSH identity can inspect Nginx with `nginx -T`, but cannot run `nginx -t`, reload Nginx, or restart `persoona-staging-api.service`. The reviewed no-argument wrapper now reduces the remaining host action to a one-time root-owned install and one exact sudoers entry; do not bypass the restrictions or request blanket root access.
+The current SSH identity can inspect Nginx with `nginx -T`, but cannot restart `persoona-staging-api.service`. The revised no-reload deployment path keeps the Nginx root directive and shared master untouched; the remaining host action is a one-time root-owned helper install and one exact sudoers entry. Do not bypass the restrictions or request blanket root access.
 
-A fixed-path, no-argument root wrapper is now provided in `.github/scripts/persoona-staging-cutover-root.sh`, with the Nginx vhost editor in `.github/scripts/nginx-staging-root.py`. The administrator should install the reviewed helpers and grant only `deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-cutover ""` as documented in [STAGING_ADMIN_ENABLEMENT.md](STAGING_ADMIN_ENABLEMENT.md). The wrapper verifies the existing backup and isolated database restore evidence, preserves root-only rollback copies, and has automated rollback for failed API/Nginx health checks.
+A fixed-path, no-argument root wrapper is provided in `.github/scripts/persoona-staging-cutover-root.sh`. The Nginx helper is read-only; `.github/scripts/staging-frontend-swap-root.py` prepares a merged static tree and atomically exchanges it at the existing Staging document-root path. The administrator should install the reviewed helpers and grant only `deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-cutover ""` as documented in [STAGING_ADMIN_ENABLEMENT.md](STAGING_ADMIN_ENABLEMENT.md). The wrapper verifies the existing backup and isolated database restore evidence, preserves root-only rollback copies, and has automated rollback for failed health checks. It never edits or reloads Nginx.
 
 1. Verify the protected backup, database restore evidence, Candidate uploads symlink and preserved Candidate upload snapshot.
-2. Save root-owned rollback copies of the current Staging systemd unit/drop-ins and `/etc/nginx/conf.d/persoona-staging.conf` in a private rollback directory.
-3. Add a systemd drop-in changing only the `WorkingDirectory` of `persoona-staging-api.service` to `/var/www/persoona-staging-candidate/back-end`. Preserve the service user, EnvironmentFile, port, environment and all other settings.
-4. Change only the `root` directive in the TLS vhost whose exact `server_name` is `staging.persoona.ir` to `/var/www/persoona-staging-candidate/front-end/dist`. Preserve the API vhost, TLS, ACME handling, SPA routing and every unrelated directive.
-5. Run `nginx -t`; if it fails, restore the exact previous Nginx file and stop without reloading.
-6. Run `systemctl daemon-reload`, restart only `persoona-staging-api.service`, verify the process CWD is the Candidate backend, and reload Nginx only after a successful config test.
-7. Run Staging-only core health checks. On any failure, restore the previous Staging Nginx configuration and systemd drop-in, validate/reload Nginx, and restart only the Staging API service on the old checkout.
-8. Keep all rollback copies, the old Live Staging checkout, Candidate checkout, preserved uploads and verified backups until Staging acceptance is signed off.
+2. Save root-owned rollback copies of the current Staging systemd unit and drop-ins.
+3. Confirm the effective Nginx configuration already uses the fixed Staging document-root path; do not edit or reload it.
+4. Prepare a merged Candidate frontend beside the existing Staging `dist` directory. Preserve old hashed assets to avoid breaking open browser tabs, and reject conflicting asset names.
+5. Atomically exchange the Candidate static tree with `/var/www/persoona-staging/front-end/dist` using `renameat2(RENAME_EXCHANGE)`. The configured Nginx root path is unchanged, so there is no Nginx reload.
+6. Add a systemd drop-in changing only the `WorkingDirectory` of `persoona-staging-api.service` to `/var/www/persoona-staging-candidate/back-end`. Preserve the service user, EnvironmentFile, port, environment and all other settings.
+7. Run `systemctl daemon-reload`, restart only `persoona-staging-api.service`, and verify the process CWD is the Candidate backend.
+8. Run Staging-only core health checks. On any failure, atomically restore the previous frontend directory and original Staging systemd drop-in state, then restart only the Staging API on the old checkout.
+9. Keep the old static tree, Candidate checkout, preserved uploads and verified backups until Staging acceptance is signed off.
 
 The wrapper must reject any Production target, especially `persoona-api`, `/var/www/persoona`, Production database identifiers and Production virtual hosts. It must not print secrets or connection strings. A Staging API restart may cause a brief Staging-only interruption; this topology is single-instance and no zero-downtime API cutover is claimed.
 
-**Nginx boundary:** the frontend root edit is confined to the Staging vhost file, but the subsequent graceful Nginx reload applies to the shared Nginx master. Do not execute the wrapper without a separate owner approval for that shared reload if Production is served by the same master, or without proof of a dedicated Staging Nginx instance.
+**Nginx boundary:** this implementation does not edit Nginx configuration and does not reload the Nginx master. It changes only the static files at the already-configured Staging root through an atomic directory exchange. If the filesystem lacks `renameat2(RENAME_EXCHANGE)`, the helper fails closed before switching the frontend.
 
 Detailed current paths and the privilege audit are also recorded in [STAGING_ADMIN_ENABLEMENT.md](STAGING_ADMIN_ENABLEMENT.md).
 
@@ -85,8 +86,8 @@ The Staging payment configuration is prepared, but no successful StartPay/redire
 Trigger rollback if the Candidate API fails to start, Staging health checks fail, product images/uploads are unavailable, customer/admin smoke tests fail, outbox processing becomes unsafe, or Sandbox payment behavior deviates from expectations.
 
 1. Stop further Staging acceptance traffic and record sanitized error metadata.
-2. Restore the saved Staging Nginx configuration and original systemd drop-in state from the secured rollback snapshot.
-3. Run `nginx -t`; reload Nginx only after the test passes.
+2. Atomically exchange the saved original frontend directory back into the existing Staging document-root path.
+3. Restore the original Staging systemd drop-in state from the secured rollback snapshot.
 4. Run `systemctl daemon-reload` only if the unit/drop-in changed, then restart only `persoona-staging-api.service`.
 5. Verify the API process CWD is again `/var/www/persoona-staging/back-end`; verify the Staging frontend root is again `/var/www/persoona-staging/front-end/dist`; recheck frontend, backend, Products API and existing uploads.
 6. Keep Candidate, logs, backups and preserved uploads for diagnosis. Do not delete the uploads symlink target, either upload archive, database backup or old checkout.
