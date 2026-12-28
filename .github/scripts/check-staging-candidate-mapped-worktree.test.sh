@@ -61,6 +61,26 @@ if STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="0000000000000000000000000000000
   fail "a Vite configuration overlay with the wrong Git blob SHA was accepted."
 fi
 
+readarray -t refresh_tmp_paths < <(make_fixture refresh_tmp)
+printf 'export const stagingBuild = true;\\n' > "${refresh_tmp_paths[0]}/front-end/vite.config.js"
+refresh_vite_sha="$(git -C "${refresh_tmp_paths[0]}" hash-object -- "${refresh_tmp_paths[0]}/front-end/vite.config.js")"
+refresh_rel="front-end/.staging-refresh.a1B2c3"
+mkdir -p "${refresh_tmp_paths[0]}/$refresh_rel/previous-dist/assets"
+printf 'old index\\n' > "${refresh_tmp_paths[0]}/$refresh_rel/previous-dist/index.html"
+printf 'old asset\\n' > "${refresh_tmp_paths[0]}/$refresh_rel/previous-dist/assets/app.js"
+printf 'old config\\n' > "${refresh_tmp_paths[0]}/$refresh_rel/previous-vite.config.js"
+if ! STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$refresh_vite_sha" \
+     STAGING_EXPECT_CANDIDATE_REFRESH_TEMP="$refresh_rel" \
+     bash "$CHECKER" "${refresh_tmp_paths[0]}" "${refresh_tmp_paths[1]}"; then
+  fail "the exact protected refresh rollback directory was rejected."
+fi
+printf 'unexpected\\n' > "${refresh_tmp_paths[0]}/$refresh_rel/unexpected.txt"
+if STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$refresh_vite_sha" \
+     STAGING_EXPECT_CANDIDATE_REFRESH_TEMP="$refresh_rel" \
+     bash "$CHECKER" "${refresh_tmp_paths[0]}" "${refresh_tmp_paths[1]}" >/dev/null 2>&1; then
+  fail "unexpected content inside the Candidate refresh temp directory was accepted."
+fi
+
 readarray -t dirty_paths < <(make_fixture dirty)
 printf 'unrelated change\n' >> "${dirty_paths[0]}/back-end/server.js"
 if bash "$CHECKER" "${dirty_paths[0]}" "${dirty_paths[1]}" >/dev/null 2>&1; then

@@ -42,6 +42,26 @@ expected_vite_config_sha="${STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA:-}"
 if [[ -n "$expected_vite_config_sha" && ! "$expected_vite_config_sha" =~ ^[0-9a-f]{40}$ ]]; then
   fail "the expected GitHub Vite configuration blob SHA is invalid."
 fi
+expected_refresh_temp="${STAGING_EXPECT_CANDIDATE_REFRESH_TEMP:-}"
+if [[ -n "$expected_refresh_temp" ]]; then
+  [[ "$expected_refresh_temp" =~ ^front-end/\.staging-refresh\.[A-Za-z0-9]+$ ]] ||
+    fail "the expected temporary Candidate refresh path is invalid."
+  refresh_root="$CHECKOUT/$expected_refresh_temp"
+  [[ -d "$refresh_root" && ! -L "$refresh_root" ]] ||
+    fail "the expected Candidate refresh rollback directory is missing or symbolic."
+  mapfile -t refresh_entries < <(find "$refresh_root" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+  [[ "${#refresh_entries[@]}" -eq 2 &&
+     "${refresh_entries[0]}" == "previous-dist" &&
+     "${refresh_entries[1]}" == "previous-vite.config.js" ]] ||
+    fail "the Candidate refresh rollback directory has unexpected contents."
+  [[ -d "$refresh_root/previous-dist" && ! -L "$refresh_root/previous-dist" ]] ||
+    fail "the preserved previous dist path is unsafe."
+  [[ -f "$refresh_root/previous-vite.config.js" && ! -L "$refresh_root/previous-vite.config.js" ]] ||
+    fail "the preserved previous Vite config path is unsafe."
+  if find "$refresh_root/previous-dist" -type l -print -quit | grep -q .; then
+    fail "the preserved previous dist contains a symbolic link."
+  fi
+fi
 
 saw_candidate_symlink=false
 preserved_status_count=0
@@ -80,6 +100,15 @@ while IFS= read -r line; do
         saw_candidate_symlink=true
       elif [[ "$record_path" == "front-end/.env.staging" ]]; then
         [[ -f "$CHECKOUT/front-end/.env.staging" && ! -L "$CHECKOUT/front-end/.env.staging" ]] || fail "generated Staging environment file is not a regular file."
+      elif [[ -n "$expected_refresh_temp" && "$record_path" == "$expected_refresh_temp/previous-vite.config.js" ]]; then
+        [[ -f "$CHECKOUT/$record_path" && ! -L "$CHECKOUT/$record_path" ]] ||
+          fail "the previous Vite config in the approved refresh temp directory is unsafe."
+      elif [[ -n "$expected_refresh_temp" && "$record_path" == "$expected_refresh_temp/previous-dist/"* ]]; then
+        relative_path="${record_path#"$expected_refresh_temp/previous-dist/"}"
+        [[ -n "$relative_path" && ( -f "$CHECKOUT/$record_path" || -d "$CHECKOUT/$record_path" ) ]] ||
+          fail "an unrecognized path exists inside the approved previous-dist snapshot."
+        [[ ! -L "$CHECKOUT/$record_path" ]] ||
+          fail "the approved previous-dist snapshot contains a symbolic path."
       else
         preserved_prefix="back-end/public/uploads-preserved/$run_id/uploads/"
         [[ "$record_path" == "$preserved_prefix"* ]] || fail "untracked files exist outside the expected preserved Candidate snapshot."

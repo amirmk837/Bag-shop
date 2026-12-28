@@ -202,9 +202,12 @@ final_vite_sha="$(git -C "$CANDIDATE_ROOT" hash-object -- "$vite_config")"
 
 [[ -s "$candidate_frontend/dist/index.html" && -s "$candidate_frontend/dist/persoona-staging-build.json" ]] ||
   fail "the Candidate dist did not survive the atomic swap."
-STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
-  bash "$checker" "$CANDIDATE_ROOT" "$LIVE_ROOT" >/dev/null ||
+refresh_temp_relative="${build_root#"$CANDIDATE_ROOT"/}"
+if ! STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
+     STAGING_EXPECT_CANDIDATE_REFRESH_TEMP="$refresh_temp_relative" \
+     bash "$checker" "$CANDIDATE_ROOT" "$LIVE_ROOT"; then
   fail "Candidate mapped-worktree post-refresh validation failed."
+fi
 
 refresh_complete=true
 echo "CANDIDATE_FRONTEND_REFRESH=PASS; config blob matches the exact triggering GitHub commit."
