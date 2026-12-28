@@ -64,54 +64,56 @@ Stop immediately and disable the Staging payment setting if:
 
 ## Latest Staging payment readiness — 2026-12-28
 
-**Candidate source synchronized; one additive Staging migration is pending. API cutover and provider Sandbox round-trip remain pending.**
+**Candidate source synchronized; Staging migration 62/62 is verified. Candidate API cutover and the real provider Sandbox round-trip remain pending.**
 
-The inactive Staging Candidate checkout has been synchronized to
-`55b89b8ee6d2ff651daf6aa5b8faa4ca1d82bbc9`. Its Backend application source,
-Prisma schema/migrations, Frontend source and 13 application fingerprints pass
-the exact-head Staging inspection. Candidate contains 62 Prisma migrations;
-the dedicated Staging database still has 61 applied with matching checksums
-and exactly one pending migration:
-`20261228180500_add_provider_confirmed_unpaid_audit_action`.
+The inactive Staging Candidate application checkout is synchronized to
+`c700625f4f9eb380d8e45220654ca9921540b726`. All 13 application source
+fingerprints pass. Candidate's persistent uploads link points to the existing
+Live Staging upload store, and its original 30-file upload snapshot remains
+preserved.
 
-This is one additive enum migration:
-`ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS`.
-It changes no existing table, order, payment record or prior migration. The
-marker-gated Staging workflow synchronizes Candidate from its exact baseline,
-creates and verifies a fresh protected backup of the same commit, verifies
-the dedicated `persoona_staging` database and independently pinned
-non-Production role, requires only this one migration to be pending, then runs
-Candidate `prisma migrate deploy` and checks 62/62 checksums and the new audit
-enum value. The Backup helper now archives the preserved 30-file Candidate
-upload snapshot rather than following Candidate's intentional Live-Uploads
-symlink; its symlink target is separately verified against Live Staging.
-Runtime diagnostics fail closed while any Candidate migration remains pending.
+The controlled Staging workflow applied exactly one additive migration:
+`20261228180500_add_provider_confirmed_unpaid_audit_action`. The dedicated
+`persoona_staging` database now records 62/62 migrations with matching
+checksums, zero pending or failed rows, zero checksum mismatches, and no
+database-only migration records. The active API process PID/CWD remained
+unchanged while the migration ran.
 
-The Staging payment settings remain configured for Zarinpal Sandbox with the
-encrypted merchant credential present, Staging callback URL,
-`ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`. The
-Candidate frontend build has `paymentFlowReady=true`, Staging API/site origins
-and `serverLivePaymentsAllowed=false`.
+A fresh private pre-migration rollback backup was created for Candidate commit
+`c700625f4f9eb380d8e45220654ca9921540b726`:
 
-**Important distinction:** Candidate source is synchronized, but Candidate is
-not active. The Staging API process CWD remains
-`/var/www/persoona-staging/back-end`; Nginx continues to serve the fixed
-Live-Staging frontend path `/var/www/persoona-staging/front-end/dist`. The
-root-owned no-reload cutover wrapper is pinned to the current Candidate SHA but
-still must be installed by the server administrator with the narrow no-argument
-sudoers rule described in
-`docs/operations/STAGING_ADMIN_ENABLEMENT.md`. The wrapper has not been
-installed or run. It does not edit, test, reload or restart Nginx; it restarts
-only the Staging API service after changing its working directory to Candidate
-and atomically exchanges frontend directory contents at the existing document
-root.
+- Backup: `persoona-staging-backup-20261228T190952Z-c700625f4f9e-f5956d`
+- Directory mode 0700; backup files mode 0600.
+- Six backup files passed SHA-256 verification.
+- PostgreSQL dump structure verification passed (304 TOC entries).
+- Upload archive checks passed: Live 32 files and Candidate 30 files.
+- Upload restore rehearsal passed; both source upload trees were left unchanged.
+- The database dump is intentionally from before the migration and therefore
+  contains 61 applied migration records. This preserves the exact rollback
+  point; the live Staging database has 62 applied records after migration.
 
-The payment reconciliation code and PostgreSQL integration tests cover the
-safe unpaid Sandbox path below. No actual StartPay, redirect, callback or
-provider Verify transaction has been sent yet. PAY-01 configuration is verified
-but operational acceptance is not signed off; PAY-02 through PAY-10 remain
-pending until the complete real Sandbox round-trip is demonstrated. Production
-live payments remain disabled and outside this Staging procedure.
+The fresh database dump's isolated restore rehearsal is the remaining backup
+verification. The Staging application role lacks `CREATEDB`, so the rehearsal
+must use a private, local PostgreSQL cluster with TCP listeners disabled,
+Unix-socket-only access, and a read-only inspection of the live Staging DB.
+It must restore the pre-migration snapshot and verify all 61 applied migrations
+before recording private evidence in the backup directory.
+
+The Staging payment settings remain READY for Zarinpal Sandbox:
+encrypted Merchant ID present, the exact Staging callback is configured,
+`ZARINPAL_SANDBOX=true`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, and the
+payment setting is enabled. The Candidate frontend build has
+`paymentFlowReady=true`, Staging API/site origins and
+`serverLivePaymentsAllowed=false`.
+
+**Candidate is not active yet.** The Staging API still runs from
+`/var/www/persoona-staging/back-end`, not Candidate, and the Staging frontend
+vhost still serves `/var/www/persoona-staging/front-end/dist`. The restricted
+root-owned Staging cutover wrapper has not been installed or executed. No real
+StartPay request, redirect, callback or provider Verify round-trip has been
+sent. PAY-01 configuration is ready, but PAY-02 through PAY-10 remain pending
+until the Candidate is safely activated and the real provider acceptance
+sequence is executed. Production live payments remain disabled.
 
 ## Sandbox test-order cleanup and reconciliation — implemented, not yet exercised against provider
 
@@ -162,22 +164,29 @@ ambiguous and paid orders remain protected.
 
 The automated integration/concurrency baseline is verified by CI. Operational acceptance is **NOT YET SIGNED OFF** until PAY-01 through PAY-10 are executed against the actual Zarinpal Sandbox from the isolated Staging environment and the evidence is recorded. This requires a valid Sandbox Merchant ID and access to the Staging environment. No Production payment, database write, migration, deployment, or live gateway request is part of this runbook.
 
-## Controlled Staging migration execution — approved 2026-12-28
+## Controlled Staging migration execution — approved and completed 2026-12-28
 
-- Scope: Staging database `persoona_staging` only.
+- Scope: the dedicated Staging database `persoona_staging` only.
 - Authorized operation: apply the single reviewed additive migration
   `20261228180500_add_provider_confirmed_unpaid_audit_action`.
-- Preconditions: verify the independent database host and non-Production role,
-  require all 61 existing migration checksums to match, require this exact
-  migration to be the only pending migration, create and verify a fresh
-  protected database/upload backup for the exact Candidate commit, then apply
-  the migration and verify 62/62 matching migration records.
-- The workflow must stop without applying the migration if any precondition,
-  backup, identity check, or checksum check fails.
-- Production database, Production API, Production frontend, Nginx configuration,
-  and Production payment settings are explicitly out of scope. No Production
-  migration, restart, deployment, gateway request, or payment setting change
-  is authorized by this Staging approval.
-- No real Sandbox transaction is included in the migration operation. Sandbox
-  acceptance is a separate gated step after Candidate activation and health
-  verification.
+- Pre-migration checks passed: independent database host and non-Production
+  role verified; all 61 existing migration checksums matched; this exact
+  migration was the only pending migration; no failed, rolled-back, duplicate
+  or database-only migration rows were present.
+- The workflow refreshed the inactive Candidate source to the exact triggering
+  commit, created a fresh protected Staging database/upload backup, verified
+  all six backup-file SHA-256 hashes, and then ran Candidate
+  `prisma migrate deploy`.
+- Result: **PASS**. The migration was applied and read-only post-verification
+  confirmed 62/62 Candidate migration records with matching checksums, zero
+  pending migrations, and the expected audit enum value.
+- The active Staging API PID and CWD remained unchanged. No API restart,
+  Nginx reload, Production database access, Production service operation, or
+  Production payment setting change occurred.
+- Backup restore rehearsal is tracked separately because the Staging database
+  role does not have `CREATEDB`. The protected backup is retained and its
+  pre-migration 61-migration state is intentionally suitable for rollback.
+- No real Sandbox transaction is included in this migration operation.
+  Sandbox acceptance remains a separate gated step after Candidate activation
+  and health verification.
+
