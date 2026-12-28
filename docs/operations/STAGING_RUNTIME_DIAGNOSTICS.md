@@ -363,6 +363,9 @@ This is a one-time credential configuration, not a recurring terminal task.
 The GitHub connector cannot create or read repository Actions secrets, and this
 workflow does not attempt to infer or retrieve credentials from the server.
 
-**Safety boundary:** enabling this workflow authorizes only the described
-read-only inspection. It does not authorize or implement Staging deployment,
-systemd/Nginx changes, database migrations, payments, or any Production action.
+**Safety boundary:** an ordinary workflow run authorizes only the described
+read-only inspection. The one exact Candidate frontend refresh marker additionally
+authorizes replacement of the inactive Candidate Vite config and frontend dist,
+with the private rollback procedure described above. Neither workflow path
+authorizes Candidate API activation, systemd/Nginx changes, database migrations,
+payment requests, live-payment enablement, or any Production action.
