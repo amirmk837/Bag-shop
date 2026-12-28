@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { buildPgEnvironment, buildPgDumpArgs, validateStagingRuntime } from "./backup-staging-data.mjs";
+import { resolveCandidateArchiveSource } from "./verify-staging-backup.mjs";
 
 test("Staging backup refuses non-Staging runtime or enabled live payments", () => {
   const good = {
@@ -41,6 +43,10 @@ test("backup helper is restricted to Staging paths and private non-root backups"
   const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/backup-staging-data.mjs"), "utf8");
   assert.match(script, /\/var\/www\/persoona-staging\/back-end\/public\/uploads/);
   assert.match(script, /\/var\/www\/persoona-staging-candidate\/back-end\/public\/uploads/);
+  assert.match(script, /resolveCandidateArchiveSource/);
+  assert.match(script, /preservedCandidate/);
+  assert.doesNotMatch(script, /snapshotDirectory\(CANDIDATE_UPLOAD_ROOT\)/);
+  assert.match(script, /backupPhase.*FAILED/);
   assert.match(script, /os\.homedir\(\)/);
   assert.match(script, /persoona-staging-backups/);
   assert.match(script, /process\.getuid\?\.\(\) === 0/);
@@ -55,4 +61,48 @@ test("backup helper is restricted to Staging paths and private non-root backups"
   assert.doesNotMatch(script, /systemctl["\s,]+(?:restart|stop|start|reload)/i);
   assert.doesNotMatch(script, /prisma\s+migrate|prisma\s+db\s+push|CREATE DATABASE|DROP DATABASE|INSERT INTO|UPDATE\s+\w+\s+SET|DELETE FROM/i);
   assert.doesNotMatch(script, /console\.(?:log|error)\([^)]*(?:DATABASE_URL|PGPASSWORD|connectionString|password)/i);
+});
+
+
+test("Candidate backup archives the preserved 30-file tree and rejects an unapproved symlink", () => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-candidate-backup-test-"));
+  const live = path.join(temp, "live", "uploads");
+  const candidate = path.join(temp, "candidate", "public", "uploads");
+  const preserved = path.join(temp, "candidate", "public", "uploads-preserved");
+  const run = path.join(preserved, "20261228T140058Z-5774a6");
+  const source = path.join(run, "uploads");
+
+  try {
+    fs.mkdirSync(live, { recursive: true });
+    fs.mkdirSync(path.dirname(candidate), { recursive: true });
+    fs.mkdirSync(source, { recursive: true });
+    for (let index = 1; index <= 30; index += 1) {
+      fs.writeFileSync(path.join(source, "candidate-" + index + ".webp"), "candidate-" + index);
+    }
+    fs.symlinkSync(live, candidate, "dir");
+
+    const resolved = resolveCandidateArchiveSource(candidate, live, preserved);
+    assert.deepEqual(resolved, { sourceRoot: source, kind: "preserved-candidate-directory" });
+    assert.equal(fs.readdirSync(resolved.sourceRoot).length, 30);
+
+    fs.unlinkSync(candidate);
+    const wrongTarget = path.join(temp, "wrong", "uploads");
+    fs.mkdirSync(wrongTarget, { recursive: true });
+    fs.symlinkSync(wrongTarget, candidate, "dir");
+    assert.throws(
+      () => resolveCandidateArchiveSource(candidate, live, preserved),
+      /does not resolve to the approved Live Staging store/,
+    );
+
+    fs.unlinkSync(candidate);
+    fs.symlinkSync(live, candidate, "dir");
+    const ambiguous = path.join(preserved, "20261228T140059Z-5774a7", "uploads");
+    fs.mkdirSync(ambiguous, { recursive: true });
+    assert.throws(
+      () => resolveCandidateArchiveSource(candidate, live, preserved),
+      /ambiguous or invalid/,
+    );
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 });
