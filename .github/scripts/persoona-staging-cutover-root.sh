@@ -315,10 +315,8 @@ else
   fail "the atomic frontend preparation did not return valid SHA-256 fingerprints."
 fi
 CUTOVER_STARTED=1
-[[ -s "$FRONTEND_NEXT_DIST/index.html" ]] ||
-  fail "the prepared Staging frontend index is missing."
-cmp -s "$FRONTEND_NEXT_DIST/index.html" "$CANDIDATE_DIST/index.html" ||
-  fail "the prepared Staging frontend index differs from the Candidate build."
+# The privileged helper already read and fingerprinted both directory trees
+# through no-follow file descriptors; avoid reopening deploy-writable paths here.
 printf '%s  %s\n' "$OLD_INDEX_SHA" "$LIVE_FRONTEND_DIST/index.html" > "$BACKUP_DIR/frontend-original-index.sha256"
 printf '%s  %s\n' "$CANDIDATE_INDEX_SHA" "$CANDIDATE_DIST/index.html" > "$BACKUP_DIR/frontend-candidate-index.sha256"
 chmod 600 "$BACKUP_DIR/frontend-original-index.sha256" "$BACKUP_DIR/frontend-candidate-index.sha256"
@@ -382,7 +380,7 @@ FRONTEND_SWAP_COMPLETED=1
   -H "Accept-Encoding: identity" \
   -o "$TMP_ROOT/served-staging-index.html" \
   https://staging.persoona.ir/ ||
-  fail "the Staging frontend did not return HTTP 200 after Nginx reload."
+  fail "the Staging frontend did not return HTTP 200 after the atomic static switch."
 SERVED_INDEX_SHA="$(/usr/bin/sha256sum "$TMP_ROOT/served-staging-index.html" | awk '{print $1}')"
 [[ "$SERVED_INDEX_SHA" == "$CANDIDATE_INDEX_SHA" ]] ||
   fail "the Staging frontend response does not match the Candidate build fingerprint."
