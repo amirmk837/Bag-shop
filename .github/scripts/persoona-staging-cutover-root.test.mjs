@@ -6,6 +6,7 @@ import path from "node:path";
 const wrapper = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/persoona-staging-cutover-root.sh"), "utf8");
 const nginx = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/nginx-staging-root.py"), "utf8");
 const evidence = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/verify-staging-restore-evidence.mjs"), "utf8");
+const privateFileIo = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/private-file-io.mjs"), "utf8");
 
 test("Staging cutover wrapper has a fixed caller, target and no user-controlled arguments", () => {
   assert.match(wrapper, /SUDO_USER:-.*EXPECTED_CALLER/);
@@ -30,6 +31,8 @@ test("cutover backs up and rolls back only the Staging unit/drop-in and Nginx fi
   assert.match(wrapper, /NGINX_BIN" -t/);
   assert.match(wrapper, /systemctl/);
   assert.match(wrapper, /DATABASE_RESTORE_EVIDENCE=PASS/);
+  assert.match(wrapper, /PRIVATE_FILE_IO_HELPER/);
+  assert.match(wrapper, /require_root_file "\$PRIVATE_FILE_IO_HELPER"/);
   assert.doesNotMatch(wrapper, /prisma\s+migrate|prisma\s+db\s+push|dropdb|createdb/);
   assert.doesNotMatch(wrapper, /systemctl\s+(restart|reload|start|stop)\s+persoona-api/);
 });
@@ -53,6 +56,8 @@ test("Nginx editor scopes the change to one exact Staging TLS server-level root"
 });
 
 test("restore evidence requires isolated read-only Postgres 16 and all Candidate migrations", () => {
+  assert.match(privateFileIo, /O_NOFOLLOW/);
+  assert.match(privateFileIo, /O_EXCL/);
   assert.match(evidence, /STAGING_ONLY/);
   assert.match(evidence, /persoona_staging/);
   assert.match(evidence, /READ_ONLY/);

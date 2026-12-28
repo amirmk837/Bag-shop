@@ -30,6 +30,7 @@ readonly EXPECTED_OLD_FRONTEND_ROOT="$LIVE_ROOT/front-end/dist"
 readonly EXPECTED_BACKEND_ROOT_TEXT="Backend is working!"
 readonly BACKUP_VERIFY_SCRIPT="/usr/local/libexec/persoona-staging/verify-staging-backup.mjs"
 readonly RESTORE_EVIDENCE_SCRIPT="/usr/local/libexec/persoona-staging/verify-staging-restore-evidence.mjs"
+readonly PRIVATE_FILE_IO_HELPER="/usr/local/libexec/persoona-staging/private-file-io.mjs"
 readonly NGINX_ROOT_HELPER="/usr/local/libexec/persoona-staging/nginx-staging-root.py"
 readonly ROLLBACK_ROOT="/var/backups/persoona-staging-cutover"
 
@@ -65,6 +66,7 @@ for required in "$SYSTEMCTL_BIN" "$NGINX_BIN" "$RUNUSER_BIN" "$CURL_BIN" "$NODE_
 done
 require_root_file "$BACKUP_VERIFY_SCRIPT"
 require_root_file "$RESTORE_EVIDENCE_SCRIPT"
+require_root_file "$PRIVATE_FILE_IO_HELPER"
 require_root_file "$NGINX_ROOT_HELPER"
 
 [[ "$CANDIDATE_ROOT" != "/var/www/persoona" && "$LIVE_ROOT" != "/var/www/persoona" ]] ||
