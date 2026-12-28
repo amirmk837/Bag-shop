@@ -40,7 +40,8 @@ test("Staging preflight requires backend and products API HTTP 200 with valid JS
 });
 
 test("release preflight deliberately excludes SEO, Sitemap, prerender and canonical requirements", () => {
-  assert.doesNotMatch(workflow, /sitemap|prerender|canonical|data-persoona-seo/i);
+  assert.doesNotMatch(workflow, /      - name: [^\n]*(sitemap|prerender|canonical)/i);
+  assert.doesNotMatch(workflow, /\/api\/seo\/sitemap|X-Persoona-Sitemap-Policy|data-persoona-seo/i);
   assert.match(workflow, /SEO, Sitemap, prerender and canonical checks are intentionally excluded/);
   assert.match(workflow, /No payment requests were sent/);
   assert.match(workflow, /No deployment was performed/);
