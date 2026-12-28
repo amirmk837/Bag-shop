@@ -76,6 +76,8 @@ for directory in "$CANDIDATE_ROOT" "$LIVE_ROOT" "$CANDIDATE_BACKEND" "$LIVE_BACK
 done
 [[ -f "$SYSTEMD_UNIT" && ! -L "$SYSTEMD_UNIT" ]] || fail "the fixed Staging systemd unit is missing or symbolic."
 [[ -f "$NGINX_CONFIG" && ! -L "$NGINX_CONFIG" ]] || fail "the fixed Staging Nginx config is missing or symbolic."
+require_root_file "$SYSTEMD_UNIT"
+require_root_file "$NGINX_CONFIG"
 
 IFS=: read -r DEPLOY_USER _ DEPLOY_UID _ _ DEPLOY_HOME _ < <(getent passwd "$EXPECTED_CALLER")
 [[ "$DEPLOY_USER" == "$EXPECTED_CALLER" && "$DEPLOY_UID" =~ ^[1-9][0-9]*$ && "$DEPLOY_HOME" == /* ]] ||

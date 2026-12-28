@@ -16,7 +16,9 @@ test("Staging cutover wrapper has a fixed caller, target and no user-controlled 
   assert.match(wrapper, /EXPECTED_CANDIDATE_HEAD/);
   assert.match(wrapper, /EXPECTED_VITE_BLOB_SHA/);
   assert.match(wrapper, /paymentFlowReady/);
-  assert.doesNotMatch(wrapper, /\/var\/www\/persoona(\/|[" ]|$)/);
+  assert.match(wrapper, /CANDIDATE_ROOT="\/var\/www\/persoona-staging-candidate"/);
+  assert.match(wrapper, /LIVE_ROOT="\/var\/www\/persoona-staging"/);
+  assert.doesNotMatch(wrapper, /(?:WorkingDirectory=|readlink -f |cp -a -- )"\/var\/www\/persoona(\/|[" ]|$)/);
 });
 
 test("cutover backs up and rolls back only the Staging unit/drop-in and Nginx file", () => {
@@ -24,7 +26,7 @@ test("cutover backs up and rolls back only the Staging unit/drop-in and Nginx fi
   assert.match(wrapper, /systemd-dropins\.tar\.gz/);
   assert.match(wrapper, /rollback\(\)/);
   assert.match(wrapper, /STAGING_CUTOVER_ROLLBACK=PASS/);
-  assert.match(wrapper, /nginx -t/);
+  assert.match(wrapper, /NGINX_BIN" -t/);
   assert.match(wrapper, /systemctl/);
   assert.match(wrapper, /DATABASE_RESTORE_EVIDENCE=PASS/);
   assert.doesNotMatch(wrapper, /prisma\s+migrate|prisma\s+db\s+push|dropdb|createdb/);
