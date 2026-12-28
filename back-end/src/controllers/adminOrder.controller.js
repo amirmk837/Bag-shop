@@ -193,7 +193,9 @@ export const reconcileRequestedPaymentController = async (req, res) => {
     const result = await reconcileRequestedPaymentById(req.params.paymentId, req.user.id);
     return res.status(200).json({
       success: true,
-      message: "وضعیت پرداخت با پاسخ تأیید زرین‌پال بررسی شد.",
+      message: result.status === "failed"
+        ? "زرین‌پال ناموفق بودن پرداخت Sandbox را تأیید کرد؛ سفارش و موجودی برای تصمیم جداگانه مدیریت حفظ شده‌اند."
+        : "وضعیت پرداخت با پاسخ تأیید زرین‌پال بررسی شد.",
       data: result,
     });
   } catch (error) {
