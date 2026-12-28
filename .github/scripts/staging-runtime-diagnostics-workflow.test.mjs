@@ -264,7 +264,9 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
   assert.match(workflow, /node "\$tmp\/prepare-staging-candidate-uploads-link\.mjs"/);
 
 
-  assert.ok(workflow.includes(`"bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"`));
+  assert.ok(workflow.includes(`"bash -s -- '$remote_tmp' 'c700625f4f9eb380d8e45220654ca9921540b726'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"`));
+  assert.match(workflow, /Candidate checkout differs from the independently verified Staging release/);
+  assert.match(workflow, /STAGING_BACKUP_SOURCE_SHA="\$source_sha"/);
   assert.doesNotMatch(workflow, /2>&1 \| tee -a "\$report" <<'REMOTE_BACKUP'/);
   assert.match(workflow, /No exact backup marker or read-only diagnostics did not pass; no backup was executed/);
 });
