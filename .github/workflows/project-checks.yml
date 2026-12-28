@@ -186,6 +186,7 @@ jobs:
           bash -n .github/scripts/check-staging-candidate-mapped-worktree.test.sh
           bash -n .github/scripts/refresh-staging-candidate-frontend.sh
           bash -n .github/scripts/refresh-staging-candidate-backend.sh
+          node --check .github/scripts/migrate-staging-candidate-database.mjs
           bash -n .github/scripts/persoona-staging-cutover-root.sh
           python3 .github/scripts/nginx-staging-root.test.py
           python3 .github/scripts/staging-frontend-swap-root.test.py
@@ -209,6 +210,8 @@ jobs:
           node --test .github/scripts/prepare-staging-candidate-uploads-link.test.mjs
           node --test .github/scripts/staging-runtime-diagnostics-workflow.test.mjs
           node --test .github/scripts/refresh-staging-candidate-backend.test.mjs
+          node --check .github/scripts/migrate-staging-candidate-database.mjs
+          node --test .github/scripts/migrate-staging-candidate-database.test.mjs
           node --test .github/scripts/dependency-review-policy.test.mjs
           node --test .github/scripts/staging-preflight-workflow.test.mjs
 
