@@ -489,6 +489,7 @@ jobs:
                   "$STAGING_BACKUP_TRIGGER" == "ops(staging): rehearse protected database restore [RUN-STAGING-DB-RESTORE-REHEARSAL]" ]]; then
             echo "Exact Staging database restore marker confirmed; rehearsing only against a private local PostgreSQL cluster." | tee -a "$report"
             scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              .github/scripts/backup-staging-data.mjs \
               .github/scripts/restore-test-staging-database.mjs \
               .github/scripts/inspect-staging-database.mjs \
               .github/scripts/verify-staging-backup.mjs \
@@ -518,6 +519,26 @@ jobs:
             echo "ERROR: database restore rehearsal must run as the Staging deploy account."
             exit 2
           }
+          expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"
+          candidate_head="$(git -C /var/www/persoona-staging-candidate rev-parse HEAD)"
+          [[ "$candidate_head" == "$expected_candidate_head" ]] || {
+            echo "ERROR: Staging Candidate source is not the exact pinned 62-migration revision."
+            exit 2
+          }
+          export STAGING_BACKUP_SOURCE_SHA="$candidate_head"
+          backup_output="$tmp/staging-restore-backup-output.txt"
+          if ! node "$tmp/backup-staging-data.mjs" >"$backup_output" 2>&1; then
+            echo "ERROR: fresh 62-migration Staging backup failed; isolated restore was not started."
+            exit 1
+          fi
+          cat "$backup_output"
+          backup_name="$(awk -F= '/^BACKUP_DIRECTORY_NAME=/ {print $2}' "$backup_output")"
+          [[ "$backup_name" =~ ^persoona-staging-backup-[0-9TZ-]+-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || {
+            echo "ERROR: fresh Staging backup directory name failed validation."
+            exit 2
+          }
+          backup_path="$HOME/persoona-staging-backups/$backup_name"
+          node "$tmp/verify-staging-backup.mjs" "$backup_path"
           node "$tmp/restore-test-staging-database.mjs"
           REMOTE_DB_RESTORE
             restore_status=${PIPESTATUS[0]}
