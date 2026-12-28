@@ -176,6 +176,7 @@ export function reconcileMigrationHistory(candidateMigrations, databaseRows) {
     pendingNames,
     ok:
       failedRows.length === 0 &&
+      pendingNames.length === 0 &&
       checksumMismatchNames.length === 0 &&
       databaseOnlyNames.length === 0 &&
       duplicateActiveNames.length === 0
