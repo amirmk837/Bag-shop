@@ -96,6 +96,6 @@ The wrapper rejects Production targets, especially `persoona-api`, `/var/www/per
 
 After installation, run exactly `sudo /usr/local/sbin/persoona-staging-cutover` as `deploy`. The wrapper takes no arguments. A single Staging API restart may briefly interrupt Staging requests. The static frontend directory switch is atomic and does not reload Nginx.
 
-Then rerun the protected Staging diagnostics and core preflight. Confirm the API CWD and frontend root both point to Candidate, the service is active, the existing uploads remain readable/writable, and customer/admin smoke tests pass. Then execute the documented Zarinpal Sandbox StartPay, redirect, callback and server-side Verify test cases. Do not enable Production live payments as part of this Staging operation.
+Then rerun the protected Staging diagnostics and core preflight. Confirm the API CWD points to Candidate, Nginx still uses the fixed document-root path `/var/www/persoona-staging/front-end/dist`, the index served from that path matches the Candidate build SHA-256, the service is active, the existing uploads remain readable/writable, and customer/admin smoke tests pass. Then execute the documented Zarinpal Sandbox StartPay, redirect, callback and server-side Verify test cases. Do not enable Production live payments as part of this Staging operation.
 
 A Staging service restart may cause a brief Staging-only API interruption. Nginx is not reloaded; Production is not restarted or edited.

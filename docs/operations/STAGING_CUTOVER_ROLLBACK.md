@@ -4,7 +4,7 @@ Last verified: 2026-12-28 (UTC)
 
 ## Current decision
 
-**NOT READY for Staging acceptance or Production release.** Candidate preparation, backup recovery rehearsal, database identity/migration inspection and persistent upload mapping are verified. The active Staging API and frontend still use the old Live Staging checkout. The remaining activation blocker is the SSH identity's lack of narrowly scoped permission to validate/reload Nginx and restart the Staging API service. Payment Sandbox end-to-end acceptance has not yet been run.
+**NOT READY for Staging acceptance or Production release.** Candidate preparation, backup recovery rehearsal, database identity/migration inspection and persistent upload mapping are verified. The active Staging API and frontend still use the old Live Staging checkout. The remaining activation blocker is the SSH identity's lack of narrowly scoped permission to restart the Staging API service. The approved deployment path no longer needs to edit, validate or reload Nginx. Payment Sandbox end-to-end acceptance has not yet been run.
 
 This is a Staging-only runbook. It does not authorize or modify Production, enable live payments, merge PR #51, or make the PR Ready for Review. PR #51 must remain OPEN and Draft until the owner separately approves the completed release candidate.
 
@@ -20,8 +20,9 @@ This is a Staging-only runbook. It does not authorize or modify Production, enab
 | Unit file | `/etc/systemd/system/persoona-staging-api.service` |
 | Staging Nginx source | `/etc/nginx/conf.d/persoona-staging.conf` |
 | Frontend vhost | `staging.persoona.ir` |
-| Current frontend root | `/var/www/persoona-staging/front-end/dist` |
-| Candidate frontend root | `/var/www/persoona-staging-candidate/front-end/dist` |
+| Fixed Nginx document-root path (unchanged) | `/var/www/persoona-staging/front-end/dist` |
+| Candidate build source directory | `/var/www/persoona-staging-candidate/front-end/dist` |
+| Atomic frontend rollback sibling | `/var/www/persoona-staging/front-end/.persoona-candidate-dist-next` |
 | API vhost | `staging-api.persoona.ir` |
 | Staging API port | `5001` |
 
@@ -41,6 +42,15 @@ Candidate source checkout SHA: `a13e4c5d7f957eec34911e552495717f5167a9fc`. The 1
 - **Sandbox configuration:** the Staging payment settings row is enabled, provider is Zarinpal, sandbox mode is enabled, encrypted merchant credential is present and the Staging callback URL matches. This verifies configuration only, not a successful gateway transaction.
 - **Candidate Checkout readiness:** the inactive Candidate frontend was built with `VITE_PAYMENT_FLOW_READY=true`, while the build metadata and Staging backend policy keep live payments disabled. The Candidate UI build is prepared but not served by Nginx. Evidence: [Staging frontend refresh and post-refresh diagnostics run 52320193847](https://github.com/amirmk837/Bag-shop/actions/runs/52320193847).
 - **CI:** Project checks succeeded on push run [52320193879](https://github.com/amirmk837/Bag-shop/actions/runs/52320193879), and the Staging preflight succeeded on [run 52320193900](https://github.com/amirmk837/Bag-shop/actions/runs/52320193900). The Candidate host refresh and follow-up diagnostics succeeded on [run 52320193847](https://github.com/amirmk837/Bag-shop/actions/runs/52320193847). CodeQL/Outbox PR checks were still running when this record was updated; they must be verified against the exact final PR head before any review or merge.
+
+## Latest exact-head CI and read-only Staging state — 2026-12-28
+
+- Current integrated commit: `19dd2446b18dfe0a9fc3961bce32d8b5fd8ba869`; PR #51 remains OPEN and Draft.
+- Exact-head PR checks: Project Checks [#52341811460](https://github.com/amirmk837/Bag-shop/actions/runs/52341811460), CodeQL [#52341811431](https://github.com/amirmk837/Bag-shop/actions/runs/52341811431) (zero new alerts), and Admin Outbox [#52341811596](https://github.com/amirmk837/Bag-shop/actions/runs/52341811596): PASS.
+- Push checks: Project Checks [#52341802592](https://github.com/amirmk837/Bag-shop/actions/runs/52341802592), CodeQL [#52341802559](https://github.com/amirmk837/Bag-shop/actions/runs/52341802559), Staging runtime diagnostics [#52341802614](https://github.com/amirmk837/Bag-shop/actions/runs/52341802614), and Staging preflight [#52341802910](https://github.com/amirmk837/Bag-shop/actions/runs/52341802910): PASS.
+- The no-reload static frontend exchange and its rollback tests pass. No host cutover was executed: the current service CWD remains the old Staging backend, and the static Nginx document-root still serves the old frontend content.
+- The revised activation wrapper changes no Nginx config and performs no Nginx reload. It preserves the configured document-root path and atomically exchanges the complete static directory contents.
+
 
 ## Remaining blockers
 
@@ -71,7 +81,7 @@ Detailed current paths and the privilege audit are also recorded in [STAGING_ADM
 After the administrator action, rerun the protected runtime diagnostics and Staging preflight. Require all of the following before calling Candidate accepted:
 
 - Active API process CWD is exactly `/var/www/persoona-staging-candidate/back-end`.
-- Staging frontend vhost root is exactly `/var/www/persoona-staging-candidate/front-end/dist`.
+- Nginx's configured Staging document-root remains exactly `/var/www/persoona-staging/front-end/dist` (unchanged); the index served from that path must match the Candidate build's SHA-256.
 - `persoona-staging-api.service` is active and its effective environment remains Staging-only: `STAGING_ENVIRONMENT=true`, `PORT=5001`, `ZARINPAL_SANDBOX=true`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, and the Staging callback URL.
 - Frontend, backend and Products API return valid successful responses.
 - Product/category pages and product images load; an admin test upload can be written and read back through the Staging API; no customer or Live upload content is altered.
@@ -89,7 +99,7 @@ Trigger rollback if the Candidate API fails to start, Staging health checks fail
 2. Atomically exchange the saved original frontend directory back into the existing Staging document-root path.
 3. Restore the original Staging systemd drop-in state from the secured rollback snapshot.
 4. Run `systemctl daemon-reload` only if the unit/drop-in changed, then restart only `persoona-staging-api.service`.
-5. Verify the API process CWD is again `/var/www/persoona-staging/back-end`; verify the Staging frontend root is again `/var/www/persoona-staging/front-end/dist`; recheck frontend, backend, Products API and existing uploads.
+5. Verify the API process CWD is again `/var/www/persoona-staging/back-end`; verify Nginx still uses `/var/www/persoona-staging/front-end/dist` and that the original frontend index is served; recheck frontend, backend, Products API and existing uploads.
 6. Keep Candidate, logs, backups and preserved uploads for diagnosis. Do not delete the uploads symlink target, either upload archive, database backup or old checkout.
 7. Database restore is a separate approved operation. Do not delete migration records, drop tables, reset the database or use `prisma db push`. Restore a database only under a separately reviewed plan with an explicit data-loss window.
 
