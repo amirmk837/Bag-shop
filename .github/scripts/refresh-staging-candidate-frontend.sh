@@ -4,7 +4,7 @@ set -Eeuo pipefail
 readonly CANDIDATE_ROOT="/var/www/persoona-staging-candidate"
 readonly LIVE_ROOT="/var/www/persoona-staging"
 readonly SERVICE="persoona-staging-api.service"
-readonly EXPECTED_CANDIDATE_HEAD="ea556c3e7b6c6b767bca16d7d9e610db163812ad"
+readonly EXPECTED_CANDIDATE_HEAD="c700625f4f9eb380d8e45220654ca9921540b726"
 readonly EXPECTED_OLD_VITE_BLOB="0e66ecdbaa209d28108191540bd44d63cb6de051"
 readonly EXPECTED_LIVE_API_CWD="/var/www/persoona-staging/back-end"
 readonly EXPECTED_LIVE_FRONTEND_ROOT="/var/www/persoona-staging/front-end/dist"
