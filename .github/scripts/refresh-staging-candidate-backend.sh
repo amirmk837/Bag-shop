@@ -118,15 +118,6 @@ if grep -Fq "root $CANDIDATE_ROOT/front-end/dist;" "$nginx_report"; then
   fail "the Candidate frontend is already referenced by Nginx; refusing to refresh an active path."
 fi
 
-# Reject dependency changes: this operation deliberately does not install packages or alter node_modules.
-if ! git -C "$CANDIDATE_ROOT" diff --quiet "$baseline_head" "$target_head" -- \
-  back-end/package.json back-end/package-lock.json front-end/package.json front-end/package-lock.json; then
-  fail "the target commit changes dependency manifests; a separately reviewed dependency refresh is required."
-fi
-if ! git -C "$CANDIDATE_ROOT" diff --quiet "$baseline_head" "$target_head" -- back-end/public/uploads; then
-  fail "the target commit changes Candidate upload source files; refusing to overwrite the preserved upload mapping."
-fi
-
 bundle_ref="refs/persoona-staging-refresh/$target_head"
 if git -C "$CANDIDATE_ROOT" show-ref --verify --quiet "$bundle_ref"; then
   fail "the Candidate refresh target ref already exists; manual review is required."
@@ -139,6 +130,15 @@ git -C "$CANDIDATE_ROOT" fetch --quiet "$bundle" "refs/heads/persoona-staging-re
   fail "the imported Candidate source ref does not resolve to the exact requested commit."
 git -C "$CANDIDATE_ROOT" merge-base --is-ancestor "$baseline_head" "$target_head" ||
   fail "the target commit is not a descendant of the independently inspected Candidate baseline."
+
+# Reject dependency or upload-source changes after the exact bundle objects are imported.
+if ! git -C "$CANDIDATE_ROOT" diff --quiet "$baseline_head" "$target_head" -- \
+  back-end/package.json back-end/package-lock.json front-end/package.json front-end/package-lock.json; then
+  fail "the target commit changes dependency manifests; a separately reviewed dependency refresh is required."
+fi
+if ! git -C "$CANDIDATE_ROOT" diff --quiet "$baseline_head" "$target_head" -- back-end/public/uploads; then
+  fail "the target commit changes Candidate upload source files; refusing to overwrite the preserved upload mapping."
+fi
 
 # Pin the existing local data and generated frontend footprint before changing the inactive checkout.
 previous_vite_backup="$tmp_remote/previous-candidate-vite.config.js"
