@@ -72,9 +72,9 @@ current_vite_sha="$(git -C "$CANDIDATE_ROOT" hash-object -- "$VITE_CONFIG")"
 
 [[ -d "$PRESERVED_ROOT" && ! -L "$PRESERVED_ROOT" ]] || fail "the preserved Candidate upload snapshot is missing or unsafe."
 mapfile -t preserved_runs < <(find "$PRESERVED_ROOT" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
-[[ "\${#preserved_runs[@]}" -eq 1 && "\${preserved_runs[0]}" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$ ]] ||
+[[ "${#preserved_runs[@]}" -eq 1 && "${preserved_runs[0]}" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$ ]] ||
   fail "the preserved Candidate upload snapshot path is ambiguous."
-readonly PRESERVED_UPLOADS="$PRESERVED_ROOT/\${preserved_runs[0]}/uploads"
+readonly PRESERVED_UPLOADS="$PRESERVED_ROOT/${preserved_runs[0]}/uploads"
 [[ -d "$PRESERVED_UPLOADS" && ! -L "$PRESERVED_UPLOADS" ]] || fail "the preserved Candidate upload directory is missing."
 [[ "$(find "$PRESERVED_UPLOADS" -type f | wc -l | tr -d '[:space:]')" == "30" ]] ||
   fail "the preserved Candidate snapshot does not contain exactly 30 files."
