@@ -301,7 +301,10 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
   const serviceBefore = getServiceSnapshot();
   const serviceEnvironment = readServiceEnvironment(serviceBefore.pid);
   const identityPins = readDatabaseIdentityFile(tempReal);
-  const target = parseStagingDatabaseUrl(serviceEnvironment.DATABASE_URL, identityPins);
+  const target = parseStagingDatabaseUrl(serviceEnvironment.DATABASE_URL, {
+    host: identityPins.host,
+    roleName: identityPins.role,
+  });
   if (!target.ok) fail("Active Staging DATABASE_URL does not match the independent Staging host/role identity pins.");
 
   verifyRecentBackup(backupPath, expectedCommit);
