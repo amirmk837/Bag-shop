@@ -43,7 +43,7 @@ class FrontendSwapTests(unittest.TestCase):
             self.assertEqual((staged / "index.html").read_text(), "old-index")
             MODULE.rollback(live, staged, old_sha, candidate_sha)
             self.assertEqual((live / "index.html").read_text(), "old-index")
-            self.assertEqual((staged / "index.html").read_text(), "candidate-index")
+            self.assertFalse(staged.exists())
 
     def test_discard_removes_prepared_candidate_without_switching_live_root(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -372,6 +372,11 @@ def rollback(live, staged, old_sha, candidate_sha):
         os.close(live_parent)
         os.close(staged_parent)
     exchange_paths(live, staged)
+    parent_fd = open_directory_path(staged.parent)
+    try:
+        remove_tree_at(parent_fd, staged.name)
+    finally:
+        os.close(parent_fd)
 
 def discard(live, staged, old_sha, candidate_sha):
     live_parent, live_name = open_rooted(live)

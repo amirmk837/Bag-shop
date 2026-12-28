@@ -331,6 +331,7 @@ chmod 600 "$BACKUP_DIR/manifest.json"
 
 [[ ! -e "$DROPIN_FILE" ]] || fail "the fixed Candidate systemd drop-in already exists; manual review is required."
 CUTOVER_STARTED=1
+DROPIN_CHANGE_ATTEMPTED=1
 mkdir -p "$DROPIN_DIR"
 chmod 755 "$DROPIN_DIR"
 cat > "$DROPIN_FILE" <<EOF
@@ -382,8 +383,9 @@ FRONTEND_SWAP_COMPLETED=1
   -o "$TMP_ROOT/served-staging-index.html" \
   https://staging.persoona.ir/ ||
   fail "the Staging frontend did not return HTTP 200 after Nginx reload."
-cmp -s "$TMP_ROOT/served-staging-index.html" "$CANDIDATE_DIST/index.html" ||
-  fail "the Staging frontend response does not match the Candidate dist index."
+SERVED_INDEX_SHA="$(/usr/bin/sha256sum "$TMP_ROOT/served-staging-index.html" | awk '{print $1}')"
+[[ "$SERVED_INDEX_SHA" == "$CANDIDATE_INDEX_SHA" ]] ||
+  fail "the Staging frontend response does not match the Candidate build fingerprint."
 
 API_VHOST_BODY="$("$CURL_BIN" --fail --silent --show-error --max-time 15 \
   --resolve "staging-api.persoona.ir:443:127.0.0.1" \
@@ -402,7 +404,7 @@ API_VHOST_PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --max-time 15 \
 
 FINAL_CWD="$(readlink -f "/proc/$NEW_PID/cwd" 2>/dev/null || true)"
 FINAL_FRONTEND_STATE="$("$PYTHON_BIN" "$NGINX_ROOT_HELPER" --inspect)"
-FINAL_FRONTEND_SHA="$(/usr/bin/sha256sum "$LIVE_FRONTEND_DIST/index.html" | awk '{print $1}')"
+FINAL_FRONTEND_SHA="$SERVED_INDEX_SHA"
 [[ "$FINAL_CWD" == "$CANDIDATE_BACKEND" ]] ||
   fail "final Candidate API process CWD verification failed."
 [[ "$FINAL_FRONTEND_STATE" == "NGINX_STAGING_FRONTEND_ROOT=LIVE" ]] ||
