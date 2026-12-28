@@ -46,6 +46,14 @@ if ! bash "$CHECKER" "${paths[0]}" "${paths[1]}"; then
   fail "valid Candidate mapping was rejected."
 fi
 
+readarray -t ignored_paths < <(make_fixture ignored_preserved)
+printf '/public/uploads-preserved/\\n' >> "${ignored_paths[0]}/back-end/.gitignore"
+git -C "${ignored_paths[0]}" add back-end/.gitignore
+git -C "${ignored_paths[0]}" commit -qm "ignore the preserved Candidate upload snapshot"
+if ! bash "$CHECKER" "${ignored_paths[0]}" "${ignored_paths[1]}"; then
+  fail "a fully ignored but intact 30-file Candidate preservation snapshot was rejected."
+fi
+
 readarray -t overlay_paths < <(make_fixture vite_overlay)
 printf 'export const stagingBuild = true;\n' > "${overlay_paths[0]}/front-end/vite.config.js"
 expected_vite_sha="$(git -C "${overlay_paths[0]}" hash-object -- "${overlay_paths[0]}/front-end/vite.config.js")"
