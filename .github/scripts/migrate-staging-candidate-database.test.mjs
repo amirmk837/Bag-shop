@@ -100,7 +100,7 @@ test("Staging migration runner is pinned to one approved target, role, backup an
   assert.match(script, /EXPECTED_PRE_MIGRATION_COUNT = 61/);
   assert.match(script, /EXPECTED_POST_MIGRATION_COUNT = 62/);
   assert.match(script, /parseStagingDatabaseUrl/);
-  assert.match(script, /parseStagingDatabaseUrl\(serviceEnvironment\.DATABASE_URL, identityPins\)/);
+  assert.match(script, /parseStagingDatabaseUrl\(serviceEnvironment\.DATABASE_URL, \{/);\n  assert.match(script, /host: identityPins\.host/);\n  assert.match(script, /roleName: identityPins\.role/);
   assert.match(script, /identityPins\.role/);
   assert.match(script, /verifyRecentBackup\(backupPath, expectedCommit\)/);
   assert.match(script, /node_modules", ".bin", "prisma"/);
