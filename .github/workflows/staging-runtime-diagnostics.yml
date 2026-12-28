@@ -31,7 +31,7 @@ jobs:
             echo "Persoona Staging runtime diagnostics"
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo "Scope: read-only host, systemd process, Nginx policy, and asset metadata."
+            echo "Scope: exact-marker Candidate frontend refresh plus read-only host, systemd process, Nginx policy, database, and asset diagnostics."
             echo
           } > "$RUNNER_TEMP/staging-runtime-diagnostics.txt"
 
@@ -88,6 +88,7 @@ jobs:
           STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}
           STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}
           STAGING_BACKUP_TRIGGER: ${{ github.event.head_commit.message }}
+          STAGING_CANDIDATE_REFRESH_TRIGGER: ${{ github.event.head_commit.message }}
         run: |
           set -Eeuo pipefail
           set +x
@@ -258,9 +259,27 @@ jobs:
             .github/scripts/verify-staging-backup.mjs \
             .github/scripts/prepare-staging-candidate-uploads-link.mjs \
             .github/scripts/check-staging-candidate-mapped-worktree.sh \
+            .github/scripts/refresh-staging-candidate-frontend.sh \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
+
+          if [[ "$STAGING_CANDIDATE_REFRESH_TRIGGER" == "ops(staging): refresh Candidate frontend for Sandbox [RUN-STAGING-CANDIDATE-FRONTEND-REFRESH]" ]]; then
+            echo "Exact Candidate frontend refresh marker confirmed; refreshing only the inactive Candidate Vite config and frontend dist." | tee -a "$report"
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              front-end/vite.config.js "$target:$remote_tmp/vite.config.js"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash '$remote_tmp/refresh-staging-candidate-frontend.sh' '$remote_tmp' '$expected_frontend_vite_config_sha' '$GITHUB_SHA'" \
+              2>&1 | tee -a "$report"
+            refresh_status=${PIPESTATUS[0]}
+            set -e
+            if (( refresh_status != 0 )); then
+              echo "ERROR: Candidate frontend refresh failed; rollback was attempted and no active service or Nginx configuration was changed." | tee -a "$report"
+              exit "$refresh_status"
+            fi
+          fi
 
           {
             echo
@@ -422,7 +441,7 @@ jobs:
           {
             echo
             echo "Remote diagnostic exit status: $remote_status"
-            echo "No active service, Nginx config, database contents, or Live upload contents were changed; Candidate upload mapping is permitted only behind its exact Staging marker."
+            echo "No active service, Nginx config, database contents, or Live upload contents were changed. Candidate frontend refresh, backup and upload mapping require their exact Staging markers."
           } >> "$report"
 
           exit "$remote_status"

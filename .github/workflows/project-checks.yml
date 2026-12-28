@@ -184,6 +184,7 @@ jobs:
           bash -n .github/scripts/inspect-staging-upload-mapping.sh
           bash -n .github/scripts/check-staging-candidate-mapped-worktree.sh
           bash -n .github/scripts/check-staging-candidate-mapped-worktree.test.sh
+          bash -n .github/scripts/refresh-staging-candidate-frontend.sh
           bash .github/scripts/check-staging-candidate-mapped-worktree.test.sh
           bash -n .github/scripts/inspect-staging-upload-mapping.test.sh
           node --check .github/scripts/inspect-staging-database.mjs

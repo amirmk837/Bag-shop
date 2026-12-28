@@ -81,6 +81,7 @@ test("remote diagnostics pins deployed application source and runtime build inpu
   }
   assert.match(runtimeInspector, /Candidate source matches exact GitHub/);
   assert.match(runtimeInspector, /Candidate source differs from exact GitHub/);
+  assert.match(runtimeInspector, /hash-object -- "\$APP_DIR_REAL\/\$rel_path"/);
   assert.match(runtimeInspector, /refusing partial verification/);
   assert.doesNotMatch(workflow, /GITHUB_SHA:front-end["' ]/);
 });
@@ -225,6 +226,7 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
     "restore-test-staging-database.mjs",
     "prepare-staging-candidate-uploads-link.mjs",
     "check-staging-candidate-mapped-worktree.sh",
+    "refresh-staging-candidate-frontend.sh",
     "backup-staging-data.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);
@@ -235,6 +237,14 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
   assert.match(workflow, /STAGING_LIVE_ROOT=\/var\/www\/persoona-staging/);
   assert.match(workflow, /STAGING_CANDIDATE_ROOT=\/var\/www\/persoona-staging-candidate/);
   assert.match(workflow, /STAGING_BACKUP_TRIGGER: \$\{\{ github\.event\.head_commit\.message \}\}/);
+  assert.match(workflow, /STAGING_CANDIDATE_REFRESH_TRIGGER: \$\{\{ github\.event\.head_commit\.message \}\}/);
+  assert.match(workflow, /RUN-STAGING-CANDIDATE-FRONTEND-REFRESH/);
+  assert.match(workflow, /refresh-staging-candidate-frontend\.sh/);
+  assert.ok(
+    workflow.indexOf("RUN-STAGING-CANDIDATE-FRONTEND-REFRESH") <
+    workflow.indexOf("<<'REMOTE_DIAGNOSTICS'"),
+    "Candidate frontend refresh must happen before the exact-head runtime diagnostics."
+  );
   assert.match(workflow, /ops\(staging\): create protected data backups \[RUN-STAGING-DATA-BACKUP\]/);
   assert.match(workflow, /if \[\[ "\$remote_status" -eq 0 &&/);
   assert.match(workflow, /node "\$tmp\/backup-staging-data\.mjs"/);
@@ -263,6 +273,19 @@ test("workflow cannot deploy, restart services, or mutate the live database", ()
   assert.doesNotMatch(workflow, /prisma\s+migrate|prisma\s+db\s+push|dropdb|createdb/i);
   assert.doesNotMatch(workflow, /deploy\s+--force|rsync\s+.*--delete/i);
   assert.match(workflow, /No active service, Nginx config, database contents, or Live upload contents were changed/);
+  const refreshScriptPath = path.resolve(process.cwd(), ".github/scripts/refresh-staging-candidate-frontend.sh");
+  const refreshScript = fs.readFileSync(refreshScriptPath, "utf8");
+  assert.match(refreshScript, /EXPECTED_CANDIDATE_HEAD/);
+  assert.match(refreshScript, /EXPECTED_LIVE_API_CWD/);
+  assert.match(refreshScript, /EXPECTED_LIVE_FRONTEND_ROOT/);
+  assert.match(refreshScript, /inspect-staging-nginx-sitemap\.sh/);
+  assert.match(refreshScript, /VITE_PAYMENT_FLOW_READY="true"/);
+  assert.match(refreshScript, /serverLivePaymentsAllowed.*false/);
+  assert.match(refreshScript, /persoona-staging-candidate-build-backups/);
+  assert.match(refreshScript, /NO_API_RESTART=PASS/);
+  assert.doesNotMatch(refreshScript, /systemctl (restart|reload|stop|start)/);
+  assert.doesNotMatch(refreshScript, /prisma\s+migrate|prisma\s+db\s+push|dropdb|createdb/);
+  assert.doesNotMatch(refreshScript, /\/var\/www\/persoona(\/|[" ]|$)/);
 });
 
 test("sanitized diagnostic artifact is retained even when diagnostics fail", () => {

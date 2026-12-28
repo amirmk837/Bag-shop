@@ -38,9 +38,15 @@ preserved_file_count="$(find "$preserved_uploads" -type f -printf '.' | wc -c | 
 status="$(git -C "$CHECKOUT" status --porcelain --untracked-files=all)"
 [[ -n "$status" ]] || fail "mapped Candidate worktree does not expose its expected path records."
 
+expected_vite_config_sha="${STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA:-}"
+if [[ -n "$expected_vite_config_sha" && ! "$expected_vite_config_sha" =~ ^[0-9a-f]{40}$ ]]; then
+  fail "the expected GitHub Vite configuration blob SHA is invalid."
+fi
+
 saw_candidate_symlink=false
 preserved_status_count=0
 tracked_upload_deletions=0
+saw_vite_config_overlay=false
 
 while IFS= read -r line; do
   [[ -n "$line" ]] || continue
@@ -53,6 +59,20 @@ while IFS= read -r line; do
       relative_path="${record_path#back-end/public/uploads/}"
       [[ -f "$preserved_uploads/$relative_path" && ! -L "$preserved_uploads/$relative_path" ]] || fail "a tracked Candidate upload deletion is not present in the preserved snapshot."
       tracked_upload_deletions=$((tracked_upload_deletions + 1))
+      ;;
+    " M")
+      if [[ "$record_path" == "front-end/vite.config.js" ]]; then
+        [[ "$expected_vite_config_sha" =~ ^[0-9a-f]{40}$ ]] ||
+          fail "a Vite configuration overlay exists without an exact GitHub blob pin."
+        [[ -f "$CHECKOUT/front-end/vite.config.js" && ! -L "$CHECKOUT/front-end/vite.config.js" ]] ||
+          fail "the Candidate Vite configuration overlay is not a regular file."
+        actual_vite_config_sha="$(git -C "$CHECKOUT" hash-object -- "$CHECKOUT/front-end/vite.config.js")"
+        [[ "$actual_vite_config_sha" == "$expected_vite_config_sha" ]] ||
+          fail "the Candidate Vite configuration overlay does not match the exact GitHub blob."
+        saw_vite_config_overlay=true
+      else
+        fail "tracked source modifications exist outside the explicitly pinned Vite configuration overlay."
+      fi
       ;;
     "??")
       if [[ "$record_path" == "back-end/public/uploads" ]]; then
@@ -78,4 +98,8 @@ done <<< "$status"
 [[ "$saw_candidate_symlink" == "true" ]] || fail "Git status does not contain the expected Candidate uploads symlink."
 [[ "$preserved_status_count" == "30" ]] || fail "Git status does not expose all 30 preserved Candidate files."
 
-echo "CANDIDATE_MAPPED_WORKTREE=PASS; only the validated Live uploads symlink, its preserved 30-file source, and the optional generated Staging env file are present."
+if [[ "$saw_vite_config_overlay" == "true" ]]; then
+  echo "CANDIDATE_MAPPED_WORKTREE=PASS; only the validated Live uploads symlink, preserved 30-file source, optional Staging env file, and exact GitHub-pinned Vite config overlay are present."
+else
+  echo "CANDIDATE_MAPPED_WORKTREE=PASS; only the validated Live uploads symlink, its preserved 30-file source, and the optional generated Staging env file are present."
+fi

@@ -27,8 +27,9 @@ make_fixture() {
   for index in $(seq -w 1 15); do
     printf 'tracked-%s\n' "$index" > "$uploads/products/tracked-$index.webp"
   done
-  git -C "$checkout" add back-end/public/uploads/products
-  git -C "$checkout" commit -qm "seed tracked Candidate uploads"
+  printf 'export default {};\n' > "$checkout/front-end/vite.config.js"
+  git -C "$checkout" add back-end/public/uploads/products front-end/vite.config.js
+  git -C "$checkout" commit -qm "seed tracked Candidate uploads and Vite config"
 
   for index in $(seq -w 16 30); do
     printf 'untracked-%s\n' "$index" > "$uploads/products/untracked-$index.webp"
@@ -43,6 +44,21 @@ make_fixture() {
 readarray -t paths < <(make_fixture valid)
 if ! bash "$CHECKER" "${paths[0]}" "${paths[1]}"; then
   fail "valid Candidate mapping was rejected."
+fi
+
+readarray -t overlay_paths < <(make_fixture vite_overlay)
+printf 'export const stagingBuild = true;\n' > "${overlay_paths[0]}/front-end/vite.config.js"
+expected_vite_sha="$(git -C "${overlay_paths[0]}" hash-object -- "${overlay_paths[0]}/front-end/vite.config.js")"
+if ! STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$expected_vite_sha" \
+    bash "$CHECKER" "${overlay_paths[0]}" "${overlay_paths[1]}"; then
+  fail "an exact GitHub-pinned Vite configuration overlay was rejected."
+fi
+
+readarray -t wrong_overlay_paths < <(make_fixture wrong_vite_overlay)
+printf 'unapproved content\n' > "${wrong_overlay_paths[0]}/front-end/vite.config.js"
+if STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="0000000000000000000000000000000000000000" \
+    bash "$CHECKER" "${wrong_overlay_paths[0]}" "${wrong_overlay_paths[1]}" >/dev/null 2>&1; then
+  fail "a Vite configuration overlay with the wrong Git blob SHA was accepted."
 fi
 
 readarray -t dirty_paths < <(make_fixture dirty)

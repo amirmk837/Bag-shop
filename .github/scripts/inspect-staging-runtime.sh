@@ -58,7 +58,18 @@ check_candidate_source_tree() {
     return
   fi
 
-  if ! actual="$(git -C "$APP_DIR_REAL" rev-parse "HEAD:$rel_path" 2>/dev/null)"; then
+  if [[ "$rel_path" == "front-end/vite.config.js" ]]; then
+    if [[ ! -f "$APP_DIR_REAL/$rel_path" || -L "$APP_DIR_REAL/$rel_path" ]]; then
+      printf 'FAIL: Candidate Vite configuration is missing or symbolic: %s.\n' "$label"
+      failures=$((failures + 1))
+      return
+    fi
+    if ! actual="$(git -C "$APP_DIR_REAL" hash-object -- "$APP_DIR_REAL/$rel_path" 2>/dev/null)"; then
+      printf 'FAIL: Candidate Vite configuration could not be fingerprinted: %s.\n' "$label"
+      failures=$((failures + 1))
+      return
+    fi
+  elif ! actual="$(git -C "$APP_DIR_REAL" rev-parse "HEAD:$rel_path" 2>/dev/null)"; then
     printf 'FAIL: Candidate source path is missing: %s.\n' "$label"
     failures=$((failures + 1))
     return
@@ -116,7 +127,7 @@ if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
     echo "Working tree: source files clean; only the expected generated public Staging frontend environment file is present."
     echo "The generated front-end/.env.staging file is not read, modified, or printed."
   elif bash "$SCRIPT_DIR/check-staging-candidate-mapped-worktree.sh" "$APP_DIR_REAL" "$LIVE_ROOT"; then
-    echo "Working tree: Candidate source files clean; only the verified Live uploads symlink and its preserved 30-file original snapshot are present."
+    echo "Working tree: Candidate application files clean except a Vite config overlay independently matched to the exact GitHub blob; the verified Live uploads symlink and preserved 30-file snapshot are the only other allowed paths."
   else
     echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
     printf '%s\n' "$checkout_status"
