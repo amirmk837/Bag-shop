@@ -39,13 +39,42 @@ checkout. It is not a deployment approval.
 - Project Checks, Staging Preflight and CodeQL passed for the corrected
   integration commit `75dfc6740a57a22581e1f9b5bf1428ae03bc342b`.
 
-## Retry preconditions and acceptance
+## 2026-12-28 — attempt 3: successful Candidate source synchronization
 
-The variable-expansion issue was corrected in the Candidate refresh helper and
-covered by static tests. The retry must still verify the original baseline,
+- Triggering commit / resulting Candidate source SHA:
+  `c0c0ed141b66c59024673705ceff557eed44231d`.
+- GitHub Actions Staging Runtime Diagnostics:
+  [run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836)
+  completed successfully.
+- The exact Git bundle was imported into the inactive Candidate checkout.
+  The mapped-worktree checker passed with the complete 30-file preserved
+  snapshot correctly ignored by `.gitignore`.
+- All 13 Backend/Frontend source fingerprints matched the exact GitHub commit:
+  Backend source, Prisma schema/migrations, tracked public assets, server
+  entrypoint, dependency manifest/lock/config, Frontend source/public assets,
+  HTML entrypoint, Vite config and dependency manifest/lock.
+- Read-only Nginx inspection, asset inventory and persistent upload mapping
+  passed. The dedicated Staging DB identity and all 61 applied migration
+  checksums matched the Candidate source.
+- The existing Staging API PID/CWD remained on the separate Live Staging
+  checkout. Nginx configuration/root remained unchanged. No API restart,
+  Nginx reload, database write/migration, payment request or Production
+  operation occurred.
+- Exact-head push Project Checks [#52351569820], Staging Preflight
+  [#52351569807], CodeQL [#52351569793], PR Project Checks [#52351587306],
+  Admin Notification Outbox [#52351587069], and PR CodeQL [#52351587330]
+  all passed.
+- The baseline for future marker-gated Candidate source refresh is now
+  `c0c0ed141b66c59024673705ceff557eed44231d`. The cutover wrapper and future
+  Candidate refresh helpers are pinned to this exact verified Candidate SHA.
+
+## Next Candidate refresh preconditions and acceptance
+
+The successful refresh above established the new current baseline
+`c0c0ed141b66c59024673705ceff557eed44231d`. Any later Candidate refresh must
+start from exactly that baseline and must verify
 the preserved upload snapshot, the active API process CWD/PID, the fixed Live
-Staging Nginx root, and the unchanged dependency manifests before advancing the
-inactive Candidate checkout. On success, the Candidate source SHA must equal
+Staging Nginx root, and the unchanged dependency manifests before advancing the inactive Candidate checkout. On success, the Candidate source SHA must equal
 the exact triggering GitHub commit; the Candidate uploads symlink must continue
 to resolve to Live Staging uploads; the existing Candidate frontend build must
 remain byte-identical; and the active API PID/CWD and Nginx root must remain
