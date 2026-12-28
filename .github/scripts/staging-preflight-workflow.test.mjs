@@ -10,9 +10,9 @@ const workflowPath = path.resolve(
 const workflow = fs.readFileSync(workflowPath, "utf8");
 
 function step(name) {
-  const marker = \`      - name: \${name}\n\`;
+  const marker = "      - name: " + name + "\n";
   const start = workflow.indexOf(marker);
-  assert.notEqual(start, -1, \`Missing workflow step: \${name}\`);
+  assert.notEqual(start, -1, "Missing workflow step: " + name);
   const next = workflow.indexOf("\n      - name: ", start + marker.length);
   return workflow.slice(start, next === -1 ? workflow.length : next);
 }
@@ -34,9 +34,9 @@ test("Staging preflight requires frontend HTTP 200 and HTML", () => {
 test("Staging preflight requires backend and products API HTTP 200 with valid JSON", () => {
   const backend = step("Check backend and products API");
   assert.match(backend, /Backend is working!/);
-  assert.match(backend, /\/api\/products/);
+  assert.match(backend, /\\/api\\/products/);
   assert.match(backend, /api_status.*200/);
-  assert.match(backend, /JSON\.parse/);
+  assert.match(backend, /JSON\\.parse/);
 });
 
 test("release preflight deliberately excludes SEO, Sitemap, prerender and canonical requirements", () => {
