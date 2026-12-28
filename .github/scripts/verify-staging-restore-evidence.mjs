@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+
+const REQUIRED_MIGRATIONS = 61;
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function validateRestoreEvidence(evidence, backupName, now = Date.now()) {
+  if (!evidence || evidence.version !== 1 || evidence.status !== "PASS") return false;
+  if (evidence.environment !== "STAGING_ONLY") return false;
+  if (evidence.sourceBackupDirectory !== backupName) return false;
+  if (evidence.stagingDatabase !== "persoona_staging") return false;
+  if (evidence.stagingDatabaseAccess !== "READ_ONLY") return false;
+  if (evidence.isolatedRestoreTarget !== "local-postgresql-unix-socket") return false;
+  if (evidence.networkListener !== "disabled") return false;
+  if (evidence.postgresMajorVersion !== 16) return false;
+  if (!Number.isInteger(evidence.restoredPublicTables) || evidence.restoredPublicTables < 1) return false;
+  if (evidence.restoredAppliedMigrations !== REQUIRED_MIGRATIONS) return false;
+  if (evidence.temporaryClusterStopped !== true || evidence.temporaryClusterRemoved !== true) return false;
+  const testedAt = Date.parse(evidence.testedAt);
+  if (!Number.isFinite(testedAt) || testedAt > now + 5 * 60 * 1000 || now - testedAt > MAX_AGE_MS) return false;
+  return true;
+}
+
+async function main() {
+  const backupDirectory = process.argv[2];
+  const home = os.homedir();
+  const expectedRoot = path.join(home, "persoona-staging-backups");
+  if (!backupDirectory || path.dirname(path.resolve(backupDirectory)) !== expectedRoot) {
+    throw new Error("Backup path rejected.");
+  }
+  const realBackup = fs.realpathSync(backupDirectory);
+  if (realBackup !== path.resolve(backupDirectory)) throw new Error("Backup directory redirected.");
+  const backupStat = fs.lstatSync(realBackup);
+  if (!backupStat.isDirectory() || backupStat.isSymbolicLink() ||
+      backupStat.uid !== process.getuid() || (backupStat.mode & 0o777) !== 0o700) {
+    throw new Error("Backup directory permissions rejected.");
+  }
+  const evidencePath = path.join(realBackup, "database-restore-rehearsal.json");
+  const evidenceStat = fs.lstatSync(evidencePath);
+  if (!evidenceStat.isFile() || evidenceStat.isSymbolicLink() ||
+      evidenceStat.uid !== process.getuid() || (evidenceStat.mode & 0o777) !== 0o600) {
+    throw new Error("Restore evidence permissions rejected.");
+  }
+  const evidence = JSON.parse(fs.readFileSync(evidencePath, "utf8"));
+  if (!validateRestoreEvidence(evidence, path.basename(realBackup))) {
+    throw new Error("Restore evidence content rejected.");
+  }
+  console.log("DATABASE_RESTORE_EVIDENCE=PASS");
+}
+
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
+if (invokedPath === fileURLToPath(import.meta.url)) {
+  try {
+    await main();
+  } catch {
+    console.error("DATABASE_RESTORE_EVIDENCE=FAIL; private evidence details withheld");
+    process.exitCode = 1;
+  }
+}
