@@ -272,6 +272,10 @@ jobs:
             echo "Exact Candidate backend refresh marker confirmed; importing only the pinned Git commit into the inactive Staging Candidate checkout." | tee -a "$report"
             candidate_base_head="a13e4c5d7f957eec34911e552495717f5167a9fc"
             candidate_bundle_ref="refs/heads/persoona-staging-refresh"
+            if git show-ref --verify --quiet "$candidate_bundle_ref"; then
+              echo "ERROR: temporary Candidate bundle ref already exists on the runner." | tee -a "$report"
+              exit 2
+            fi
             candidate_bundle="$RUNNER_TEMP/candidate-source-update.bundle"
             expected_candidate_vite_blob_sha="$(git rev-parse "$GITHUB_SHA:front-end/vite.config.js")"
 
@@ -290,14 +294,14 @@ jobs:
               echo "ERROR: exact Candidate source bundle verification failed." | tee -a "$report"
               exit 2
             }
-            scp -P "$STAGING_SSH_PORT" "\${ssh_options[@]}" \
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
               "$candidate_bundle" "$target:$remote_tmp/candidate-source-update.bundle"
 
             set +e
-            ssh -p "$STAGING_SSH_PORT" "\${ssh_options[@]}" "$target" \
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
               "bash '$remote_tmp/refresh-staging-candidate-backend.sh' '$remote_tmp' '$candidate_base_head' '$GITHUB_SHA' '$expected_candidate_vite_blob_sha'" \
               2>&1 | tee -a "$report"
-            candidate_refresh_status=\${PIPESTATUS[0]}
+            candidate_refresh_status=${PIPESTATUS[0]}
             set -e
             if (( candidate_refresh_status != 0 )); then
               echo "ERROR: Candidate backend refresh failed; the helper attempted a bounded rollback. No active service, Nginx configuration, database or Production path was targeted." | tee -a "$report"
