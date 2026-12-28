@@ -403,6 +403,8 @@ test("Staging database restore marker creates a fresh backup of the current 62-m
   assert.match(restoreBlock, /restore-test-staging-database\.mjs/);
   assert.match(restoreBlock, /backup-staging-data\.mjs/);
   assert.match(restoreBlock, /verify-staging-backup\.mjs/);
+  assert.match(restoreBlock, /verify-staging-restore-evidence\.mjs/);
+  assert.match(restoreBlock, /62-migration Staging backup/);
   assert.match(restoreBlock, /expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"/);
   assert.match(restoreBlock, /STAGING_BACKUP_SOURCE_SHA="\$candidate_head"/);
   assert.ok(
@@ -415,4 +417,5 @@ test("Staging database restore marker creates a fresh backup of the current 62-m
     restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"'),
     "The exact fresh backup must be verified before isolated restore."
   );
+  assert.ok(restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"') < restoreBlock.indexOf('node "$tmp/verify-staging-restore-evidence.mjs"'));
 });
