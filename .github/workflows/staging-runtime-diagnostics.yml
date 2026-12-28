@@ -271,7 +271,7 @@ jobs:
 
             set +e
             ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
-              "bash '$remote_tmp/refresh-staging-candidate-frontend.sh' '$remote_tmp' '$expected_frontend_vite_config_sha' '$GITHUB_SHA'" \
+              "bash '$remote_tmp/refresh-staging-candidate-frontend.sh' '$remote_tmp' '$expected_frontend_vite_config_blob_sha' '$GITHUB_SHA'" \
               2>&1 | tee -a "$report"
             refresh_status=${PIPESTATUS[0]}
             set -e

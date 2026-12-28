@@ -239,6 +239,8 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
   assert.match(workflow, /STAGING_BACKUP_TRIGGER: \$\{\{ github\.event\.head_commit\.message \}\}/);
   assert.match(workflow, /STAGING_CANDIDATE_REFRESH_TRIGGER: \$\{\{ github\.event\.head_commit\.message \}\}/);
   assert.match(workflow, /RUN-STAGING-CANDIDATE-FRONTEND-REFRESH/);
+  assert.match(workflow, /expected_frontend_vite_config_blob_sha/);
+  assert.doesNotMatch(workflow, /expected_frontend_vite_config_sha/);
   assert.match(workflow, /refresh-staging-candidate-frontend\.sh/);
   assert.ok(
     workflow.indexOf("RUN-STAGING-CANDIDATE-FRONTEND-REFRESH") <
