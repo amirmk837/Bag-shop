@@ -61,6 +61,8 @@ A fixed-path, no-argument root wrapper is now provided in `.github/scripts/perso
 
 The wrapper must reject any Production target, especially `persoona-api`, `/var/www/persoona`, Production database identifiers and Production virtual hosts. It must not print secrets or connection strings. A Staging API restart may cause a brief Staging-only interruption; this topology is single-instance and no zero-downtime API cutover is claimed.
 
+**Nginx boundary:** the frontend root edit is confined to the Staging vhost file, but the subsequent graceful Nginx reload applies to the shared Nginx master. Do not execute the wrapper without a separate owner approval for that shared reload if Production is served by the same master, or without proof of a dedicated Staging Nginx instance.
+
 Detailed current paths and the privilege audit are also recorded in [STAGING_ADMIN_ENABLEMENT.md](STAGING_ADMIN_ENABLEMENT.md).
 
 ### 2. Staging acceptance after activation

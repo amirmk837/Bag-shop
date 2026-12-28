@@ -92,6 +92,7 @@ TMP_ROOT="$(mktemp -d /run/persoona-staging-cutover.XXXXXX)"
 chmod 700 "$TMP_ROOT"
 BACKUP_DIR=""
 CUTOVER_STARTED=0
+NGINX_CHANGE_ATTEMPTED=0
 DROPIN_WAS_PRESENT=false
 
 cleanup() {
@@ -110,10 +111,12 @@ rollback() {
   local rollback_ok=true nginx_ok=false restored=false pid cwd active body
   set +e
   if [[ -n "$BACKUP_DIR" && -d "$BACKUP_DIR" ]]; then
-    if [[ -f "$BACKUP_DIR/nginx.conf" && ! -L "$BACKUP_DIR/nginx.conf" ]]; then
-      /usr/bin/cp -a -- "$BACKUP_DIR/nginx.conf" "$NGINX_CONFIG" || rollback_ok=false
-    else
-      rollback_ok=false
+    if [[ "$NGINX_CHANGE_ATTEMPTED" -eq 1 ]]; then
+      if [[ -f "$BACKUP_DIR/nginx.conf" && ! -L "$BACKUP_DIR/nginx.conf" ]]; then
+        /usr/bin/cp -a -- "$BACKUP_DIR/nginx.conf" "$NGINX_CONFIG" || rollback_ok=false
+      else
+        rollback_ok=false
+      fi
     fi
 
     if [[ "$DROPIN_WAS_PRESENT" == "true" ]]; then
@@ -123,10 +126,12 @@ rollback() {
       /usr/bin/rm -rf -- "$DROPIN_DIR"
     fi
 
-    if "$NGINX_BIN" -t >/dev/null 2>&1; then
-      nginx_ok=true
-    else
-      rollback_ok=false
+    if [[ "$NGINX_CHANGE_ATTEMPTED" -eq 1 ]]; then
+      if "$NGINX_BIN" -t >/dev/null 2>&1; then
+        nginx_ok=true
+      else
+        rollback_ok=false
+      fi
     fi
 
     "$SYSTEMCTL_BIN" daemon-reload >/dev/null 2>&1 || rollback_ok=false
@@ -145,7 +150,7 @@ rollback() {
     done
     [[ "$restored" == "true" ]] || rollback_ok=false
 
-    if [[ "$nginx_ok" == "true" ]]; then
+    if [[ "$NGINX_CHANGE_ATTEMPTED" -eq 1 && "$nginx_ok" == "true" ]]; then
       "$NGINX_BIN" -s reload >/dev/null 2>&1 || rollback_ok=false
     fi
     if [[ "$restored" == "true" ]]; then
@@ -339,6 +344,10 @@ PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --max-time 15 -o "$TMP_ROOT
 "$NODE_BIN" -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))' "$TMP_ROOT/products.json" ||
   fail "Candidate Products API did not return valid JSON."
 
+# A reload applies to the whole Nginx master. Only the Staging vhost file is edited;
+# the caller must separately approve that shared graceful reload when Production
+# is served by this same Nginx instance.
+NGINX_CHANGE_ATTEMPTED=1
 # Change only the root directive in the exact staging.persoona.ir TLS server block.
 "$PYTHON_BIN" "$NGINX_ROOT_HELPER" --apply >"$TMP_ROOT/nginx-root-apply.txt" ||
   fail "the fixed Staging Nginx root could not be changed safely."

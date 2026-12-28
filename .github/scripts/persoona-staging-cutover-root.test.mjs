@@ -25,6 +25,7 @@ test("cutover backs up and rolls back only the Staging unit/drop-in and Nginx fi
   assert.match(wrapper, /ROLLBACK_ROOT=.*persoona-staging-cutover/);
   assert.match(wrapper, /systemd-dropins\.tar\.gz/);
   assert.match(wrapper, /rollback\(\)/);
+  assert.match(wrapper, /NGINX_CHANGE_ATTEMPTED/);
   assert.match(wrapper, /STAGING_CUTOVER_ROLLBACK=PASS/);
   assert.match(wrapper, /NGINX_BIN" -t/);
   assert.match(wrapper, /systemctl/);

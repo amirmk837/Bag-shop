@@ -59,7 +59,11 @@ Add only this no-argument sudoers rule using `visudo`:
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-cutover ""
 ```
 
-Validate with `sudo visudo -cf /etc/sudoers.d/persoona-staging-cutover`. Do not grant blanket `NOPASSWD: ALL`, general root shell access, or unrestricted `systemctl`/Nginx editing. The wrapper verifies the backup and restore evidence, saves root-only rollback copies, restarts only the Staging API, switches only the Staging frontend root after `nginx -t`, and performs loopback/TLS health checks. On failure it restores the prior Staging systemd drop-ins and Nginx config.
+Validate with `sudo visudo -cf /etc/sudoers.d/persoona-staging-cutover`. Do not grant blanket `NOPASSWD: ALL`, general root shell access, or unrestricted `systemctl`/Nginx editing.
+
+**Shared Nginx warning:** `nginx -s reload` is a graceful reload of the entire Nginx master, not an individual virtual host. The wrapper changes only `persoona-staging.conf`, but every vhost loaded by that same master (including Production, if present) is reloaded with its existing configuration. The wrapper must not be run until the site owner separately authorizes that shared graceful reload, or the administrator confirms that Staging uses a dedicated Nginx instance. This is not a Production configuration deployment, but it does reload the shared web-server process.
+
+The wrapper verifies the backup and restore evidence, saves root-only rollback copies, restarts only the Staging API, switches only the Staging frontend root after `nginx -t`, and performs loopback/TLS health checks. On failure it restores the prior Staging systemd drop-ins and Nginx config. If failure happens before the Nginx file is changed, rollback will not reload Nginx.
 
 The current audit found:
 
