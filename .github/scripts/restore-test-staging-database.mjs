@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,7 +14,7 @@ const SERVICE = "persoona-staging-api.service";
 const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
 const BACKUP_ROOT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DATABASE = "persoona_staging";
-const EXPECTED_MIGRATIONS = 61;
+const EXPECTED_MIGRATIONS = 62;
 
 export function parsePostgresMajor(versionText) {
   const match = String(versionText || "").match(/PostgreSQL\)?\s+(\d+)\./i);
