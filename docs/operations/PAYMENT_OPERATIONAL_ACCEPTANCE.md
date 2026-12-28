@@ -64,27 +64,51 @@ Stop immediately and disable the Staging payment setting if:
 
 ## Latest Staging payment readiness — 2026-12-28
 
-**Configuration: verified. Candidate cutover: pending. Provider round-trip: not tested.**
+**Candidate source synchronized. API cutover pending. Provider Sandbox round-trip not tested.**
 
-The exact current integrated candidate is `feature/persoona-completion-pass` at commit `23c07f2133a283f0b4be1bf25a2621d728756737` (PR #51 remains OPEN and Draft). The Candidate frontend build is configured with `paymentFlowReady=true`, the Staging API/site origins, and `serverLivePaymentsAllowed=false`.
+The inactive Staging Candidate checkout has been synchronized to
+`c0c0ed141b66c59024673705ceff557eed44231d`. Exact-head runtime diagnostics
+[run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836)
+passed, including all 13 Backend/Frontend source fingerprints, mapped uploads,
+Nginx vhost inspection, Staging database identity, and 61/61 applied Prisma
+migration checksums.
 
-The exact-head CI evidence is green:
+Exact-head automation is green:
 
-- Push Project Checks: [run #52342419365](https://github.com/amirmk837/Bag-shop/actions/runs/52342419365).
-- Staging Preflight: [run #52342419394](https://github.com/amirmk837/Bag-shop/actions/runs/52342419394).
-- Staging Runtime Diagnostics: [run #52342419296](https://github.com/amirmk837/Bag-shop/actions/runs/52342419296).
-- Push CodeQL: [run #52342419303](https://github.com/amirmk837/Bag-shop/actions/runs/52342419303).
-- PR Project Checks: [run #52342430672](https://github.com/amirmk837/Bag-shop/actions/runs/52342430672).
-- Admin Notification Outbox: [run #52342430588](https://github.com/amirmk837/Bag-shop/actions/runs/52342430588).
-- PR CodeQL: [run #52342430716](https://github.com/amirmk837/Bag-shop/actions/runs/52342430716).
+- Push Project Checks: [run #52351569820](https://github.com/amirmk837/Bag-shop/actions/runs/52351569820).
+- Staging Preflight: [run #52351569807](https://github.com/amirmk837/Bag-shop/actions/runs/52351569807).
+- Staging Runtime Diagnostics: [run #52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836).
+- Push CodeQL: [run #52351569793](https://github.com/amirmk837/Bag-shop/actions/runs/52351569793).
+- PR Project Checks: [run #52351587306](https://github.com/amirmk837/Bag-shop/actions/runs/52351587306).
+- Admin Notification Outbox: [run #52351587069](https://github.com/amirmk837/Bag-shop/actions/runs/52351587069).
+- PR CodeQL: [run #52351587330](https://github.com/amirmk837/Bag-shop/actions/runs/52351587330).
 
-The read-only Staging diagnostics confirm the dedicated Sandbox settings row, encrypted merchant credential present, Staging callback URL, `ZARINPAL_SANDBOX=true`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, 61/61 applied Candidate migrations with matching checksums, and the mapped upload files. Backup verification, database archive inspection and isolated database/upload restore rehearsals passed. The checks do not activate the Candidate and do not send a payment request.
+The read-only Staging diagnostics confirm the dedicated Sandbox settings row,
+encrypted merchant credential present, Staging callback URL,
+`ZARINPAL_SANDBOX=true`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, 61/61
+applied Candidate migrations with matching checksums, and the mapped upload
+files. The Candidate frontend build is configured with
+`paymentFlowReady=true`, the Staging API/site origins, and
+`serverLivePaymentsAllowed=false`.
 
-The Candidate API is still not active: the process CWD remains `/var/www/persoona-staging/back-end`. Nginx continues to serve the old Staging frontend from `/var/www/persoona-staging/front-end/dist`. The no-reload Staging cutover wrapper and its tests are present in the repository, but the root-owned wrapper and narrowly scoped sudoers entry have not been installed, and the wrapper has not been run.
+**Important distinction:** Candidate source is synchronized, but the
+Candidate is not active. The Staging API process CWD remains
+`/var/www/persoona-staging/back-end`. Nginx continues to serve the fixed
+Live Staging frontend path `/var/www/persoona-staging/front-end/dist`.
+The root-owned no-reload cutover wrapper has been re-pinned to the exact
+Candidate SHA, but still must be installed by the server administrator with
+the narrow no-argument sudoers rule described in
+`docs/operations/STAGING_ADMIN_ENABLEMENT.md`. The wrapper has not been
+installed or run. When executed through the approved Staging procedure, it
+does not edit, test, reload, or restart Nginx; it restarts only the Staging
+API service after changing its working directory to Candidate and atomically
+exchanges the frontend directory contents at the existing fixed document-root.
 
-**Nginx boundary:** the approved cutover leaves the existing Staging Nginx configuration and document-root directive unchanged. It prepares a merged Candidate build beside the fixed document-root and atomically exchanges the directory with Linux `renameat2(RENAME_EXCHANGE)`. It does not run `nginx -t`, edit Nginx configuration, reload Nginx, or restart Nginx. The previous frontend tree is retained for rollback. The wrapper restarts only `persoona-staging-api.service` after switching its working directory to the Candidate checkout, then performs Staging-only health checks. A server administrator must install the fixed root-owned wrapper and exact no-argument sudoers rule documented in `docs/operations/STAGING_ADMIN_ENABLEMENT.md`; unrestricted sudo is neither required nor permitted.
-
-No Sandbox StartPay, redirect, callback or provider Verify round-trip has been executed. Do not start one until the documented safe test-order reconciliation/cleanup gap below has been resolved. PAY-01 configuration is verified but operational acceptance is not signed off; PAY-02 through PAY-10 remain pending. Production live payments remain disabled and are outside this Staging procedure.
+No Sandbox StartPay, redirect, callback or provider Verify round-trip has been
+executed. Do not start one until the safe test-order reconciliation/cleanup
+gap below is resolved. PAY-01 configuration is verified but operational
+acceptance is not signed off; PAY-02 through PAY-10 remain pending. Production
+live payments remain disabled and are outside this Staging procedure.
 
 ## Sandbox test-order cleanup — current safety limitation
 
