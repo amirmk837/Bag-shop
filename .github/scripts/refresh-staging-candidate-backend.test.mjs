@@ -74,6 +74,10 @@ test("Candidate runtime workflow uses a one-time exact-marker bundle refresh bef
   assert.match(workflow, /git bundle verify/);
   assert.match(workflow, /refs\/heads\/persoona-staging-refresh/);
   assert.match(workflow, /candidate-source-update\.bundle/);
+  assert.doesNotMatch(workflow, /\\\\\$\\{ssh_options/);
+  assert.doesNotMatch(workflow, /\\\\\$\\{PIPESTATUS/);
+  assert.match(workflow, /candidate_refresh_status=\$\{PIPESTATUS\[0\]\}/);
+  assert.match(workflow, /git show-ref --verify --quiet "\$candidate_bundle_ref"/);
   assert.match(workflow, /refresh-staging-candidate-backend\.sh/);
   assert.ok(
     workflow.indexOf("RUN-STAGING-CANDIDATE-BACKEND-REFRESH") <
