@@ -241,6 +241,8 @@ A protected Staging-only backup was created on 2026-12-27 at 23:56:39 UTC from s
 
 **Candidate upload mapping: PASS.** On 2026-12-28, the guarded Staging operation created the Candidate symlink to the existing Live Staging upload store. The original 30-file Candidate upload directory was preserved at `/var/www/persoona-staging-candidate/back-end/public/uploads-preserved/20261228T140058Z-5774a6/uploads`. The two Live-only files remained in place; Live and preserved Candidate content inventories were unchanged after mapping. The independent inspector confirmed a matching directory device/inode, Candidate symlink and `rwx`/read-write permissions. Evidence: [Staging runtime diagnostics run `52310308029`](https://github.com/amirmk837/Bag-shop/actions/runs/52310308029).
 
+**Post-mapping verification: PASS.** A separate read-only run on 2026-12-28 re-checked the deployed Candidate checkout and persistent uploads after mapping. Candidate checkout SHA was `a13e4c5d7f957eec34911e552495717f5167a9fc`; the 13 application source/build fingerprints matched the triggering GitHub revision, and the mapped-worktree checker accepted only the expected uploads symlink, its preserved 30-file source and the generated Staging env file. The inspector independently confirmed Candidate symlink `yes`, matching Live/Candidate device+inode and `rwx`/read-write mount access. The protected backup verifier passed again and successfully extracted/compared the 32-file Live archive and 30-file preserved Candidate archive. Evidence: [read-only Staging verification run `52312220287`](https://github.com/amirmk837/Bag-shop/actions/runs/52312220287).
+
 The remaining blockers are now service activation and acceptance: the API still runs from the old Staging checkout, and the Nginx frontend root still points at the old dist. The SSH account has no permission to restart `persoona-staging-api.service`, run `nginx -t`, or reload Nginx; the available Nginx permission remains read-only `nginx -T`. The Candidate upload mapping is prepared, but Candidate has not been activated and Sandbox payment smoke tests have not run.
 
 ## Acceptance record
@@ -248,7 +250,7 @@ The remaining blockers are now service activation and acceptance: the API still 
 Do not mark Staging complete until all evidence below is attached to the release record:
 
 - [x] Read-only runtime, Nginx and persistent asset diagnostics reviewed.
-- [ ] Candidate SHA and clean state independently verified.
+- [x] Candidate application source/build fingerprints independently match the triggering GitHub revision; mapped-worktree check permits only the verified uploads symlink, preserved 30-file snapshot and generated Staging env file.
 - [x] Old upload store preserved and Candidate `public/uploads` resolves to the approved persistent Live Staging store; the original Candidate 30-file tree is retained separately.
 - [x] Staging DB dump restored successfully into an isolated PostgreSQL 16.16 test cluster; 31 public tables and all 61 applied migrations verified. The live Staging DB was read-only.
 - [ ] Only Staging systemd/Nginx configuration changed; Production unchanged.
