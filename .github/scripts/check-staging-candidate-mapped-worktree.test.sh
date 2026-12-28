@@ -53,7 +53,8 @@ fi
 
 readarray -t broken_paths < <(make_fixture broken)
 rm -- "${broken_paths[0]}/back-end/public/uploads"
-ln -s "${broken_paths[1]}/back-end/public/uploads" "${broken_paths[0]}/back-end/public/uploads"
+mkdir -p "${broken_paths[1]}/back-end/public/uploads-other"
+ln -s "${broken_paths[1]}/back-end/public/uploads-other" "${broken_paths[0]}/back-end/public/uploads"
 if bash "$CHECKER" "${broken_paths[0]}" "${broken_paths[1]}" >/dev/null 2>&1; then
   fail "a Candidate uploads symlink to the wrong target was accepted."
 fi
