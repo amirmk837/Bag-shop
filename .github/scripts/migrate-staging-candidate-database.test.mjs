@@ -96,6 +96,7 @@ test("Staging migration runner is pinned to one approved target, role, backup an
   assert.match(script, /ALTER TYPE "AdminAuditAction"/);
   assert.match(script, /ADD VALUE IF NOT EXISTS/);
   assert.match(script, /PAYMENT_PROVIDER_CONFIRMED_UNPAID/);
+  assert.match(script, /PAYMENT_PROVIDER_CONFIRMED_UNPAID/);
   assert.match(script, /EXPECTED_PRE_MIGRATION_COUNT = 61/);
   assert.match(script, /EXPECTED_POST_MIGRATION_COUNT = 62/);
   assert.match(script, /parseStagingDatabaseUrl/);
