@@ -25,7 +25,9 @@ This is a Staging-only runbook. It does not authorize or modify Production, enab
 | API vhost | `staging-api.persoona.ir` |
 | Staging API port | `5001` |
 
-The latest read-only host inspection, [run 52313945771](https://github.com/amirmk837/Bag-shop/actions/runs/52313945771), found the Staging API service active (PID 491202 at inspection time) but its process CWD remained the Live Staging backend. It verified that Candidate is not yet the active service checkout. The frontend vhost still points to the Live Staging dist.
+The latest successful host inspection, [run 52320193847](https://github.com/amirmk837/Bag-shop/actions/runs/52320193847), confirms the Staging API service is active but still runs from `/var/www/persoona-staging/back-end`. Nginx still serves `/var/www/persoona-staging/front-end/dist`; Candidate has not been activated.
+
+The inactive Candidate frontend was refreshed successfully by the exact Staging-only marker commit `a024a9283808f09a8b2f58b1c09dc51d437cafb6`: the exact Vite configuration blob was installed, the frontend build produced 68 assets after transforming 278 modules, and the mapped-worktree checker passed. A private rollback archive of the previous Candidate dist/config was retained at `$HOME/persoona-staging-candidate-build-backups/20261228T145641Z-647647`. No API restart, Nginx reload, database write, Live upload change or Production operation occurred.
 
 Candidate source checkout SHA: `a13e4c5d7f957eec34911e552495717f5167a9fc`. The 13 application source/build fingerprints match the triggering GitHub revision. Candidate tracked application files pass the mapped-worktree inspection.
 
@@ -37,9 +39,8 @@ Candidate source checkout SHA: `a13e4c5d7f957eec34911e552495717f5167a9fc`. The 1
 - **Persistent uploads mapping:** Candidate `back-end/public/uploads` is a symlink to the existing Live Staging uploads directory. The independent inspector confirmed the same device/inode and service-account access. Live contents were left unchanged; Candidate's original 30-file directory remains preserved. Evidence: [mapping operation run 52310308029](https://github.com/amirmk837/Bag-shop/actions/runs/52310308029) and [post-mapping verification run 52312220287](https://github.com/amirmk837/Bag-shop/actions/runs/52312220287).
 - **Database identity and migration history:** the latest read-only inspection confirmed the dedicated Staging database identity, `transaction_read_only=on`, and 61/61 Candidate migrations applied with matching checksums; no pending, failed, duplicate or mismatched migration rows were found. No migration or database write was performed.
 - **Sandbox configuration:** the Staging payment settings row is enabled, provider is Zarinpal, sandbox mode is enabled, encrypted merchant credential is present and the Staging callback URL matches. This verifies configuration only, not a successful gateway transaction.
-- **CI:** on PR head `6b277384586284039746ddbf09f41edf977eab7d`, Project checks, CodeQL and Admin notification outbox checks completed successfully: [Project checks](https://github.com/amirmk837/Bag-shop/actions/runs/52313958318), [CodeQL](https://github.com/amirmk837/Bag-shop/actions/runs/52313958099), [Outbox checks](https://github.com/amirmk837/Bag-shop/actions/runs/52313958261).
-
-The Staging preflight run [52313945815](https://github.com/amirmk837/Bag-shop/actions/runs/52313945815) returned HTTP 200 for the existing Live Staging frontend, backend and Products API. It is not evidence that Candidate is active or accepted.
+- **Candidate Checkout readiness:** the inactive Candidate frontend was built with `VITE_PAYMENT_FLOW_READY=true`, while the build metadata and Staging backend policy keep live payments disabled. The Candidate UI build is prepared but not served by Nginx. Evidence: [Staging frontend refresh and post-refresh diagnostics run 52320193847](https://github.com/amirmk837/Bag-shop/actions/runs/52320193847).
+- **CI:** Project checks succeeded on push run [52320193879](https://github.com/amirmk837/Bag-shop/actions/runs/52320193879), and the Staging preflight succeeded on [run 52320193900](https://github.com/amirmk837/Bag-shop/actions/runs/52320193900). The Candidate host refresh and follow-up diagnostics succeeded on [run 52320193847](https://github.com/amirmk837/Bag-shop/actions/runs/52320193847). CodeQL/Outbox PR checks were still running when this record was updated; they must be verified against the exact final PR head before any review or merge.
 
 ## Remaining blockers
 

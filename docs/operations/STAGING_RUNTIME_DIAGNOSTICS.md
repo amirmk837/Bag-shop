@@ -3,9 +3,12 @@
 Use this procedure when the public Staging sitemap returns Production URLs or
 when the Staging preflight fails its origin check.
 
-The helper is read-only. It inspects Git metadata, the Staging systemd process, an
-explicit allowlist of non-secret process environment values, and narrowly filtered
-Nginx directives for the Staging API virtual host. It never prints `DATABASE_URL`,
+The normal diagnostic helper is read-only. It inspects Git metadata, the Staging
+systemd process, an explicit allowlist of non-secret process environment values,
+and narrowly filtered Nginx directives for the Staging API virtual host. The
+GitHub Actions workflow also has one exact-marker, Candidate-only frontend refresh
+operation; that operation is described below and is not part of an ordinary
+read-only diagnostic run. It never prints `DATABASE_URL`,
 JWT secrets, payment encryption keys, API tokens, arbitrary environment values,
 raw Nginx configuration, upstream targets, or unrelated virtual-host blocks. It
 does not edit files, run migrations, restart services, or send payment requests.
@@ -206,9 +209,13 @@ prerender canonical checks must also pass.
 
 ## Safety boundary
 
-This runbook is diagnostic only. It does not authorize Staging deployment,
-service restart, environment-file edits, database writes, migrations, backup or
-restore operations, live payment actions, or any Production operation. The
+The manual diagnostic commands in this runbook are read-only. The one exact-marker
+Candidate frontend refresh described in the GitHub Actions section is the only
+automated file-write exception; it is restricted to the inactive Candidate Vite
+config and Candidate dist with a private rollback copy. Neither the diagnostics
+nor that refresh authorizes Staging API activation, Nginx changes, systemd
+changes, environment-file edits, database writes, migrations, live payment
+actions, or any Production operation. The
 database helper performs only bounded SELECT queries inside an explicit
 read-only transaction after its fail-closed Staging database checks. Preserve
 the output locally and share only the helper's sanitized output; never attach an
@@ -222,12 +229,25 @@ five reviewed diagnostic helpers from GitHub Actions against the existing
 Candidate and live Staging paths. It is triggered by pushes to
 `feature/persoona-completion-pass` or manually from the Actions page.
 
-The workflow is deliberately **diagnostics-only**. It does not check out or
-replace the live application, edit Nginx or systemd configuration, restart a
-service, write to the database, run migrations, or send payment requests. It
-copies only the five reviewed helper scripts into a uniquely named temporary
+The ordinary workflow path remains **read-only diagnostics**: it does not check
+out or replace the Live application, edit Nginx or systemd configuration,
+restart a service, write to the database, run migrations, or send payment
+requests. It transfers reviewed helpers into a uniquely named temporary
 directory under `/tmp`, executes them as the configured SSH user, and removes
-that specific temporary directory. The database helper first reads the active
+that specific temporary directory.
+
+One exact commit message enables a separate pre-diagnostics operation:
+`ops(staging): refresh Candidate frontend for Sandbox [RUN-STAGING-CANDIDATE-FRONTEND-REFRESH]`.
+That guarded operation can update only the inactive Candidate
+`front-end/vite.config.js` overlay and `front-end/dist`. It validates the exact
+Candidate HEAD, GitHub Vite blob SHA, uploads symlink, mapped-worktree state,
+active API CWD and read-only Nginx frontend root before building. It first saves
+the previous Candidate Vite config/dist into a private rollback archive, then
+atomically swaps only the Candidate frontend files. It does not touch the Live
+Staging checkout, Live uploads, systemd, Nginx, either database, payment
+credentials or Production. On failed post-checks it restores the prior Candidate
+config/dist. It does not restart or reload any service and does not send payment
+requests. The database helper first reads the active
 service's `DATABASE_URL` without printing it. Before connecting, it requires
 independent host and role pins from `STAGING_DATABASE_HOST` and
 `STAGING_DATABASE_ROLE`, the exact database name `persoona_staging`, a role

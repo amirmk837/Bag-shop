@@ -18,6 +18,20 @@
 - Candidate `back-end/public/uploads` is already linked to the existing Live Staging upload store. The original 30-file Candidate upload tree is preserved at `/var/www/persoona-staging-candidate/back-end/public/uploads-preserved/20261228T140058Z-5774a6/uploads`.
 - Backup integrity, file restore rehearsal and isolated PostgreSQL 16.16 restore rehearsal passed. Candidate source fingerprints and mapped-worktree inspection also pass.
 
+## Candidate frontend readiness — verified 2026-12-28
+
+The inactive Candidate frontend has now been refreshed successfully by the exact Staging-only marker operation from commit `a024a9283808f09a8b2f58b1c09dc51d437cafb6`.
+
+- Evidence: [Staging runtime diagnostics run 52320193847](https://github.com/amirmk837/Bag-shop/actions/runs/52320193847).
+- Candidate Vite configuration matches the exact GitHub blob for the approved branch revision.
+- Staging frontend build completed successfully with 278 modules transformed and 68 emitted asset files.
+- The build metadata records the Staging API origin, Staging site origin, `paymentFlowReady=true`, and `serverLivePaymentsAllowed=false`.
+- Candidate's original dist and prior Vite config were archived under the private rollback location `$HOME/persoona-staging-candidate-build-backups/20261228T145641Z-647647` (directories 0700; files 0600).
+- The mapped-worktree inspection accepted only the exact SHA-pinned Vite config overlay, the existing uploads symlink/preserved tree, and the optional generated Staging env file.
+- The operation did not restart the API, reload Nginx, write to the database, alter Live Staging uploads, or touch Production.
+
+This is a Candidate-only frontend preparation. The API process still runs from `/var/www/persoona-staging/back-end`, and Nginx still serves `/var/www/persoona-staging/front-end/dist`. The updated Checkout is not yet exposed at `staging.persoona.ir`, and no payment Sandbox round-trip has been executed.
+
 ## Required one-time administrator action
 
 The current SSH identity has no permission for the final service/configuration cutover. The audit found:
