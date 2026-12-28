@@ -209,10 +209,10 @@ prerender canonical checks must also pass.
 
 ## Safety boundary
 
-The manual diagnostic commands in this runbook are read-only. The one exact-marker
-Candidate frontend refresh described in the GitHub Actions section is the only
-automated file-write exception; it is restricted to the inactive Candidate Vite
-config and Candidate dist with a private rollback copy. Neither the diagnostics
+The manual diagnostic commands in this runbook are read-only. The exact-marker Candidate frontend and backend refreshes described in the
+GitHub Actions section are the only automated file-write exceptions. Both are
+restricted to the inactive Candidate checkout and have bounded private rollback
+copies; neither changes the active Live Staging checkout. Neither the diagnostics
 nor that refresh authorizes Staging API activation, Nginx changes, systemd
 changes, environment-file edits, database writes, migrations, live payment
 actions, or any Production operation. The
@@ -224,9 +224,9 @@ EnvironmentFile or secret dump.
 ## Run the read-only diagnostics through GitHub Actions
 
 The repository now includes
-`.github/workflows/staging-runtime-diagnostics.yml`. It can execute the same
-five reviewed diagnostic helpers from GitHub Actions against the existing
-Candidate and live Staging paths. It is triggered by pushes to
+`.github/workflows/staging-runtime-diagnostics.yml`. It can execute reviewed
+read-only diagnostic helpers and two exact-marker Candidate refresh helpers
+from GitHub Actions against the existing Candidate and live Staging paths. It is triggered by pushes to
 `feature/persoona-completion-pass` or manually from the Actions page.
 
 The ordinary workflow path remains **read-only diagnostics**: it does not check
@@ -247,8 +247,43 @@ atomically swaps only the Candidate frontend files. It does not touch the Live
 Staging checkout, Live uploads, systemd, Nginx, either database, payment
 credentials or Production. On failed post-checks it restores the prior Candidate
 config/dist. It does not restart or reload any service and does not send payment
-requests. The database helper first reads the active
-service's `DATABASE_URL` without printing it. Before connecting, it requires
+requests.
+
+A second exact commit message enables a guarded refresh of the inactive Candidate
+application checkout:
+\`ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]\`.
+The workflow creates and verifies a Git bundle for the exact triggering commit,
+excluding the independently pinned Candidate baseline
+\`a13e4c5d7f957eec34911e552495717f5167a9fc\`, then transfers that bundle through
+the same unique SSH temporary directory. The remote helper runs as the dedicated
+\`deploy\` account and fails closed unless the Candidate is still exactly on that
+baseline, the current API process remains active on the separate Live Staging
+backend, and the read-only Nginx inspection still shows the fixed Live Staging
+frontend root. It also requires the existing Candidate uploads symlink to point
+to Live Staging, the preserved original upload snapshot to contain exactly 30
+regular files, and the Candidate mapped-worktree checker to accept the current
+state. It rejects package-manifest/lockfile changes and any change to tracked
+Candidate upload source files; it does not install dependencies.
+
+Before advancing the Candidate Git worktree, the helper stores a private bundle
+and the existing Vite config as rollback material. It temporarily removes only
+the Candidate uploads symlink (never the Live upload target), resets only the
+inactive Candidate checkout to the exact bundled commit, compares the restored
+30 tracked upload files byte-for-byte with the separately preserved original
+snapshot, removes that verified Candidate copy, and recreates the exact
+Live-Staging uploads symlink. It then verifies the mapped worktree, confirms
+that the generated Staging environment file, existing Candidate frontend
+\`dist\`, payment-ready build metadata and installed \`node_modules\` directories
+were not replaced, and checks that the active API PID/CWD and Nginx root are
+unchanged. If an intermediate check fails, the helper attempts to restore the
+previous Candidate Git revision, Vite overlay and upload symlink; it retains
+the private rollback bundle for review. It does not restart the API, reload or
+edit Nginx, change either database, run migrations, send payment requests or
+touch Production. The refresh is source synchronization only, not activation
+or payment acceptance.
+
+The database helper first reads the active
+service's \`DATABASE_URL\` without printing it. Before connecting, it requires
 independent host and role pins from `STAGING_DATABASE_HOST` and
 `STAGING_DATABASE_ROLE`, the exact database name `persoona_staging`, a role
 other than the known Production role `persoona_app`, and the `public` schema.
@@ -364,8 +399,10 @@ The GitHub connector cannot create or read repository Actions secrets, and this
 workflow does not attempt to infer or retrieve credentials from the server.
 
 **Safety boundary:** an ordinary workflow run authorizes only the described
-read-only inspection. The one exact Candidate frontend refresh marker additionally
-authorizes replacement of the inactive Candidate Vite config and frontend dist,
-with the private rollback procedure described above. Neither workflow path
-authorizes Candidate API activation, systemd/Nginx changes, database migrations,
-payment requests, live-payment enablement, or any Production action.
+read-only inspection. The exact frontend refresh marker authorizes only the
+inactive Candidate Vite config/dist refresh; the exact backend refresh marker
+authorizes only the guarded inactive Candidate Git source synchronization.
+Both use private rollback procedures and leave the active Live Staging checkout,
+API process, Nginx, databases, payment settings and Production untouched. Neither
+marker authorizes Candidate API activation, a service restart, payment requests,
+live-payment enablement, or any Production action.
