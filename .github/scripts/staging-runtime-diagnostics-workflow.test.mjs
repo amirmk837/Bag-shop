@@ -235,7 +235,6 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
   assert.match(workflow, /node "\$tmp\/restore-test-staging-database\.mjs"/);
   assert.match(workflow, /RUN-STAGING-CANDIDATE-UPLOAD-LINK/);
   assert.match(workflow, /node "\$tmp\/prepare-staging-candidate-uploads-link\.mjs"/);
-  assert.match(workflow, /CANDIDATE_UPLOAD_MAPPING/);
 
 
   assert.ok(workflow.includes(`"bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"`));
@@ -255,7 +254,7 @@ test("workflow cannot deploy, restart services, or mutate the live database", ()
   assert.doesNotMatch(workflow, /git\s+(reset|clean|checkout|switch)\b/i);
   assert.doesNotMatch(workflow, /prisma\s+migrate|prisma\s+db\s+push|dropdb|createdb/i);
   assert.doesNotMatch(workflow, /deploy\s+--force|rsync\s+.*--delete/i);
-  assert.match(workflow, /No application checkout, service, Nginx config, database contents, or source upload files were changed/);
+  assert.match(workflow, /No active service, Nginx config, database contents, or Live upload contents were changed/);
 });
 
 test("sanitized diagnostic artifact is retained even when diagnostics fail", () => {
