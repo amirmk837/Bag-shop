@@ -2,10 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   getBankTransferReviewTransition,
+  getDefinitiveFailedZarinpalCode,
   isBankTransferReceiptSubmissionReady,
   isBankTransferReviewReady,
   isOnlinePaymentCallbackReady,
 } from "../src/utils/paymentWorkflow.rules.js";
+
+test("only explicit Zarinpal no-financial-operation and unsuccessful codes can be reconciled as unpaid", () => {
+  assert.equal(getDefinitiveFailedZarinpalCode({ code: -21, refId: null }), -21);
+  assert.equal(getDefinitiveFailedZarinpalCode({ code: -22, refId: "" }), -22);
+  for (const verification of [
+    { code: -1, refId: null },
+    { code: -33, refId: null },
+    { code: 100, refId: "123" },
+    { code: 101, refId: "123" },
+    { code: -21, refId: "unexpected-reference" },
+    { code: -22, refId: "unexpected-reference" },
+    { code: Number.NaN, refId: null },
+    null,
+  ]) {
+    assert.equal(getDefinitiveFailedZarinpalCode(verification), null);
+  }
+});
 
 test("online callback accepts only REQUESTED payment for PENDING order", () => {
   assert.equal(isOnlinePaymentCallbackReady({ paymentStatus: "REQUESTED", orderStatus: "PENDING" }), true);
