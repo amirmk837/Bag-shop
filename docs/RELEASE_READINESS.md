@@ -577,3 +577,25 @@ GitHub Actions was re-queried for the exact current PR head; results are separat
 - The values were independently cross-checked against the active Staging service process environment and PostgreSQL metadata: database `persoona_staging`, connection host `127.0.0.1`, login role `persoona_staging_app`; PostgreSQL reports `listen_addresses=localhost`, and the active Staging connection uses that role. Secret values are intentionally not repeated here.
 - This confirms the intended pin values at the source, but GitHub Actions secret storage cannot be read back. The next exact-head read-only diagnostics run must confirm that the secrets are present, that the pinned identity matches the active process, and that the migration checksums still match before this gate can be marked PASS.
 - No database write/migration, backup/restore, upload mutation, service restart, Nginx edit/reload, Sandbox payment or Production operation is authorized or performed by this documentation update.
+
+
+## Latest Staging source and payment readiness — 2026-12-28
+
+The inactive Staging Candidate checkout has been synchronized to
+`c0c0ed141b66c59024673705ceff557eed44231d`. Exact-head Staging runtime
+diagnostics [run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836)
+passed all 13 Backend/Frontend source fingerprints, persistent upload mapping,
+Nginx vhost inspection, Staging database identity, and all 61 applied migration
+checksums. Push Project Checks [#52351569820], Staging Preflight [#52351569807],
+CodeQL [#52351569793], PR Project Checks [#52351587306], Admin Outbox
+[#52351587069], and PR CodeQL [#52351587330] passed.
+
+This confirms source synchronization only. The Staging API still runs from the
+Live Staging backend checkout, Nginx still serves the Live Staging frontend,
+and the root-owned no-reload cutover wrapper has not been installed or run.
+The next deployment prerequisite is the server administrator's one-time
+installation of that fixed wrapper with its narrowly scoped no-argument
+sudoers permission. Do not execute Sandbox StartPay/Callback/Verify until a
+safe REQUESTED/PAID test-order reconciliation path is implemented and tested.
+Production live payments remain disabled. PR #51 remains OPEN and Draft, with
+no merge or Production deployment authorized.
