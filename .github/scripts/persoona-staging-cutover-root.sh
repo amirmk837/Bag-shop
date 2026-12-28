@@ -161,8 +161,22 @@ rollback() {
         -H "Accept-Encoding: identity" -o "$TMP_ROOT/rollback-served-index.html" \
         https://staging.persoona.ir/ 2>/dev/null && /usr/bin/sha256sum "$TMP_ROOT/rollback-served-index.html" | awk '{print $1}')"
       [[ "$served_index" == "$OLD_INDEX_SHA" ]] || rollback_ok=false
-      body="$("$CURL_BIN" --fail --silent --show-error --max-time 10 --resolve "staging-api.persoona.ir:443:127.0.0.1" https://staging-api.persoona.ir/ 2>/dev/null || true)"
-      [[ "$body" == "$EXPECTED_BACKEND_ROOT_TEXT" ]] || rollback_ok=false
+      ROLLBACK_API_HTTP_READY=false
+      for _ in $(seq 1 30); do
+        body="$("$CURL_BIN" --silent --show-error --connect-timeout 2 --max-time 5 \
+          --resolve "staging-api.persoona.ir:443:127.0.0.1" \
+          https://staging-api.persoona.ir/ 2>"$TMP_ROOT/rollback-api-error.txt" || true)"
+        if [[ "$body" == "$EXPECTED_BACKEND_ROOT_TEXT" ]]; then
+          ROLLBACK_API_HTTP_READY=true
+          break
+        fi
+        sleep 1
+      done
+      if [[ "$ROLLBACK_API_HTTP_READY" != "true" ]]; then
+        cp -- "$TMP_ROOT/rollback-api-error.txt" "$BACKUP_DIR/rollback-api-health-error.txt" 2>/dev/null || true
+        chmod 600 "$BACKUP_DIR/rollback-api-health-error.txt" 2>/dev/null || true
+        rollback_ok=false
+      fi
       nginx_state="$("$PYTHON_BIN" "$NGINX_ROOT_HELPER" --inspect 2>/dev/null || true)"
       [[ "$nginx_state" == "NGINX_STAGING_FRONTEND_ROOT=LIVE" ]] || rollback_ok=false
     fi
@@ -357,14 +371,52 @@ for _ in $(seq 1 30); do
 done
 [[ "$CANDIDATE_API_READY" == "true" ]] || fail "Candidate API did not become active from the exact Candidate backend directory."
 
-API_BODY="$("$CURL_BIN" --fail --silent --show-error --max-time 10 --resolve "staging-api.persoona.ir:443:127.0.0.1" https://staging-api.persoona.ir/ 2>"$TMP_ROOT/api-root-error.txt")" ||
-  fail "Candidate API root health check failed."
-[[ "$API_BODY" == "$EXPECTED_BACKEND_ROOT_TEXT" ]] || fail "Candidate API root health response did not match."
-PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --max-time 15 --resolve "staging-api.persoona.ir:443:127.0.0.1" -o "$TMP_ROOT/products.json" -w '%{http_code}' https://staging-api.persoona.ir/api/products 2>"$TMP_ROOT/products-error.txt")" ||
-  fail "Candidate Products API health check failed."
-[[ "$PRODUCTS_STATUS" == "200" ]] || fail "Candidate Products API did not return HTTP 200."
-"$NODE_BIN" -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))' "$TMP_ROOT/products.json" ||
-  fail "Candidate Products API did not return valid JSON."
+# systemd ActiveState only proves that node was spawned; wait for the real HTTPS
+# route and its database-backed Products endpoint to become ready before cutover.
+CANDIDATE_API_HTTP_READY=false
+API_HTTP_STATUS=""
+API_BODY=""
+for _ in $(seq 1 30); do
+  API_HTTP_STATUS="$("$CURL_BIN" --silent --show-error --connect-timeout 2 --max-time 5 \
+    --resolve "staging-api.persoona.ir:443:127.0.0.1" \
+    -o "$TMP_ROOT/api-root-response.txt" -w '%{http_code}' \
+    https://staging-api.persoona.ir/ 2>"$TMP_ROOT/api-root-error.txt" || true)"
+  API_BODY="$(cat "$TMP_ROOT/api-root-response.txt" 2>/dev/null || true)"
+  if [[ "$API_HTTP_STATUS" == "200" && "$API_BODY" == "$EXPECTED_BACKEND_ROOT_TEXT" ]]; then
+    CANDIDATE_API_HTTP_READY=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$CANDIDATE_API_HTTP_READY" != "true" ]]; then
+  printf 'http_status=%s\\n' "$API_HTTP_STATUS" > "$BACKUP_DIR/candidate-api-root-status.txt"
+  cp -- "$TMP_ROOT/api-root-error.txt" "$BACKUP_DIR/candidate-api-root-error.txt" 2>/dev/null || true
+  cp -- "$TMP_ROOT/api-root-response.txt" "$BACKUP_DIR/candidate-api-root-response.txt" 2>/dev/null || true
+  chmod 600 "$BACKUP_DIR"/candidate-api-root-* 2>/dev/null || true
+  fail "Candidate API HTTPS root did not become ready after 30 attempts."
+fi
+
+PRODUCTS_API_HTTP_READY=false
+PRODUCTS_STATUS=""
+for _ in $(seq 1 30); do
+  PRODUCTS_STATUS="$("$CURL_BIN" --silent --show-error --connect-timeout 2 --max-time 8 \
+    --resolve "staging-api.persoona.ir:443:127.0.0.1" \
+    -o "$TMP_ROOT/products.json" -w '%{http_code}' \
+    https://staging-api.persoona.ir/api/products 2>"$TMP_ROOT/products-error.txt" || true)"
+  if [[ "$PRODUCTS_STATUS" == "200" ]] && \
+    "$NODE_BIN" -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"))' "$TMP_ROOT/products.json" >/dev/null 2>&1; then
+    PRODUCTS_API_HTTP_READY=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$PRODUCTS_API_HTTP_READY" != "true" ]]; then
+  printf 'http_status=%s\\n' "$PRODUCTS_STATUS" > "$BACKUP_DIR/candidate-products-status.txt"
+  cp -- "$TMP_ROOT/products-error.txt" "$BACKUP_DIR/candidate-products-error.txt" 2>/dev/null || true
+  cp -- "$TMP_ROOT/products.json" "$BACKUP_DIR/candidate-products-response.json" 2>/dev/null || true
+  chmod 600 "$BACKUP_DIR"/candidate-products-* 2>/dev/null || true
+  fail "Candidate Products API did not become ready with HTTP 200 and valid JSON after 30 attempts."
+fi
 
 # Atomically exchange only the contents under the existing Staging document-root path.
 # No Nginx configuration edit, nginx -t, or Nginx reload is performed.

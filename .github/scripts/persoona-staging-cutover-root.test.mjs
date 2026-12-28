@@ -70,6 +70,17 @@ test("Candidate and rollback API health checks use the Staging HTTPS vhost over 
   assert.equal(wrapper.includes("http://127.0.0.1:5001"), false);
 });
 
+test("cutover waits for Candidate API and database-backed products readiness", () => {
+  assert.match(wrapper, /CANDIDATE_API_HTTP_READY=false/);
+  assert.match(wrapper, /PRODUCTS_API_HTTP_READY=false/);
+  assert.match(wrapper, /ROLLBACK_API_HTTP_READY=false/);
+  assert.match(wrapper, /Candidate API HTTPS root did not become ready after 30 attempts/);
+  assert.match(wrapper, /Candidate Products API did not become ready with HTTP 200 and valid JSON after 30 attempts/);
+  assert.match(wrapper, /candidate-api-root-error\.txt/);
+  assert.match(wrapper, /candidate-products-error\.txt/);
+  assert.match(wrapper, /rollback-api-health-error\.txt/);
+});
+
 test("Nginx editor scopes the change to one exact Staging TLS server-level root", () => {
   assert.match(nginx, /staging\.persoona\.ir/);
   assert.match(nginx, /tls_443/);
