@@ -26,7 +26,7 @@ test("Staging preflight keeps strict Staging-only origin validation", () => {
 
 test("Staging preflight requires frontend HTTP 200 and HTML", () => {
   const frontend = step("Check frontend availability");
-  assert.match(frontend, /%\\{http_code\\}/);
+  assert.ok(frontend.includes("%{http_code}"));
   assert.match(frontend, /status.*200/);
   assert.match(frontend, /doctype html|<html/);
 });
@@ -34,9 +34,9 @@ test("Staging preflight requires frontend HTTP 200 and HTML", () => {
 test("Staging preflight requires backend and products API HTTP 200 with valid JSON", () => {
   const backend = step("Check backend and products API");
   assert.match(backend, /Backend is working!/);
-  assert.match(backend, /\\/api\\/products/);
+  assert.ok(backend.includes("/api/products"));
   assert.match(backend, /api_status.*200/);
-  assert.match(backend, /JSON\\.parse/);
+  assert.ok(backend.includes("JSON.parse"));
 });
 
 test("release preflight deliberately excludes SEO, Sitemap, prerender and canonical requirements", () => {
