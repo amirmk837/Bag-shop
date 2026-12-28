@@ -12,7 +12,7 @@ readonly LIVE_UPLOADS="$LIVE_BACKEND/public/uploads"
 readonly PRESERVED_ROOT="$CANDIDATE_BACKEND/public/uploads-preserved"
 readonly VITE_CONFIG="$CANDIDATE_ROOT/front-end/vite.config.js"
 readonly SERVICE="persoona-staging-api.service"
-readonly EXPECTED_BASE_HEAD="a13e4c5d7f957eec34911e552495717f5167a9fc"
+readonly EXPECTED_BASE_HEAD="c0c0ed141b66c59024673705ceff557eed44231d"
 readonly LOCK_FILE="/tmp/persoona-staging-candidate-backend-refresh.lock"
 
 fail() {
