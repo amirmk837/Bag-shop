@@ -4,6 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { parsePostgresMajor, parseRestoreSummary } from "./restore-test-staging-database.mjs";
 
+test("restore helper imports crypto before generating its isolated port", () => {
+  const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/restore-test-staging-database.mjs"), "utf8");
+  assert.match(script, /import crypto from "node:crypto"/);
+  assert.match(script, /crypto\\.randomInt/);
+});
+
 test("restore rehearsal requires matching PostgreSQL major versions", () => {
   assert.equal(parsePostgresMajor("initdb (PostgreSQL) 16.16"), 16);
   assert.equal(parsePostgresMajor("postgres (PostgreSQL) 16.16"), 16);
@@ -12,9 +18,9 @@ test("restore rehearsal requires matching PostgreSQL major versions", () => {
 });
 
 test("restored database must contain public tables and all applied Staging migrations", () => {
-  assert.deepEqual(parseRestoreSummary("87|61\n"), { tableCount:87, migrationCount:61 });
+  assert.deepEqual(parseRestoreSummary("87|62\n"), { tableCount:87, migrationCount:61 });
   assert.throws(() => parseRestoreSummary("0|61"));
-  assert.throws(() => parseRestoreSummary("87|60"));
+  assert.throws(() => parseRestoreSummary("87|61"));
   assert.throws(() => parseRestoreSummary("87|not-a-number"));
 });
 
