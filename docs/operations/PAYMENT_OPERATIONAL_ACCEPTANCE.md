@@ -64,62 +64,97 @@ Stop immediately and disable the Staging payment setting if:
 
 ## Latest Staging payment readiness — 2026-12-28
 
-**Candidate source synchronized. API cutover pending. Provider Sandbox round-trip not tested.**
+**Candidate source synchronized. One additive Staging migration is pending. API cutover and provider round-trip remain pending.**
 
-The inactive Staging Candidate checkout has been synchronized to
-`c0c0ed141b66c59024673705ceff557eed44231d`. Exact-head runtime diagnostics
-[run 52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836)
-passed, including all 13 Backend/Frontend source fingerprints, mapped uploads,
-Nginx vhost inspection, Staging database identity, and 61/61 applied Prisma
-migration checksums.
+The inactive Staging Candidate checkout is synchronized to
+`b653820f48856fb4b6512cb79050e5697097204d`. Its Backend source, Prisma schema
+and migration files, Frontend source, and 13 application fingerprints were
+verified by the successful Candidate refresh operation. The source now contains
+62 Prisma migrations; the dedicated Staging database still has the previous 61
+applied with matching checksums and exactly one pending migration:
+`20261228180500_add_provider_confirmed_unpaid_audit_action`.
 
-Exact-head automation is green:
+This one additive migration adds the audit enum value used when an administrator
+reconciles a definitive unpaid Sandbox result. It uses
+`ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS`; no prior migration,
+table, row or production database is rewritten. The Staging-only workflow is
+pinned to the exact migration, requires a fresh protected backup of the same
+Candidate SHA, verifies the dedicated `persoona_staging` database and its
+independently pinned non-Production role, requires 61/61 existing checksums with
+only this migration pending, then runs Candidate `prisma migrate deploy` and
+verifies 62/62 checksums and the new enum value. Runtime diagnostics now fail
+closed while any Candidate migration remains pending.
 
-- Push Project Checks: [run #52351569820](https://github.com/amirmk837/Bag-shop/actions/runs/52351569820).
-- Staging Preflight: [run #52351569807](https://github.com/amirmk837/Bag-shop/actions/runs/52351569807).
-- Staging Runtime Diagnostics: [run #52351569836](https://github.com/amirmk837/Bag-shop/actions/runs/52351569836).
-- Push CodeQL: [run #52351569793](https://github.com/amirmk837/Bag-shop/actions/runs/52351569793).
-- PR Project Checks: [run #52351587306](https://github.com/amirmk837/Bag-shop/actions/runs/52351587306).
-- Admin Notification Outbox: [run #52351587069](https://github.com/amirmk837/Bag-shop/actions/runs/52351587069).
-- PR CodeQL: [run #52351587330](https://github.com/amirmk837/Bag-shop/actions/runs/52351587330).
-
-The read-only Staging diagnostics confirm the dedicated Sandbox settings row,
+The Staging payment settings remain configured for Zarinpal Sandbox with the
 encrypted merchant credential present, Staging callback URL,
-`ZARINPAL_SANDBOX=true`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, 61/61
-applied Candidate migrations with matching checksums, and the mapped upload
-files. The Candidate frontend build is configured with
-`paymentFlowReady=true`, the Staging API/site origins, and
-`serverLivePaymentsAllowed=false`.
+`ZARINPAL_SANDBOX=true` and `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`. The
+Candidate frontend build has `paymentFlowReady=true`, Staging API/site origins
+and `serverLivePaymentsAllowed=false`.
 
-**Important distinction:** Candidate source is synchronized, but the
-Candidate is not active. The Staging API process CWD remains
-`/var/www/persoona-staging/back-end`. Nginx continues to serve the fixed
-Live Staging frontend path `/var/www/persoona-staging/front-end/dist`.
-The root-owned no-reload cutover wrapper has been re-pinned to the exact
-Candidate SHA, but still must be installed by the server administrator with
-the narrow no-argument sudoers rule described in
+**Important distinction:** Candidate source is synchronized, but Candidate is
+not active. The Staging API process CWD remains
+`/var/www/persoona-staging/back-end`; Nginx continues to serve the fixed
+Live-Staging frontend path `/var/www/persoona-staging/front-end/dist`. The
+root-owned no-reload cutover wrapper is pinned to the current Candidate SHA but
+still must be installed by the server administrator with the narrow no-argument
+sudoers rule described in
 `docs/operations/STAGING_ADMIN_ENABLEMENT.md`. The wrapper has not been
-installed or run. When executed through the approved Staging procedure, it
-does not edit, test, reload, or restart Nginx; it restarts only the Staging
-API service after changing its working directory to Candidate and atomically
-exchanges the frontend directory contents at the existing fixed document-root.
+installed or run. It does not edit, test, reload or restart Nginx; it restarts
+only the Staging API service after changing its working directory to Candidate
+and atomically exchanges frontend directory contents at the existing document
+root.
 
-No Sandbox StartPay, redirect, callback or provider Verify round-trip has been
-executed. Do not start one until the safe test-order reconciliation/cleanup
-gap below is resolved. PAY-01 configuration is verified but operational
-acceptance is not signed off; PAY-02 through PAY-10 remain pending. Production
-live payments remain disabled and are outside this Staging procedure.
+The payment reconciliation code and PostgreSQL integration tests now cover the
+safe unpaid Sandbox path below. No actual StartPay, redirect, callback or
+provider Verify transaction has been sent yet. PAY-01 configuration is verified
+but operational acceptance is not signed off; PAY-02 through PAY-10 remain
+pending until the complete real Sandbox round-trip is demonstrated. Production
+live payments remain disabled and outside this Staging procedure.
 
-## Sandbox test-order cleanup — current safety limitation
+## Sandbox test-order cleanup and reconciliation — implemented, not yet exercised against provider
 
-The current application has a deliberately narrow stock-release path:
+The application now has a narrow admin-only transition for definitive unpaid
+Zarinpal Sandbox verification results:
 
-- The admin `expire-unsent` operation accepts only a Zarinpal payment in `CREATED` with no saved Authority, a `PENDING` order, and an age of at least 15 minutes. It atomically changes the payment to `FAILED`, cancels the order, and releases reserved stock once.
-- Normal order cancellation is blocked while a Zarinpal payment is `REQUESTING` or `REQUESTED`, because the provider may have accepted the payment even when the callback has not arrived.
-- The admin `forceOverride` switch bypasses those payment and order-state protections. It is **not** an approved Sandbox cleanup mechanism and must not be used to cancel an order whose provider payment could have succeeded.
-- A failed or ambiguous server-side Verify currently leaves the payment `REQUESTED` and the order pending for reconciliation. This is the safe financial behavior, but it does not provide an automatic way to release a Sandbox test order.
+- Only Verify codes `-21` (no financial operation found) and `-22` (transaction
+  unsuccessful), with no reference ID, are classified as definitive unpaid
+  results. A network/transport error, an unknown code, or any result carrying a
+  reference ID remains unresolved.
+- The transition is available only through the authenticated admin
+  reconciliation flow, only for `ZARINPAL` / `SANDBOX`, and only when at least
+  15 minutes have passed since the latest payment update. A compare-and-swap
+  update changes the Payment from `REQUESTED` to `FAILED`; it does not cancel
+  the Order and does not release stock.
+- The decision is written to `AdminAuditLog` and an idempotent
+  `PAYMENT_FAILED` admin notification outbox event. The reconciliation queue
+  keeps the failed payment visible and explicitly identifies the next step as
+  a separate administrator review/cancellation.
+- After confirming the provider result, an administrator can separately cancel
+  the still-`PENDING` order through the ordinary guarded order-cancellation
+  operation. That separate action records the order transition and releases
+  reserved stock once. The existing protections for `PAID`, `REQUESTING`,
+  `REQUESTED` and bank-transfer review states remain in force; `forceOverride`
+  is not a payment-cleanup mechanism.
+- Production payment failures do not use this Sandbox finalizer. A successful
+  verification (code 100/101 with a non-empty reference) stays on the normal
+  PAID path. Unknown, recent, ambiguous or transport-failed results remain
+  pending for manual provider reconciliation; no automatic retry or stock
+  release occurs.
 
-Accordingly, do not start a full Checkout Sandbox transaction until the test operator can preserve an ambiguous or successfully paid Sandbox record, or a separately reviewed provider-confirmed-not-paid cleanup transition has been implemented. Never delete or rewrite test orders/payments with direct SQL. PAY-10 cannot be signed off until a supported cleanup path is demonstrated to release stock exactly once without overriding a potentially successful payment.
+PostgreSQL integration tests cover the definitive unpaid path, audit/outbox
+records, exactly-once notification, the separate later order cancellation and
+stock release, a too-recent result, and a Production payment remaining
+untouched. Pure rule tests reject unknown or reference-bearing codes. These
+tests use a mocked Verify response: they do not prove the live Zarinpal
+Sandbox contract and do not replace the real provider acceptance cases.
+
+Never delete or rewrite test orders/payments with direct SQL. Do not start a
+real Sandbox transaction until the Staging enum migration has been applied and
+verified, the Candidate API has been safely activated in Staging, and the admin
+reconciliation/cleanup flow is available for operator review. PAY-10 cannot be
+signed off until the real provider round-trip demonstrates that a confirmed
+unpaid order can be safely cancelled and stock released exactly once, while
+ambiguous and paid orders remain protected.
 
 ## Release decision
 
