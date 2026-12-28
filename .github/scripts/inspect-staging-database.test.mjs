@@ -105,7 +105,7 @@ test("matches applied Staging migration checksums and reports unapplied Candidat
   }];
 
   const result = reconcileMigrationHistory(candidate, database);
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false, "Unapplied Candidate migrations must block Staging readiness.");
   assert.equal(result.appliedCount, 1);
   assert.equal(result.checksumMatchedCount, 1);
   assert.deepEqual(result.pendingNames, ["20260102000000_new"]);
@@ -163,7 +163,7 @@ test("ignores rolled-back history rows when identifying the currently applied mi
     rolled_back_at: new Date("2026-01-02T00:00:00.000Z")
   }]);
 
-  assert.equal(result.ok, true);
+  assert.equal(result.ok, false, "A rolled-back Candidate migration remains pending.");
   assert.equal(result.rolledBackCount, 1);
   assert.deepEqual(result.pendingNames, ["20260101000000_existing"]);
 });
@@ -211,4 +211,13 @@ test("database inspection is read-only and does not print or log connection deta
   assert.match(script, /connection details and secret values are withheld/);
   assert.doesNotMatch(script, /\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|ALTER\s+TABLE|CREATE\s+TABLE|GRANT\s+|REVOKE\s+)/i);
   assert.doesNotMatch(script, /console\.(log|error)\([^)]*(?:rawDatabaseUrl|connectionString|password|DATABASE_URL)/i);
+});
+
+
+test("reports complete Staging migration parity only when every Candidate migration is applied", () => {
+  const candidate = new Map([["20260101000000_existing", "a".repeat(64)]]);
+  const database = [{ migration_name: "20260101000000_existing", checksum: "a".repeat(64), finished_at: new Date(), rolled_back_at: null }];
+  const result = reconcileMigrationHistory(candidate, database);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.pendingNames, []);
 });
