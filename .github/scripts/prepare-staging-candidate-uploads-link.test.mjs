@@ -34,7 +34,7 @@ test("Candidate mapping requires verified Staging backup and preserves the origi
   assert.match(script,/\/var\/www\/persoona-staging\/back-end\/public\/uploads/);
   assert.match(script,/\/var\/www\/persoona-staging-candidate\/back-end\/public\/uploads/);
   assert.match(script,/database-restore-rehearsal\.json/);
-  assert.match(script,/fs\.renameSync\(CANDIDATE,preservedUploadRoot\)/);
+  assert.match(script,/fs\.renameSync\(CANDIDATE,saved\)/);
   assert.match(script,/fs\.symlinkSync\(LIVE,CANDIDATE/);
   assert.match(script,/fs\.unlinkSync\(CANDIDATE\)/);
   assert.match(script,/SAME UNDERLYING DIRECTORY/);
