@@ -16,7 +16,7 @@ test("Staging cutover wrapper has a fixed caller, target and no user-controlled 
   assert.match(wrapper, /\/var\/www\/persoona-staging-candidate/);
   assert.match(wrapper, /\/etc\/nginx\/conf\.d\/persoona-staging\.conf/);
   assert.match(wrapper, /EXPECTED_CANDIDATE_HEAD/);
-  assert.match(wrapper, /EXPECTED_CANDIDATE_HEAD="b653820f48856fb4b6512cb79050e5697097204d"/);
+  assert.match(wrapper, /EXPECTED_CANDIDATE_HEAD="55b89b8ee6d2ff651daf6aa5b8faa4ca1d82bbc9"/);
   assert.match(wrapper, /EXPECTED_VITE_BLOB_SHA/);
   assert.match(wrapper, /paymentFlowReady/);
   assert.match(wrapper, /CANDIDATE_ROOT="\/var\/www\/persoona-staging-candidate"/);
