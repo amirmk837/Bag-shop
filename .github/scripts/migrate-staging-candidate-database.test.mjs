@@ -121,6 +121,8 @@ test("exact migration marker refreshes the inactive Candidate first, backs up, m
   assert.match(workflow, /migrate-staging-candidate-database\.mjs/);
   assert.match(workflow, /backup-staging-data\.mjs/);
   assert.match(workflow, /verify-staging-backup\.mjs/);
+  assert.match(workflow, /STAGING_BACKUP_SOURCE_SHA="\$expected_commit"/);
+  assert.match(workflow, /Exact Staging migration marker confirmed/);
   assert.match(workflow, /CANDIDATE_BACKEND_REFRESH_TRIGGER/);
   assert.ok(
     workflow.indexOf("refresh-staging-candidate-backend.sh") <
