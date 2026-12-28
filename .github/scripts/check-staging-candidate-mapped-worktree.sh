@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+CHECKOUT="$(readlink -f -- "${1:?Candidate checkout path is required}")"
+LIVE_ROOT="$(readlink -f -- "${2:?Live Staging root is required}")"
+CANDIDATE_UPLOADS="$CHECKOUT/back-end/public/uploads"
+LIVE_UPLOADS="$LIVE_ROOT/back-end/public/uploads"
+PRESERVED_ROOT="$CHECKOUT/back-end/public/uploads-preserved"
+
+fail() {
+  echo "CANDIDATE_MAPPED_WORKTREE=FAIL; $1"
+  exit 1
+}
+
+[[ -d "$CHECKOUT" && -d "$LIVE_ROOT" ]] || fail "required Staging roots are missing."
+[[ -L "$CANDIDATE_UPLOADS" ]] || fail "Candidate uploads is not the expected symlink."
+[[ "$(readlink -- "$CANDIDATE_UPLOADS")" == "$LIVE_UPLOADS" ]] || fail "Candidate uploads symlink target is unexpected."
+[[ "$(readlink -f -- "$CANDIDATE_UPLOADS")" == "$LIVE_UPLOADS" ]] || fail "Candidate uploads do not resolve to the Live Staging store."
+[[ -d "$LIVE_UPLOADS" && ! -L "$LIVE_UPLOADS" ]] || fail "Live uploads is not a real directory."
+[[ -d "$PRESERVED_ROOT" && ! -L "$PRESERVED_ROOT" ]] || fail "Candidate preservation root is missing or unsafe."
+
+mapfile -t top_entries < <(find "$PRESERVED_ROOT" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+(( ${#top_entries[@]} == 1 )) || fail "expected exactly one preserved Candidate snapshot."
+run_id="${top_entries[0]}"
+[[ "$run_id" =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$ ]] || fail "preserved Candidate snapshot name is invalid."
+
+run_directory="$PRESERVED_ROOT/$run_id"
+preserved_uploads="$run_directory/uploads"
+[[ -d "$run_directory" && ! -L "$run_directory" ]] || fail "preserved Candidate run directory is unsafe."
+[[ -d "$preserved_uploads" && ! -L "$preserved_uploads" ]] || fail "preserved Candidate uploads directory is missing."
+
+if find "$preserved_uploads" -type l -print -quit | grep -q .; then
+  fail "preserved Candidate uploads contain a symbolic link."
+fi
+preserved_file_count="$(find "$preserved_uploads" -type f -printf '.' | wc -c | tr -d '[:space:]')"
+[[ "$preserved_file_count" == "30" ]] || fail "preserved Candidate snapshot does not contain exactly 30 files."
+
+status="$(git -C "$CHECKOUT" status --porcelain --untracked-files=all)"
+[[ -n "$status" ]] || fail "mapped Candidate worktree does not expose its expected path records."
+
+saw_candidate_symlink=false
+preserved_status_count=0
+tracked_upload_deletions=0
+
+while IFS= read -r line; do
+  [[ -n "$line" ]] || continue
+  record_status="${line:0:2}"
+  record_path="${line:3}"
+
+  case "$record_status" in
+    " D"|"D ")
+      [[ "$record_path" == back-end/public/uploads/* ]] || fail "tracked changes exist outside the Candidate uploads directory."
+      relative_path="${record_path#back-end/public/uploads/}"
+      [[ -f "$preserved_uploads/$relative_path" && ! -L "$preserved_uploads/$relative_path" ]] || fail "a tracked Candidate upload deletion is not present in the preserved snapshot."
+      tracked_upload_deletions=$((tracked_upload_deletions + 1))
+      ;;
+    "??")
+      if [[ "$record_path" == "back-end/public/uploads" ]]; then
+        [[ -L "$CANDIDATE_UPLOADS" ]] || fail "Git reports an untracked Candidate upload path that is not a symlink."
+        saw_candidate_symlink=true
+      elif [[ "$record_path" == "front-end/.env.staging" ]]; then
+        [[ -f "$CHECKOUT/front-end/.env.staging" && ! -L "$CHECKOUT/front-end/.env.staging" ]] || fail "generated Staging environment file is not a regular file."
+      else
+        preserved_prefix="back-end/public/uploads-preserved/$run_id/uploads/"
+        [[ "$record_path" == "$preserved_prefix"* ]] || fail "untracked files exist outside the expected preserved Candidate snapshot."
+        relative_path="${record_path#"$preserved_prefix"}"
+        [[ -n "$relative_path" && ( -f "$preserved_uploads/$relative_path" || -d "$preserved_uploads/$relative_path" ) ]] || fail "Git reports an unrecognized preserved Candidate path."
+        [[ ! -L "$preserved_uploads/$relative_path" ]] || fail "preserved Candidate path is a symbolic link."
+        preserved_status_count=$((preserved_status_count + 1))
+      fi
+      ;;
+    *)
+      fail "tracked source modifications or unexpected Git states were detected."
+      ;;
+  esac
+done <<< "$status"
+
+[[ "$saw_candidate_symlink" == "true" ]] || fail "Git status does not contain the expected Candidate uploads symlink."
+[[ "$preserved_status_count" == "30" ]] || fail "Git status does not expose all 30 preserved Candidate files."
+
+echo "CANDIDATE_MAPPED_WORKTREE=PASS; only the validated Live uploads symlink, its preserved 30-file source, and the optional generated Staging env file are present."

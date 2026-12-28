@@ -5,6 +5,7 @@ APP_DIR="${STAGING_APP_DIR:-/var/www/persoona-staging}"
 LIVE_ROOT="${STAGING_LIVE_ROOT:-/var/www/persoona-staging}"
 SERVICE="${STAGING_API_SERVICE:-persoona-staging-api}"
 EXPECT_PROCESS_CWD_INSIDE="${STAGING_EXPECT_PROCESS_CWD_INSIDE:-true}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 if [[ "$EXPECT_PROCESS_CWD_INSIDE" != "true" && "$EXPECT_PROCESS_CWD_INSIDE" != "false" ]]; then
   echo "ERROR: STAGING_EXPECT_PROCESS_CWD_INSIDE must be true or false."
@@ -114,6 +115,8 @@ if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
           ! -L "$APP_DIR_REAL/front-end/.env.staging" ]]; then
     echo "Working tree: source files clean; only the expected generated public Staging frontend environment file is present."
     echo "The generated front-end/.env.staging file is not read, modified, or printed."
+  elif bash "$SCRIPT_DIR/check-staging-candidate-mapped-worktree.sh" "$APP_DIR_REAL" "$LIVE_ROOT"; then
+    echo "Working tree: Candidate source files clean; only the verified Live uploads symlink and its preserved 30-file original snapshot are present."
   else
     echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
     printf '%s\n' "$checkout_status"

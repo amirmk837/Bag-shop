@@ -81,6 +81,41 @@ export function sameFileSnapshot(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+export function resolveCandidateArchiveSource(candidateUploadRoot, liveUploadRoot, preservedRoot) {
+  const candidateStat = fs.lstatSync(candidateUploadRoot);
+  if (!candidateStat.isSymbolicLink()) {
+    if (!candidateStat.isDirectory()) throw new Error("Candidate upload root is not a directory or an approved symlink.");
+    return { sourceRoot:candidateUploadRoot, kind:"candidate-directory" };
+  }
+
+  if (
+    fs.readlinkSync(candidateUploadRoot) !== liveUploadRoot ||
+    fs.realpathSync(candidateUploadRoot) !== fs.realpathSync(liveUploadRoot)
+  ) {
+    throw new Error("Candidate uploads symlink does not resolve to the approved Live Staging store.");
+  }
+
+  const preservedStat = fs.lstatSync(preservedRoot);
+  if (!preservedStat.isDirectory() || preservedStat.isSymbolicLink()) {
+    throw new Error("Preserved Candidate uploads root is missing or unsafe.");
+  }
+  const entries = fs.readdirSync(preservedRoot, {withFileTypes:true});
+  if (
+    entries.length !== 1 ||
+    !entries[0].isDirectory() ||
+    !/^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$/.test(entries[0].name)
+  ) {
+    throw new Error("Preserved Candidate upload snapshot directory is ambiguous or invalid.");
+  }
+
+  const sourceRoot = path.join(preservedRoot, entries[0].name, "uploads");
+  const sourceStat = fs.lstatSync(sourceRoot);
+  if (!sourceStat.isDirectory() || sourceStat.isSymbolicLink()) {
+    throw new Error("Preserved Candidate upload source is not a real directory.");
+  }
+  return { sourceRoot, kind:"preserved-candidate-directory" };
+}
+
 async function snapshotDirectory(root) {
   const rootStat = fs.lstatSync(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
@@ -231,9 +266,14 @@ async function verifyLatestBackup() {
     latest.full,
     manifest.uploads.live.fileCount
   );
+  const candidateArchiveSource = resolveCandidateArchiveSource(
+    "/var/www/persoona-staging-candidate/back-end/public/uploads",
+    "/var/www/persoona-staging/back-end/public/uploads",
+    "/var/www/persoona-staging-candidate/back-end/public/uploads-preserved"
+  );
   const candidateRestored=await restoreAndCompareUploads(
     path.join(latest.full,"candidate-uploads.tar.gz"),
-    "/var/www/persoona-staging-candidate/back-end/public/uploads",
+    candidateArchiveSource.sourceRoot,
     latest.full,
     manifest.uploads.candidate.fileCount
   );
@@ -244,6 +284,7 @@ async function verifyLatestBackup() {
   console.log("DATABASE_ARCHIVE_STRUCTURE=PASS; TOC entries="+restoreEntries);
   console.log("LIVE_UPLOAD_ARCHIVE_STRUCTURE=PASS; files="+manifest.uploads.live.fileCount);
   console.log("CANDIDATE_UPLOAD_ARCHIVE_STRUCTURE=PASS; files="+manifest.uploads.candidate.fileCount);
+  console.log("CANDIDATE_UPLOAD_ARCHIVE_SOURCE="+candidateArchiveSource.kind);
   console.log("UPLOAD_RESTORE_REHEARSAL=PASS; Live files="+liveRestored+"; Candidate files="+candidateRestored);
   console.log("RESTORE_TEST_TEMP_CLEANUP=PASS; source upload trees unchanged");
   console.log("PRIVATE_PERMISSIONS=PASS; directories=0700; files=0600");

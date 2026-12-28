@@ -257,6 +257,7 @@ jobs:
             .github/scripts/inspect-staging-operations-access.sh \
             .github/scripts/verify-staging-backup.mjs \
             .github/scripts/prepare-staging-candidate-uploads-link.mjs \
+            .github/scripts/check-staging-candidate-mapped-worktree.sh \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"

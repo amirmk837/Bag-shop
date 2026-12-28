@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateBackupManifest, sameFileSnapshot } from "./verify-staging-backup.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { validateBackupManifest, sameFileSnapshot, resolveCandidateArchiveSource } from "./verify-staging-backup.mjs";
 
 const sourceCommit = "32d49efb9f7eb5a70523392ebd5175681800e66e";
 const backupDirectory = "/home/deploy/persoona-staging-backups/persoona-staging-backup-20261227T235638Z-32d49efb9f7e-e2e389";
@@ -110,4 +113,60 @@ test("upload restore rehearsal comparison checks exact relative paths, sizes, an
     {path:"products/11.webp",size:64,sha256:"a".repeat(64)},
     {path:"banners/home.webp",size:127,sha256:"b".repeat(64)}
   ]),false);
+});
+
+
+test("selects the preserved Candidate upload directory after mapping to Live Staging",()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"persoona-candidate-archive-source-"));
+  try{
+    const live=path.join(root,"live","uploads");
+    const candidate=path.join(root,"candidate","uploads");
+    const preserved=path.join(root,"candidate","uploads-preserved");
+    const snapshot=path.join(preserved,"20261228T140058Z-5774a6","uploads");
+    fs.mkdirSync(live,{recursive:true});
+    fs.mkdirSync(snapshot,{recursive:true});
+    fs.writeFileSync(path.join(snapshot,"one.webp"),"preserved");
+    fs.symlinkSync(live,candidate,"dir");
+    const resolved=resolveCandidateArchiveSource(candidate,live,preserved);
+    assert.deepEqual(resolved,{sourceRoot:snapshot,kind:"preserved-candidate-directory"});
+  }finally{
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test("rejects unexpected Candidate symlink targets and ambiguous preservation roots",()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"persoona-candidate-archive-invalid-"));
+  try{
+    const live=path.join(root,"live","uploads");
+    const other=path.join(root,"other","uploads");
+    const candidate=path.join(root,"candidate","uploads");
+    const preserved=path.join(root,"candidate","uploads-preserved");
+    fs.mkdirSync(live,{recursive:true});
+    fs.mkdirSync(other,{recursive:true});
+    fs.mkdirSync(path.join(preserved,"20261228T140058Z-5774a6","uploads"),{recursive:true});
+    fs.mkdirSync(path.join(preserved,"20261228T140059Z-5774a6","uploads"),{recursive:true});
+    fs.symlinkSync(other,candidate,"dir");
+    assert.throws(()=>resolveCandidateArchiveSource(candidate,live,preserved));
+    fs.unlinkSync(candidate);
+    fs.symlinkSync(live,candidate,"dir");
+    assert.throws(()=>resolveCandidateArchiveSource(candidate,live,preserved));
+  }finally{
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});
+
+test("uses a real Candidate uploads directory before persistent mapping",()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"persoona-candidate-archive-normal-"));
+  try{
+    const live=path.join(root,"live","uploads");
+    const candidate=path.join(root,"candidate","uploads");
+    const preserved=path.join(root,"candidate","uploads-preserved");
+    fs.mkdirSync(live,{recursive:true});
+    fs.mkdirSync(candidate,{recursive:true});
+    assert.deepEqual(resolveCandidateArchiveSource(candidate,live,preserved),{
+      sourceRoot:candidate,kind:"candidate-directory"
+    });
+  }finally{
+    fs.rmSync(root,{recursive:true,force:true});
+  }
 });

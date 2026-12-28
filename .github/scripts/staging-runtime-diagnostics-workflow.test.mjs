@@ -37,6 +37,8 @@ test("runtime diagnostics allow only the known generated Staging env file", () =
   assert.ok(runtimeInspector.includes('-f "$APP_DIR_REAL/front-end/.env.staging"'));
   assert.ok(runtimeInspector.includes('! -L "$APP_DIR_REAL/front-end/.env.staging"'));
   assert.match(runtimeInspector, /Working tree: DIRTY/);
+  assert.ok(runtimeInspector.includes("check-staging-candidate-mapped-worktree.sh"));
+
   assert.match(runtimeInspector, /failures=\$\(\(failures \+ 1\)\)/);
 });
 
@@ -90,6 +92,11 @@ test("runtime diagnostics reports active Live checkout identity without exposing
   assert.match(runtimeInspector, /names and contents withheld/);
   assert.match(runtimeInspector, /Process cwd is inside the configured Live Staging root/);
   assert.match(runtimeInspector, /printf '%s\\n' "\$live_status" \| awk/);
+});
+
+test("runtime diagnostics transfers the strict checker for the expected Candidate uploads mapping", () => {
+  assert.ok(workflow.includes("check-staging-candidate-mapped-worktree.sh"));
+  assert.ok(runtimeInspector.includes("check-staging-candidate-mapped-worktree.sh"));
 });
 
 test("runtime diagnostics invokes the persistent upload mapping inspector", () => {
@@ -217,6 +224,7 @@ test("inspectors and exact-marker guarded Staging helpers are transferred", () =
     "verify-staging-backup.mjs",
     "restore-test-staging-database.mjs",
     "prepare-staging-candidate-uploads-link.mjs",
+    "check-staging-candidate-mapped-worktree.sh",
     "backup-staging-data.mjs"
   ]) {
     assert.ok(workflow.includes(helper), `Missing helper: ${helper}`);

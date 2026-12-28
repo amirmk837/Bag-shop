@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+CHECKER="$SCRIPT_DIR/check-staging-candidate-mapped-worktree.sh"
+TEMP_ROOT="$(mktemp -d)"
+trap 'rm -rf -- "$TEMP_ROOT"' EXIT
+
+fail() {
+  echo "FAIL: $1"
+  exit 1
+}
+
+make_fixture() {
+  local name="$1"
+  local root="$TEMP_ROOT/$name"
+  local checkout="$root/candidate"
+  local live="$root/live"
+  local uploads="$checkout/back-end/public/uploads"
+  local preserved="$checkout/back-end/public/uploads-preserved/20261228T140058Z-5774a6/uploads"
+
+  mkdir -p "$uploads/products" "$live/back-end/public/uploads" "$checkout/back-end" "$checkout/front-end"
+  git -C "$checkout" init -q
+  git -C "$checkout" config user.email "staging-check@test.invalid"
+  git -C "$checkout" config user.name "Staging Check"
+
+  for index in $(seq -w 1 15); do
+    printf 'tracked-%s\n' "$index" > "$uploads/products/tracked-$index.webp"
+  done
+  git -C "$checkout" add back-end/public/uploads/products
+  git -C "$checkout" commit -qm "seed tracked Candidate uploads"
+
+  for index in $(seq -w 16 30); do
+    printf 'untracked-%s\n' "$index" > "$uploads/products/untracked-$index.webp"
+  done
+  mkdir -p "$(dirname "$preserved")"
+  mv "$uploads" "$preserved"
+  ln -s "$live/back-end/public/uploads" "$uploads"
+
+  printf '%s\n' "$checkout" "$live"
+}
+
+readarray -t paths < <(make_fixture valid)
+if ! bash "$CHECKER" "${paths[0]}" "${paths[1]}"; then
+  fail "valid Candidate mapping was rejected."
+fi
+
+readarray -t dirty_paths < <(make_fixture dirty)
+printf 'unrelated change\n' >> "${dirty_paths[0]}/back-end/server.js"
+if bash "$CHECKER" "${dirty_paths[0]}" "${dirty_paths[1]}" >/dev/null 2>&1; then
+  fail "unrelated tracked source modification was accepted."
+fi
+
+readarray -t broken_paths < <(make_fixture broken)
+rm -- "${broken_paths[0]}/back-end/public/uploads"
+ln -s "${broken_paths[1]}/back-end/public/uploads" "${broken_paths[0]}/back-end/public/uploads"
+if bash "$CHECKER" "${broken_paths[0]}" "${broken_paths[1]}" >/dev/null 2>&1; then
+  fail "a Candidate uploads symlink to the wrong target was accepted."
+fi
+
+echo "PASS: mapped Candidate worktree classification and fail-closed cases."
