@@ -24,7 +24,7 @@ jobs:
       - name: Checkout trusted Candidate
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 350
 
       - name: Initialize diagnostic report
         shell: bash
