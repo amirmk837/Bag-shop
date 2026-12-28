@@ -272,6 +272,10 @@ test("operational capability audit is read-only and reports Staging backup/cutov
   assert.match(audit, /NGINX_RELOAD_RULE/);
   assert.match(audit, /DATABASE_BACKUP_RULE/);
   assert.match(audit, /DATABASE_RESTORE_RULE/);
+  assert.match(audit, /POSTGRESQL_BINDIR/);
+  assert.match(audit, /LOCAL_RESTORE_TOOL/);
+  assert.match(audit, /pg_ctl/);
+  assert.match(audit, /createdb/);
   assert.match(audit, /FILESYSTEM_OPERATION_RULE/);
   assert.match(audit, /\/var\/backups\/persoona-staging/);
   assert.match(audit, /stat -Lc/);

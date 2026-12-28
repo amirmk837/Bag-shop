@@ -24,6 +24,32 @@ for binary in sudo systemctl nginx pg_dump pg_restore tar rsync readlink findmnt
   fi
 done
 
+section "Unprivileged isolated PostgreSQL restore capability (read-only)"
+pg_bindir=""
+if command -v pg_config >/dev/null 2>&1; then
+  pg_bindir="$(pg_config --bindir 2>/dev/null || true)"
+fi
+if [[ -n "$pg_bindir" ]]; then
+  printf 'POSTGRESQL_BINDIR: %s\n' "$pg_bindir"
+else
+  echo "POSTGRESQL_BINDIR: pg_config unavailable"
+fi
+
+for binary in initdb pg_ctl postgres createdb pg_isready; do
+  location="$(command -v "$binary" 2>/dev/null || true)"
+  if [[ -z "$location" && -n "$pg_bindir" && -x "$pg_bindir/$binary" ]]; then
+    location="$pg_bindir/$binary"
+  fi
+  if [[ -n "$location" ]]; then
+    printf 'LOCAL_RESTORE_TOOL %-10s available\n' "$binary"
+    if [[ "$binary" == "initdb" || "$binary" == "postgres" ]]; then
+      "$location" --version 2>/dev/null | sed 's/^/LOCAL_RESTORE_VERSION: /' || true
+    fi
+  else
+    printf 'LOCAL_RESTORE_TOOL %-10s missing\n' "$binary"
+  fi
+done
+
 sudo_output=""
 sudo_query_ok=false
 if command -v sudo >/dev/null 2>&1; then
