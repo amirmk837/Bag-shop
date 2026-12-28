@@ -14,7 +14,7 @@ const valid = {
   networkListener: "disabled",
   postgresMajorVersion: 16,
   restoredPublicTables: 31,
-  restoredAppliedMigrations: 61,
+  restoredAppliedMigrations: 62,
   temporaryClusterStopped: true,
   temporaryClusterRemoved: true,
 };
@@ -29,7 +29,7 @@ test("restore evidence rejects wrong environment, database, migrations or cluste
     { stagingDatabase: "persoona" },
     { stagingDatabaseAccess: "READ_WRITE" },
     { networkListener: "enabled" },
-    { restoredAppliedMigrations: 60 },
+    { restoredAppliedMigrations: 61 },
     { temporaryClusterStopped: false },
     { temporaryClusterRemoved: false },
     { sourceBackupDirectory: "other-backup" },
