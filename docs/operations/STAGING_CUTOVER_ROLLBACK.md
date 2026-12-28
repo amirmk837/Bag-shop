@@ -239,15 +239,17 @@ A protected Staging-only backup was created on 2026-12-27 at 23:56:39 UTC from s
 
 **Database restore rehearsal: PASS.** The application role still lacks `CREATEDB`, so the dump was restored into a separate temporary PostgreSQL 16.16 cluster under the private backup directory, not into the live Staging database. The isolated cluster listened only on its private Unix socket (`listen_addresses=''`, host authentication rejected). Full `pg_restore` completed; the restored database contained 31 public tables and all 61 applied Prisma migrations. The temporary server shut down and its data directory was removed successfully. The live Staging database was accessed only inside a read-only transaction.
 
-The remaining blockers are operational: Candidate uploads are not yet mapped to the Live Staging store; the active API still runs the old checkout; the SSH account has no permission to restart `persoona-staging-api.service`, run `nginx -t`, or reload Nginx. The current Nginx permission is read-only `nginx -T`. No Candidate cutover has been performed.
+**Candidate upload mapping: PASS.** On 2026-12-28, the guarded Staging operation created the Candidate symlink to the existing Live Staging upload store. The original 30-file Candidate upload directory was preserved at `/var/www/persoona-staging-candidate/back-end/public/uploads-preserved/20261228T140058Z-5774a6/uploads`. The two Live-only files remained in place; Live and preserved Candidate content inventories were unchanged after mapping. The independent inspector confirmed a matching directory device/inode, Candidate symlink and `rwx`/read-write permissions. Evidence: [Staging runtime diagnostics run `52310308029`](https://github.com/amirmk837/Bag-shop/actions/runs/52310308029).
+
+The remaining blockers are now service activation and acceptance: the API still runs from the old Staging checkout, and the Nginx frontend root still points at the old dist. The SSH account has no permission to restart `persoona-staging-api.service`, run `nginx -t`, or reload Nginx; the available Nginx permission remains read-only `nginx -T`. The Candidate upload mapping is prepared, but Candidate has not been activated and Sandbox payment smoke tests have not run.
 
 ## Acceptance record
 
 Do not mark Staging complete until all evidence below is attached to the release record:
 
-- [ ] Read-only runtime, Nginx and persistent asset diagnostics reviewed.
+- [x] Read-only runtime, Nginx and persistent asset diagnostics reviewed.
 - [ ] Candidate SHA and clean state independently verified.
-- [ ] Old upload store preserved and Candidate paths resolve to the approved persistent store.
+- [x] Old upload store preserved and Candidate `public/uploads` resolves to the approved persistent Live Staging store; the original Candidate 30-file tree is retained separately.
 - [x] Staging DB dump restored successfully into an isolated PostgreSQL 16.16 test cluster; 31 public tables and all 61 applied migrations verified. The live Staging DB was read-only.
 - [ ] Only Staging systemd/Nginx configuration changed; Production unchanged.
 - [ ] Nginx config test and systemd service health passed.
@@ -255,6 +257,4 @@ Do not mark Staging complete until all evidence below is attached to the release
 - [ ] Product, category, upload, admin and payment Sandbox smoke tests passed.
 - [ ] Rollback point retained and Staging owner accepted the result.
 
-**Current decision: NOT READY.** The operational facts needed to satisfy these preconditions
-have not all been supplied or verified. This document does not instruct an operator
-to cut over now.
+**Current decision: NOT READY.** Backup integrity, database restore rehearsal and Candidate upload mapping are verified. The Candidate API/frontend are not active on Staging, Nginx validation/reload permissions are unavailable, and payment Sandbox acceptance tests remain outstanding. This document does not authorize or instruct a Production cutover.
