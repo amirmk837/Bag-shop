@@ -201,9 +201,15 @@ function defaultHealthCheck(paths = API_SWITCH_PATHS) {
 function createSnapshot({ snapshotRoot, snapshot, fsImpl = fs }) {
   const parentRoot = path.dirname(snapshotRoot);
   if (!fsImpl.existsSync(parentRoot)) fsImpl.mkdirSync(parentRoot, { recursive: false, mode: 0o700 });
-  ensureRealDirectory(parentRoot, "API switch snapshot parent", fsImpl);
+  const parentStat = ensureRealDirectory(parentRoot, "API switch snapshot parent", fsImpl);
+  if (parentStat.uid !== process.getuid() || (parentStat.mode & 0o077) !== 0) {
+    fail("API switch snapshot parent must be private to the executing privileged identity.");
+  }
   if (!fsImpl.existsSync(snapshotRoot)) fsImpl.mkdirSync(snapshotRoot, { recursive: false, mode: 0o700 });
-  ensureRealDirectory(snapshotRoot, "API switch snapshot root", fsImpl);
+  const rootStat = ensureRealDirectory(snapshotRoot, "API switch snapshot root", fsImpl);
+  if (rootStat.uid !== process.getuid() || (rootStat.mode & 0o077) !== 0) {
+    fail("API switch snapshot root must be private to the executing privileged identity.");
+  }
   const snapshotDirectory = path.join(snapshotRoot, snapshot.snapshotId);
   fsImpl.mkdirSync(snapshotDirectory, { mode: 0o700 });
   fsImpl.writeFileSync(
@@ -260,6 +266,7 @@ export async function activateStagingApiRelease({
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
   }
+  ensureRealDirectory(path.dirname(paths.apiCurrentLink), "Staging API pointer parent", fsImpl);
   const targetStat = ensureRealDirectory(release.backendRoot, "Target Staging API backend", fsImpl);
   if ((targetStat.mode & 0o222) !== 0) fail("Target Staging API backend is not sealed read-only.");
 
@@ -267,12 +274,13 @@ export async function activateStagingApiRelease({
   const previousSlot = validateApiServiceSnapshot(previous, paths, fsImpl);
   const previousPointer = readPointer(paths.apiCurrentLink, paths, fsImpl);
   if (previousPointer.existed) {
-    if (previous.processCwd !== previousPointer.target ||
+    if (!priorReleaseDropInExisted ||
+        previous.processCwd !== previousPointer.target ||
         previous.workingDirectory !== paths.apiCurrentLink) {
-      fail("Existing API current pointer does not match the currently serving process.");
+      fail("Existing API current pointer/drop-in does not match the currently serving process.");
     }
-  } else if (previous.workingDirectory === paths.apiCurrentLink) {
-    fail("API systemd uses the release pointer but the pointer is missing.");
+  } else if (previous.workingDirectory === paths.apiCurrentLink || priorReleaseDropInExisted) {
+    fail("API systemd release pointer/drop-in exists without a validated prior release pointer.");
   }
   healthCheck();
 
@@ -359,8 +367,11 @@ export async function rollbackStagingApiRelease({
 } = {}) {
   const snapshot = readSnapshot(paths.snapshotRoot, snapshotId, paths, fsImpl);
   const current = inspectState();
-  if (current.workingDirectory !== paths.apiCurrentLink ||
-      current.processCwd !== path.join(paths.releasesRoot, snapshot.activatedReleaseSha, "back-end")) {
+  if (current.activeState !== "active" || current.user !== "deploy" ||
+      current.workingDirectory !== paths.apiCurrentLink ||
+      current.processCwd !== path.join(paths.releasesRoot, snapshot.activatedReleaseSha, "back-end") ||
+      !fsImpl.existsSync(paths.apiCurrentLink) ||
+      fsImpl.realpathSync(paths.apiCurrentLink) !== current.processCwd) {
     fail("API rollback refused because the active process is not the release recorded by this snapshot.");
   }
 
