@@ -74,7 +74,7 @@ Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی
 
 شاخهٔ Candidate پرداخت فعلی نسبت به baseline ثبت‌شدهٔ Staging، descendant است و ۶۴ پوشهٔ migration دارد. با فرض اینکه history دیتابیس Staging دقیقاً ۶۱ مورد سالم داشته باشد، runner فقط این سه migration افزایشی را به‌ترتیب می‌پذیرد: `20261228180500_add_provider_confirmed_unpaid_audit_action`، `20261229100000_add_checkout_payment_attempt` و `20261229130000_add_bank_transfer_checkout_after_review`. محتوای کامل هر سه فایل SQL در runner pin شده است؛ وجود هر pending یا migration ناشناختهٔ دیگر باعث توقف پیش از `prisma migrate deploy` می‌شود.
 
-نسخهٔ پشتیبان فعلی در سطح ساختار، فهرست آرشیو و checksum بررسی می‌شود؛ restore rehearsal دیتابیس هنوز به‌علت نداشتن مسیر scratch مستقل انجام نشده است. تا رفع این مانع، وضعیت restore برابر BLOCKED است و نباید role برنامه Staging را برای این کار به CREATEDB ارتقا داد. این سند مجوز اجرای migration یا استقرار صادر نمی‌کند.
+نسخهٔ پشتیبان فعلی در سطح ساختار، فهرست آرشیو و checksum بررسی می‌شود. ابزار restore rehearsal در مخزن از PostgreSQL محلی با Unix socket خصوصی، بدون listener شبکه و با دسترسی READ ONLY به دیتابیس Staging استفاده می‌کند؛ برای این کار نباید role برنامه Staging را به CREATEDB ارتقا داد. اجرای rehearsal واقعی هنوز انجام نشده و به نصب ابزارهای PostgreSQL نسخهٔ ۱۶ و فضای دیسک کافی روی میزبان نیاز دارد. این سند مجوز اجرای migration یا استقرار صادر نمی‌کند.
 
 
 
