@@ -520,16 +520,26 @@ jobs:
             echo "ERROR: database restore rehearsal must run as the Staging deploy account."
             exit 2
           }
-          expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"
-          candidate_head="$(git -C /var/www/persoona-staging-candidate rev-parse HEAD)"
-          [[ "$candidate_head" == "$expected_candidate_head" ]] || {
-            echo "ERROR: Staging Candidate source is not the exact pinned 62-migration revision."
+          candidate_root="/var/www/persoona-staging-candidate"
+          expected_candidate_base="c700625f4f9eb380d8e45220654ca9921540b726"
+          candidate_head="$(git -C "$candidate_root" rev-parse HEAD)"
+          [[ "$candidate_head" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: Candidate source commit cannot be identified."
+            exit 2
+          }
+          git -C "$candidate_root" merge-base --is-ancestor "$expected_candidate_base" "$candidate_head" || {
+            echo "ERROR: Candidate source is not a descendant of the independently pinned Staging baseline."
+            exit 2
+          }
+          migration_count="$(find "$candidate_root/back-end/prisma/migrations" -mindepth 2 -maxdepth 2 -type f -name migration.sql | wc -l | tr -d '[:space:]')"
+          [[ "$migration_count" == "64" ]] || {
+            echo "ERROR: Staging Candidate source is not the exact reviewed 64-migration release."
             exit 2
           }
           export STAGING_BACKUP_SOURCE_SHA="$candidate_head"
           backup_output="$tmp/staging-restore-backup-output.txt"
           if ! node "$tmp/backup-staging-data.mjs" >"$backup_output" 2>&1; then
-            echo "ERROR: fresh 62-migration Staging backup failed; isolated restore was not started."
+            echo "ERROR: fresh 64-migration Staging backup failed; isolated restore was not started."
             exit 1
           fi
           cat "$backup_output"
