@@ -218,7 +218,7 @@ export const startCustomerPayment = async (userId, shippingMethodId, rawIdempote
       return updated;
     });
     if (saved.count !== 1) throw new Error("ذخیره شناسه درخواست درگاه انجام نشد.");
-    return { checkoutAttemptId: attempt.id, paymentUrl: result.paymentUrl, status: "REQUESTED" };
+    return { checkoutAttemptId: attempt.id, orderId: null, paymentUrl: result.paymentUrl, status: "REQUESTED" };
   } catch (error) {
     console.error("ZARINPAL_CHECKOUT_REQUEST_REQUIRES_RECONCILIATION", {
       checkoutAttemptId: attempt.id, errorType: error?.name || "Error",
