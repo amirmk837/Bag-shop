@@ -212,10 +212,15 @@ function runArchiveListing(command, args) {
 }
 
 async function verifyLatestBackup() {
-  const release = resolveStagingReleaseContext({
+  const hasReleaseRoot = Boolean(process.env.PERSOONA_STAGING_RELEASE_ROOT);
+  const hasReleaseSha = Boolean(process.env.PERSOONA_STAGING_RELEASE_SHA);
+  if (hasReleaseRoot !== hasReleaseSha) {
+    throw new Error("Both immutable Staging release identity values must be supplied together.");
+  }
+  const release = hasReleaseRoot ? resolveStagingReleaseContext({
     releaseRoot: process.env.PERSOONA_STAGING_RELEASE_ROOT,
     releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
-  });
+  }) : null;
   if (!fs.existsSync(BACKUP_ROOT)) {
     console.log("BACKUP_VERIFY_STATUS=NO_BACKUP_PRESENT");
     return;
@@ -249,7 +254,7 @@ async function verifyLatestBackup() {
   requirePrivateOwnedFile(manifestPath, uid);
   const manifest = JSON.parse(fs.readFileSync(manifestPath,"utf8"));
   const validation = validateBackupManifest(manifest,latest.name,latest.full);
-  if (!validation.ok || manifest.sourceCommit !== release.releaseSha) {
+  if (!validation.ok || (release && manifest.sourceCommit !== release.releaseSha)) {
     throw new Error("Latest Staging backup manifest is incomplete or is not bound to the exact immutable release.");
   }
 
