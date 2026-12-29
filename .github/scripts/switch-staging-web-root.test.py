@@ -204,7 +204,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         rolled = self.rollback(result["snapshotId"])
         self.assertEqual(rolled["status"], "ROLLBACK_PASS")
         self.assertFalse(self.web_current.is_symlink())
-        state, _, root = MODULE.inspect_root(self.config.read_text(), self.web_current)
+        state, _, root = MODULE.inspect_root(self.config.read_text(), self.web_current, self.live_dist)
         self.assertEqual(state, "LIVE")
         self.assertEqual(root, str(MODULE.LIVE_DIST))
         self.assertEqual(self.reloads, 2)
