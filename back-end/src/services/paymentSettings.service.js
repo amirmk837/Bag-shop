@@ -85,6 +85,47 @@ export const getAdminPaymentSettings = async () => {
   };
 };
 
+export const getPublicPaymentAvailability = async () => {
+  // This public read is deliberately side-effect free: it must never trigger the
+  // legacy merchant-ID encryption migration while checking payment availability.
+  const row = await prisma.paymentSettings.findUnique({ where: { id: SETTINGS_ID } });
+  const environment = row?.environment || (config.ZARINPAL_SANDBOX ? "SANDBOX" : "PRODUCTION");
+
+  let merchantConfigured = false;
+  try {
+    merchantConfigured = validMerchantId(decryptStoredMerchant(row));
+  } catch {
+    merchantConfigured = false;
+  }
+
+  let callbackConfigured = false;
+  try {
+    const callbackUrl = config.IS_STAGING
+      ? config.PAYMENT_CALLBACK_URL
+      : row?.callbackUrl || config.PAYMENT_CALLBACK_URL || "";
+    callbackConfigured = Boolean(normalizeCallback(callbackUrl, environment));
+  } catch {
+    callbackConfigured = false;
+  }
+
+  const policyAllows = environment === "SANDBOX"
+    ? config.IS_STAGING || config.NODE_ENV !== "production"
+    : config.NODE_ENV === "production" && config.ZARINPAL_LIVE_PAYMENTS_ALLOWED;
+  const zarinpalAvailable = Boolean(
+    row?.provider === "ZARINPAL" &&
+    row?.isEnabled === true &&
+    merchantConfigured &&
+    callbackConfigured &&
+    policyAllows
+  );
+
+  // Do not disclose merchant configuration details or internal policy state.
+  return {
+    zarinpalAvailable,
+    environment: zarinpalAvailable ? environment : null,
+  };
+};
+
 export const getRuntimePaymentSettings = async () => {
   const row = await getPaymentSettings();
   const merchantId = row?.merchantId ?? "";

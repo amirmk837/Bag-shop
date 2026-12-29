@@ -18,7 +18,14 @@ import {
   getAddress,
   saveAddress,
 } from "../services/addressApi";
-import { getBankTransferAccounts, getBankTransferSettings, startBankTransfer, startPayment, submitBankTransferReceipt } from "../services/paymentApi";
+import {
+  getBankTransferAccounts,
+  getBankTransferSettings,
+  getZarinpalAvailability,
+  startBankTransfer,
+  startPayment,
+  submitBankTransferReceipt,
+} from "../services/paymentApi";
 import BackPage from "../components/BackPage";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -126,6 +133,8 @@ export default function Checkout() {
   const [shippingMethodId, setShippingMethodId] = useState("");
   const [shippingLoading, setShippingLoading] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState(PAYMENT_FLOW_READY ? "ZARINPAL" : "BANK_TRANSFER");
+  const [zarinpalAvailable, setZarinpalAvailable] = useState(false);
+  const [zarinpalAvailabilityLoading, setZarinpalAvailabilityLoading] = useState(PAYMENT_FLOW_READY);
   const [bankAccounts, setBankAccounts] = useState([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
@@ -209,7 +218,9 @@ export default function Checkout() {
   const finalTotal = productSubtotal + shippingCost;
 
   const canPlaceOrder =
-    (paymentMethod === "ZARINPAL" ? PAYMENT_FLOW_READY : (!bankAccountsLoading && bankAccounts.length > 0 && Boolean(selectedBankAccountId))) &&
+    (paymentMethod === "ZARINPAL"
+      ? PAYMENT_FLOW_READY && !zarinpalAvailabilityLoading && zarinpalAvailable
+      : (!bankAccountsLoading && bankAccounts.length > 0 && Boolean(selectedBankAccountId))) &&
     hasAddress &&
     !hasUnsavedAddressChanges &&
     Boolean(selectedShippingMethod) &&
@@ -393,6 +404,41 @@ export default function Checkout() {
     refreshCart,
   ]);
 
+  useEffect(() => {
+    if (authLoading || !user) return undefined;
+
+    if (!PAYMENT_FLOW_READY) {
+      setZarinpalAvailable(false);
+      setZarinpalAvailabilityLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setZarinpalAvailabilityLoading(true);
+
+    getZarinpalAvailability()
+      .then(({ zarinpalAvailable: available }) => {
+        if (cancelled) return;
+        const enabled = available === true;
+        setZarinpalAvailable(enabled);
+        if (!enabled) {
+          setPaymentMethod((current) => current === "ZARINPAL" ? "BANK_TRANSFER" : current);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setZarinpalAvailable(false);
+        setPaymentMethod((current) => current === "ZARINPAL" ? "BANK_TRANSFER" : current);
+      })
+      .finally(() => {
+        if (!cancelled) setZarinpalAvailabilityLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, user]);
+
   const handleFormChange = (event) => {
     const { name, value } = event.target;
 
@@ -477,8 +523,9 @@ export default function Checkout() {
     setError("");
     setSuccess("");
 
-    if (paymentMethod === "ZARINPAL" && !PAYMENT_FLOW_READY) {
-      setError("پرداخت آنلاین هنوز در تنظیمات محیط فعال نشده است.");
+    if (paymentMethod === "ZARINPAL" &&
+        (!PAYMENT_FLOW_READY || zarinpalAvailabilityLoading || !zarinpalAvailable)) {
+      setError("درگاه آنلاین در حال حاضر در تنظیمات سرور فعال نیست.");
       return;
     }
 
@@ -1015,10 +1062,10 @@ export default function Checkout() {
                   <span className="min-w-0 flex-1"><strong className="block text-sm">کارت‌به‌کارت</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">واریز به حساب فروشگاه و ارسال تصویر رسید برای بررسی مدیر.</span></span>
                   <span className="text-xs text-zinc-400">{bankAccountsLoading ? "در حال بررسی..." : bankAccounts.length ? "فعال" : "حساب مقصد ثبت نشده"}</span>
                 </label>
-                <label className={`flex items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "ZARINPAL" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"} ${!PAYMENT_FLOW_READY ? "opacity-60" : "cursor-pointer"}`}>
-                  <input type="radio" name="paymentMethod" value="ZARINPAL" checked={paymentMethod === "ZARINPAL"} onChange={() => setPaymentMethod("ZARINPAL")} disabled={!PAYMENT_FLOW_READY} className="mt-1 accent-cyan-500" />
+                <label className={`flex items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "ZARINPAL" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"} ${!PAYMENT_FLOW_READY || zarinpalAvailabilityLoading || !zarinpalAvailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                  <input type="radio" name="paymentMethod" value="ZARINPAL" checked={paymentMethod === "ZARINPAL"} onChange={() => setPaymentMethod("ZARINPAL")} disabled={!PAYMENT_FLOW_READY || zarinpalAvailabilityLoading || !zarinpalAvailable} className="mt-1 accent-cyan-500" />
                   <span className="min-w-0 flex-1"><strong className="block text-sm">پرداخت آنلاین از طریق زرین‌پال</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">پرداخت از طریق درگاه بانکی.</span></span>
-                  <span className="text-xs text-zinc-400">{PAYMENT_FLOW_READY ? "فعال" : "غیرفعال"}</span>
+                  <span className="text-xs text-zinc-400">{zarinpalAvailabilityLoading ? "در حال بررسی..." : zarinpalAvailable ? "فعال" : "غیرفعال"}</span>
                 </label>
               </div>
               {paymentMethod === "BANK_TRANSFER" && bankAccounts.length > 0 && !transferSession && (

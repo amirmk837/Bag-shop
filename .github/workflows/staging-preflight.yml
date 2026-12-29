@@ -164,6 +164,37 @@ jobs:
           NODE
 
 
+      - name: Check Zarinpal Sandbox availability
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          availability_body="$(mktemp)"
+          trap 'rm -f "$availability_body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output "$availability_body" --write-out '%{http_code}' \
+            "$BACKEND_URL/api/payments/availability")"
+
+          if [ "$status" != "200" ]; then
+            echo "Zarinpal availability endpoint returned HTTP $status"
+            exit 1
+          fi
+
+          node --input-type=module - "$availability_body" <<'NODE'
+          import fs from "node:fs";
+
+          const response = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (response?.success !== true ||
+              response?.data?.zarinpalAvailable !== true ||
+              response?.data?.environment !== "SANDBOX") {
+            throw new Error("Zarinpal is not enabled and ready in the isolated Staging Sandbox environment.");
+          }
+
+          console.log("PASS: Zarinpal is enabled, configured and restricted to the Staging Sandbox.");
+          NODE
+
+
       - name: Check bank-transfer settings endpoint
         env:
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}

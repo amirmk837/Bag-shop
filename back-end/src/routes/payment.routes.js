@@ -4,6 +4,7 @@ import {
   zarinpalCallbackController,
   getPaymentStatusController,
   getCheckoutPaymentStatusController,
+  getPaymentAvailabilityController,
 } from "../controllers/payment.controller.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
@@ -13,6 +14,9 @@ const limitPaymentCallback = createRateLimiter({ windowMs: 60 * 1000, max: 30 })
 const limitPaymentStatus = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
 
 const router = express.Router();
+
+// وضعیت عمومی و بدون اطلاعات محرمانهٔ آماده‌بودن زرین‌پال برای Checkout
+router.get("/availability", limitPaymentStatus, getPaymentAvailabilityController);
 
 // شروع پرداخت فقط برای کاربر احراز هویت‌شده
 router.post("/start", limitPaymentStart, requireAuth, startPaymentController);

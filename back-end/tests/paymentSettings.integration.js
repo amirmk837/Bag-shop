@@ -66,6 +66,10 @@ test("PostgreSQL payment settings can be saved, masked, revealed with audit, and
     assert.equal(safeView.hasMerchantId, true);
     assert.equal(safeView.merchantIdMasked, "1234••••••••9abc");
     assert.equal("merchantId" in safeView, false);
+    assert.deepEqual(await settingsService.getPublicPaymentAvailability(), {
+      zarinpalAvailable: false,
+      environment: null,
+    });
 
     const revealed = await settingsService.revealPaymentMerchantId(admin.id);
     assert.equal(revealed, "12345678-1234-1234-1234-123456789abc");
@@ -74,6 +78,10 @@ test("PostgreSQL payment settings can be saved, masked, revealed with audit, and
     const enabledView = await settingsService.getAdminPaymentSettings();
     assert.equal(enabledView.isEnabled, true);
     assert.equal(enabledView.status, "READY");
+    assert.deepEqual(await settingsService.getPublicPaymentAvailability(), {
+      zarinpalAvailable: true,
+      environment: "SANDBOX",
+    });
 
     await settingsService.updatePaymentSettings({
       clearMerchantId: true,
@@ -93,6 +101,10 @@ test("PostgreSQL payment settings can be saved, masked, revealed with audit, and
     assert.equal(productionBlocked.environment, "PRODUCTION");
     assert.equal(productionBlocked.isEnabled, false);
     assert.equal(productionBlocked.status, "BLOCKED_BY_SERVER_POLICY");
+    assert.deepEqual(await settingsService.getPublicPaymentAvailability(), {
+      zarinpalAvailable: false,
+      environment: null,
+    });
     await assert.rejects(
       settingsService.updatePaymentSettings({ isEnabled: true }, admin.id),
       (error) => error?.status === 403,

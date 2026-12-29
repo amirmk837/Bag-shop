@@ -160,6 +160,13 @@ test("customer can start a bank-transfer checkout and submit a receipt without c
   await page.route("**/api/shipping-methods/active", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: [{ id: 3, name: "ارسال آزمایشی", description: "ویژه تست مرورگر", price: 25000, isActive: true }] }) });
   });
+  await page.route("**/api/payments/availability", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, data: { zarinpalAvailable: false, environment: null } }),
+    });
+  });
   await page.route("**/api/bank-transfers/accounts", async (route) => {
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [{ id: 7, bankName: "بانک آزمایشی", accountHolder: "Persoona Test", cardNumber: "1111-2222-3333-4444" }] }) });
   });

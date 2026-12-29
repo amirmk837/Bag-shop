@@ -16,6 +16,14 @@ const request = async (path, options = {}) => {
   return data;
 };
 
+export const getZarinpalAvailability = async () => {
+  const result = await request("/payments/availability");
+  if (result?.success !== true || typeof result?.data?.zarinpalAvailable !== "boolean") {
+    throw new Error("وضعیت درگاه آنلاین معتبر نیست.");
+  }
+  return result.data;
+};
+
 export const startPayment = async ({ shippingMethodId, idempotencyKey } = {}) => {
   const numericShippingMethodId = Number(shippingMethodId);
   if (!Number.isSafeInteger(numericShippingMethodId) || numericShippingMethodId <= 0) throw new Error("لطفاً یک روش ارسال معتبر انتخاب کنید.");
