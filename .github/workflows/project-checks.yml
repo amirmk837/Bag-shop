@@ -190,6 +190,9 @@ jobs:
           node --check .github/scripts/staging-release-context.mjs
           node --check .github/scripts/prepare-staging-release.mjs
           node --check .github/scripts/switch-staging-api-root.mjs
+          bash -n .github/scripts/install-staging-release-tools-root.sh
+          bash -n .github/scripts/install-staging-release-tools-root.test.sh
+          bash .github/scripts/install-staging-release-tools-root.test.sh
           bash -n .github/scripts/persoona-staging-cutover-root.sh
           python3 .github/scripts/nginx-staging-root.test.py
           python3 .github/scripts/switch-staging-web-root.test.py
