@@ -130,7 +130,7 @@ export default function Checkout() {
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
-  const [transferSession, setTransferSession] = useState(null);
+  const transferSession = null;
   const transferDetailsRef = useRef(null);
   const placingOrderLockRef = useRef(false);
   const checkoutIdempotencyRef = useRef({ signature: "", key: "" });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getBankTransferCheckoutStatus, submitBankTransferCheckoutReceipt } from "../../services/paymentApi";
 
@@ -16,7 +16,7 @@ export default function BankTransferResult() {
   const [receiptFile, setReceiptFile] = useState(null);
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(0);
 
   const load = useCallback(async (silent = false) => {
     if (!validId) {
@@ -38,7 +38,10 @@ export default function BankTransferResult() {
     }
   }, [checkoutAttemptId, validId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   useEffect(() => {
     if (payment?.paymentStatus !== "REQUESTED" || payment?.receiptStatus !== "PENDING") return undefined;
@@ -47,8 +50,12 @@ export default function BankTransferResult() {
   }, [load, payment?.paymentStatus, payment?.receiptStatus]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
+    const firstTick = window.setTimeout(() => setNow(Date.now()), 0);
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      window.clearTimeout(firstTick);
+      window.clearInterval(interval);
+    };
   }, []);
 
   const canUpload = payment && (
@@ -56,9 +63,9 @@ export default function BankTransferResult() {
     (payment.paymentStatus === "FAILED" && payment.receiptStatus === "REJECTED")
   );
   const deadlineExpired = payment?.paymentStatus === "CREATED" && now >= new Date(payment.receiptDeadlineAt).getTime();
-  const deadlineSeconds = useMemo(() => payment?.receiptDeadlineAt
+  const deadlineSeconds = payment?.receiptDeadlineAt
     ? Math.max(0, Math.ceil((new Date(payment.receiptDeadlineAt).getTime() - now) / 1000))
-    : null, [payment?.receiptDeadlineAt, now]);
+    : null;
 
   const paid = payment?.paymentStatus === "PAID" && payment?.orderStatus === "PAID" && Boolean(payment?.orderId);
   const needsReview = payment?.paymentStatus === "NEEDS_REVIEW";
@@ -67,7 +74,7 @@ export default function BankTransferResult() {
 
   useEffect(() => {
     if (paid || expired) {
-      try { window.sessionStorage.removeItem("persoona.checkout.idempotency.v1"); } catch {}
+      try { window.sessionStorage.removeItem("persoona.checkout.idempotency.v1"); } catch (storageError) { console.warn("Could not clear the completed checkout key.", storageError); }
     }
   }, [paid, expired]);
 
