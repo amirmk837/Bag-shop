@@ -17,6 +17,7 @@ export const API_SWITCH_PATHS = Object.freeze({
   liveBackend: "/var/www/persoona-staging/back-end",
   candidateBackend: "/var/www/persoona-staging-candidate/back-end",
   service: "persoona-staging-api.service",
+  nodeBinary: "/usr/bin/node",
   dropInDirectory: "/etc/systemd/system/persoona-staging-api.service.d",
   releaseDropIn: "/etc/systemd/system/persoona-staging-api.service.d/zz-persoona-staging-release.conf",
   snapshotRoot: "/var/backups/persoona-staging-release-switch/api",
@@ -40,7 +41,7 @@ export function resolveApiReleaseTarget(sha, paths = API_SWITCH_PATHS) {
   };
 }
 
-export function validateApiServiceSnapshot(state, paths = API_SWITCH_PATHS, fsImpl = fs) {
+export function validateApiServiceSnapshot(state, paths = API_SWITCH_PATHS, fsImpl = fs, options = {}) {
   if (!state || state.activeState !== "active" || state.user !== "deploy" ||
       !/^[1-9][0-9]*$/.test(String(state.pid)) ||
       typeof state.workingDirectory !== "string" ||
@@ -58,6 +59,24 @@ export function validateApiServiceSnapshot(state, paths = API_SWITCH_PATHS, fsIm
   if (!state.environment || Object.entries(requiredEnvironment).some(([key, value]) => state.environment[key] !== value)) {
     fail("Current Staging API environment is not explicitly pinned to the Sandbox-only configuration.");
   }
+  if (options.requireReleaseEntrypoint === true) {
+    const expectedEntrypoint = path.join(paths.apiCurrentLink, "server.js");
+    if (!Array.isArray(state.processArgv) ||
+        state.processArgv.length !== 2 ||
+        state.processArgv[0] !== paths.nodeBinary ||
+        state.processArgv[1] !== expectedEntrypoint) {
+      fail("Active Staging API process is not executing server.js through the exact release pointer.");
+    }
+    const resolvedEntrypoint = fsImpl.realpathSync(expectedEntrypoint);
+    const expectedResolvedEntrypoint = path.join(path.resolve(state.processCwd), "server.js");
+    if (resolvedEntrypoint !== expectedResolvedEntrypoint) {
+      fail("Active Staging API entrypoint does not resolve inside its immutable release CWD.");
+    }
+    const entryStat = fsImpl.lstatSync(resolvedEntrypoint);
+    if (!entryStat.isFile() || entryStat.isSymbolicLink()) {
+      fail("Active Staging API release entrypoint is not a regular file.");
+    }
+  }
   return validateActiveStagingApiLocation({
     workingDirectory: state.workingDirectory,
     processCwd: state.processCwd,
@@ -73,6 +92,8 @@ export function buildApiReleaseDropIn(paths = API_SWITCH_PATHS) {
   return [
     "[Service]",
     "WorkingDirectory=" + paths.apiCurrentLink,
+    "ExecStart=",
+    "ExecStart=" + paths.nodeBinary + " " + path.join(paths.apiCurrentLink, "server.js"),
     "",
   ].join("\n");
 }
@@ -87,6 +108,9 @@ export function validateApiSwitchSnapshot(snapshot, snapshotId, paths = API_SWIT
       typeof snapshot?.previousPointerExisted !== "boolean" ||
       typeof snapshot?.previousWorkingDirectory !== "string" ||
       typeof snapshot?.previousProcessCwd !== "string" ||
+      !Array.isArray(snapshot?.previousProcessArgv) ||
+      snapshot.previousProcessArgv.length !== 2 ||
+      snapshot.previousProcessArgv.some((argument) => typeof argument !== "string" || argument.length > 4096) ||
       typeof snapshot?.previousReleaseDropInExisted !== "boolean" ||
       snapshot?.apiCurrentLink !== paths.apiCurrentLink ||
       snapshot?.releaseDropIn !== paths.releaseDropIn ||
@@ -180,6 +204,9 @@ function defaultInspectState(paths = API_SWITCH_PATHS) {
   const processCwd = /^[1-9][0-9]*$/.test(pid)
     ? fs.realpathSync("/proc/" + pid + "/cwd")
     : "";
+  const processArgv = /^[1-9][0-9]*$/.test(pid)
+    ? fs.readFileSync("/proc/" + pid + "/cmdline").toString("utf8").split("\\0").filter(Boolean).slice(0, 2)
+    : [];
   const environment = {};
   if (processCwd && fs.existsSync("/proc/" + pid + "/environ")) {
     const raw = fs.readFileSync("/proc/" + pid + "/environ").toString("utf8");
@@ -194,7 +221,7 @@ function defaultInspectState(paths = API_SWITCH_PATHS) {
       if (allowed.has(key)) environment[key] = entry.slice(splitAt + 1);
     }
   }
-  return { activeState, pid, user, workingDirectory, processCwd, environment };
+  return { activeState, pid, user, workingDirectory, processCwd, processArgv, environment };
 }
 
 function defaultRestart(paths = API_SWITCH_PATHS) {
@@ -327,6 +354,7 @@ export async function activateStagingApiRelease({
     previousWorkingDirectory: previous.workingDirectory,
     previousProcessCwd: previous.processCwd,
     previousProcessId: Number(previous.pid),
+    previousProcessArgv: previous.processArgv,
     previousApiSlot: previousSlot.slot,
     previousReleaseDropInExisted: priorReleaseDropInExisted,
   };
@@ -347,10 +375,12 @@ export async function activateStagingApiRelease({
     for (let attempt = 0; attempt < attempts; attempt++) {
       const current = inspectState();
       if (current.activeState === "active") {
-        validateApiServiceSnapshot(current, paths, fsImpl);
+        validateApiServiceSnapshot(current, paths, fsImpl, { requireReleaseEntrypoint: true });
         if (String(current.pid) !== String(previous.pid) &&
             current.workingDirectory === paths.apiCurrentLink &&
-            current.processCwd === release.backendRoot) {
+            current.processCwd === release.backendRoot &&
+          current.processArgv?.[0] === paths.nodeBinary &&
+          current.processArgv?.[1] === path.join(paths.apiCurrentLink, "server.js")) {
           active = true;
           break;
         }
@@ -402,6 +432,7 @@ export async function rollbackStagingApiRelease({
       fsImpl.realpathSync(paths.apiCurrentLink) !== current.processCwd) {
     fail("API rollback refused because the active process is not the release recorded by this snapshot.");
   }
+  validateApiServiceSnapshot(current, paths, fsImpl, { requireReleaseEntrypoint: true });
 
   const currentDropIn = fsImpl.existsSync(paths.releaseDropIn)
     ? fsImpl.readFileSync(paths.releaseDropIn, "utf8")
@@ -422,7 +453,8 @@ export async function rollbackStagingApiRelease({
   const restored = inspectState();
   if (restored.activeState !== "active" ||
       restored.workingDirectory !== snapshot.previousWorkingDirectory ||
-      restored.processCwd !== snapshot.previousProcessCwd) {
+      restored.processCwd !== snapshot.previousProcessCwd ||
+      JSON.stringify(restored.processArgv) !== JSON.stringify(snapshot.previousProcessArgv)) {
     fail("Previous Staging API systemd identity did not return after rollback.");
   }
   healthCheck();
