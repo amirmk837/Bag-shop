@@ -131,6 +131,10 @@ class WebReleaseSwitchTests(unittest.TestCase):
         if command == str(self.systemctl) and args == ["reload", "nginx.service"]:
             self.reloads += 1
             return ""
+        if command == str(self.curl):
+            output = Path(args[args.index("-o") + 1])
+            output.write_bytes((self.live_dist / "index.html").read_bytes())
+            return "200"
         raise AssertionError("Unexpected host command in test: " + command + " " + str(args))
 
     def api_verifier(self, sha, releases_root, runner, api_current):
