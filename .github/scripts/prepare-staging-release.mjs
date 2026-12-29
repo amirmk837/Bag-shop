@@ -119,6 +119,43 @@ function run(command, args, options = {}) {
   }
 }
 
+function sealReleaseTree(root) {
+  function walk(current) {
+    const stat = fs.lstatSync(current);
+    if (stat.isSymbolicLink()) return;
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        walk(path.join(current, entry.name));
+      }
+      fs.chmodSync(current, stat.mode & 0o777 & ~0o222);
+      return;
+    }
+    if (stat.isFile()) {
+      fs.chmodSync(current, stat.mode & 0o777 & ~0o222);
+      return;
+    }
+    fail("Release tree contains an unsupported filesystem entry.");
+  }
+  walk(root);
+}
+
+function restoreWritableForCleanup(root) {
+  if (!fs.existsSync(root)) return;
+  function walk(current) {
+    const stat = fs.lstatSync(current);
+    if (stat.isSymbolicLink()) return;
+    if (stat.isDirectory()) {
+      fs.chmodSync(current, (stat.mode & 0o777) | 0o700);
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        walk(path.join(current, entry.name));
+      }
+    } else if (stat.isFile()) {
+      fs.chmodSync(current, (stat.mode & 0o777) | 0o600);
+    }
+  }
+  walk(root);
+}
+
 function validateBuildTree(frontendDistRoot, releaseSha) {
   const indexPath = path.join(frontendDistRoot, "index.html");
   const markerPath = path.join(frontendDistRoot, "persoona-staging-build.json");
@@ -299,6 +336,7 @@ export async function prepareStagingRelease({
       const resolvedRoot = fs.realpathSync(release.releasesRoot);
       const resolvedRelease = fs.realpathSync(release.releaseRoot);
       if (path.dirname(resolvedRelease) === resolvedRoot && path.basename(resolvedRelease) === expectedSha) {
+        restoreWritableForCleanup(resolvedRelease);
         fs.rmSync(resolvedRelease, { recursive: true, force: true });
       }
     }
