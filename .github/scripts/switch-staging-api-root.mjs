@@ -281,11 +281,50 @@ function readSnapshot(snapshotRoot, snapshotId, paths = API_SWITCH_PATHS, fsImpl
   const directory = path.join(root, snapshotId);
   ensureRealDirectory(directory, "API switch snapshot directory", fsImpl);
   const file = path.join(directory, "snapshot.json");
-  const stat = fsImpl.lstatSync(file);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024) {
+  const noFollow = fsImpl.constants?.O_NOFOLLOW;
+  if (!Number.isInteger(noFollow) || noFollow === 0) {
+    fail("API rollback snapshot validation requires O_NOFOLLOW support.");
+  }
+
+  let fd;
+  try {
+    fd = fsImpl.openSync(file, fsImpl.constants.O_RDONLY | noFollow);
+  } catch {
     fail("API rollback snapshot metadata is missing or unsafe.");
   }
-  const snapshot = JSON.parse(fsImpl.readFileSync(file, "utf8"));
+
+  let raw;
+  try {
+    const before = fsImpl.fstatSync(fd, { bigint: true });
+    if (
+      !before.isFile() ||
+      before.nlink !== 1n ||
+      before.size > 64n * 1024n ||
+      (before.mode & 0o777n) !== 0o600n
+    ) {
+      fail("API rollback snapshot metadata is missing or unsafe.");
+    }
+    raw = fsImpl.readFileSync(fd, "utf8");
+    const after = fsImpl.fstatSync(fd, { bigint: true });
+    if (
+      before.dev !== after.dev ||
+      before.ino !== after.ino ||
+      before.uid !== after.uid ||
+      before.gid !== after.gid ||
+      before.mode !== after.mode ||
+      before.nlink !== after.nlink ||
+      before.size !== after.size ||
+      before.mtimeNs !== after.mtimeNs ||
+      before.ctimeNs !== after.ctimeNs ||
+      BigInt(Buffer.byteLength(raw, "utf8")) !== before.size
+    ) {
+      fail("API rollback snapshot metadata changed while it was being read.");
+    }
+  } finally {
+    fsImpl.closeSync(fd);
+  }
+
+  const snapshot = JSON.parse(raw);
   return validateApiSwitchSnapshot(snapshot, snapshotId, paths);
 }
 
