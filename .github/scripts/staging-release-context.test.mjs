@@ -175,6 +175,7 @@ test("release resolver rejects writable files and uploads symlinks outside persi
   const outside = path.join(temp, "outside-uploads");
   fs.mkdirSync(outside);
   fs.symlinkSync(outside, uploads, "dir");
+  fs.chmodSync(path.dirname(uploads), 0o555);
   assert.throws(() => resolveStagingReleaseContext({
     releaseSha: sha, releaseRoot,
   }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") }), /persistent Staging storage/);
