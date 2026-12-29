@@ -221,3 +221,19 @@
 - [ ] Create DNS A records and issue TLS certificates for both Staging hosts.
 - [ ] Deploy Staging as a separate application directory/service/port and verify no shared Production database, secrets or storage.
 - [ ] Run the staging-preflight workflow against both live HTTPS origins and complete Sandbox/browser acceptance.
+
+
+### ST-33 — اجرای ابزارهای عملیات فقط از release تغییرناپذیر
+
+- [x] Resolver مشترک فقط release دارای SHA کامل، مسیر دقیق نسخه‌دار و marker معتبر `PREPARED/immutable` را می‌پذیرد؛ مسیرهای symlink یا SHA ناسازگار رد می‌شوند.
+- [x] Backup و manifest آن به release SHA و مسیر backend/frontend دقیق متصل‌اند؛ backup فاقد release identity معتبر پذیرفته نمی‌شود.
+- [x] Restore rehearsal و evidence آن release/backend inventory یکسان را الزام می‌کنند؛ evidence مسیر release را ثبت می‌کند.
+- [x] Migration inventory، Prisma CLI و کتابخانهٔ PostgreSQL را از همان release بارگذاری می‌کند و پیش/پس از اجرا ثابت‌ماندن PID/CWD فرایند API فعال را مطالبه می‌کند.
+- [x] Markerهای عملیاتی قدیمی fixed-slot پیش از scp/SSH در workflow تشخیصی متوقف شده‌اند.
+- [ ] CI کامل برای تمام guardها و تغییرات workflow سبز شود و لاگ‌ها بازبینی شوند.
+- [ ] helper آماده‌سازی release نسخه‌دار و helperهای API-only/Web-only pointer switch همراه rollback پیاده‌سازی و تست شوند.
+- [ ] backup تازه، restore rehearsal واقعی روی PostgreSQL محلی ایزوله، و سپس migration دوگانه فقط پس از مجوز صریح Staging اجرا و ثبت شوند.
+- [ ] API و Web در Staging به‌ترتیب جابه‌جا شوند و کل مسیر پرداخت Sandbox و کارت‌به‌کارت از ابتدا تا انتها پذیرش شود.
+
+**یادداشت وضعیت:** تیک‌های [x] بالا فقط به پیاده‌سازی کد/تست در GitHub اشاره دارند، نه اجرای زنده. تا زمانی که موارد [ ] تکمیل و شواهد عملیاتی ثبت نشده‌اند، Staging برای فروش واقعی آماده تلقی نمی‌شود و Production همچنان باید دست‌نخورده بماند.
+
