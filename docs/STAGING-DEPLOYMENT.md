@@ -100,3 +100,15 @@ Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی
 - فعال‌کردن درگاه واقعی، ارسال پیام واقعی یا تست پرداخت واقعی.
 - اجرای migration روی Production.
 - Merge یا Deploy صرفاً به دلیل موفقیت Preflight یا CI.
+
+
+## به‌روزرسانی وضعیت release-aware — ۲۹ دسامبر ۲۰۲۶
+
+در شاخهٔ PR کارت‌به‌کارت، ابزارهای backup، بررسی backup، restore rehearsal، بررسی evidence و migration به یک مسیر release تغییرناپذیر و SHA کامل commit متصل شده‌اند. این ابزارها دیگر نباید از Candidate به‌عنوان منبع کد استفاده کنند؛ مسیر Candidate فقط برای نگهداری snapshot قدیمی آپلودها در backup باقی مانده است. هویت release باید از marker معتبر همان release خوانده شود.
+
+همچنین تمام markerهای عملیاتی قدیمیِ fixed-slot در ابتدای workflow تشخیصی Staging متوقف می‌شوند؛ این توقف قبل از هر scp یا SSH انجام می‌شود. در نتیجه markerهای قدیمی refresh، backup، restore، migration و upload-link تا زمانی که workflow جدید release-aware ساخته و تست نشده، قابل استفاده نیستند.
+
+هنوز helper آماده‌سازی release و helperهای جابه‌جایی مستقل API/Web پیاده‌سازی نشده‌اند. بنابراین وضعیت فعلی همچنان **عدم آمادگی برای اجرای عملیات Staging** است. تغییرات حاضر فقط در GitHub و CI قرار دارند؛ هیچ backup یا restore واقعی، migration، deploy، تغییر symlink، restart یا reload روی میزبان انجام نشده است. Production نیز دست‌نخورده باقی مانده است.
+
+گام‌های فنی بعدی: ساخت release immutable از commit دقیق، نصب وابستگی‌ها و build بدون دست‌کاری مسیر فعال یا uploads، تست rollback مستقل API و Web، سپس اجرای CI و بازبینی کامل لاگ‌ها. پس از آن عملیات واقعی Staging نیازمند تأیید جداگانه است.
+
