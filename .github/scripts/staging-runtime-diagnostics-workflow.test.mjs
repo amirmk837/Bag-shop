@@ -369,7 +369,7 @@ test("operational capability audit is read-only and reports Staging backup/cutov
 });
 
 
-test("Staging migration marker synchronizes Candidate, verifies a fresh backup, applies only the pinned migration, then re-inspects", () => {
+test("Staging migration marker synchronizes Candidate, verifies a fresh backup, applies only the three pinned additive migrations, then re-inspects", () => {
   assert.match(workflow, /STAGING_MIGRATION_TRIGGER:/);
   assert.match(workflow, /RUN-STAGING-CANDIDATE-MIGRATION/);
   assert.match(workflow, /migrate-staging-candidate-database\.mjs/);
