@@ -8,13 +8,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
 import { validateBackupManifest } from "./verify-staging-backup.mjs";
+import { readMigrationFiles, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
 import { assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile, writeNewPrivateFile } from "./private-file-io.mjs";
 
 const SERVICE = "persoona-staging-api.service";
 const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
 const BACKUP_ROOT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DATABASE = "persoona_staging";
-const EXPECTED_MIGRATIONS = 62;
+const EXPECTED_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
 
 export function parsePostgresMajor(versionText) {
   const match = String(versionText || "").match(/PostgreSQL\)?\s+(\d+)\./i);
@@ -134,6 +135,14 @@ async function inspectLiveStagingDatabase(connectionString) {
 }
 
 function findLatestBackup() {
+  const candidateHead = execFileSync("git", ["-C", CANDIDATE_ROOT, "rev-parse", "HEAD"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 5000
+  }).trim();
+  if (!/^[0-9a-f]{40}$/.test(candidateHead)) {
+    throw new Error("Candidate source commit cannot be verified.");
+  }
   const uid = process.getuid?.();
   if (!Number.isInteger(uid) || uid < 0) {
     throw new Error("Staging backup ownership cannot be verified.");
@@ -159,6 +168,9 @@ function findLatestBackup() {
   }).toString("utf8"));
   const validation = validateBackupManifest(manifest, backup.name, backup.full);
   if (!validation.ok) throw new Error("Staging backup manifest is not valid.");
+  if (manifest.sourceCommit !== candidateHead) {
+    throw new Error("Latest Staging backup is not bound to the exact current Candidate source commit.");
+  }
 
   const dumpPath = path.join(backup.full, "staging-database.dump");
   const expectedDumpBytes = manifest.files["staging-database.dump"].bytes;
@@ -179,6 +191,11 @@ async function main() {
   }).trim();
   if (process.getuid?.() === 0 || executionUser !== "deploy") {
     throw new Error("Database restore rehearsal must run as non-root Staging deploy.");
+  }
+
+  const candidateMigrations = readMigrationFiles();
+  if (candidateMigrations.size !== EXPECTED_MIGRATIONS) {
+    throw new Error("Candidate migration inventory is not the exact reviewed 64-migration set.");
   }
 
   const liveEnvironment = readServiceEnvironment();
@@ -329,6 +346,7 @@ async function main() {
     environment: "STAGING_ONLY",
     testedAt: new Date().toISOString(),
     sourceBackupDirectory: backup.name,
+    sourceCommit: backup.manifest.sourceCommit,
     stagingDatabase: EXPECTED_DATABASE,
     stagingDatabaseAccess: "READ_ONLY",
     isolatedRestoreTarget: "local-postgresql-unix-socket",
