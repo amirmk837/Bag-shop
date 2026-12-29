@@ -53,3 +53,21 @@ Separate API and web pointers are intentional. The API can be switched and healt
 ## Current release decision
 
 **BLOCKED — design and code preparation only.** The database baseline itself is healthy, and the corrected migration guard expects 62 applied + 2 pending. However, the current fixed Live/Candidate scripts do not support the observed mixed API/web serving state. No refresh, backup, restore rehearsal, migration, systemd restart, Nginx reload, or Production operation is authorized or performed by this plan.
+
+
+## Implementation status — 29 December 2026
+
+The code-preparation pass has now added a shared SHA-pinned release context resolver and host-isolated tests for exact release directories, immutable preparation markers, symlink rejection, and active API slot classification. The backup, backup-verification, restore-rehearsal, restore-evidence, and migration helpers have been refactored to consume the same explicit release root and full commit SHA. Backup manifests and restore evidence are rejected when their release identity does not match.
+
+The legacy fixed-slot Staging operation markers are now blocked at the beginning of the runtime-diagnostics workflow, before any remote file transfer or SSH command. This is intentional: the new release preparation and pointer-switch operations are not yet implemented or enabled. The old refresh, backup, restore, and migration blocks remain in the workflow source only behind this early retirement gate and must not be re-enabled.
+
+Still required before any live Staging operation:
+
+- Implement and test a release-preparation helper that exports the exact reviewed commit into a new release root, installs dependencies and builds the frontend without touching either active slot or the shared uploads mapping, then writes the immutable preparation marker.
+- Implement separately guarded API and Web pointer-switch helpers, including previous-pointer snapshots, service health checks, bounded rollback, Nginx validation/reload and post-switch verification.
+- Refactor the Staging workflow around the new helpers; the legacy marker paths must remain unreachable.
+- Add CI/host-isolated tests for release materialization, upload symlink preservation, API-only and web-only rollback, systemd/Nginx configuration snapshots, exact operation ordering and failure injection.
+- Run the new workflow tests in CI and review their logs. Only after that, obtain a distinct approval for the specific Staging backup/restore/migration/cutover operation.
+
+No release has been prepared on the host. No backup, restore rehearsal, migration, pointer change, service restart, Nginx reload, or Production operation has been run. The Staging API/Web topology and the prior decision to keep Production untouched remain unchanged.
+
