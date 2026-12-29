@@ -235,6 +235,27 @@ test("API activation refuses a non-Sandbox current runtime before changing any p
   assert.equal(fs.existsSync(f.paths.snapshotRoot), false);
 });
 
+test("API activation rolls back if systemd does not execute server.js through the release pointer", async (t) => {
+  const f = makeFixture(t);
+  let restartCount = 0;
+  const restart = () => {
+    f.restart();
+    restartCount += 1;
+    if (restartCount === 1) {
+      f.getState().processArgv = [f.paths.nodeBinary, path.join(f.paths.candidateBackend, "server.js")];
+    }
+  };
+  await assert.rejects(() => activateStagingApiRelease({
+    releaseSha: f.shaA, paths: f.paths,
+    inspectState: f.inspectState, restart, healthCheck: () => {},
+    now: () => new Date("2026-12-29T18:04:40.000Z"),
+  }), /previous Staging API process was restored/);
+  assert.equal(f.getState().processCwd, f.paths.candidateBackend);
+  assert.deepEqual(f.getState().processArgv, [f.paths.nodeBinary, path.join(f.paths.candidateBackend, "server.js")]);
+  assert.equal(fs.existsSync(f.paths.apiCurrentLink), false);
+  assert.equal(fs.existsSync(f.paths.releaseDropIn), false);
+});
+
 test("API activation rolls back if the restarted process does not retain Sandbox environment", async (t) => {
   const f = makeFixture(t);
   let restartCount = 0;
