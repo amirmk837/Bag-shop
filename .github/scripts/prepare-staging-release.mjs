@@ -81,7 +81,8 @@ export function buildReleaseMarker({ sourceCommit, releaseRoot, viteConfigBlobSh
 
 function requireRealDirectory(directory, label, expectedUid) {
   const stat = fs.lstatSync(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== expectedUid) {
+  if (!stat.isDirectory() || stat.isSymbolicLink() ||
+      (expectedUid !== undefined && stat.uid !== expectedUid)) {
     fail(label + " must be a real directory owned by the Staging deploy account.");
   }
   if (fs.realpathSync(directory) !== path.resolve(directory)) fail(label + " path is redirected.");
@@ -96,9 +97,9 @@ function requireRegularFile(filePath, label, expectedUid, maxBytes = 2 * 1024 * 
   return stat;
 }
 
-function hashFile(filePath) {
+async function hashFile(filePath) {
   const hash = crypto.createHash("sha256");
-  for (const chunk of fs.readFileSync(filePath).values()) hash.update(Buffer.from([chunk]));
+  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
   return hash.digest("hex");
 }
 
@@ -162,10 +163,15 @@ export async function prepareStagingRelease({
 
   const release = resolveReleaseTarget(expectedSha, releasesRoot);
   const releasesParent = path.dirname(release.releasesRoot);
-  requireRealDirectory(releasesParent, "Staging releases parent", process.getuid());
+  requireRealDirectory(releasesParent, "Staging releases parent");
   if (!fs.existsSync(release.releasesRoot)) fs.mkdirSync(release.releasesRoot, { mode: 0o755 });
   requireRealDirectory(release.releasesRoot, "Staging releases root", process.getuid());
   fs.accessSync(release.releasesRoot, fs.constants.W_OK | fs.constants.X_OK);
+  const disk = fs.statfsSync(release.releasesRoot);
+  const freeBytes = Number(disk.bavail) * Number(disk.bsize);
+  if (!Number.isFinite(freeBytes) || freeBytes < 2 * 1024 * 1024 * 1024) {
+    fail("At least 2 GiB of free space is required for a separate immutable Staging release build.");
+  }
 
   const tempReal = fs.realpathSync(tempDirectory);
   if (!/^\/tmp\/persoona-staging-release\.[A-Za-z0-9]+$/.test(tempReal)) {
@@ -173,7 +179,7 @@ export async function prepareStagingRelease({
   }
   const bundlePath = path.join(tempReal, "source.bundle");
   requireRegularFile(bundlePath, "Git source bundle", process.getuid());
-  const bundleSha256 = hashFile(bundlePath);
+  const bundleSha256 = await hashFile(bundlePath);
 
   const uploadsStat = requireRealDirectory(liveUploadRoot, "Persistent Staging uploads", process.getuid());
   fs.accessSync(liveUploadRoot, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
