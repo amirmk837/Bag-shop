@@ -139,7 +139,7 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
   assert.match(script, /transaction_read_only/);
   assert.match(script, /processCwd !== LIVE_BACKEND/);
   assert.match(script, /serviceAfter\\.pid !== serviceBefore\\.pid/);
-  assert.match(script, /64\\/64 Candidate migrations applied with matching checksums/);
+  assert.ok(script.includes("64/64 Candidate migrations applied with matching checksums"));
   assert.doesNotMatch(script, /prisma[\" ]+db[\" ]+push|migrate[\" ]+reset|DROP DATABASE|DROP TYPE|forceOverride/);
   assert.doesNotMatch(script, /\\/var\\/www\\/persoona(\\/|[\" ]|$)/);
   assert.doesNotMatch(script, /persoona-api\\.service/);
