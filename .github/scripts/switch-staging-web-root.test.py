@@ -18,6 +18,8 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.addCleanup(lambda: __import__("shutil").rmtree(self.temp, ignore_errors=True))
         self.releases = self.temp / "releases"
         self.releases.mkdir()
+        self.live_upload_root = self.temp / "persistent-uploads"
+        self.live_upload_root.mkdir()
         self.web_current = self.temp / "web-current"
         self.api_current = self.temp / "api-current"
         self.live_dist = self.temp / "live" / "front-end" / "dist"
@@ -33,6 +35,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.curl = Path("/fake/curl")
         self.paths = {
             "releases_root": self.releases,
+            "live_upload_root": self.live_upload_root,
             "web_current": self.web_current,
             "api_current": self.api_current,
             "live_dist": self.live_dist,
@@ -72,8 +75,11 @@ class WebReleaseSwitchTests(unittest.TestCase):
         root = self.releases / sha
         backend = root / "back-end"
         prisma = backend / "prisma" / "migrations"
+        public_root = backend / "public"
         dist = root / "front-end" / "dist"
         prisma.mkdir(parents=True)
+        public_root.mkdir(parents=True)
+        (public_root / "uploads").symlink_to(self.live_upload_root, target_is_directory=True)
         dist.mkdir(parents=True)
         (backend / "package.json").write_text("{}\n", encoding="utf-8")
         (backend / "prisma" / "schema.prisma").write_text("datasource db {}\n", encoding="utf-8")
@@ -110,7 +116,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
             },
         }
         (root / ".persoona-release.json").write_text(json.dumps(marker), encoding="utf-8")
-        for directory in [root, backend, backend / "prisma", prisma, root / "front-end", dist]:
+        for directory in [root, backend, backend / "prisma", prisma, public_root, root / "front-end", dist]:
             os.chmod(directory, 0o555)
         for file in [
             backend / "package.json", backend / "prisma" / "schema.prisma",
@@ -166,7 +172,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         )
 
     def test_release_resolver_accepts_exact_sandbox_release_and_rejects_live_flags(self):
-        resolved = MODULE.resolve_release(self.sha_a, self.releases)
+        resolved = MODULE.resolve_release(self.sha_a, self.releases, self.live_upload_root)
         self.assertEqual(resolved["distRoot"], self.release_a["dist"])
         marker = json.loads((self.release_a["dist"] / "persoona-staging-build.json").read_text())
         marker["serverLivePaymentsAllowed"] = True
