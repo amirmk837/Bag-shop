@@ -419,6 +419,10 @@ def load_snapshot(paths, snapshot_id):
         or snapshot.get("apiCurrent") != str(paths["api_current"])
         or snapshot.get("service") != "persoona-staging-api.service"
         or snapshot.get("previousNginxRoot") not in ("LIVE", "WEB_CURRENT")
+        or snapshot.get("previousNginxRootPath") != (
+            str(paths["live_dist"]) if snapshot.get("previousNginxRoot") == "LIVE"
+            else str(paths["web_current"])
+        )
         or not SHA_RE.fullmatch(snapshot.get("previousIndexSha256", ""))
         or not isinstance(snapshot.get("previousPointerExisted"), bool)
     ):
@@ -497,7 +501,8 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
         "previousWebSha": pointer["sha"],
         "previousPointerExisted": pointer["exists"],
         "previousPointerTarget": str(pointer["target"]) if pointer["exists"] else None,
-        "previousNginxRoot": current_root,
+        "previousNginxRoot": state,
+        "previousNginxRootPath": current_root,
         "previousIndexSha256": hash_file(previous_index),
         "nginxConfigChanged": state == "LIVE",
         "apiCurrent": str(paths["api_current"]),
@@ -602,7 +607,7 @@ def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
                 fail("Restored Live Staging index does not match the rollback snapshot.")
         finally:
             shutil.rmtree(temp, ignore_errors=True)
-    return {"status": "ROLLBACK_PASS", "snapshotId": snapshot_id, "restoredRoot": snapshot["previousNginxRoot"]}
+    return {"status": "ROLLBACK_PASS", "snapshotId": snapshot_id, "restoredRoot": snapshot["previousNginxRootPath"]}
 
 
 def main():
