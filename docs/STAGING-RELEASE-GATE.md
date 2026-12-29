@@ -91,10 +91,10 @@
 
 ### ST-30 — سازگاری و ایمنی بسته Migration پرداخت
 
-- [x] Candidate پرداخت نهایی ۶۴ migration دارد: ۶۱ migration موجود به‌علاوهٔ سه migration افزایشی مشخص‌شده.
-- [x] Runner فقط همین سه migration را با مقایسهٔ محتوای کامل SQL می‌پذیرد؛ هر migration چهارم، checksum ناسازگار، migration ناشناخته یا history ناقص باید پیش از اجرای Prisma متوقف شود.
-- [x] انتظار پیش از اجرا: دقیقاً ۶۱ migration اعمال‌شده و دقیقاً سه migration مشخص pending؛ انتظار پس از اجرا: ۶۴/۶۴ با checksum یکسان.
-- [ ] تأیید read-only روی Staging که history واقعی دقیقاً با همین پیش‌شرط‌ها مطابقت دارد.
+- [x] Candidate پرداخت نهایی ۶۴ migration دارد؛ Staging در بررسی فقط‌خواندنی ۲۹ دسامبر ۲۰۲۶ دقیقاً ۶۲ migration موجود را با checksum صحیح و بدون مورد معلق/ناموفق/تکراری نشان داد ([گزارش تشخیص Staging](https://github.com/amirmk837/Bag-shop/actions/runs/52575195563)).
+- [x] سه snapshot کامل SQL در runner pin شده‌اند؛ migration مربوط به Audit با نام `20261228180500_add_provider_confirmed_unpaid_audit_action` از قبل جزو ۶۲ مورد اعمال‌شده است و فقط دو migration `20261229100000_add_checkout_payment_attempt` و `20261229130000_add_bank_transfer_checkout_after_review` جدید و pending هستند.
+- [x] Runner فقط همین دو migration جدید را پس از تطبیق دقیق history می‌پذیرد؛ انتظار پیش از اجرا ۶۲ applied + دقیقاً ۲ pending و انتظار پس از اجرا ۶۴/۶۴ با checksum یکسان است.
+- [x] پیش‌شرط دیتابیس به‌صورت READ ONLY روی Staging تأیید شد: ۶۲/۶۲ applied، صفر pending، صفر DB-only، صفر checksum mismatch و صفر failed/unfinished/duplicate؛ این نتیجه مربوط به baseline فعلی Staging است، نه اجرای migrationهای جدید.
 - [ ] backup تازه، ساختاری و checksum-verified پیش از اجرای migration.
 - [ ] اجرای restore rehearsal با helper محلی PostgreSQL پس از backup تازه و تأییدشده؛ helper یک cluster موقت با Unix socket خصوصی و بدون network listener ایجاد می‌کند و از role برنامه Staging برای CREATEDB استفاده نمی‌کند. پیش‌نیاز اجرا: ابزارهای PostgreSQL نسخهٔ ۱۶ و فضای دیسک کافی روی میزبان Staging. آزمون واقعی هنوز انجام نشده است.
 - [ ] پس از migration، Prisma migrate status، history/checksum و سلامت API به‌صورت read-only تأیید و مستند شود.
