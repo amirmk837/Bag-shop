@@ -77,7 +77,9 @@ Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی
 نسخهٔ پشتیبان فعلی در سطح ساختار، فهرست آرشیو و checksum بررسی می‌شود. ابزار restore rehearsal در مخزن از PostgreSQL محلی با Unix socket خصوصی، بدون listener شبکه و با دسترسی READ ONLY به دیتابیس Staging استفاده می‌کند؛ برای این کار نباید role برنامه Staging را به CREATEDB ارتقا داد. اجرای rehearsal واقعی هنوز انجام نشده و به نصب ابزارهای PostgreSQL نسخهٔ ۱۶ و فضای دیسک کافی روی میزبان نیاز دارد. این سند مجوز اجرای migration یا استقرار صادر نمی‌کند.
 
 
-بررسی فقط‌خواندنی همان تاریخ یک مانع مستقل دیگر را نیز نشان داد: درخت `front-end/src` در Candidate با سورس GitHub مورد انتظار منطبق نبود و مسیر آپلود Candidate یک symlink به همان پوشهٔ Live با device/inode مشترک بود (۳۲ فایل محتوایی یکسان). Nginx همچنان document root فرانت‌اند Live را نشان می‌داد. بنابراین موفقیت Preflight عمومی به‌تنهایی به معنی refresh شدن Candidate یا جداسازی فایل‌ها نیست؛ پیش از cutover باید سورس فرانت‌اند Candidate به نسخهٔ دقیق بازبینی‌شده برسد و storage آپلود Candidate به مسیر مستقل تبدیل و دوباره بررسی شود. هیچ‌یک از این تغییرها در اجرای تشخیصی انجام نشد.
+بررسی فقط‌خواندنی همان تاریخ نشان داد درخت `front-end/src` در Candidate با سورس GitHub مورد انتظار منطبق نیست؛ Nginx نیز همچنان document root فرانت‌اند Live را نشان می‌دهد. مسیر آپلود Candidate عمداً به پوشهٔ پایدار Live Staging symlink شده و device/inode یکسان و ۳۲ فایل محتوایی یکسان گزارش شده است؛ این mapping مطابق قرارداد helper و برای حفظ فایل‌ها بین نسخه‌های Staging است، نه یک cutover blocker. با این حال backup و بازیابی این مسیر همچنان باید جداگانه اثبات شود.
+
+مانع عملیاتی مهم‌تر این است که فرایند فعال API با PID `755101` از `/var/www/persoona-staging-candidate/back-end` اجرا می‌شود، درحالی‌که helperهای فعلی refresh/migration فقط وقتی مجاز به دست‌کاری Candidate هستند که API فعال روی `/var/www/persoona-staging/back-end` باقی بماند. بنابراین مسیر فعلی آبی/سبز با precondition ابزارهای refresh/migration سازگار نیست؛ پیش از هر marker عملیاتی باید یک Candidate غیرفعال و مستقل برای آماده‌سازی نسخهٔ جدید تعریف و بررسی شود. این موارد در اجرای تشخیصی تغییر داده نشدند.
 
 
 1. نسخه و commit دقیق برنامه و وضعیت migration ثبت شود.
