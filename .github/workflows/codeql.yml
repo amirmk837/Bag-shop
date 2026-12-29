@@ -5,12 +5,14 @@ on:
     branches:
       - main
       - feature/persoona-completion-pass
+      - feature/persoona-post-payment-order
       - feature/persoona-bank-transfer-post-approval
   pull_request:
     branches:
       - main
       - feature/persoona-completion-pass
       - feature/persoona-post-payment-order
+      - feature/persoona-bank-transfer-post-approval
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:
