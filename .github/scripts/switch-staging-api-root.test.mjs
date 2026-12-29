@@ -74,6 +74,7 @@ function makeFixture(t) {
     fs.symlinkSync(sharedUploads, path.join(publicRoot, "uploads"), "dir");
     fs.mkdirSync(frontend, { recursive: true });
     fs.writeFileSync(path.join(backend, "package.json"), "{}\n");
+    fs.writeFileSync(path.join(backend, "server.js"), "console.log('release server');\n");
     fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\n");
     fs.writeFileSync(path.join(migrations, "migration_lock.toml"), 'provider = "postgresql"\n');
     const viteConfigBlobSha = "f".repeat(40);
@@ -151,7 +152,9 @@ test("API release activation uses a fixed systemd pointer and returns a rollback
   assert.equal(result.processCwd, f.releaseA.backend);
   assert.equal(fs.realpathSync(f.paths.apiCurrentLink), f.releaseA.backend);
   assert.equal(fs.readFileSync(f.paths.releaseDropIn, "utf8"), buildApiReleaseDropIn(f.paths));
-  assert.match(fs.readFileSync(f.paths.releaseDropIn, "utf8"), /ExecStart=\\nExecStart=\\/usr\\/bin\\/node .*api-current\\/server\\.js/);
+  assert.ok(fs.readFileSync(f.paths.releaseDropIn, "utf8").includes(
+    "ExecStart=\nExecStart=/usr/bin/node " + path.join(f.paths.apiCurrentLink, "server.js")
+  ));
   assert.deepEqual(f.getState().processArgv, [f.paths.nodeBinary, path.join(f.paths.apiCurrentLink, "server.js")]);
   assert.equal(f.getState().workingDirectory, f.paths.apiCurrentLink);
   const saved = JSON.parse(fs.readFileSync(path.join(f.paths.snapshotRoot, result.snapshotId, "snapshot.json"), "utf8"));
