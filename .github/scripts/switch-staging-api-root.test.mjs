@@ -213,6 +213,37 @@ test("API activation automatically restores the old API when post-restart health
   assert.equal(fs.existsSync(f.paths.releaseDropIn), false);
 });
 
+test("API activation refuses a non-Sandbox current runtime before changing any pointer", async (t) => {
+  const f = makeFixture(t);
+  f.getState().environment.ZARINPAL_SANDBOX = "false";
+  await assert.rejects(() => activateStagingApiRelease({
+    releaseSha: f.shaA, paths: f.paths,
+    inspectState: f.inspectState, restart: f.restart, healthCheck: () => {},
+    now: () => new Date("2026-12-29T18:04:30.000Z"),
+  }), /Sandbox-only/);
+  assert.equal(fs.existsSync(f.paths.apiCurrentLink), false);
+  assert.equal(fs.existsSync(f.paths.releaseDropIn), false);
+  assert.equal(fs.existsSync(f.paths.snapshotRoot), false);
+});
+
+test("API activation rolls back if the restarted process does not retain Sandbox environment", async (t) => {
+  const f = makeFixture(t);
+  let restartCount = 0;
+  const restart = () => {
+    f.restart();
+    restartCount += 1;
+    if (restartCount === 1) f.getState().environment.ZARINPAL_LIVE_PAYMENTS_ALLOWED = "true";
+  };
+  await assert.rejects(() => activateStagingApiRelease({
+    releaseSha: f.shaA, paths: f.paths,
+    inspectState: f.inspectState, restart, healthCheck: () => {},
+    now: () => new Date("2026-12-29T18:04:45.000Z"),
+  }), /previous Staging API process was restored/);
+  assert.equal(f.getState().processCwd, f.paths.candidateBackend);
+  assert.equal(fs.existsSync(f.paths.apiCurrentLink), false);
+  assert.equal(fs.existsSync(f.paths.releaseDropIn), false);
+});
+
 test("API rollback refuses a snapshot identifier/path mismatch and changed drop-in", async (t) => {
   const f = makeFixture(t);
   const active = await activateStagingApiRelease({
