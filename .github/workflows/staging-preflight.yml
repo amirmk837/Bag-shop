@@ -156,6 +156,35 @@ jobs:
           console.log("PASS: Card-to-card checkout has at least one active destination account.");
           NODE
 
+
+      - name: Check bank-transfer settings endpoint
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          settings_body="$(mktemp)"
+          trap 'rm -f "$settings_body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output "$settings_body" --write-out '%{http_code}' \
+            "$BACKEND_URL/api/bank-transfers/settings")"
+
+          if [ "$status" != "200" ]; then
+            echo "Bank-transfer settings endpoint returned HTTP $status"
+            exit 1
+          fi
+
+          node --input-type=module - "$settings_body" <<'NODE'
+          import fs from "node:fs";
+
+          const response = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (response?.success !== true || typeof response?.data?.reviewHoursText !== "string") {
+            throw new Error("Bank-transfer settings response is incomplete.");
+          }
+          console.log("PASS: Bank-transfer settings endpoint is healthy.");
+          NODE
+
+
       - name: Check backend and products API
         env:
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
