@@ -115,7 +115,7 @@ fi
 unset sudo_output
 
 section "Backup and Staging directory metadata (no writes)"
-for path in /var/backups /var/backups/persoona-staging /var/www/persoona-staging /var/www/persoona-staging-candidate; do
+for path in /var/www /var/www/persoona-staging-releases /var/backups /var/backups/persoona-staging /var/www/persoona-staging /var/www/persoona-staging-candidate; do
   if [[ -e "$path" ]]; then
     stat -Lc 'PATH %n OWNER %U GROUP %G MODE %a TYPE %F' -- "$path" 2>/dev/null || \
       printf 'PATH %s metadata unavailable\n' "$path"
