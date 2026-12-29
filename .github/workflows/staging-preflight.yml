@@ -80,6 +80,7 @@ jobs:
         env:
           FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+          EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
 
@@ -95,10 +96,10 @@ jobs:
             exit 1
           fi
 
-          node --input-type=module - "$build_body" "$FRONTEND_URL" "$BACKEND_URL" <<'NODE'
+          node --input-type=module - "$build_body" "$FRONTEND_URL" "$BACKEND_URL" "$EXPECTED_SOURCE_COMMIT" <<'NODE'
           import fs from "node:fs";
 
-          const [file, siteOrigin, backendOrigin] = process.argv.slice(2);
+          const [file, siteOrigin, backendOrigin, expectedSourceCommit] = process.argv.slice(2);
           const build = JSON.parse(fs.readFileSync(file, "utf8"));
           const expected = {
             environment: "STAGING",
@@ -113,11 +114,16 @@ jobs:
               throw new Error(`Staging frontend build metadata mismatch: ${key}`);
             }
           }
-          if (typeof build.sourceCommit !== "string" || !/^[0-9a-f]{40}$/.test(build.sourceCommit)) {
-            throw new Error("Staging frontend source commit metadata is missing or invalid.");
+          if (!/^[0-9a-f]{40}$/.test(expectedSourceCommit || "")) {
+            throw new Error("Expected source commit from the triggering GitHub revision is invalid.");
+          }
+          if (build.sourceCommit !== expectedSourceCommit) {
+            throw new Error(
+              `Staging frontend is stale: served source ${build.sourceCommit || "missing"} does not match expected ${expectedSourceCommit}.`
+            );
           }
 
-          console.log("PASS: Staging frontend build enables Sandbox checkout only; live payments remain disabled.");
+          console.log("PASS: Staging frontend source exactly matches the tested commit; Sandbox checkout only and live payments remain disabled.");
           console.log(`Staging frontend source commit: ${build.sourceCommit}`);
           NODE
 
