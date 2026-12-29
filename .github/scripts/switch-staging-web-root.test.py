@@ -57,7 +57,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
   server {{
     listen 443 ssl;
     server_name staging.persoona.ir;
-    root {MODULE.LIVE_DIST};
+    root {self.live_dist};
 
     location / {{
       try_files $uri $uri/ /index.html;
@@ -187,7 +187,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.assertEqual(result["status"], "PASS")
         self.assertEqual(result["releaseSha"], self.sha_a)
         self.assertEqual(self.web_current.resolve(), self.release_a["dist"])
-        state, _, root = MODULE.inspect_root(self.config.read_text(), self.web_current)
+        state, _, root = MODULE.inspect_root(self.config.read_text(), self.web_current, self.live_dist)
         self.assertEqual(state, "WEB_CURRENT")
         self.assertEqual(root, str(self.web_current))
         updated = self.config.read_text()
