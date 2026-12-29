@@ -312,7 +312,7 @@ jobs:
           fi
 
           if [[ "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
-            echo "Exact Staging migration marker confirmed; creating a fresh verified Staging backup before applying the three pinned additive migrations." | tee -a "$report"
+            echo "Exact Staging migration marker confirmed; creating a fresh verified Staging backup before applying the two new pending additive migrations (the audit-enum migration is already applied in the 62-migration Staging baseline)." | tee -a "$report"
             scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
               .github/scripts/backup-staging-data.mjs \
               "$target:$remote_tmp/"
