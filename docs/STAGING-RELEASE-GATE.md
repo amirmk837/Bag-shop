@@ -225,18 +225,17 @@
 
 ### ST-33 — اجرای ابزارهای عملیات فقط از release تغییرناپذیر
 
-- [x] Resolver مشترک فقط release دارای SHA کامل، مسیر دقیق نسخه‌دار و marker معتبر `PREPARED/immutable` را می‌پذیرد؛ مسیرهای symlink یا SHA ناسازگار رد می‌شوند.
+- [x] Resolver مشترک فقط release دارای SHA کامل، مسیر دقیق نسخه‌دار و marker معتبر Sandbox را می‌پذیرد و مسیرهای symlink یا SHA ناسازگار را رد می‌کند.
 - [x] Backup و manifest آن به release SHA و مسیر backend/frontend دقیق متصل‌اند؛ backup فاقد release identity معتبر پذیرفته نمی‌شود.
 - [x] Restore rehearsal و evidence آن release/backend inventory یکسان را الزام می‌کنند؛ evidence مسیر release را ثبت می‌کند.
-- [x] Migration inventory، Prisma CLI و کتابخانهٔ PostgreSQL را از همان release بارگذاری می‌کند و پیش/پس از اجرا ثابت‌ماندن PID/CWD فرایند API فعال را مطالبه می‌کند.
+- [x] Migration inventory، Prisma CLI و کتابخانهٔ PostgreSQL از همان release بارگذاری می‌شوند و ثابت‌ماندن PID/CWD فرایند API فعال کنترل می‌شود.
 - [x] Markerهای عملیاتی قدیمی fixed-slot پیش از scp/SSH در workflow تشخیصی متوقف شده‌اند.
-- [ ] CI کامل برای تمام guardها و تغییرات workflow سبز شود و لاگ‌ها بازبینی شوند.
-- [x] helper آماده‌سازی release نسخه‌دار در GitHub اضافه شده است: bundle/SHA دقیق، npm ci، Prisma generate، Vite Sandbox build، حفظ inode پوشهٔ آپلود و مهروموم read-only؛ تست‌های واحد/ایستا نیز اضافه شده‌اند.
-- [ ] CI کامل helper آماده‌سازی و guardها سبز شود و لاگ‌ها بازبینی شوند.
+- [x] Helper آماده‌سازی release و تست‌های واحد/ایستای آن در GitHub اضافه شده‌اند؛ release پس از build به‌صورت read-only مهروموم می‌شود.
+- [x] Project Checks run `52587242168` و CodeQL run `52587242095` سبز هستند؛ Outbox run `52586535211` نیز موفق بوده است.
 - [ ] helperهای API-only/Web-only pointer switch همراه snapshot، health-check، Nginx validation و rollback پیاده‌سازی و تست شوند.
 - [ ] workflow release-aware به helperهای جدید متصل شود و markerهای قدیمی غیرقابل‌دسترسی بمانند.
+- [ ] تست integration برای اجرای واقعی release bundle و failure-injection در CI اضافه و سبز شود.
 - [ ] backup تازه، restore rehearsal واقعی روی PostgreSQL محلی ایزوله، و سپس migration دوگانه فقط پس از مجوز صریح Staging اجرا و ثبت شوند.
 - [ ] API و Web در Staging به‌ترتیب جابه‌جا شوند و کل مسیر پرداخت Sandbox و کارت‌به‌کارت از ابتدا تا انتها پذیرش شود.
 
-**یادداشت وضعیت:** تیک‌های [x] بالا فقط به پیاده‌سازی کد/تست در GitHub اشاره دارند، نه اجرای زنده. تا زمانی که موارد [ ] تکمیل و شواهد عملیاتی ثبت نشده‌اند، Staging برای فروش واقعی آماده تلقی نمی‌شود و Production همچنان باید دست‌نخورده بماند.
-
+**یادداشت وضعیت:** تیک‌های [x] فقط به کد/تست‌های GitHub اشاره دارند، نه اجرای زنده. تا تکمیل موارد [ ] و ثبت شواهد عملیاتی، Staging برای فروش واقعی آماده تلقی نمی‌شود و Production باید دست‌نخورده بماند.
