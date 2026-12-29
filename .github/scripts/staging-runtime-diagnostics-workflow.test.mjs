@@ -380,6 +380,8 @@ test("operational capability audit is read-only and reports Staging backup/cutov
     ".github/scripts/inspect-staging-operations-access.sh"
   );
   const audit = fs.readFileSync(auditPath, "utf8");
+  assert.match(audit, /\/var\/www\/persoona-staging-releases/);
+  assert.match(audit, /for path in \/var\/www \/var\/www\/persoona-staging-releases/);
   assert.match(audit, /sudo -n -l/);
   assert.match(audit, /NOPASSWD:\[\[:space:\]\]\+ALL/);
   assert.doesNotMatch(audit, /\\\\\)[[:space:]]+ALL/);
