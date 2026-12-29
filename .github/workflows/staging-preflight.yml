@@ -4,6 +4,7 @@ name: Staging preflight
 on:
   push:
     branches:
+      - main
       - feature/persoona-completion-pass
   workflow_dispatch:
     inputs:
