@@ -120,31 +120,34 @@ test("preflight rejects a fourth pending migration, unknown migration, checksum 
 });
 
 test("Staging migration runner is pinned to Staging, the deploy role, a fresh backup and additive Prisma deploy", () => {
-  assert.ok(script.includes('const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate"'));
-  assert.ok(script.includes('const LIVE_BACKEND = "/var/www/persoona-staging/back-end"'));
-  assert.match(script, /SERVICE = "persoona-staging-api\\.service"/);
-  assert.match(script, /EXPECTED_DATABASE = "persoona_staging"/);
-  assert.match(script, /PRODUCTION_ROLE = "persoona_app"/);
-  assert.match(script, /TARGET_MIGRATION_SQL = new Map/);
-  assert.match(script, /20261228180500_add_provider_confirmed_unpaid_audit_action/);
-  assert.match(script, /20261229100000_add_checkout_payment_attempt/);
-  assert.match(script, /20261229130000_add_bank_transfer_checkout_after_review/);
-  assert.match(script, /EXPECTED_PRE_MIGRATION_COUNT = 61/);
-  assert.match(script, /EXPECTED_POST_MIGRATION_COUNT = 64/);
-  assert.match(script, /parseStagingDatabaseUrl/);
-  assert.match(script, /host: identityPins\\.host/);
-  assert.match(script, /roleName: identityPins\\.role/);
-  assert.match(script, /verifyRecentBackup\\(backupPath, expectedCommit\\)/);
-  assert.match(script, /\\[\"migrate\", \"deploy\", \"--schema\", \"prisma\\/schema\\.prisma\"\\]/);
-  assert.match(script, /transaction_read_only/);
-  assert.match(script, /processCwd !== LIVE_BACKEND/);
-  assert.match(script, /serviceAfter\\.pid !== serviceBefore\\.pid/);
-  assert.ok(script.includes("64/64 Candidate migrations applied with matching checksums"));
-  assert.doesNotMatch(script, /prisma[\" ]+db[\" ]+push|migrate[\" ]+reset|DROP DATABASE|DROP TYPE|forceOverride/);
-  assert.doesNotMatch(script, /\\/var\\/www\\/persoona(\\/|[\" ]|$)/);
-  assert.doesNotMatch(script, /persoona-api\\.service/);
-  assert.doesNotMatch(script, /systemctl[\" ]+restart|nginx[\" ]+-s[\" ]+reload/);
-});
+  const required = [
+    'const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate"',
+    'const LIVE_BACKEND = "/var/www/persoona-staging/back-end"',
+    'SERVICE = "persoona-staging-api.service"',
+    'EXPECTED_DATABASE = "persoona_staging"',
+    'PRODUCTION_ROLE = "persoona_app"',
+    "TARGET_MIGRATION_SQL = new Map",
+    "20261228180500_add_provider_confirmed_unpaid_audit_action",
+    "20261229100000_add_checkout_payment_attempt",
+    "20261229130000_add_bank_transfer_checkout_after_review",
+    "EXPECTED_PRE_MIGRATION_COUNT = 61",
+    "EXPECTED_POST_MIGRATION_COUNT = 64",
+    "parseStagingDatabaseUrl",
+    "host: identityPins.host",
+    "roleName: identityPins.role",
+    "verifyRecentBackup(backupPath, expectedCommit)",
+    '["migrate", "deploy", "--schema", "prisma/schema.prisma"]',
+    "transaction_read_only",
+    "processCwd !== LIVE_BACKEND",
+    "serviceAfter.pid !== serviceBefore.pid",
+    "64/64 Candidate migrations applied with matching checksums",
+  ];
+  for (const fragment of required) assert.ok(script.includes(fragment), "Missing pinned Staging migration guard: " + fragment);
+  assert.equal(/prisma\\s+db\\s+push|migrate\\s+reset|DROP DATABASE|DROP TYPE|forceOverride/.test(script), false);
+  assert.equal(script.includes("/var/www/persoona/"), false);
+  assert.equal(script.includes("persoona-api.service"), false);
+  assert.equal(/systemctl\\s+(?:restart|reload)|nginx\\s+-s\\s+reload/.test(script), false);
+});;
 
 test("exact migration marker refreshes the inactive Candidate first, backs up, migrates, then re-inspects", () => {
   assert.match(workflow, /STAGING_MIGRATION_TRIGGER:/);
