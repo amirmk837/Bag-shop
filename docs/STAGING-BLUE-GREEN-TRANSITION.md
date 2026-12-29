@@ -59,20 +59,23 @@ Separate API and web pointers are intentional. The API can be switched and healt
 
 **Completed in GitHub/CI:**
 
-- Added a shared SHA-pinned release context resolver. It validates the exact versioned path, release marker, Staging database identity, frontend build marker, Sandbox-only flags, and rejects symlinked release directories.
-- Added an inactive release preparation helper. It consumes a source bundle and full commit SHA, installs backend/frontend dependencies, generates Prisma Client, builds the Staging frontend, verifies persistent upload-directory identity, writes release metadata, and seals the release tree read-only.
+- Added a shared SHA-pinned release resolver. It validates the full commit SHA, exact release path, prepared marker, Staging database identity, Sandbox frontend marker, read-only file tree, and the one permitted persistent uploads symlink.
+- Added inactive release preparation from an exact Git bundle. It installs backend/frontend dependencies, generates Prisma Client, builds the frontend with Staging-only origins and Sandbox checkout flags, validates the persistent uploads directory identity, writes release metadata, and seals the release tree read-only.
 - Refactored backup, backup verification, restore rehearsal/evidence, and migration helpers to consume the same release SHA. The migration runner uses the release's Prisma CLI and migration inventory and requires the active API PID/CWD to remain unchanged.
-- Retired legacy fixed-slot operation markers before any remote SCP/SSH work.
-- Added release-context/preparation tests and updated CI triggers so the stacked payment PR receives checks.
+- Added independent API and Web pointer-switch helpers. API switching snapshots the previous systemd/process/pointer identity, uses a fixed systemd current pointer, validates Sandbox environment before and after restart, checks API health, and supports automatic/explicit rollback. Web switching requires the API to be on the exact same SHA, snapshots the prior Nginx config/pointer, validates the effective config and `nginx -t`, reloads Nginx, verifies served content, and supports rollback.
+- Added a restricted root installer for the two switch wrappers. It is pinned to the exact deploy-owned release worktree, verifies each installed helper against the reviewed Git blob, creates the deploy-owned release root, and validates a narrowly scoped sudoers fragment with `visudo`. The installer itself does not restart services, reload Nginx, change pointers or touch the database.
+- Retired legacy fixed-slot Staging operation markers before any remote SCP/SSH work.
+- Added unit/static host-isolation tests and enabled CI for the stacked payment PR branch.
 
-**Latest code validation:** Project Checks run `52587242168` passed (backend, frontend, browser smoke, Staging host-isolation). CodeQL run `52587242095` passed. Admin notification outbox checks run `52586535211` passed for the backend changes covered by that workflow. The latest PR head at this validation was `fe34315a38254a11a5c2a55c98700184fad1cc28`.
+**Latest code validation:** Project Checks run `52595711844` passed (backend, frontend, browser smoke and Staging host-isolation). CodeQL run `52595711820` passed. Admin notification outbox checks run `52586535211` passed for the backend changes covered by that workflow. The tested PR head was `95ec5abc89305187e92137b8bdcd5b6fe0215a4e`.
 
 **Still required before any live Staging operation:**
 
-- Implement separately guarded API-only and Web-only pointer-switch helpers, with snapshots, health verification, bounded rollback, Nginx validation/reload and post-switch verification.
-- Integrate the release-preparation and switch helpers into a dedicated release-aware workflow. The old fixed-slot operation markers must remain unreachable.
-- Add integration/failure-injection tests for actual bundle materialization, upload symlink preservation, API/Web rollback and systemd/Nginx snapshots. Current release-preparation coverage is unit/static; the helper has not yet been executed against the host or a real release bundle.
-- Obtain a fresh Staging backup, verify it, perform an isolated PostgreSQL 16 restore rehearsal, then apply only the two reviewed additive migrations after separate explicit authorization.
-- Switch API and Web in sequence, run complete Sandbox Zarinpal and admin-approved card-transfer acceptance, and validate customer/admin flows.
+- Install the reviewed helper package on the Staging host through a privileged, separately approved maintenance action; verify file ownership, the sudoers rules and the installed helper hashes. The installer has not been run.
+- Add a dedicated release-aware GitHub Actions workflow that prepares the exact source bundle and invokes the installed tools only after a distinct owner-authorized operation marker. Keep all legacy fixed-slot markers unreachable.
+- Complete an actual host-specific preflight and failure-injection review of the installed systemd/Nginx paths. The current CI covers unit/static fixtures; it does not prove that the real host's effective unit, Nginx configuration, permissions, free space and PostgreSQL restore tools match the fixtures.
+- Create a fresh Staging backup, verify all artifacts, perform the isolated PostgreSQL 16 restore rehearsal, then apply only the two reviewed additive migrations after separate explicit authorization.
+- Switch API and Web in sequence on Staging, run full Zarinpal Sandbox and admin-approved card-transfer acceptance, and validate customer/admin, inventory, cart, receipt privacy and mobile/desktop flows.
+- Only after Staging acceptance and a separate explicit decision should live-payment enablement and Production operations be considered.
 
-No release has been prepared on the host. No backup, restore rehearsal, migration, pointer change, service restart, Nginx reload, or Production operation has been run. The active Staging mixed topology remains unchanged; Production remains untouched.
+No release has been prepared on the host. No installer, backup, restore rehearsal, migration, pointer change, service restart, Nginx reload, or Production operation has been run. The observed mixed Staging API/Web topology remains unchanged; Production remains untouched.
