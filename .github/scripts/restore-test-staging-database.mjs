@@ -10,9 +10,12 @@ import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
 import { validateBackupManifest } from "./verify-staging-backup.mjs";
 import { readMigrationFiles, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
 import { assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile, writeNewPrivateFile } from "./private-file-io.mjs";
+import {
+  resolveStagingReleaseContext,
+  validateActiveStagingApiLocation,
+} from "./staging-release-context.mjs";
 
 const SERVICE = "persoona-staging-api.service";
-const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
 const BACKUP_ROOT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DATABASE = "persoona_staging";
 export const EXPECTED_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
@@ -64,35 +67,49 @@ function shellQuote(value) {
 }
 
 function readServiceEnvironment() {
-  const pidText = execFileSync(
-    "systemctl",
-    ["show", SERVICE, "--property=MainPID", "--value"],
+  const activeState = execFileSync(
+    "systemctl", ["show", SERVICE, "--property=ActiveState", "--value"],
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }
   ).trim();
-  if (!/^[1-9][0-9]*$/.test(pidText)) {
-    throw new Error("Staging API process is not active.");
+  const pidText = execFileSync(
+    "systemctl", ["show", SERVICE, "--property=MainPID", "--value"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }
+  ).trim();
+  const serviceUser = execFileSync(
+    "systemctl", ["show", SERVICE, "--property=User", "--value"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }
+  ).trim();
+  const workingDirectory = execFileSync(
+    "systemctl", ["show", SERVICE, "--property=WorkingDirectory", "--value"],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }
+  ).trim();
+  if (activeState !== "active" || !/^[1-9][0-9]*$/.test(pidText) || serviceUser !== "deploy") {
+    throw new Error("Staging API process identity is not valid.");
   }
 
-  const raw = fs.readFileSync("/proc/" + pidText + "/environ");
+  const pid = Number(pidText);
+  const processCwd = fs.realpathSync("/proc/" + pid + "/cwd");
+  const activeSlot = validateActiveStagingApiLocation({ workingDirectory, processCwd });
+  const raw = fs.readFileSync("/proc/" + pid + "/environ");
   const values = {};
-  for (const item of raw.toString("utf8").split("\0")) {
+  for (const item of raw.toString("utf8").split("\\0")) {
     const splitAt = item.indexOf("=");
     if (splitAt <= 0) continue;
     const key = item.slice(0, splitAt);
     if (key === "DATABASE_URL") values.DATABASE_URL = item.slice(splitAt + 1);
   }
-  return values;
+  return { ...values, activeSlot, pid, processCwd };
 }
 
-async function inspectLiveStagingDatabase(connectionString) {
+async function inspectLiveStagingDatabase(connectionString, backendRoot) {
   const parsed = parseStagingDatabaseUrl(connectionString, {
     host: process.env.STAGING_EXPECTED_DATABASE_HOST,
     roleName: process.env.STAGING_EXPECTED_DATABASE_ROLE
   });
   if (!parsed.ok) throw new Error("Staging database identity could not be independently verified.");
 
-  const candidateRequire = createRequire(path.join(CANDIDATE_ROOT, "back-end", "package.json"));
-  const { Client } = candidateRequire("pg");
+  const releaseRequire = createRequire(path.join(backendRoot, "package.json"));
+  const { Client } = releaseRequire("pg");
   const client = new Client({
     connectionString: parsed.connectionString,
     connectionTimeoutMillis: 8000,
@@ -134,14 +151,9 @@ async function inspectLiveStagingDatabase(connectionString) {
   }
 }
 
-function findLatestBackup() {
-  const candidateHead = execFileSync("git", ["-C", CANDIDATE_ROOT, "rev-parse", "HEAD"], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    timeout: 5000
-  }).trim();
-  if (!/^[0-9a-f]{40}$/.test(candidateHead)) {
-    throw new Error("Candidate source commit cannot be verified.");
+function findLatestBackup(expectedCommit) {
+  if (!/^[0-9a-f]{40}$/.test(expectedCommit || "")) {
+    throw new Error("Immutable Staging release commit cannot be verified.");
   }
   const uid = process.getuid?.();
   if (!Number.isInteger(uid) || uid < 0) {
@@ -168,8 +180,10 @@ function findLatestBackup() {
   }).toString("utf8"));
   const validation = validateBackupManifest(manifest, backup.name, backup.full);
   if (!validation.ok) throw new Error("Staging backup manifest is not valid.");
-  if (manifest.sourceCommit !== candidateHead) {
-    throw new Error("Latest Staging backup is not bound to the exact current Candidate source commit.");
+  if (manifest.sourceCommit !== expectedCommit ||
+      manifest.release?.sourceCommit !== expectedCommit ||
+      manifest.release?.immutable !== true) {
+    throw new Error("Latest Staging backup is not bound to the exact immutable release.");
   }
 
   const dumpPath = path.join(backup.full, "staging-database.dump");
@@ -193,15 +207,19 @@ async function main() {
     throw new Error("Database restore rehearsal must run as non-root Staging deploy.");
   }
 
-  const candidateMigrations = readMigrationFiles();
-  if (candidateMigrations.size !== EXPECTED_MIGRATIONS) {
-    throw new Error("Candidate migration inventory is not the exact reviewed 64-migration set.");
+  const release = resolveStagingReleaseContext({
+    releaseRoot: process.env.PERSOONA_STAGING_RELEASE_ROOT,
+    releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
+  });
+  const releaseMigrations = readMigrationFiles(release.backendRoot);
+  if (releaseMigrations.size !== EXPECTED_MIGRATIONS) {
+    throw new Error("Immutable release migration inventory is not the exact reviewed 64-migration set.");
   }
 
   const liveEnvironment = readServiceEnvironment();
   if (!liveEnvironment.DATABASE_URL) throw new Error("Staging database connection is unavailable.");
-  const liveDatabase = await inspectLiveStagingDatabase(liveEnvironment.DATABASE_URL);
-  const backup = findLatestBackup();
+  const liveDatabase = await inspectLiveStagingDatabase(liveEnvironment.DATABASE_URL, release.backendRoot);
+  const backup = findLatestBackup(release.releaseSha);
 
   const initdbVersion = versionOf("initdb");
   const postgresVersion = versionOf("postgres");
@@ -347,6 +365,7 @@ async function main() {
     testedAt: new Date().toISOString(),
     sourceBackupDirectory: backup.name,
     sourceCommit: backup.manifest.sourceCommit,
+    sourceReleaseRoot: release.releaseRoot,
     stagingDatabase: EXPECTED_DATABASE,
     stagingDatabaseAccess: "READ_ONLY",
     isolatedRestoreTarget: "local-postgresql-unix-socket",
@@ -368,6 +387,7 @@ async function main() {
   console.log("RESTORED_PUBLIC_TABLES=" + restoreSummary.tableCount);
   console.log("RESTORED_APPLIED_MIGRATIONS=" + restoreSummary.migrationCount);
   console.log("DATABASE_RESTORE_EVIDENCE=RECORDED; private mode=0600");
+  console.log("STAGING_ACTIVE_API_SLOT=" + liveEnvironment.activeSlot.slot + "; active API was not restarted.");
   console.log("STAGING_DATABASE_ACCESS=READ_ONLY; no writes were sent to the Staging database.");
 }
 
