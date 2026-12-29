@@ -289,38 +289,6 @@ export const getBankTransferCheckoutStatus = async (userId, checkoutAttemptId) =
     });
   });
 
-  // Expire an unanswered card-transfer attempt at read time as well as in the
-  // scheduled sweep, so the customer immediately sees its terminal state.
-  const cutoff = new Date(Date.now() - RECEIPT_WINDOW_MS);
-  await withSerializableRetry(async (tx) => {
-    const claimed = await tx.checkoutPaymentAttempt.updateMany({
-      where: {
-        id: attemptId,
-        userId: uid,
-        provider: "BANK_TRANSFER",
-        status: "CREATED",
-        createdAt: { lte: cutoff },
-        bankTransferSubmission: { is: null },
-      },
-      data: { status: "FAILED" },
-    });
-    if (claimed.count !== 1) return;
-    await tx.adminAuditLog.create({
-      data: {
-        action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
-        targetType: "CHECKOUT_PAYMENT_ATTEMPT",
-        targetId: attemptId,
-        details: { reason: "NO_RECEIPT_AFTER_15_MINUTES", orderCreated: false, stockReserved: false },
-      },
-    });
-    await enqueueAdminNotification(tx, {
-      eventKey: "BANK_TRANSFER_CHECKOUT_EXPIRED:" + attemptId,
-      type: "PAYMENT_FAILED",
-      title: "تلاش کارت‌به‌کارت منقضی شد",
-      message: "مهلت ارسال رسید تلاش پرداخت شماره " + attemptId + " تمام شد؛ سفارش و موجودی تغییری نکردند.",
-      href: "/admin/bank-transfers",
-    });
-  });
   const attempt = await prisma.checkoutPaymentAttempt.findFirst({
     where: { id: attemptId, userId: uid, provider: "BANK_TRANSFER" },
     select: {
