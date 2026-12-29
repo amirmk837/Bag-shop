@@ -130,7 +130,14 @@ ALTER TABLE "BankTransferCheckoutSubmission"
   ],
 ]);
 export const TARGET_MIGRATIONS = [...TARGET_MIGRATION_SQL.keys()].sort();
-export const EXPECTED_PRE_MIGRATION_COUNT = 61;
+export const EXPECTED_PRE_APPLIED_MIGRATIONS = [
+  "20261228180500_add_provider_confirmed_unpaid_audit_action",
+];
+export const EXPECTED_NEW_PENDING_MIGRATIONS = [
+  "20261229100000_add_checkout_payment_attempt",
+  "20261229130000_add_bank_transfer_checkout_after_review",
+];
+export const EXPECTED_PRE_MIGRATION_COUNT = 62;
 export const EXPECTED_POST_MIGRATION_COUNT = 64;
 
 function fail(message) {
@@ -423,11 +430,12 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
   if (before.identity.databaseName !== EXPECTED_DATABASE || before.identity.roleName !== identityPins.role) {
     fail("The connected PostgreSQL database identity differs from the exact Staging pins.");
   }
-  const expectedPending = [...TARGET_MIGRATIONS].sort();
+  const expectedPending = [...EXPECTED_NEW_PENDING_MIGRATIONS].sort();
   if (!before.history.ok || before.history.appliedCount !== EXPECTED_PRE_MIGRATION_COUNT ||
       JSON.stringify(before.history.pending) !== JSON.stringify(expectedPending) ||
-      before.enumValuePresent) {
-    fail("Staging migration preflight did not find exactly the three reviewed pending additive migrations.");
+      EXPECTED_PRE_APPLIED_MIGRATIONS.some((name) => before.history.pending.includes(name)) ||
+      before.enumValuePresent !== true) {
+    fail("Staging migration preflight did not find exactly 62 applied migrations, the prior audit enum migration, and the two reviewed new migrations pending.");
   }
 
   runPrismaMigration(serviceEnvironment.DATABASE_URL);
@@ -446,7 +454,7 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
 
   console.log("STAGING_DATABASE_MIGRATION=PASS; exact reviewed additive Prisma migration applied.");
   console.log("STAGING_DATABASE_IDENTITY=PASS; dedicated Staging database and pinned non-Production role verified.");
-  console.log("STAGING_MIGRATION_HISTORY=PASS; 64/64 Candidate migrations applied with matching checksums (61 existing + 3 reviewed additive).");
+  console.log("STAGING_MIGRATION_HISTORY=PASS; 64/64 Candidate migrations applied with matching checksums (62 existing + 2 reviewed additive).");
   console.log("STAGING_PAYMENT_AUDIT_ENUM=PASS; provider-confirmed-unpaid action is present.");
   console.log("STAGING_API_UNTOUCHED=PASS; active API PID/CWD unchanged.");
   console.log("NO_DB_PUSH=PASS; NO_RESET=PASS; NO_MANUAL_SQL=PASS; NO_NGINX_RELOAD=PASS; PRODUCTION_UNTOUCHED=PASS.");
