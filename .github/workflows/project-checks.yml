@@ -189,8 +189,10 @@ jobs:
           node --check .github/scripts/migrate-staging-candidate-database.mjs
           node --check .github/scripts/staging-release-context.mjs
           node --check .github/scripts/prepare-staging-release.mjs
+          node --check .github/scripts/switch-staging-api-root.mjs
           bash -n .github/scripts/persoona-staging-cutover-root.sh
           python3 .github/scripts/nginx-staging-root.test.py
+          python3 .github/scripts/switch-staging-web-root.test.py
           python3 .github/scripts/staging-frontend-swap-root.test.py
           bash .github/scripts/check-staging-candidate-mapped-worktree.test.sh
           bash -n .github/scripts/inspect-staging-upload-mapping.test.sh
@@ -204,6 +206,7 @@ jobs:
           node --test .github/scripts/verify-staging-backup.test.mjs
           node --test .github/scripts/staging-release-context.test.mjs
           node --test .github/scripts/prepare-staging-release.test.mjs
+          node --test .github/scripts/switch-staging-api-root.test.mjs
           node --check .github/scripts/restore-test-staging-database.mjs
           node --check .github/scripts/private-file-io.mjs
           node --test .github/scripts/private-file-io.test.mjs
