@@ -159,12 +159,14 @@ function restoreWritableForCleanup(root) {
 function validateBuildTree(frontendDistRoot, releaseSha) {
   const indexPath = path.join(frontendDistRoot, "index.html");
   const markerPath = path.join(frontendDistRoot, "persoona-staging-build.json");
-  if (!fs.statSync(indexPath).isFile()) fail("Staging release frontend index.html is missing.");
+  const indexStat = fs.lstatSync(indexPath);
+  if (!indexStat.isFile() || indexStat.isSymbolicLink()) fail("Staging release frontend index.html is missing or unsafe.");
   const assetRoot = path.join(frontendDistRoot, "assets");
   requireRealDirectory(assetRoot, "Staging frontend assets directory", process.getuid());
   const assets = fs.readdirSync(assetRoot, { withFileTypes: true })
     .filter((entry) => entry.isFile()).length;
   if (assets < 1) fail("Staging release frontend bundle contains no static assets.");
+  requireRegularFile(markerPath, "Staging frontend build marker", process.getuid(), 64 * 1024);
   const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
   if (
     marker.schemaVersion !== 1 ||
