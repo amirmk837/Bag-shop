@@ -161,7 +161,7 @@ test("exact migration marker refreshes the inactive Candidate first, backs up, m
     "migrate-staging-candidate-database.mjs",
     "backup-staging-data.mjs",
     "verify-staging-backup.mjs",
-    "STAGING_BACKUP_SOURCE_SHA:",
+    "export STAGING_BACKUP_SOURCE_SHA=",
     "Exact Staging migration marker confirmed",
     "CANDIDATE_BACKEND_REFRESH_TRIGGER",
   ]) {
