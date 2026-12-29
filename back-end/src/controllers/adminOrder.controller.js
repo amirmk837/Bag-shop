@@ -4,6 +4,7 @@ import { getAdminAuditLogs } from "../services/adminAudit.service.js";
 import {
   getPaymentReconciliationQueue,
   expireUnsentPayment,
+  expireUnsentCheckoutPaymentAttempt,
   getAdminOrderDetail,
   getAdminOrders,
   updateAdminOrderStatus,
@@ -231,6 +232,25 @@ export const reconcileRequestedCheckoutPaymentController = async (req, res) => {
     return res.status(status).json({
       success: false,
       message: status >= 500 ? "بررسی تلاش پرداخت ناموفق بود؛ وضعیت آن برای پیگیری حفظ شده است." : error.message,
+    });
+  }
+};
+
+// EXPIRE A CHECKOUT ATTEMPT ONLY WHEN IT WAS NEVER SENT TO THE GATEWAY
+export const expireUnsentCheckoutPaymentAttemptController = async (req, res) => {
+  try {
+    const result = await expireUnsentCheckoutPaymentAttempt(req.params.checkoutAttemptId, req.user.id);
+    return res.status(200).json({
+      success: true,
+      message: "تلاش پرداختِ ارسال‌نشده بسته شد؛ سفارش، موجودی و سبد خرید تغییری نکردند.",
+      data: result,
+    });
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    if (status >= 500) console.error("EXPIRE UNSENT CHECKOUT ATTEMPT ERROR:", { errorType: error?.name || "Error" });
+    return res.status(status).json({
+      success: false,
+      message: status >= 500 ? "بستن تلاش پرداخت ناموفق بود؛ وضعیت آن حفظ شده است." : error.message,
     });
   }
 };

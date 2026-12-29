@@ -394,7 +394,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       hasAuthority: Boolean(attempt.authority),
       canVerify: attempt.status === "REQUESTED" && Boolean(attempt.authority),
       canCancelOrder: false,
-      canExpireUnsent: false,
+      canExpireUnsent: attempt.status === "CREATED" && !attempt.authority && ageMinutes >= 15,
       reconciliationHint: attempt.status === "NEEDS_REVIEW"
         ? "PROVIDER_VERIFIED_ORDER_NOT_CREATED_STOCK_OR_ORDER_REQUIRES_MANUAL_REVIEW"
         : attempt.status === "REQUESTING"
@@ -427,6 +427,54 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       totalPages: Math.ceil((paymentTotal + checkoutTotal) / currentPageSize),
     },
   };
+};
+
+
+export const expireUnsentCheckoutPaymentAttempt = async (checkoutAttemptId, adminId) => {
+  const id = parsePositiveInt(checkoutAttemptId);
+  const aid = parsePositiveInt(adminId);
+  if (!id) throw createOrderError(400, "شناسه تلاش پرداخت معتبر نیست.");
+  if (!aid) throw createOrderError(401, "شناسه مدیر معتبر نیست.");
+
+  return runSerializableTransaction(prisma, async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "CheckoutPaymentAttempt" WHERE "id" = ${id} FOR UPDATE`;
+    const attempt = await tx.checkoutPaymentAttempt.findUnique({
+      where: { id },
+      select: { id: true, provider: true, status: true, authority: true, createdAt: true },
+    });
+    if (!attempt) throw createOrderError(404, "تلاش پرداخت پیدا نشد.");
+    if (attempt.provider !== "ZARINPAL" || attempt.status !== "CREATED" || attempt.authority) {
+      throw createOrderError(409, "فقط تلاش پرداخت ایجادشده و بدون شناسه درگاه قابل بستن است.");
+    }
+    const ageMinutes = Math.floor((Date.now() - attempt.createdAt.getTime()) / 60000);
+    if (ageMinutes < 15) {
+      throw createOrderError(409, "برای اطمینان از ارسال‌نشدن درخواست، باید حداقل ۱۵ دقیقه از ایجاد تلاش پرداخت گذشته باشد.");
+    }
+
+    const updated = await tx.checkoutPaymentAttempt.updateMany({
+      where: { id, provider: "ZARINPAL", status: "CREATED", authority: null, updatedAt: attempt.updatedAt },
+      data: { status: "CANCELLED" },
+    });
+    if (updated.count !== 1) throw createOrderError(409, "وضعیت تلاش پرداخت هم‌زمان تغییر کرده است.");
+
+    await tx.adminAuditLog.create({
+      data: {
+        adminId: aid,
+        action: "PAYMENT_EXPIRED_UNSENT",
+        targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+        targetId: id,
+        details: { status: "CANCELLED", gatewayRequestSent: false, stockReserved: false },
+      },
+    });
+    await enqueueAdminNotification(tx, {
+      eventKey: "CHECKOUT_PAYMENT_EXPIRED_UNSENT:" + id,
+      type: "PAYMENT_ATTENTION",
+      title: "تلاش پرداخت ارسال‌نشده بسته شد",
+      message: "تلاش پرداخت " + id + " پس از ۱۵ دقیقه و بدون شناسه درگاه بسته شد؛ هیچ سفارش یا رزروی ایجاد نشده بود.",
+      href: "/admin/payment-reconciliation",
+    });
+    return { checkoutAttemptId: id, status: "CANCELLED", ageMinutes };
+  }, { maxAttempts: 5 });
 };
 
 // =========================================

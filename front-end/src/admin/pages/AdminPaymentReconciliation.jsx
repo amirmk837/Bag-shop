@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { FiAlertTriangle, FiRefreshCw, FiShield } from "react-icons/fi";
 import {
   expireUnsentReconciliationPayment,
+  expireUnsentCheckoutReconciliationAttempt,
   getPaymentReconciliationQueue,
   verifyReconciliationPayment,
   verifyCheckoutReconciliationPayment,
@@ -66,7 +67,9 @@ export default function AdminPaymentReconciliation() {
     setError("");
     setNotice("");
     try {
-      const result = await expireUnsentReconciliationPayment(item.id);
+      const result = item.kind === "CHECKOUT_ATTEMPT"
+        ? await expireUnsentCheckoutReconciliationAttempt(item.checkoutAttemptId)
+        : await expireUnsentReconciliationPayment(item.id);
       setNotice(result?.message || "تراکنش ارسال‌نشده بسته شد.");
       setRefreshKey((key) => key + 1);
     } catch (err) {
@@ -150,7 +153,7 @@ export default function AdminPaymentReconciliation() {
                   <button type="button" onClick={() => verify(item)} disabled={busyId === item.id} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 disabled:opacity-50">{busyId === item.id ? "در حال بررسی…" : "بررسی مجدد از زرین‌پال"}</button>
                 )}
                 {item.canExpireUnsent && (
-                  <button type="button" onClick={() => expire(item)} disabled={busyId === item.id} className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-400/20 disabled:opacity-50">بستن تراکنش ارسال‌نشده</button>
+                  <button type="button" onClick={() => expire(item)} disabled={busyId === item.id} className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-400/20 disabled:opacity-50">بستن پرداختِ ارسال‌نشده</button>
                 )}
                 {item.status === "REQUESTING" && <span className="inline-flex items-center gap-1 text-xs text-amber-200"><FiAlertTriangle /> اقدام خودکار غیرفعال است</span>}
                 {item.canCancelOrder && <span className="inline-flex items-center gap-1 text-xs text-amber-200"><FiAlertTriangle /> لغو سفارش نیازمند تصمیم جداگانهٔ مدیر است</span>}

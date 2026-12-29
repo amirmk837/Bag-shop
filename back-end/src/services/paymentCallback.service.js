@@ -231,8 +231,6 @@ const handleCheckoutPaymentAttemptCallback = async ({ attempt, authority, verify
           provider: "ZARINPAL",
           status: "PAID",
           amountRial: current.amountRial,
-          idempotencyKey: current.idempotencyKey,
-          requestFingerprint: current.requestFingerprint,
           authority: current.authority,
           refId: referenceId,
           verifiedAt: new Date(),

@@ -169,3 +169,6 @@ export const verifyReconciliationPayment = async (paymentId) =>
 
 export const expireUnsentReconciliationPayment = async (paymentId) =>
   request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/expire-unsent`, { method: "POST" });
+
+export const expireUnsentCheckoutReconciliationAttempt = async (checkoutAttemptId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/checkouts/${encodeURIComponent(checkoutAttemptId)}/expire-unsent`, { method: "POST" });
