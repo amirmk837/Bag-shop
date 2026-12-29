@@ -3,8 +3,10 @@ import { Link } from "react-router-dom";
 import { FiAlertTriangle, FiRefreshCw, FiShield } from "react-icons/fi";
 import {
   expireUnsentReconciliationPayment,
+  expireUnsentCheckoutReconciliationAttempt,
   getPaymentReconciliationQueue,
   verifyReconciliationPayment,
+  verifyCheckoutReconciliationPayment,
 } from "../../services/adminOrderApi";
 
 const money = (value) => Number(value || 0).toLocaleString("fa-IR");
@@ -15,6 +17,7 @@ const STATUS = {
   REQUESTING: "ارسال درخواست؛ پاسخ نامشخص",
   REQUESTED: "در انتظار بازگشت یا تأیید",
   FAILED: "درگاه ناموفق بودن پرداخت را تأیید کرده",
+  NEEDS_REVIEW: "پرداخت تأیید شده؛ ثبت سفارش نیازمند بررسی",
 };
 
 export default function AdminPaymentReconciliation() {
@@ -45,7 +48,9 @@ export default function AdminPaymentReconciliation() {
     setError("");
     setNotice("");
     try {
-      const result = await verifyReconciliationPayment(item.id);
+      const result = item.kind === "CHECKOUT_ATTEMPT"
+        ? await verifyCheckoutReconciliationPayment(item.checkoutAttemptId)
+        : await verifyReconciliationPayment(item.id);
       setNotice(result?.message || "درخواست بررسی به زرین‌پال ارسال شد.");
       setRefreshKey((key) => key + 1);
     } catch (err) {
@@ -62,7 +67,9 @@ export default function AdminPaymentReconciliation() {
     setError("");
     setNotice("");
     try {
-      const result = await expireUnsentReconciliationPayment(item.id);
+      const result = item.kind === "CHECKOUT_ATTEMPT"
+        ? await expireUnsentCheckoutReconciliationAttempt(item.checkoutAttemptId)
+        : await expireUnsentReconciliationPayment(item.id);
       setNotice(result?.message || "تراکنش ارسال‌نشده بسته شد.");
       setRefreshKey((key) => key + 1);
     } catch (err) {
@@ -102,7 +109,11 @@ export default function AdminPaymentReconciliation() {
             <article key={item.id} className="rounded-2xl border border-white/10 bg-gradient-to-br from-[#152238] to-[#0d1522] p-4 shadow-xl shadow-black/10 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-extrabold text-white">پرداخت #{item.id} · سفارش #{item.orderId}</p>
+                  <p className="text-sm font-extrabold text-white">
+                    {item.kind === "CHECKOUT_ATTEMPT"
+                      ? `تلاش پرداخت #${item.checkoutAttemptId} · هنوز سفارش ایجاد نشده`
+                      : `پرداخت #${item.id} · سفارش #${item.orderId}`}
+                  </p>
                   <p className="mt-1 text-xs text-zinc-400">{STATUS[item.status] || item.status}</p>
                 </div>
                 <span className={`rounded-lg px-3 py-1.5 text-xs font-bold ${item.status === "REQUESTING" || item.status === "FAILED" ? "bg-amber-400/10 text-amber-200" : item.status === "REQUESTED" ? "bg-cyan-400/10 text-cyan-200" : "bg-zinc-700/40 text-zinc-300"}`}>{item.status}</span>
@@ -113,7 +124,21 @@ export default function AdminPaymentReconciliation() {
                 <div><p className="text-xs text-zinc-500">زمان ایجاد</p><p className="mt-1 text-xs text-zinc-300">{dateTime(item.createdAt)}</p></div>
                 <div><p className="text-xs text-zinc-500">سن تراکنش</p><p className="mt-1 font-bold">{Number(item.ageMinutes || 0).toLocaleString("fa-IR")} دقیقه</p></div>
                 <div><p className="text-xs text-zinc-500">مشتری</p><p className="mt-1 text-xs text-zinc-300">{item.order?.user?.username || item.order?.user?.phone || "—"}</p></div>
+                {item.refId && (
+                  <div className="col-span-2 sm:col-span-4">
+                    <p className="text-xs text-zinc-500">شناسه پیگیری زرین‌پال</p>
+                    <p dir="ltr" className="mt-1 break-all text-sm font-bold tracking-wide text-cyan-200">{item.refId}</p>
+                    {item.verifiedAt && <p className="mt-1 text-[11px] text-zinc-500">زمان تأیید: {dateTime(item.verifiedAt)}</p>}
+                  </div>
+                )}
               </div>
+
+              {item.kind === "CHECKOUT_ATTEMPT" && item.status === "NEEDS_REVIEW" && (
+                <div className="mt-4 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] p-3 text-sm leading-7 text-rose-100">
+                  <div className="flex items-center gap-2 font-bold"><FiAlertTriangle /> پرداخت در زرین‌پال تأیید شده، اما سفارش ساخته نشده است</div>
+                  <p className="mt-1 text-rose-100/85">به‌دلیل مشکل موجودی یا اطلاعات سفارش، سیستم از ساخت سفارش ناقص و کسر بخشی از موجودی جلوگیری کرده است. وضعیت وجه را در زرین‌پال بررسی کنید و نتیجهٔ بازپرداخت یا تعیین‌تکلیف را با مشتری هماهنگ کنید. پرداخت مجدد انجام نشود.</p>
+                </div>
+              )}
 
               {item.status === "FAILED" && (
                 <div className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-3 text-sm leading-7 text-amber-100">
@@ -130,12 +155,12 @@ export default function AdminPaymentReconciliation() {
               )}
 
               <div className="mt-4 flex flex-wrap items-center gap-2">
-                <Link to="/admin/orders" className="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-zinc-200 hover:bg-white/5">رفتن به فهرست سفارش‌ها</Link>
+                {item.kind !== "CHECKOUT_ATTEMPT" && <Link to="/admin/orders" className="rounded-lg border border-white/10 px-3 py-2 text-xs font-bold text-zinc-200 hover:bg-white/5">رفتن به فهرست سفارش‌ها</Link>}
                 {item.canVerify && (
                   <button type="button" onClick={() => verify(item)} disabled={busyId === item.id} className="rounded-lg bg-cyan-400 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 disabled:opacity-50">{busyId === item.id ? "در حال بررسی…" : "بررسی مجدد از زرین‌پال"}</button>
                 )}
                 {item.canExpireUnsent && (
-                  <button type="button" onClick={() => expire(item)} disabled={busyId === item.id} className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-400/20 disabled:opacity-50">بستن تراکنش ارسال‌نشده</button>
+                  <button type="button" onClick={() => expire(item)} disabled={busyId === item.id} className="rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-400/20 disabled:opacity-50">بستن پرداختِ ارسال‌نشده</button>
                 )}
                 {item.status === "REQUESTING" && <span className="inline-flex items-center gap-1 text-xs text-amber-200"><FiAlertTriangle /> اقدام خودکار غیرفعال است</span>}
                 {item.canCancelOrder && <span className="inline-flex items-center gap-1 text-xs text-amber-200"><FiAlertTriangle /> لغو سفارش نیازمند تصمیم جداگانهٔ مدیر است</span>}

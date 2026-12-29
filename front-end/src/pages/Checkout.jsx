@@ -541,37 +541,17 @@ export default function Checkout() {
         idempotencyKey: getCheckoutIdempotencyKey("ZARINPAL"),
       });
 
-      const payload = result?.data ?? result;
-
-      const paymentUrl =
-        payload?.paymentUrl ??
-        payload?.url ??
-        payload?.data?.paymentUrl ??
-        payload?.data?.url;
-
-      if (typeof paymentUrl !== "string" || !paymentUrl.trim()) {
-        throw new Error("لینک پرداخت معتبر از سرور دریافت نشد.");
+      // The order does not exist until the server confirms the provider payment.
+      if (!result.paymentUrl) {
+        window.location.assign(`/payment/result?checkoutId=${encodeURIComponent(result.checkoutAttemptId)}`);
+        return;
       }
 
-      let parsedUrl;
-
-      try {
-        parsedUrl = new URL(paymentUrl);
-      } catch {
-        throw new Error("آدرس درگاه پرداخت معتبر نیست.");
-      }
-
-      const isLocalhost = ["localhost", "127.0.0.1"].includes(
-        parsedUrl.hostname,
-      );
-
-      if (
-        parsedUrl.protocol !== "https:" &&
-        !(isLocalhost && parsedUrl.protocol === "http:")
-      ) {
+      const parsedUrl = new URL(result.paymentUrl);
+      const isLocalhost = ["localhost", "127.0.0.1"].includes(parsedUrl.hostname);
+      if (parsedUrl.protocol !== "https:" && !(isLocalhost && parsedUrl.protocol === "http:")) {
         throw new Error("لینک پرداخت باید از اتصال امن HTTPS باشد.");
       }
-
       window.location.assign(parsedUrl.href);
     } catch (err) {
       setError(getErrorMessage(err, "شروع فرایند پرداخت با خطا مواجه شد."));

@@ -304,80 +304,179 @@ export const getAdminOrderDetail = async (orderId) => {
 export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } = {}) => {
   const currentPage = parsePositiveInt(page, 1, 100000);
   const currentPageSize = parsePositiveInt(pageSize, 20, 100);
-  const where = {
+  const paymentWhere = {
     provider: "ZARINPAL",
     status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED"] },
     order: { status: "PENDING" },
   };
+  const checkoutWhere = {
+    provider: "ZARINPAL",
+    status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED", "NEEDS_REVIEW"] },
+  };
+  const take = currentPage * currentPageSize;
 
-  const [total, payments] = await prisma.$transaction([
-    prisma.payment.count({ where }),
+  const [paymentTotal, payments, checkoutTotal, checkoutAttempts] = await prisma.$transaction([
+    prisma.payment.count({ where: paymentWhere }),
     prisma.payment.findMany({
-      where,
+      where: paymentWhere,
       select: {
-        id: true,
-        orderId: true,
-        provider: true,
-        status: true,
-        amountRial: true,
-        authority: true,
-        createdAt: true,
-        updatedAt: true,
+        id: true, orderId: true, provider: true, status: true, amountRial: true,
+        authority: true, refId: true, verifiedAt: true, createdAt: true, updatedAt: true,
         order: {
           select: {
-            id: true,
-            status: true,
-            totalAmount: true,
-            createdAt: true,
+            id: true, status: true, totalAmount: true, createdAt: true,
             user: { select: { id: true, username: true, phone: true } },
           },
         },
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      skip: (currentPage - 1) * currentPageSize,
-      take: currentPageSize,
+      take,
+    }),
+    prisma.checkoutPaymentAttempt.count({ where: checkoutWhere }),
+    prisma.checkoutPaymentAttempt.findMany({
+      where: checkoutWhere,
+      select: {
+        id: true, userId: true, provider: true, status: true, amountRial: true,
+        authority: true, refId: true, verifiedAt: true, createdAt: true, updatedAt: true,
+        user: { select: { id: true, username: true, phone: true } },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take,
     }),
   ]);
 
-  return {
-    items: payments.map((payment) => {
-      const { authority, ...safePayment } = payment;
-      const ageMinutes = Math.max(0, Math.floor((Date.now() - payment.createdAt.getTime()) / 60000));
-      const isOldEnough = ageMinutes >= 15;
-
-      return {
-        ...safePayment,
-        ageMinutes,
-        requiresManualReview: (payment.status === "REQUESTING" && ageMinutes >= 2) || payment.status === "FAILED",
-        canVerify: payment.status === "REQUESTED" && Boolean(authority),
-        safeNextStep: payment.status === "REQUESTING"
-          ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY_OR_STOCK_RELEASE"
+  const legacyItems = payments.map((payment) => {
+    const { authority, ...safePayment } = payment;
+    const ageMinutes = Math.max(0, Math.floor((Date.now() - payment.createdAt.getTime()) / 60000));
+    const isOldEnough = ageMinutes >= 15;
+    return {
+      ...safePayment,
+      kind: "ORDER_PAYMENT",
+      ageMinutes,
+      requiresManualReview: (payment.status === "REQUESTING" && ageMinutes >= 2) || payment.status === "FAILED",
+      canVerify: payment.status === "REQUESTED" && Boolean(authority),
+      safeNextStep: payment.status === "REQUESTING"
+        ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY_OR_STOCK_RELEASE"
+        : payment.status === "REQUESTED"
+          ? "VERIFY_WITH_GATEWAY"
+          : payment.status === "FAILED"
+            ? "ADMIN_REVIEW_AND_CANCEL_ORDER_SEPARATELY"
+            : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
+      reconciliationHint: payment.status === "CREATED"
+        ? "NOT_SENT_TO_GATEWAY_YET"
+        : payment.status === "REQUESTING"
+          ? "REQUEST_RESULT_UNKNOWN_NO_AUTHORITY_SAVED"
           : payment.status === "REQUESTED"
-            ? "VERIFY_WITH_GATEWAY"
-            : payment.status === "FAILED"
-              ? "ADMIN_REVIEW_AND_CANCEL_ORDER_SEPARATELY"
-              : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
-        reconciliationHint:
-          payment.status === "CREATED"
-            ? "NOT_SENT_TO_GATEWAY_YET"
-            : payment.status === "REQUESTING"
-              ? "REQUEST_RESULT_UNKNOWN_NO_AUTHORITY_SAVED"
-              : payment.status === "REQUESTED"
-                ? "AWAITING_CALLBACK_OR_VERIFICATION"
-                : "PROVIDER_CONFIRMED_UNPAID_STOCK_HELD_FOR_MANUAL_ORDER_CANCELLATION",
-        hasAuthority: Boolean(authority),
-        canCancelOrder: payment.status === "FAILED",
-        canExpireUnsent:
-          payment.status === "CREATED" && !authority && isOldEnough,
-      };
-    }),
+            ? "AWAITING_CALLBACK_OR_VERIFICATION"
+            : "PROVIDER_CONFIRMED_UNPAID_STOCK_HELD_FOR_MANUAL_ORDER_CANCELLATION",
+      hasAuthority: Boolean(authority),
+      canCancelOrder: payment.status === "FAILED",
+      canExpireUnsent: payment.status === "CREATED" && !authority && isOldEnough,
+    };
+  });
+
+  const checkoutItems = checkoutAttempts.map((attempt) => {
+    const ageMinutes = Math.max(0, Math.floor((Date.now() - attempt.createdAt.getTime()) / 60000));
+    return {
+      id: "checkout-attempt-" + attempt.id,
+      checkoutAttemptId: attempt.id,
+      kind: "CHECKOUT_ATTEMPT",
+      orderId: null,
+      provider: attempt.provider,
+      status: attempt.status,
+      amountRial: attempt.amountRial,
+      refId: attempt.refId,
+      verifiedAt: attempt.verifiedAt,
+      createdAt: attempt.createdAt,
+      updatedAt: attempt.updatedAt,
+      order: { user: attempt.user },
+      ageMinutes,
+      requiresManualReview: attempt.status === "NEEDS_REVIEW" || attempt.status === "FAILED" ||
+        (attempt.status === "REQUESTING" && ageMinutes >= 2),
+      hasAuthority: Boolean(attempt.authority),
+      canVerify: attempt.status === "REQUESTED" && Boolean(attempt.authority),
+      canCancelOrder: false,
+      canExpireUnsent: attempt.status === "CREATED" && !attempt.authority && ageMinutes >= 15,
+      reconciliationHint: attempt.status === "NEEDS_REVIEW"
+        ? "PROVIDER_VERIFIED_ORDER_NOT_CREATED_STOCK_OR_ORDER_REQUIRES_MANUAL_REVIEW"
+        : attempt.status === "REQUESTING"
+          ? "CHECKOUT_GATEWAY_REQUEST_RESULT_UNKNOWN_NO_ORDER_OR_STOCK_RESERVATION"
+          : attempt.status === "REQUESTED"
+            ? "CHECKOUT_AWAITING_PROVIDER_CALLBACK_NO_ORDER_OR_STOCK_RESERVATION"
+            : attempt.status === "FAILED"
+              ? "CHECKOUT_PROVIDER_CONFIRMED_UNPAID_NO_ORDER_OR_STOCK_CHANGE"
+              : "CHECKOUT_PAYMENT_ATTEMPT_CREATED_NO_ORDER_OR_STOCK_RESERVATION",
+      safeNextStep: attempt.status === "NEEDS_REVIEW"
+        ? "MANUAL_PROVIDER_RECONCILIATION_REQUIRED"
+        : attempt.status === "REQUESTING"
+          ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY"
+          : "WAIT_FOR_PROVIDER_RESULT",
+    };
+  });
+
+  const combined = [...legacyItems, ...checkoutItems].sort((a, b) =>
+    new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
+    String(a.id).localeCompare(String(b.id), "en", { numeric: true })
+  );
+  const offset = (currentPage - 1) * currentPageSize;
+
+  return {
+    items: combined.slice(offset, offset + currentPageSize),
     pagination: {
       page: currentPage,
       pageSize: currentPageSize,
-      total,
-      totalPages: Math.ceil(total / currentPageSize),
+      total: paymentTotal + checkoutTotal,
+      totalPages: Math.ceil((paymentTotal + checkoutTotal) / currentPageSize),
     },
   };
+};
+
+
+export const expireUnsentCheckoutPaymentAttempt = async (checkoutAttemptId, adminId) => {
+  const id = parsePositiveInt(checkoutAttemptId);
+  const aid = parsePositiveInt(adminId);
+  if (!id) throw createOrderError(400, "شناسه تلاش پرداخت معتبر نیست.");
+  if (!aid) throw createOrderError(401, "شناسه مدیر معتبر نیست.");
+
+  return runSerializableTransaction(prisma, async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "CheckoutPaymentAttempt" WHERE "id" = ${id} FOR UPDATE`;
+    const attempt = await tx.checkoutPaymentAttempt.findUnique({
+      where: { id },
+      select: { id: true, provider: true, status: true, authority: true, createdAt: true, updatedAt: true },
+    });
+    if (!attempt) throw createOrderError(404, "تلاش پرداخت پیدا نشد.");
+    if (attempt.provider !== "ZARINPAL" || attempt.status !== "CREATED" || attempt.authority) {
+      throw createOrderError(409, "فقط تلاش پرداخت ایجادشده و بدون شناسه درگاه قابل بستن است.");
+    }
+    const ageMinutes = Math.floor((Date.now() - attempt.createdAt.getTime()) / 60000);
+    if (ageMinutes < 15) {
+      throw createOrderError(409, "برای اطمینان از ارسال‌نشدن درخواست، باید حداقل ۱۵ دقیقه از ایجاد تلاش پرداخت گذشته باشد.");
+    }
+
+    const updated = await tx.checkoutPaymentAttempt.updateMany({
+      where: { id, provider: "ZARINPAL", status: "CREATED", authority: null, updatedAt: attempt.updatedAt },
+      data: { status: "CANCELLED" },
+    });
+    if (updated.count !== 1) throw createOrderError(409, "وضعیت تلاش پرداخت هم‌زمان تغییر کرده است.");
+
+    await tx.adminAuditLog.create({
+      data: {
+        adminId: aid,
+        action: "PAYMENT_EXPIRED_UNSENT",
+        targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+        targetId: id,
+        details: { status: "CANCELLED", gatewayRequestSent: false, stockReserved: false },
+      },
+    });
+    await enqueueAdminNotification(tx, {
+      eventKey: "CHECKOUT_PAYMENT_EXPIRED_UNSENT:" + id,
+      type: "PAYMENT_ATTENTION",
+      title: "تلاش پرداخت ارسال‌نشده بسته شد",
+      message: "تلاش پرداخت " + id + " پس از ۱۵ دقیقه و بدون شناسه درگاه بسته شد؛ هیچ سفارش یا رزروی ایجاد نشده بود.",
+      href: "/admin/payment-reconciliation",
+    });
+    return { checkoutAttemptId: id, status: "CANCELLED", ageMinutes };
+  }, { maxAttempts: 5 });
 };
 
 // =========================================

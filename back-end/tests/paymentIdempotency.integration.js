@@ -176,7 +176,7 @@ test("PostgreSQL checkout idempotency creates one bank-transfer order under conc
 });
 
 
-test("PostgreSQL Zarinpal checkout reuses one gateway request and one order for an idempotent retry", {
+test("PostgreSQL Zarinpal checkout idempotently reuses one payment attempt without creating an order before Verify", {
   skip: !enabled,
   timeout: 30000,
 }, async () => {
@@ -200,7 +200,7 @@ test("PostgreSQL Zarinpal checkout reuses one gateway request and one order for 
   const merchantId = "12345678-1234-1234-1234-123456789abc";
   const originalSettings = await prisma.paymentSettings.findUnique({ where: { id: 1 } });
   const originalFetch = globalThis.fetch;
-  let userId, productId, shippingMethodId, orderId, paymentId;
+  let userId, productId, shippingMethodId, cartId, attemptId;
   let gatewayRequestCount = 0;
 
   try {
@@ -233,9 +233,11 @@ test("PostgreSQL Zarinpal checkout reuses one gateway request and one order for 
       }),
       prisma.productColorStock.create({ data: { productId, color: "Black", count: 5 } }),
     ]);
-    await prisma.cart.create({
+    const cart = await prisma.cart.create({
       data: { userId, items: { create: [{ productId, quantity: 2, color: "Black" }] } },
+      select: { id: true },
     });
+    cartId = cart.id;
 
     await prisma.paymentSettings.upsert({
       where: { id: 1 },
@@ -266,47 +268,64 @@ test("PostgreSQL Zarinpal checkout reuses one gateway request and one order for 
     };
 
     const first = await startCustomerPayment(userId, shippingMethodId, idempotencyKey);
-    orderId = first.orderId;
-    const payment = await prisma.payment.findUnique({
+    attemptId = first.checkoutAttemptId;
+    assert.equal(first.status, "REQUESTED");
+    assert.equal(first.orderId, null);
+    assert.equal(first.paymentUrl, "https://sandbox.zarinpal.com/pg/StartPay/CI-ZARINPAL-AUTHORITY-ONCE");
+
+    const attempt = await prisma.checkoutPaymentAttempt.findUnique({
       where: { idempotencyKey },
       select: { id: true, status: true, authority: true },
     });
-    assert.ok(payment);
-    paymentId = payment.id;
-    assert.equal(payment.status, "REQUESTED");
-    assert.equal(payment.authority, "CI-ZARINPAL-AUTHORITY-ONCE");
+    assert.ok(attempt);
+    assert.equal(attempt.id, attemptId);
+    assert.equal(attempt.status, "REQUESTED");
+    assert.equal(attempt.authority, "CI-ZARINPAL-AUTHORITY-ONCE");
 
     const replay = await startCustomerPayment(userId, shippingMethodId, idempotencyKey);
-    assert.equal(replay.orderId, first.orderId);
-    assert.equal(replay.paymentUrl, "https://sandbox.zarinpal.com/pg/StartPay/CI-ZARINPAL-AUTHORITY-ONCE");
+    assert.equal(replay.checkoutAttemptId, attemptId);
+    assert.equal(replay.orderId, null);
+    assert.equal(replay.paymentUrl, first.paymentUrl);
     assert.equal(gatewayRequestCount, 1, "An idempotent retry must reuse the saved authority without another gateway request.");
 
-    const [orders, payments, stock, orderEvent, requestingEvent, requestedEvent] = await Promise.all([
+    await assert.rejects(
+      startCustomerPayment(userId, shippingMethodId, crypto.randomUUID()),
+      (error) => error?.status === 409,
+      "A second logical checkout must be blocked while a requested payment is unresolved.",
+    );
+
+    const [orders, payments, attempts, stock, cartItems, requestingEvent, requestedEvent] = await Promise.all([
       prisma.order.count({ where: { userId } }),
-      prisma.payment.count({ where: { idempotencyKey } }),
+      prisma.payment.count({ where: { checkoutAttemptId: attemptId } }),
+      prisma.checkoutPaymentAttempt.count({ where: { userId, idempotencyKey } }),
       prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "Black" } }, select: { count: true } }),
-      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `ORDER_CREATED:${orderId}` } }),
-      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `PAYMENT_REQUESTING:${paymentId}` } }),
-      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `PAYMENT_REQUESTED:${paymentId}` } }),
+      prisma.cartItem.count({ where: { cartId } }),
+      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `CHECKOUT_PAYMENT_REQUESTING:${attemptId}` } }),
+      prisma.adminNotificationOutbox.findUnique({ where: { eventKey: `CHECKOUT_PAYMENT_REQUESTED:${attemptId}` } }),
     ]);
-    assert.equal(orders, 1);
-    assert.equal(payments, 1);
-    assert.equal(stock.count, 3, "Stock must be reserved once despite the retry.");
-    assert.ok(orderEvent, "Order creation must retain its transactional outbox event.");
-    assert.equal(orderEvent.payload.paymentId, paymentId);
-    assert.ok(requestingEvent, "The payment-requesting transition must be enqueued.");
-    assert.ok(requestedEvent, "The payment-requested transition must be enqueued.");
+    assert.equal(orders, 0, "Starting payment must not create an order before Verify.");
+    assert.equal(payments, 0, "A final Payment row must not exist before Verify.");
+    assert.equal(attempts, 1, "Idempotent retries must retain exactly one attempt.");
+    assert.equal(stock.count, 5, "Inventory must not be reserved before Verify.");
+    assert.equal(cartItems, 1, "The cart must remain unchanged before Verify.");
+    assert.ok(requestingEvent, "The checkout-requesting transition must be enqueued.");
+    assert.ok(requestedEvent, "The checkout-requested transition must be enqueued.");
   } finally {
     globalThis.fetch = originalFetch;
-    if (orderId) {
-      await prisma.adminNotificationOutbox.deleteMany({
+    if (attemptId) {
+      await prisma.adminNotification.deleteMany({
         where: { eventKey: { in: [
-          `ORDER_CREATED:${orderId}`,
-          ...(paymentId ? [`PAYMENT_REQUESTING:${paymentId}`, `PAYMENT_REQUESTED:${paymentId}`] : []),
+          `CHECKOUT_PAYMENT_REQUESTING:${attemptId}`,
+          `CHECKOUT_PAYMENT_REQUESTED:${attemptId}`,
         ] } },
       });
-      await prisma.payment.deleteMany({ where: { orderId } });
-      await prisma.order.deleteMany({ where: { id: orderId } });
+      await prisma.adminNotificationOutbox.deleteMany({
+        where: { eventKey: { in: [
+          `CHECKOUT_PAYMENT_REQUESTING:${attemptId}`,
+          `CHECKOUT_PAYMENT_REQUESTED:${attemptId}`,
+        ] } },
+      });
+      await prisma.checkoutPaymentAttempt.deleteMany({ where: { id: attemptId } });
     }
     if (userId) {
       await prisma.cart.deleteMany({ where: { userId } });

@@ -9,9 +9,9 @@ concurrency:
 
 on:
   push:
-    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass, feature/persoona-payment-outbox-final-rc2]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass, feature/persoona-payment-outbox-final-rc2, feature/persoona-post-payment-order, feature/persoona-bank-transfer-post-approval]
   pull_request:
-    branches: [main, feature/store-redesign, feature/persoona-completion-pass, feature/persoona-release-candidate]
+    branches: [main, feature/store-redesign, feature/persoona-completion-pass, feature/persoona-release-candidate, feature/persoona-post-payment-order, feature/persoona-bank-transfer-post-approval]
   workflow_dispatch:
 
 jobs:

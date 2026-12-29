@@ -110,6 +110,7 @@ model User {
   cart    Cart?
   orders  Order[]
   address UserAddress?
+  checkoutPaymentAttempts CheckoutPaymentAttempt[]
 
   archivedOrders                Order[]                @relation("OrderArchivedBy")
   returnedOrderItems            OrderItem[]            @relation("OrderItemInventoryReturnedBy")
@@ -374,11 +375,54 @@ enum PaymentStatus {
   CANCELLED
 }
 
+enum CheckoutPaymentAttemptStatus {
+  CREATED
+  REQUESTING
+  REQUESTED
+  PAID
+  FAILED
+  CANCELLED
+  NEEDS_REVIEW
+}
+
+model CheckoutPaymentAttempt {
+  id Int @id @default(autoincrement())
+
+  userId Int?
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  provider String @default("ZARINPAL")
+  status CheckoutPaymentAttemptStatus @default(CREATED)
+  amountRial Int
+
+  idempotencyKey String @unique @db.VarChar(80)
+  requestFingerprint String @db.Char(64)
+  // Contains address, shipping and line-item snapshots encrypted with AES-256-GCM.
+  checkoutSnapshotEncrypted String @db.Text
+  merchantIdSnapshotEncrypted String? @db.Text
+  providerEnvironment PaymentGatewayEnvironment?
+
+  authority String? @unique
+  refId String? @unique
+  verifiedAt DateTime?
+
+  payment Payment?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, status, createdAt])
+  @@index([status, createdAt])
+}
+
 model Payment {
   id Int @id @default(autoincrement())
 
   orderId Int
   order   Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  checkoutAttemptId Int? @unique
+  checkoutAttempt CheckoutPaymentAttempt? @relation(fields: [checkoutAttemptId], references: [id], onDelete: SetNull)
 
   provider String        @default("ZARINPAL")
   status   PaymentStatus @default(CREATED)
