@@ -95,6 +95,19 @@ test("runtime diagnostics reports active Live checkout identity without exposing
   assert.match(runtimeInspector, /printf '%s\\n' "\$live_status" \| awk/);
 });
 
+test("runtime diagnostics reports effective systemd overrides and the API/Web fixed-slot topology without changing either service", () => {
+  assert.match(runtimeInspector, /--property=DropInPaths/);
+  assert.match(runtimeInspector, /--property=WorkingDirectory/);
+  assert.match(runtimeInspector, /--property=User/);
+  assert.match(runtimeInspector, /Unit drop-in:/);
+  assert.match(runtimeInspector, /API serving slot:/);
+  assert.match(runtimeInspector, /Web serving slot:/);
+  assert.match(runtimeInspector, /Serving topology: API=%s; WEB=%s/);
+  assert.match(runtimeInspector, /fixed-slot refresh\/migration markers must remain blocked/);
+  assert.doesNotMatch(runtimeInspector, /^\s*systemctl\s+(?:restart|reload|start|stop|daemon-reload)\b/im);
+  assert.doesNotMatch(runtimeInspector, /^\s*nginx\s+-s\s+reload\b/im);
+});
+
 test("runtime diagnostics transfers the strict checker for the expected Candidate uploads mapping", () => {
   assert.ok(workflow.includes("check-staging-candidate-mapped-worktree.sh"));
   assert.ok(runtimeInspector.includes("check-staging-candidate-mapped-worktree.sh"));
