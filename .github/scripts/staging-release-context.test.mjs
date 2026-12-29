@@ -9,6 +9,20 @@ import {
   validateReleaseSha,
 } from "./staging-release-context.mjs";
 
+function makeWritableForCleanup(root) {
+  function visit(current) {
+    const stat = fs.lstatSync(current);
+    if (stat.isSymbolicLink()) return;
+    if (stat.isDirectory()) {
+      fs.chmodSync(current, 0o755);
+      for (const entry of fs.readdirSync(current)) visit(path.join(current, entry));
+    } else if (stat.isFile()) {
+      fs.chmodSync(current, 0o644);
+    }
+  }
+  visit(root);
+}
+
 function makeRelease(root, sha) {
   const releaseRoot = path.join(root, sha);
   const backend = path.join(releaseRoot, "back-end");
@@ -71,7 +85,10 @@ function makeRelease(root, sha) {
 
 test("release resolver accepts only an exact, prepared SHA directory", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-context-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const sha = "a".repeat(40);
   const releaseRoot = makeRelease(temp, sha);
 
@@ -89,7 +106,10 @@ test("release resolver accepts only an exact, prepared SHA directory", (t) => {
 
 test("release resolver rejects absent, malformed, mismatched, or non-immutable release metadata", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-invalid-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const sha = "b".repeat(40);
   const releaseRoot = makeRelease(temp, sha);
 
@@ -117,7 +137,10 @@ test("release resolver rejects absent, malformed, mismatched, or non-immutable r
 
 test("release resolver rejects a frontend build marker with a different source or live-payment flag", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-build-mismatch-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const sha = "c".repeat(40);
   const releaseRoot = makeRelease(temp, sha);
   const buildPath = path.join(releaseRoot, "front-end", "dist", "persoona-staging-build.json");
@@ -133,7 +156,10 @@ test("release resolver rejects a frontend build marker with a different source o
 
 test("release resolver rejects writable files and uploads symlinks outside persistent Staging storage", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-tree-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const sha = "9".repeat(40);
   const releaseRoot = makeRelease(temp, sha);
   const migrationsFile = path.join(releaseRoot, "back-end", "prisma", "migrations", "migration_lock.toml");
@@ -144,6 +170,7 @@ test("release resolver rejects writable files and uploads symlinks outside persi
   fs.chmodSync(migrationsFile, 0o444);
 
   const uploads = path.join(releaseRoot, "back-end", "public", "uploads");
+  fs.chmodSync(path.dirname(uploads), 0o755);
   fs.unlinkSync(uploads);
   const outside = path.join(temp, "outside-uploads");
   fs.mkdirSync(outside);
@@ -155,7 +182,10 @@ test("release resolver rejects writable files and uploads symlinks outside persi
 
 test("release resolver rejects symlinked release directories", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-symlink-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const sha = "d".repeat(40);
   const actualRoot = makeRelease(path.join(temp, "actual"), sha);
   const releasesRoot = path.join(temp, "releases");
@@ -183,7 +213,10 @@ test("active API location recognises the existing Live and Candidate slots", () 
 
 test("active API location verifies the API current symlink and exact release SHA", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-api-slot-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const sha = "e".repeat(40);
   const backend = path.join(temp, sha, "back-end");
   fs.mkdirSync(backend, { recursive: true });
