@@ -120,8 +120,8 @@ test("preflight rejects a fourth pending migration, unknown migration, checksum 
 });
 
 test("Staging migration runner is pinned to Staging, the deploy role, a fresh backup and additive Prisma deploy", () => {
-  assert.match(script, /const CANDIDATE_ROOT = "\\/var\\/www\\/persoona-staging-candidate"/);
-  assert.match(script, /const LIVE_BACKEND = "\\/var\\/www\\/persoona-staging\\/back-end"/);
+  assert.ok(script.includes('const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate"'));
+  assert.ok(script.includes('const LIVE_BACKEND = "/var/www/persoona-staging/back-end"'));
   assert.match(script, /SERVICE = "persoona-staging-api\\.service"/);
   assert.match(script, /EXPECTED_DATABASE = "persoona_staging"/);
   assert.match(script, /PRODUCTION_ROLE = "persoona_app"/);
