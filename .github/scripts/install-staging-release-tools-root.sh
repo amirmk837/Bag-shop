@@ -17,7 +17,7 @@ fail() {
 }
 
 [[ "$EUID" -eq 0 ]] || fail "installer must run as root."
-[[ "${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "only the Staging deploy account may request this restricted installer."
+[[ -z "${SUDO_USER:-}" || "${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "installer may only be requested by the Staging deploy account or a direct root administrator."
 [[ "$#" -eq 2 ]] || fail "expected exactly: <source-directory> <full-source-commit-sha>."
 
 source_input="$1"
@@ -27,6 +27,8 @@ expected_sha="$2"
 [[ -d "$source_input" && ! -L "$source_input" ]] || fail "source directory is missing or symbolic."
 source_root="$(readlink -f -- "$source_input")"
 [[ "$source_root" == "$source_input" ]] || fail "source directory resolves outside its exact path."
+[[ "$source_root" == "/var/www/persoona-staging-releases/$expected_sha" ]] ||
+  fail "installer source must be the exact SHA-addressed immutable Staging release."
 case "$source_root" in
   /var/www/persoona|/var/www/persoona/*)
     fail "Production source paths are explicitly denied."
@@ -43,6 +45,10 @@ if [[ -d "$source_root/.git" || -f "$source_root/.git" ]]; then
 else
   fail "source directory must be an exact Git worktree for the reviewed commit."
 fi
+deploy_uid="$(id -u "$EXPECTED_CALLER" 2>/dev/null || true)"
+[[ "$deploy_uid" =~ ^[1-9][0-9]*$ ]] || fail "dedicated Staging deploy account is unavailable."
+[[ "$(stat -c '%u' -- "$source_root")" == "$deploy_uid" ]] ||
+  fail "immutable release source directory is not owned by the Staging deploy account."
 
 readonly SOURCE_FILES=(
   ".github/scripts/switch-staging-api-root.mjs"
@@ -55,7 +61,11 @@ for relative in "${SOURCE_FILES[@]}"; do
   source_file="$source_root/$relative"
   [[ -f "$source_file" && ! -L "$source_file" ]] || fail "a required Staging release helper is missing or symbolic."
   [[ "$(readlink -f -- "$source_file")" == "$source_file" ]] || fail "a helper source path is redirected."
-  [[ "$(stat -c '%u' -- "$source_file")" == "$EUID" ]] || fail "helper source file is not owned by the root installer identity."
+  [[ "$(stat -c '%u' -- "$source_file")" == "$deploy_uid" ]] || fail "helper source file is not owned by the Staging deploy account."
+  expected_blob="$(git -C "$source_root" rev-parse "$expected_sha:$relative" 2>/dev/null || true)"
+  actual_blob="$(git -C "$source_root" hash-object -- "$relative" 2>/dev/null || true)"
+  [[ "$expected_blob" =~ ^[0-9a-f]{40}$ && "$actual_blob" == "$expected_blob" ]] ||
+    fail "helper source file differs from the exact reviewed Git commit: $relative"
 done
 
 [[ ! -e "$INSTALL_ROOT" && ! -L "$INSTALL_ROOT" ]] || fail "release helper install root already exists; replacement requires a separately reviewed uninstall/update."
