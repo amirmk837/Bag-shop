@@ -117,6 +117,18 @@
 - [ ] پس از اصلاح اختلاف Frontend و مسیر اجرای Backend، runtime diagnostics باید روی همان commit هدف بدون اختلاف source tree و با PID/CWD ثابت موفق شود.
 
 
+### ST-32 — گذار به Release نسخه‌دار Blue/Green
+
+- [x] طرح گذار نسخه‌دار با دو pointer مستقل API و Web در `docs/STAGING-BLUE-GREEN-TRANSITION.md` ثبت شد؛ طرح با وضعیت واقعی API فعال روی Candidate و Nginx روی Live هم‌راستاست.
+- [ ] ایجاد release directory مستقل برای commit کامل هدف، بدون بازنویسی مسیرهای فعلی Live/Candidate.
+- [ ] Refactor helperهای backup/restore/migration تا release root و SHA دقیق را ورودی بگیرند و manifest را به همان SHA bind کنند.
+- [ ] اثبات backup تازه و restore rehearsal واقعی روی PostgreSQL 16 با Unix socket خصوصی و بدون TCP listener.
+- [ ] اجرای دو migration pending با حفظ PID/CWD نسخهٔ قبلی تا پایان migration؛ سپس API pointer switch و health check.
+- [ ] پس از PASS API، Web pointer switch، `nginx -t`، reload کنترل‌شده و Browser acceptance.
+- [ ] آزمون rollback مستقل API و Web به release قبلی؛ migrationهای افزایشی باقی می‌مانند و نسخه قبلی باید با schema جدید سازگار باشد.
+- [ ] تمام تست‌های host-isolation و ترتیب عملیات در CI موفق و marker عملیاتی هر مرحله با مجوز جداگانه تأیید شود.
+
+
 ### ST-21 — لغو، فعال‌سازی مجدد و تعیین‌تکلیف پرداخت
 
 - تست یکپارچه این سناریوها در CI run [51140036078](https://github.com/amirmk837/Bag-shop/actions/runs/51140036078) روی commit `b6cab98d842d5d3d8e7c60ff6eda0f273e8eb045` موفق شده است؛ اجرای دستی Staging همچنان الزامی است.
