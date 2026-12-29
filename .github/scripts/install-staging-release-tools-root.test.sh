@@ -11,7 +11,7 @@ readonly INSTALLER="$SCRIPT_DIR/install-staging-release-tools-root.sh"
 
 bash -n "$INSTALLER"
 
-for required in   'EXPECTED_CALLER="deploy"'   '[[ "$EUID" -eq 0 ]]'   'SUDO_USER'   '/var/www/persoona-staging-releases/$expected_sha'   'rev-parse HEAD'   'hash-object -- "$relative"'   'switch-staging-api-root.mjs'   'staging-release-context.mjs'   'switch-staging-web-root.py'   'nginx-staging-root.py'   '/usr/local/libexec/persoona-staging-release'   '/usr/local/sbin/persoona-staging-api-release-switch'   '/usr/local/sbin/persoona-staging-web-release-switch'   '/etc/sudoers.d/persoona-staging-release-switch'   'visudo -cf'   'deploy ALL=(root) NOPASSWD:'   'activate *'   'rollback *'   'STAGING_RELEASE_TOOLS_INSTALL=PASS'; do
+for required in   'EXPECTED_CALLER="deploy"'   '[[ "$EUID" -eq 0 ]]'   'SUDO_USER'   '/var/www/persoona-staging-releases/$expected_sha'   '/var/www/persoona-staging-releases'   'VISUDO_BIN="/usr/sbin/visudo"'   '-cf "$temporary_sudoers"'   'rev-parse HEAD'   'hash-object -- "$relative"'   'switch-staging-api-root.mjs'   'staging-release-context.mjs'   'switch-staging-web-root.py'   'nginx-staging-root.py'   '/usr/local/libexec/persoona-staging-release'   '/usr/local/sbin/persoona-staging-api-release-switch'   '/usr/local/sbin/persoona-staging-web-release-switch'   '/etc/sudoers.d/persoona-staging-release-switch'   'deploy ALL=(root) NOPASSWD:'   'activate *'   'rollback *'   'STAGING_RELEASE_TOOLS_INSTALL=PASS'; do
   grep -Fq -- "$required" "$INSTALLER" || {
     echo "FAIL: missing installer guard: $required" >&2
     exit 1
