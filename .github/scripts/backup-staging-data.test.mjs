@@ -44,6 +44,9 @@ test("backup helper is restricted to Staging paths and private non-root backups"
   assert.match(script, /\/var\/www\/persoona-staging\/back-end\/public\/uploads/);
   assert.match(script, /\/var\/www\/persoona-staging-candidate\/back-end\/public\/uploads/);
   assert.match(script, /resolveCandidateArchiveSource/);
+  assert.match(script, /resolveStagingReleaseContext/);
+  assert.match(script, /PERSOONA_STAGING_RELEASE_ROOT/);
+  assert.match(script, /release\.releaseSha/);
   assert.match(script, /candidateArchiveSource\.sourceRoot/);
   assert.match(script, /candidateArchiveSource\.kind/);
   assert.match(script, /candidateBefore\.length !== 30/);
@@ -60,6 +63,8 @@ test("backup helper is restricted to Staging paths and private non-root backups"
   assert.match(script, /pg_restore/);
   assert.match(script, /--list/);
   assert.match(script, /restoreRehearsal/);
+  assert.match(script, /release: \{/);
+  assert.doesNotMatch(script, /STAGING_BACKUP_SOURCE_SHA \?\? "manual"/);
   assert.match(script, /staging-api-systemd-unit\.txt/);
   assert.match(script, /nginx-effective-config\.txt/);
   assert.doesNotMatch(script, /systemctl["\s,]+(?:restart|stop|start|reload)/i);

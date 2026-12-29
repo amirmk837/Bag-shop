@@ -142,12 +142,31 @@ section "Systemd service (no unit environment or secret values)"
 ACTIVE_STATE="$(systemctl show "$SERVICE" --property=ActiveState --value 2>/dev/null || true)"
 MAIN_PID="$(systemctl show "$SERVICE" --property=MainPID --value 2>/dev/null || true)"
 FRAGMENT_PATH="$(systemctl show "$SERVICE" --property=FragmentPath --value 2>/dev/null || true)"
+DROP_IN_PATHS="$(systemctl show "$SERVICE" --property=DropInPaths --value 2>/dev/null || true)"
+SERVICE_WORKING_DIRECTORY="$(systemctl show "$SERVICE" --property=WorkingDirectory --value 2>/dev/null || true)"
+SERVICE_USER="$(systemctl show "$SERVICE" --property=User --value 2>/dev/null || true)"
 ACTIVE_SINCE="$(systemctl show "$SERVICE" --property=ActiveEnterTimestamp --value 2>/dev/null || true)"
 printf 'Service:      %s\n' "$SERVICE"
 printf 'ActiveState:  %s\n' "${ACTIVE_STATE:-<unavailable>}"
 printf 'MainPID:      %s\n' "${MAIN_PID:-<unavailable>}"
 printf 'Unit file:    %s\n' "${FRAGMENT_PATH:-<unavailable>}"
+printf 'Working dir:  %s\n' "${SERVICE_WORKING_DIRECTORY:-<unavailable>}"
+printf 'Service user: %s\n' "${SERVICE_USER:-<unavailable>}"
 printf 'Active since: %s\n' "${ACTIVE_SINCE:-<unavailable>}"
+if [[ -n "$DROP_IN_PATHS" ]]; then
+  for drop_in in $DROP_IN_PATHS; do
+    case "$drop_in" in
+      "/etc/systemd/system/$SERVICE.d/"*.conf)
+        printf 'Unit drop-in: %s\n' "${drop_in##*/}"
+        ;;
+      *)
+        echo "Unit drop-in: <nonstandard path withheld>"
+        ;;
+    esac
+  done
+else
+  echo "Unit drop-ins: none reported"
+fi
 
 if [[ "$ACTIVE_STATE" != "active" || ! "$MAIN_PID" =~ ^[1-9][0-9]*$ || ! -d "/proc/$MAIN_PID" ]]; then
   echo "ERROR: Staging API service is not active with a readable main process."
@@ -158,6 +177,17 @@ PROCESS_CWD="$(readlink -f "/proc/$MAIN_PID/cwd" 2>/dev/null || true)"
 PROCESS_EXE="$(readlink -f "/proc/$MAIN_PID/exe" 2>/dev/null || true)"
 printf 'Process cwd:  %s\n' "${PROCESS_CWD:-<unavailable>}"
 printf 'Process exe:  %s\n' "${PROCESS_EXE:-<unavailable>}"
+
+API_SLOT="OTHER"
+case "$PROCESS_CWD" in
+  /var/www/persoona-staging/back-end)
+    API_SLOT="LIVE"
+    ;;
+  /var/www/persoona-staging-candidate/back-end)
+    API_SLOT="CANDIDATE"
+    ;;
+esac
+printf 'API serving slot: %s\n' "$API_SLOT"
 
 PROCESS_CWD_MATCHES_CHECKOUT=false
 if [[ -n "$PROCESS_CWD" && "$PROCESS_CWD" == "$APP_DIR_REAL"/* ]]; then
@@ -288,12 +318,31 @@ if [[ -f "$NGINX_INSPECTOR" ]]; then
     echo "FAIL: Staging API Nginx configuration could not be inspected."
     failures=$((failures + 1))
   fi
-  if STAGING_NGINX_SERVER_NAME=staging.persoona.ir bash "$NGINX_INSPECTOR"; then
+  FRONTEND_NGINX_REPORT="$(mktemp "${TMPDIR:-/tmp}/persoona-staging-web-root.XXXXXX")"
+  if STAGING_NGINX_SERVER_NAME=staging.persoona.ir bash "$NGINX_INSPECTOR" >"$FRONTEND_NGINX_REPORT" 2>&1; then
+    cat "$FRONTEND_NGINX_REPORT"
     echo "PASS: Staging frontend Nginx inspection completed."
+    NGINX_WEB_ROOT="$(awk '$1 == "root" { gsub(/;$/, "", $2); print $2 }' "$FRONTEND_NGINX_REPORT" | tail -n 1)"
+    WEB_SLOT="OTHER"
+    case "$NGINX_WEB_ROOT" in
+      /var/www/persoona-staging/front-end/dist) WEB_SLOT="LIVE" ;;
+      /var/www/persoona-staging-candidate/front-end/dist) WEB_SLOT="CANDIDATE" ;;
+    esac
+    printf 'Web serving slot: %s\n' "$WEB_SLOT"
+    if [[ "$API_SLOT" != "OTHER" && "$WEB_SLOT" != "OTHER" ]]; then
+      printf 'Serving topology: API=%s; WEB=%s\n' "$API_SLOT" "$WEB_SLOT"
+      if [[ "$API_SLOT" != "$WEB_SLOT" ]]; then
+        echo "INFO: API and Web are on different fixed slots; fixed-slot refresh/migration markers must remain blocked until the immutable release transition is implemented."
+      fi
+    else
+      echo "INFO: Staging API/Web serving slot could not be mapped to the approved fixed roots."
+    fi
   else
+    cat "$FRONTEND_NGINX_REPORT"
     echo "FAIL: Staging frontend Nginx configuration could not be inspected."
     failures=$((failures + 1))
   fi
+  rm -f -- "$FRONTEND_NGINX_REPORT"
 else
   echo "ERROR: Nginx diagnostic helper is missing: $NGINX_INSPECTOR"
   failures=$((failures + 1))

@@ -220,6 +220,18 @@ jobs:
             -o ServerAliveCountMax=2
           )
 
+          if [[
+            "$STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER" == "ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]" ||
+            "$STAGING_CANDIDATE_REFRESH_TRIGGER" == "ops(staging): refresh Candidate frontend for Sandbox [RUN-STAGING-CANDIDATE-FRONTEND-REFRESH]" ||
+            "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ||
+            "$STAGING_BACKUP_TRIGGER" == "ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]" ||
+            "$STAGING_BACKUP_TRIGGER" == "ops(staging): rehearse protected database restore [RUN-STAGING-DB-RESTORE-REHEARSAL]" ||
+            "$STAGING_BACKUP_TRIGGER" == "ops(staging): link Candidate uploads to Staging store [RUN-STAGING-CANDIDATE-UPLOAD-LINK]"
+          ]]; then
+            echo "BLOCKED: legacy fixed-slot Staging operation marker retired. Immutable-release preparation and reviewed release-aware operations are not yet enabled."
+            exit 3
+          fi
+
           echo "Connecting to the pinned Staging host for read-only inspection."
           expected_backend_src_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/src")"
           expected_backend_prisma_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/prisma")"
@@ -266,6 +278,7 @@ jobs:
             .github/scripts/refresh-staging-candidate-frontend.sh \
             .github/scripts/refresh-staging-candidate-backend.sh \
             .github/scripts/migrate-staging-candidate-database.mjs \
+            .github/scripts/staging-release-context.mjs \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
@@ -312,7 +325,7 @@ jobs:
           fi
 
           if [[ "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
-            echo "Exact Staging migration marker confirmed; creating a fresh verified Staging backup before applying the one pinned additive migration." | tee -a "$report"
+            echo "Exact Staging migration marker confirmed; creating a fresh verified Staging backup before applying the two new pending additive migrations (the audit-enum migration is already applied in the 62-migration Staging baseline)." | tee -a "$report"
             scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
               .github/scripts/backup-staging-data.mjs \
               "$target:$remote_tmp/"
@@ -344,7 +357,8 @@ jobs:
           }
           export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
           export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
-          export STAGING_BACKUP_SOURCE_SHA="$expected_commit"
+          export PERSOONA_STAGING_RELEASE_ROOT="/var/www/persoona-staging-releases/$expected_commit"
+          export PERSOONA_STAGING_RELEASE_SHA="$expected_commit"
           unset identities
 
           backup_output="$tmp/staging-migration-backup-output.txt"
@@ -494,6 +508,8 @@ jobs:
               .github/scripts/inspect-staging-database.mjs \
               .github/scripts/verify-staging-backup.mjs \
               .github/scripts/verify-staging-restore-evidence.mjs \
+              .github/scripts/migrate-staging-candidate-database.mjs \
+              .github/scripts/staging-release-context.mjs \
               .github/scripts/private-file-io.mjs \
               "$target:$remote_tmp/"
 
@@ -520,16 +536,26 @@ jobs:
             echo "ERROR: database restore rehearsal must run as the Staging deploy account."
             exit 2
           }
-          expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"
-          candidate_head="$(git -C /var/www/persoona-staging-candidate rev-parse HEAD)"
-          [[ "$candidate_head" == "$expected_candidate_head" ]] || {
-            echo "ERROR: Staging Candidate source is not the exact pinned 62-migration revision."
+          candidate_root="/var/www/persoona-staging-candidate"
+          expected_candidate_base="c700625f4f9eb380d8e45220654ca9921540b726"
+          candidate_head="$(git -C "$candidate_root" rev-parse HEAD)"
+          [[ "$candidate_head" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: Candidate source commit cannot be identified."
+            exit 2
+          }
+          git -C "$candidate_root" merge-base --is-ancestor "$expected_candidate_base" "$candidate_head" || {
+            echo "ERROR: Candidate source is not a descendant of the independently pinned Staging baseline."
+            exit 2
+          }
+          migration_count="$(find "$candidate_root/back-end/prisma/migrations" -mindepth 2 -maxdepth 2 -type f -name migration.sql | wc -l | tr -d '[:space:]')"
+          [[ "$migration_count" == "64" ]] || {
+            echo "ERROR: Staging Candidate source is not the exact reviewed 64-migration release."
             exit 2
           }
           export STAGING_BACKUP_SOURCE_SHA="$candidate_head"
           backup_output="$tmp/staging-restore-backup-output.txt"
           if ! node "$tmp/backup-staging-data.mjs" >"$backup_output" 2>&1; then
-            echo "ERROR: fresh 62-migration Staging backup failed; isolated restore was not started."
+            echo "ERROR: fresh 64-migration Staging backup failed; isolated restore was not started."
             exit 1
           fi
           cat "$backup_output"

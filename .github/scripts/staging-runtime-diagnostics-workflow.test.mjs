@@ -95,6 +95,19 @@ test("runtime diagnostics reports active Live checkout identity without exposing
   assert.match(runtimeInspector, /printf '%s\\n' "\$live_status" \| awk/);
 });
 
+test("runtime diagnostics reports effective systemd overrides and the API/Web fixed-slot topology without changing either service", () => {
+  assert.match(runtimeInspector, /--property=DropInPaths/);
+  assert.match(runtimeInspector, /--property=WorkingDirectory/);
+  assert.match(runtimeInspector, /--property=User/);
+  assert.match(runtimeInspector, /Unit drop-in:/);
+  assert.match(runtimeInspector, /API serving slot:/);
+  assert.match(runtimeInspector, /Web serving slot:/);
+  assert.match(runtimeInspector, /Serving topology: API=%s; WEB=%s/);
+  assert.match(runtimeInspector, /fixed-slot refresh\/migration markers must remain blocked/);
+  assert.doesNotMatch(runtimeInspector, /^\s*systemctl\s+(?:restart|reload|start|stop|daemon-reload)\b/im);
+  assert.doesNotMatch(runtimeInspector, /^\s*nginx\s+-s\s+reload\b/im);
+});
+
 test("runtime diagnostics transfers the strict checker for the expected Candidate uploads mapping", () => {
   assert.ok(workflow.includes("check-staging-candidate-mapped-worktree.sh"));
   assert.ok(runtimeInspector.includes("check-staging-candidate-mapped-worktree.sh"));
@@ -303,6 +316,29 @@ test("Staging migration marker expands SSH options and captures the remote exit 
   assert.equal(migrationStep.includes('\\${'), false, "Shell variables must not be escaped as literal text.");
 });
 
+test("legacy Staging operation markers are blocked before any remote mutation can be attempted", () => {
+  const block = 'BLOCKED: legacy fixed-slot Staging operation marker retired.';
+  const gate = workflow.indexOf(block);
+  const firstRemoteCopy = workflow.indexOf('scp -P "$STAGING_SSH_PORT"');
+  const firstRemoteConnect = workflow.indexOf('ssh -p "$STAGING_SSH_PORT"');
+  assert.notEqual(gate, -1, "The legacy marker retirement gate must exist.");
+  assert.ok(gate < firstRemoteCopy, "The retirement gate must run before any remote file transfer.");
+  assert.ok(gate < firstRemoteConnect, "The retirement gate must run before any remote SSH command.");
+  for (const oldMarker of [
+    "RUN-STAGING-CANDIDATE-BACKEND-REFRESH",
+    "RUN-STAGING-CANDIDATE-FRONTEND-REFRESH",
+    "RUN-STAGING-CANDIDATE-MIGRATION",
+    "RUN-STAGING-DATA-BACKUP",
+    "RUN-STAGING-DB-RESTORE-REHEARSAL",
+    "RUN-STAGING-CANDIDATE-UPLOAD-LINK"
+  ]) {
+    assert.ok(workflow.includes(oldMarker), "The retired marker must be explicitly identified: " + oldMarker);
+  }
+  assert.ok(workflow.includes("staging-release-context.mjs"), "Release context guards must be transferred for reviewed release operations.");
+  assert.ok(workflow.includes('export PERSOONA_STAGING_RELEASE_ROOT="/var/www/persoona-staging-releases/$expected_commit"'));
+  assert.ok(workflow.includes('export PERSOONA_STAGING_RELEASE_SHA="$expected_commit"'));
+});
+
 test("remote temporary cleanup is restricted to its generated diagnostic directory", () => {
   assert.match(workflow, /mktemp -d \/tmp\/persoona-staging-diagnostics\.XXXXXX/);
   assert.match(workflow, /case "\$remote_tmp" in[\s\S]*?\/tmp\/persoona-staging-diagnostics\.\*\)/);
@@ -344,6 +380,8 @@ test("operational capability audit is read-only and reports Staging backup/cutov
     ".github/scripts/inspect-staging-operations-access.sh"
   );
   const audit = fs.readFileSync(auditPath, "utf8");
+  assert.match(audit, /\/var\/www\/persoona-staging-releases/);
+  assert.match(audit, /for path in \/var\/www \/var\/www\/persoona-staging-releases/);
   assert.match(audit, /sudo -n -l/);
   assert.match(audit, /NOPASSWD:\[\[:space:\]\]\+ALL/);
   assert.doesNotMatch(audit, /\\\\\)[[:space:]]+ALL/);
@@ -360,8 +398,6 @@ test("operational capability audit is read-only and reports Staging backup/cutov
   assert.match(audit, /createdb/);
   assert.match(audit, /FILESYSTEM_OPERATION_RULE/);
   assert.match(audit, /\/var\/backups\/persoona-staging/);
-  assert.match(audit, /\/var\/www\/persoona-staging-releases/);
-  assert.match(audit, /for path in \/var\/www \/var\/www\/persoona-staging-releases/);
   assert.match(audit, /stat -Lc/);
   assert.match(audit, /df -Pk/);
   assert.match(runtimeInspector, /inspect-staging-operations-access\.sh/);
@@ -371,7 +407,7 @@ test("operational capability audit is read-only and reports Staging backup/cutov
 });
 
 
-test("Staging migration marker synchronizes Candidate, verifies a fresh backup, applies only the pinned migration, then re-inspects", () => {
+test("Staging migration marker synchronizes Candidate, verifies a fresh backup, applies only the two new pending additive migrations, then re-inspects", () => {
   assert.match(workflow, /STAGING_MIGRATION_TRIGGER:/);
   assert.match(workflow, /RUN-STAGING-CANDIDATE-MIGRATION/);
   assert.match(workflow, /migrate-staging-candidate-database\.mjs/);
@@ -396,19 +432,25 @@ test("Staging migration marker synchronizes Candidate, verifies a fresh backup, 
 });
 
 
-test("Staging database restore marker creates a fresh backup of the current 62-migration Candidate before isolated restore", () => {
+test("Staging database restore marker binds a fresh backup to the exact 64-migration Candidate before isolated restore", () => {
   const marker = workflow.indexOf("Exact Staging database restore marker confirmed");
   assert.notEqual(marker, -1);
   const end = workflow.indexOf('"$STAGING_BACKUP_TRIGGER" == "ops(staging): link Candidate uploads', marker);
   assert.notEqual(end, -1);
   const restoreBlock = workflow.slice(marker, end);
-  assert.match(restoreBlock, /restore-test-staging-database\.mjs/);
-  assert.match(restoreBlock, /backup-staging-data\.mjs/);
-  assert.match(restoreBlock, /verify-staging-backup\.mjs/);
-  assert.match(restoreBlock, /verify-staging-restore-evidence\.mjs/);
-  assert.match(restoreBlock, /62-migration Staging backup/);
-  assert.match(restoreBlock, /expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"/);
-  assert.match(restoreBlock, /STAGING_BACKUP_SOURCE_SHA="\$candidate_head"/);
+  for (const required of [
+    "restore-test-staging-database.mjs",
+    "backup-staging-data.mjs",
+    "verify-staging-backup.mjs",
+    "verify-staging-restore-evidence.mjs",
+    "64-migration Staging backup",
+    'expected_candidate_base="c700625f4f9eb380d8e45220654ca9921540b726"',
+    "merge-base --is-ancestor",
+    '[[ "$migration_count" == "64" ]]',
+    'STAGING_BACKUP_SOURCE_SHA="$candidate_head"',
+  ]) {
+    assert.ok(restoreBlock.includes(required), "Missing exact Candidate restore guard: " + required);
+  }
   assert.ok(
     restoreBlock.indexOf('node "$tmp/backup-staging-data.mjs"') <
     restoreBlock.indexOf('node "$tmp/verify-staging-backup.mjs"'),
@@ -419,5 +461,9 @@ test("Staging database restore marker creates a fresh backup of the current 62-m
     restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"'),
     "The exact fresh backup must be verified before isolated restore."
   );
-  assert.ok(restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"') < restoreBlock.indexOf('node "$tmp/verify-staging-restore-evidence.mjs"'));
+  assert.ok(
+    restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"') <
+    restoreBlock.indexOf('node "$tmp/verify-staging-restore-evidence.mjs"'),
+    "Restore evidence must be verified only after the isolated database restore succeeds."
+  );
 });

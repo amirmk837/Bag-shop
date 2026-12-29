@@ -70,6 +70,19 @@ Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی
 پس از آماده‌شدن DNS، TLS و دو سرویس Staging، Workflow **Staging preflight** با Push به شاخهٔ Candidate نیز خودکار اجرا می‌شود؛ در صورت نیاز همچنان از GitHub Actions قابل اجرای دستی است. مقادیر ورودی پیش‌فرض همان دو origin آزمایشی هستند. این Workflow علاوه بر دسترس‌پذیری Frontend/API و Sitemap، دست‌کم یک صفحه محصول و دسته‌بندی را از نظر origin، SEO prerender، title و canonical بررسی می‌کند. اجرای موفق فقط این کنترل‌های HTTP/SEO را اثبات می‌کند، نه جداسازی زیرساخت یا قبولی خرید و پرداخت.
 
 ## پذیرش دستی پس از آماده‌شدن Staging
+### بسته فعلی پرداخت — محدوده دقیق Staging
+
+شاخهٔ Candidate پرداخت نهایی ۶۴ پوشهٔ migration دارد. بررسی فقط‌خواندنی Staging در ۲۹ دسامبر ۲۰۲۶ نشان داد baseline فعلی دقیقاً ۶۲ migration اعمال‌شده با checksum صحیح دارد و هیچ مورد pending، ناشناخته یا ناموفقی وجود ندارد ([گزارش اجرا](https://github.com/amirmk837/Bag-shop/actions/runs/52575195563)). بنابراین migration `20261228180500_add_provider_confirmed_unpaid_audit_action` از قبل در همین ۶۲ مورد اعمال شده است؛ runner هر سه snapshot SQL را pin و کنترل می‌کند، اما پیش‌شرط اجرای آن دقیقاً ۶۲ migration اعمال‌شده و فقط دو migration جدید pending یعنی `20261229100000_add_checkout_payment_attempt` و `20261229130000_add_bank_transfer_checkout_after_review` است. هر history متفاوت، checksum ناسازگار یا migration ناشناخته باعث توقف پیش از `prisma migrate deploy` می‌شود.
+
+نسخهٔ پشتیبان فعلی در سطح ساختار، فهرست آرشیو و checksum بررسی می‌شود. ابزار restore rehearsal در مخزن از PostgreSQL محلی با Unix socket خصوصی، بدون listener شبکه و با دسترسی READ ONLY به دیتابیس Staging استفاده می‌کند؛ برای این کار نباید role برنامه Staging را به CREATEDB ارتقا داد. اجرای rehearsal واقعی هنوز انجام نشده و به نصب ابزارهای PostgreSQL نسخهٔ ۱۶ و فضای دیسک کافی روی میزبان نیاز دارد. این سند مجوز اجرای migration یا استقرار صادر نمی‌کند.
+
+
+بررسی فقط‌خواندنی همان تاریخ نشان داد درخت `front-end/src` در Candidate با سورس GitHub مورد انتظار منطبق نیست؛ Nginx نیز همچنان document root فرانت‌اند Live را نشان می‌دهد. مسیر آپلود Candidate عمداً به پوشهٔ پایدار Live Staging symlink شده و device/inode یکسان و ۳۲ فایل محتوایی یکسان گزارش شده است؛ این mapping مطابق قرارداد helper و برای حفظ فایل‌ها بین نسخه‌های Staging است، نه یک cutover blocker. با این حال backup و بازیابی این مسیر همچنان باید جداگانه اثبات شود.
+
+مانع عملیاتی مهم‌تر این است که فرایند فعال API با PID `755101` از `/var/www/persoona-staging-candidate/back-end` اجرا می‌شود، درحالی‌که helperهای فعلی refresh/migration فقط وقتی مجاز به دست‌کاری Candidate هستند که API فعال روی `/var/www/persoona-staging/back-end` باقی بماند. بنابراین مسیر فعلی آبی/سبز با precondition ابزارهای refresh/migration سازگار نیست؛ پیش از هر marker عملیاتی باید یک Candidate غیرفعال و مستقل برای آماده‌سازی نسخهٔ جدید تعریف و بررسی شود. این موارد در اجرای تشخیصی تغییر داده نشدند.
+
+برای وضعیت مختلط فعلی API و Nginx، مسیر گذار پیشنهادی در [طرح Blue/Green نسخه‌دار](./STAGING-BLUE-GREEN-TRANSITION.md) ثبت شده است. این طرح فقط طراحی است و اجرای آن نیازمند تکمیل helperهای release-aware، تست host isolation و تأیید جداگانهٔ عملیات Staging است. تا آن زمان از markerهای refresh/migration موجود استفاده نکنید؛ precondition آن‌ها Candidate غیرفعال و API فعال روی Live است.
+
 
 1. نسخه و commit دقیق برنامه و وضعیت migration ثبت شود.
 2. backup و restore دیتابیس آزمایشی بررسی شود.
@@ -87,3 +100,17 @@ Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی
 - فعال‌کردن درگاه واقعی، ارسال پیام واقعی یا تست پرداخت واقعی.
 - اجرای migration روی Production.
 - Merge یا Deploy صرفاً به دلیل موفقیت Preflight یا CI.
+
+
+## به‌روزرسانی وضعیت release-aware — ۲۹ دسامبر ۲۰۲۶
+
+در شاخهٔ PR کارت‌به‌کارت، ابزارهای backup، بررسی backup، restore rehearsal، بررسی evidence و migration به یک مسیر release تغییرناپذیر و SHA کامل commit متصل شده‌اند. این ابزارها دیگر نباید از Candidate به‌عنوان منبع کد استفاده کنند؛ مسیر Candidate فقط برای نگهداری snapshot قدیمی آپلودها در backup باقی مانده است. هویت release باید از marker معتبر همان release خوانده شود.
+
+همچنین تمام markerهای عملیاتی قدیمیِ fixed-slot در ابتدای workflow تشخیصی Staging متوقف می‌شوند؛ این توقف قبل از هر scp یا SSH انجام می‌شود. در نتیجه markerهای قدیمی refresh، backup، restore، migration و upload-link تا زمانی که workflow جدید release-aware ساخته و تست نشده، قابل استفاده نیستند.
+
+در GitHub ابزارهای release-aware کامل‌تر شده‌اند: آماده‌سازی Release تغییرناپذیر، resolver و اعتبارسنجی درخت فایل‌ها، backup/restore/migration متصل به SHA، API-only pointer switch با systemd snapshot و rollback، Web-only pointer switch با Nginx snapshot و rollback، و installer محدود root برای دو wrapper عملیاتی. آخرین Project Checks و CodeQL سبز هستند؛ نتایج و جزئیات در [طرح Blue/Green](./STAGING-BLUE-GREEN-TRANSITION.md) ثبت شده‌اند.
+
+با وجود سبز بودن CI، وضعیت فعلی همچنان **عدم آمادگی برای اجرای عملیات Staging** است. هیچ installer روی سرور اجرا نشده، هیچ Release روی میزبان ساخته نشده و هیچ backup یا restore واقعی، migration، تغییر symlink فعال، restart یا reload روی میزبان انجام نشده است. workflow جدید release-aware هم هنوز به عملیات واقعی متصل نشده و markerهای قدیمی fixed-slot مسدود باقی مانده‌اند. Production کاملاً دست‌نخورده است.
+
+گام‌های بعدی: تأیید جداگانه برای نصب helperها و بررسی sudoers روی Staging، اتصال workflow جدید بدون فعال‌کردن markerهای قدیمی، سپس backup و restore rehearsal تازه، migration دوگانه، جابه‌جایی API و وب و پذیرش کامل Sandbox.
+

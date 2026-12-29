@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { parsePostgresMajor, parseRestoreSummary } from "./restore-test-staging-database.mjs";
+import { parsePostgresMajor, parseRestoreSummary, EXPECTED_MIGRATIONS } from "./restore-test-staging-database.mjs";
 
 test("restore helper imports crypto before generating its isolated port", () => {
   const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/restore-test-staging-database.mjs"), "utf8");
@@ -18,9 +18,10 @@ test("restore rehearsal requires matching PostgreSQL major versions", () => {
 });
 
 test("restored database must contain public tables and all applied Staging migrations", () => {
-  assert.deepEqual(parseRestoreSummary("87|62\n"), { tableCount:87, migrationCount:62 });
-  assert.throws(() => parseRestoreSummary("0|62"));
-  assert.throws(() => parseRestoreSummary("87|61"));
+  assert.equal(EXPECTED_MIGRATIONS, 64);
+  assert.deepEqual(parseRestoreSummary("87|64\n"), { tableCount:87, migrationCount:64 });
+  assert.throws(() => parseRestoreSummary("0|64"));
+  assert.throws(() => parseRestoreSummary("87|63"));
   assert.throws(() => parseRestoreSummary("87|not-a-number"));
 });
 
@@ -36,6 +37,11 @@ test("restore rehearsal is isolated from live Staging and Production targets", (
   assert.match(script,/persoona_app/);
   assert.match(script,/--exit-on-error/);
   assert.match(script,/database-restore-rehearsal\.json/);
+  assert.match(script,/readMigrationFiles\(release\.backendRoot\)/);
+  assert.match(script,/resolveStagingReleaseContext/);
+  assert.match(script,/validateActiveStagingApiLocation/);
+  assert.match(script,/manifest\.release\?\.sourceCommit !== expectedCommit/);
+  assert.match(script,/manifest\.sourceCommit !== expectedCommit/);
   assert.match(script,/temporaryClusterRemoved: true/);
   assert.match(script,/hashPrivateRegularFile\(dumpPath/);
   assert.match(script,/readPrivateRegularFile\(manifestPath/);

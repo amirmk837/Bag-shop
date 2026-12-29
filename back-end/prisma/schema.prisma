@@ -118,6 +118,7 @@ model User {
   resolvedInventoryReturnIssues InventoryReturnIssue[] @relation("InventoryIssueResolvedBy")
   createdBankTransferAccounts BankTransferAccount[] @relation("BankTransferAccountCreatedBy")
   reviewedBankTransfers BankTransferSubmission[] @relation("BankTransferReviewedBy")
+  reviewedBankTransferCheckouts BankTransferCheckoutSubmission[] @relation("BankTransferCheckoutReviewedBy")
 
   siteVisitEvents        SiteVisitEvent[]
   productComments        ProductComment[]
@@ -406,12 +407,46 @@ model CheckoutPaymentAttempt {
   refId String? @unique
   verifiedAt DateTime?
 
+  bankTransferAccountId Int?
+  bankTransferAccount BankTransferAccount? @relation(fields: [bankTransferAccountId], references: [id], onDelete: SetNull)
+  bankTransferBankNameSnapshot String? @db.VarChar(80)
+  bankTransferAccountHolderSnapshot String? @db.VarChar(120)
+  bankTransferCardNumberSnapshot String? @db.VarChar(19)
+  bankTransferSubmission BankTransferCheckoutSubmission?
+
   payment Payment?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([userId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model BankTransferCheckoutSubmission {
+  id Int @id @default(autoincrement())
+
+  checkoutAttemptId Int @unique
+  checkoutAttempt CheckoutPaymentAttempt @relation(fields: [checkoutAttemptId], references: [id], onDelete: Restrict)
+
+  accountId Int?
+  account BankTransferAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  bankNameSnapshot String @db.VarChar(80)
+  accountHolderSnapshot String @db.VarChar(120)
+  cardNumberSnapshot String @db.VarChar(19)
+  receiptStorageKey String @unique @db.VarChar(180)
+  receiptMimeType String @db.VarChar(40)
+  receiptSize Int
+  receiptSha256 String @db.Char(64)
+  status BankTransferReviewStatus @default(PENDING)
+  customerNote String? @db.VarChar(500)
+  rejectionReason String? @db.VarChar(500)
+  reviewedById Int?
+  reviewedBy User? @relation("BankTransferCheckoutReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
   @@index([status, createdAt])
 }
 
@@ -465,6 +500,8 @@ model BankTransferAccount {
   createdById   Int?
   createdBy     User?    @relation("BankTransferAccountCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   submissions  BankTransferSubmission[]
+  checkoutSubmissions BankTransferCheckoutSubmission[]
+  checkoutAttempts CheckoutPaymentAttempt[]
   payments     Payment[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

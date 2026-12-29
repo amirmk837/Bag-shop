@@ -77,12 +77,56 @@
 5. هر Migration روی Production فقط با دستور صریح مالک پروژه و پس از تأیید نسخه پشتیبان انجام شود.
 6. در صورت بروز مشکل پرداخت، رکوردهای مالی حذف یا بازنویسی نشوند؛ reconciliation و بررسی دستی انجام شود.
 
+### ST-29 — کارت‌به‌کارت با ساخت سفارش پس از تأیید رسید
+
+- [x] شروع Checkout فقط تلاش پرداخت رمزنگاری‌شده می‌سازد؛ قبل از تأیید مدیر نباید Order یا Payment، رزرو موجودی یا پاک‌کردن سبد خرید رخ دهد.
+- [x] رد رسید، علت رد را ثبت می‌کند و اجازه می‌دهد مشتری رسید اصلاح‌شده را روی همان تلاش ارسال کند.
+- [x] تأیید رسید، ساخت Order با وضعیت PAID و Payment با وضعیت PAID را همراه با رزرو موجودی و پاک‌کردن مشروط سبد در یک تراکنش انجام می‌دهد.
+- [x] تأیید هم‌زمان دو مدیر باید idempotent باشد؛ فقط یک سفارش/پرداخت و یک کاهش موجودی ایجاد شود.
+- [x] اگر وجه تأیید شود ولی ثبت سفارش به‌دلیل موجودی ناکافی یا داده ناسازگار ممکن نباشد، هیچ سفارش/پرداخت ناقص و هیچ تغییر موجودی باقی نماند و تلاش به NEEDS_REVIEW برود.
+- [x] تلاش بدون رسید پس از ۱۵ دقیقه منقضی شود؛ سفارش ساخته نشود و سبد خرید حفظ شود.
+- [x] CI روی PostgreSQL موقت و Playwright رفتار قرارداد API/رابط را آزمایش می‌کند؛ تأیید واریز واقعی، آپلود واقعی روی Staging و Sandbox زرین‌پال همچنان در Staging نیازمند آزمون دستی‌اند.
+- [ ] اجرای تمام مسیر با حساب مشتری و مدیر آزمایشی روی Staging، شامل بارگذاری فایل خصوصی و تأیید/رد واقعی از پنل.
+- [ ] پس از تأیید رسید، بررسی شود سفارش فقط یک بار در تاریخچه مشتری و پنل مدیریت ظاهر شود و موجودی کالا/رنگ به‌اندازه دقیق خرید تغییر کند.
+
+### ST-30 — سازگاری و ایمنی بسته Migration پرداخت
+
+- [x] Candidate پرداخت نهایی ۶۴ migration دارد؛ Staging در بررسی فقط‌خواندنی ۲۹ دسامبر ۲۰۲۶ دقیقاً ۶۲ migration موجود را با checksum صحیح و بدون مورد معلق/ناموفق/تکراری نشان داد ([گزارش تشخیص Staging](https://github.com/amirmk837/Bag-shop/actions/runs/52575195563)).
+- [x] سه snapshot کامل SQL در runner pin شده‌اند؛ migration مربوط به Audit با نام `20261228180500_add_provider_confirmed_unpaid_audit_action` از قبل جزو ۶۲ مورد اعمال‌شده است و فقط دو migration `20261229100000_add_checkout_payment_attempt` و `20261229130000_add_bank_transfer_checkout_after_review` جدید و pending هستند.
+- [x] Runner فقط همین دو migration جدید را پس از تطبیق دقیق history می‌پذیرد؛ انتظار پیش از اجرا ۶۲ applied + دقیقاً ۲ pending و انتظار پس از اجرا ۶۴/۶۴ با checksum یکسان است.
+- [x] پیش‌شرط دیتابیس به‌صورت READ ONLY روی Staging تأیید شد: ۶۲/۶۲ applied، صفر pending، صفر DB-only، صفر checksum mismatch و صفر failed/unfinished/duplicate؛ این نتیجه مربوط به baseline فعلی Staging است، نه اجرای migrationهای جدید.
+- [ ] backup تازه، ساختاری و checksum-verified پیش از اجرای migration.
+- [ ] اجرای restore rehearsal با helper محلی PostgreSQL پس از backup تازه و تأییدشده؛ helper یک cluster موقت با Unix socket خصوصی و بدون network listener ایجاد می‌کند و از role برنامه Staging برای CREATEDB استفاده نمی‌کند. پیش‌نیاز اجرا: ابزارهای PostgreSQL نسخهٔ ۱۶ و فضای دیسک کافی روی میزبان Staging. آزمون واقعی هنوز انجام نشده است.
+- [ ] پس از migration، Prisma migrate status، history/checksum و سلامت API به‌صورت read-only تأیید و مستند شود.
+
 ## وضعیت فعلی
 
 - تست‌های واحد و PostgreSQL integration در CI اجرا می‌شوند؛ تست end-to-end خودکار Checkout → Callback پرداخت → آرشیو و آزادسازی موجودی نیز به CI افزوده شده است.
 - این CI از دیتابیس موقت persoona_test و verifier تزریقی استفاده می‌کند؛ اتصال به زرین‌پال واقعی یا Sandbox، مرورگر Staging و سرویس Production ندارد.
 - تمام موارد محیطی این سند تا زمان اجرای واقعی در Staging، بازبینی شواهد و ثبت نتیجه باید «در انتظار» محسوب شوند.
 - این سند هیچ مجوزی برای Merge، Deploy یا اجرای Migration روی Production صادر نمی‌کند.
+
+
+### ST-31 — تطبیق سورس و ایمنی مسیر اجرای Candidate
+
+- [x] تشخیص فقط‌خواندنی ۲۹ دسامبر ۲۰۲۶ تأیید کرد سورس Backend در Candidate با GitHub منطبق است، اما درخت `front-end/src` با سورس مرجع GitHub اختلاف دارد؛ به همین دلیل runtime diagnostics با یک کنترل مسدودکننده متوقف شد ([گزارش میزبان](https://github.com/amirmk837/Bag-shop/actions/runs/52575195563)).
+- [ ] Candidate frontend پس از تعیین نسخهٔ دقیق refresh و Build آن با سورس PR نهایی تأیید شود؛ Preflight عمومی sourceCommit `a024a9283808f09a8b2f58b1c09dc51d437cafb6` را گزارش کرده و به‌تنهایی Build فرانت‌اند PR فعلی را تأیید نمی‌کند.
+- [x] مسیر آپلود Candidate به‌صورت symlink به پوشهٔ پایدار Live Staging متصل است؛ دو مسیر device/inode یکسان و ۳۲ فایل محتوایی یکسان داشتند. این mapping عمدی و مطابق قرارداد helper است تا فایل‌های پایدار بین نسخه‌ها حفظ شوند؛ جداسازی محتوایی از Production همچنان باید در سطح زیرساخت و backup کنترل شود.
+- [x] فرایند API فعال با PID `755101` از `/var/www/persoona-staging-candidate/back-end` اجرا می‌شود. در مقابل، helperهای فعلی refresh و migration برای امن نگه‌داشتن نسخهٔ فعال، صریحاً انتظار دارند API روی `/var/www/persoona-staging/back-end` بماند و Candidate غیرفعال باشد.
+- [ ] پیش از هر backend refresh یا migration باید مسیر انتشار blue/green با یک Candidate غیرفعال و مستقل تعریف و تست شود؛ تا آن زمان markerهای refresh/migration نباید اجرا شوند.
+- [ ] پس از اصلاح اختلاف Frontend و مسیر اجرای Backend، runtime diagnostics باید روی همان commit هدف بدون اختلاف source tree و با PID/CWD ثابت موفق شود.
+
+
+### ST-32 — گذار به Release نسخه‌دار Blue/Green
+
+- [x] طرح گذار نسخه‌دار با دو pointer مستقل API و Web در `docs/STAGING-BLUE-GREEN-TRANSITION.md` ثبت شد؛ طرح با وضعیت واقعی API فعال روی Candidate و Nginx روی Live هم‌راستاست.
+- [ ] ایجاد release directory مستقل برای commit کامل هدف، بدون بازنویسی مسیرهای فعلی Live/Candidate.
+- [ ] Refactor helperهای backup/restore/migration تا release root و SHA دقیق را ورودی بگیرند و manifest را به همان SHA bind کنند.
+- [ ] اثبات backup تازه و restore rehearsal واقعی روی PostgreSQL 16 با Unix socket خصوصی و بدون TCP listener.
+- [ ] اجرای دو migration pending با حفظ PID/CWD نسخهٔ قبلی تا پایان migration؛ سپس API pointer switch و health check.
+- [ ] پس از PASS API، Web pointer switch، `nginx -t`، reload کنترل‌شده و Browser acceptance.
+- [ ] آزمون rollback مستقل API و Web به release قبلی؛ migrationهای افزایشی باقی می‌مانند و نسخه قبلی باید با schema جدید سازگار باشد.
+- [ ] تمام تست‌های host-isolation و ترتیب عملیات در CI موفق و marker عملیاتی هر مرحله با مجوز جداگانه تأیید شود.
 
 
 ### ST-21 — لغو، فعال‌سازی مجدد و تعیین‌تکلیف پرداخت
@@ -177,3 +221,24 @@
 - [ ] Create DNS A records and issue TLS certificates for both Staging hosts.
 - [ ] Deploy Staging as a separate application directory/service/port and verify no shared Production database, secrets or storage.
 - [ ] Run the staging-preflight workflow against both live HTTPS origins and complete Sandbox/browser acceptance.
+
+
+### ST-33 — اجرای ابزارهای عملیات فقط از release تغییرناپذیر
+
+- [x] Resolver مشترک فقط release دارای SHA کامل، مسیر دقیق نسخه‌دار و marker معتبر Sandbox را می‌پذیرد؛ مسیرهای symlink خارج از Release، فایل/دایرکتوری writable و uploads symlink اشتباه رد می‌شوند.
+- [x] Backup و manifest آن به release SHA و مسیر backend/frontend دقیق متصل‌اند؛ backup فاقد release identity معتبر پذیرفته نمی‌شود.
+- [x] Restore rehearsal و evidence آن release/backend inventory یکسان را الزام می‌کنند؛ evidence مسیر release را ثبت می‌کند.
+- [x] Migration inventory، Prisma CLI و کتابخانهٔ PostgreSQL از همان release بارگذاری می‌شوند و ثابت‌ماندن PID/CWD فرایند API فعال کنترل می‌شود.
+- [x] Helper آماده‌سازی release نسخه‌دار، Prisma generate، Vite Sandbox build، حفظ inode پوشهٔ آپلود و مهروموم read-only را انجام می‌دهد؛ تست‌های واحد/ایستا اضافه شده‌اند.
+- [x] Helper مستقل API pointer switch با systemd snapshot، Sandbox environment validation، API health-check و rollback پیاده‌سازی و در CI تست شده است.
+- [x] Helper مستقل Web pointer switch با Nginx config snapshot، API release parity، `nginx -t`، reload، محتوای سرو‌شده و rollback پیاده‌سازی و در CI تست شده است.
+- [x] Installer root-only ابزارها، wrapperهای محدود API/Web و sudoers fragment را با source SHA/blob pin و `visudo` validation آماده می‌کند؛ installer صرفاً install-only است.
+- [x] Markerهای عملیاتی قدیمی fixed-slot پیش از scp/SSH در workflow تشخیصی متوقف شده‌اند.
+- [x] Project Checks run `52596399303` و CodeQL run `52596399379` سبز هستند؛ Outbox run `52586535211` نیز برای تغییرات backend موفق بوده است.
+- [ ] Installer روی Staging اجرا شود؛ مالکیت فایل‌ها، مسیر helperها، sudoers و دسترسی محدود deploy بررسی شود. اجرای installer نیازمند تأیید جداگانه است.
+- [ ] workflow release-aware به helperهای نصب‌شده متصل شود؛ هیچ marker قدیمی fixed-slot دوباره فعال نشود.
+- [ ] preflight واقعی host، systemd/Nginx snapshot و failure-injection روی میزبان Staging انجام و مستند شود.
+- [ ] backup تازه، restore rehearsal واقعی روی PostgreSQL محلی ایزوله، و سپس migration دوگانه فقط پس از مجوز صریح Staging اجرا و ثبت شوند.
+- [ ] API و Web در Staging به‌ترتیب جابه‌جا شوند و کل مسیر پرداخت Sandbox و کارت‌به‌کارت از ابتدا تا انتها پذیرش شود.
+
+**یادداشت وضعیت:** تیک‌های [x] فقط به کد/تست‌های GitHub اشاره دارند، نه نصب یا اجرای زنده. هیچ Release روی میزبان ساخته نشده و هیچ backup، restore rehearsal، migration، restart یا Nginx reload انجام نشده است. تا تکمیل موارد [ ] و ثبت شواهد عملیاتی، Staging برای فروش واقعی آماده تلقی نمی‌شود و Production باید دست‌نخورده بماند.

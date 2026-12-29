@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
 const BACKUP_ROOT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DATABASE = "persoona_staging";
@@ -20,6 +21,16 @@ const REQUIRED_FILES = [
 export function validateBackupManifest(manifest, directoryName, backupDirectory) {
   if (!manifest || manifest.environment !== "STAGING_ONLY") return { ok:false, reason:"environment" };
   if (!/^[0-9a-f]{40}$/.test(manifest.sourceCommit || "")) return { ok:false, reason:"source_commit" };
+  const expectedReleaseRoot = path.join("/var/www/persoona-staging-releases", manifest.sourceCommit);
+  if (
+    manifest.release?.sourceCommit !== manifest.sourceCommit ||
+    manifest.release?.immutable !== true ||
+    manifest.release?.releaseRoot !== expectedReleaseRoot ||
+    manifest.release?.backendRoot !== path.join(expectedReleaseRoot, "back-end") ||
+    manifest.release?.frontendDistRoot !== path.join(expectedReleaseRoot, "front-end", "dist")
+  ) {
+    return { ok:false, reason:"release_metadata" };
+  }
   if (!directoryName.startsWith("persoona-staging-backup-") ||
       !directoryName.includes("-" + manifest.sourceCommit.slice(0,12) + "-")) {
     return { ok:false, reason:"directory_name" };
@@ -201,6 +212,15 @@ function runArchiveListing(command, args) {
 }
 
 async function verifyLatestBackup() {
+  const hasReleaseRoot = Boolean(process.env.PERSOONA_STAGING_RELEASE_ROOT);
+  const hasReleaseSha = Boolean(process.env.PERSOONA_STAGING_RELEASE_SHA);
+  if (hasReleaseRoot !== hasReleaseSha) {
+    throw new Error("Both immutable Staging release identity values must be supplied together.");
+  }
+  const release = hasReleaseRoot ? resolveStagingReleaseContext({
+    releaseRoot: process.env.PERSOONA_STAGING_RELEASE_ROOT,
+    releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
+  }) : null;
   if (!fs.existsSync(BACKUP_ROOT)) {
     console.log("BACKUP_VERIFY_STATUS=NO_BACKUP_PRESENT");
     return;
@@ -234,7 +254,9 @@ async function verifyLatestBackup() {
   requirePrivateOwnedFile(manifestPath, uid);
   const manifest = JSON.parse(fs.readFileSync(manifestPath,"utf8"));
   const validation = validateBackupManifest(manifest,latest.name,latest.full);
-  if (!validation.ok) throw new Error("Latest Staging backup manifest is incomplete or inconsistent.");
+  if (!validation.ok || (release && manifest.sourceCommit !== release.releaseSha)) {
+    throw new Error("Latest Staging backup manifest is incomplete or is not bound to the exact immutable release.");
+  }
 
   for (const name of REQUIRED_FILES) {
     const filePath = path.join(latest.full,name);
