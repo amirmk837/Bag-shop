@@ -121,11 +121,20 @@ const createCheckoutAttempt = async ({ userId, shippingMethodId, merchantId, env
       const { amountRial, snapshot } = await buildCheckoutSnapshot(tx, userId, shippingMethodId);
       const requestFingerprint = createPaymentRequestFingerprint({ userId, provider: "ZARINPAL", checkoutSnapshot: snapshot });
       const activeAttempt = await tx.checkoutPaymentAttempt.findFirst({
-        where: { userId, provider: "ZARINPAL", status: { in: ["CREATED", "REQUESTING", "REQUESTED"] } },
+        where: {
+          userId,
+          provider: "ZARINPAL",
+          status: { in: ["CREATED", "REQUESTING", "REQUESTED", "NEEDS_REVIEW"] },
+        },
         orderBy: { createdAt: "desc" },
-        select: { id: true },
+        select: { id: true, status: true },
       });
-      if (activeAttempt) throw createPaymentError(409, "یک پرداخت قبلی هنوز تعیین‌تکلیف نشده است؛ ابتدا وضعیت آن را بررسی کنید.");
+      if (activeAttempt?.status === "NEEDS_REVIEW") {
+        throw createPaymentError(409, "پرداخت قبلی توسط زرین‌پال تأیید شده اما ثبت سفارش نیازمند بررسی مدیریت است؛ تا تعیین‌تکلیف وجه، پرداخت تازه‌ای آغاز نکنید.");
+      }
+      if (activeAttempt) {
+        throw createPaymentError(409, "یک پرداخت قبلی هنوز تعیین‌تکلیف نشده است؛ ابتدا وضعیت آن را بررسی کنید.");
+      }
 
       const attempt = await tx.checkoutPaymentAttempt.create({
         data: {

@@ -321,7 +321,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       where: paymentWhere,
       select: {
         id: true, orderId: true, provider: true, status: true, amountRial: true,
-        authority: true, createdAt: true, updatedAt: true,
+        authority: true, refId: true, verifiedAt: true, createdAt: true, updatedAt: true,
         order: {
           select: {
             id: true, status: true, totalAmount: true, createdAt: true,
@@ -337,7 +337,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       where: checkoutWhere,
       select: {
         id: true, userId: true, provider: true, status: true, amountRial: true,
-        authority: true, createdAt: true, updatedAt: true,
+        authority: true, refId: true, verifiedAt: true, createdAt: true, updatedAt: true,
         user: { select: { id: true, username: true, phone: true } },
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -385,6 +385,8 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       provider: attempt.provider,
       status: attempt.status,
       amountRial: attempt.amountRial,
+      refId: attempt.refId,
+      verifiedAt: attempt.verifiedAt,
       createdAt: attempt.createdAt,
       updatedAt: attempt.updatedAt,
       order: { user: attempt.user },

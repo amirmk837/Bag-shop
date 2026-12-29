@@ -124,6 +124,13 @@ export default function AdminPaymentReconciliation() {
                 <div><p className="text-xs text-zinc-500">زمان ایجاد</p><p className="mt-1 text-xs text-zinc-300">{dateTime(item.createdAt)}</p></div>
                 <div><p className="text-xs text-zinc-500">سن تراکنش</p><p className="mt-1 font-bold">{Number(item.ageMinutes || 0).toLocaleString("fa-IR")} دقیقه</p></div>
                 <div><p className="text-xs text-zinc-500">مشتری</p><p className="mt-1 text-xs text-zinc-300">{item.order?.user?.username || item.order?.user?.phone || "—"}</p></div>
+                {item.refId && (
+                  <div className="col-span-2 sm:col-span-4">
+                    <p className="text-xs text-zinc-500">شناسه پیگیری زرین‌پال</p>
+                    <p dir="ltr" className="mt-1 break-all text-sm font-bold tracking-wide text-cyan-200">{item.refId}</p>
+                    {item.verifiedAt && <p className="mt-1 text-[11px] text-zinc-500">زمان تأیید: {dateTime(item.verifiedAt)}</p>}
+                  </div>
+                )}
               </div>
 
               {item.kind === "CHECKOUT_ATTEMPT" && item.status === "NEEDS_REVIEW" && (
