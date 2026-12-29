@@ -30,6 +30,7 @@ SERVER_NAME = "staging.persoona.ir"
 API_SERVER_NAME = "staging-api.persoona.ir"
 SNAPSHOT_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 NGINX_PARSER_PATH = Path(__file__).with_name("nginx-staging-root.py")
 
 
@@ -424,7 +425,7 @@ def load_snapshot(paths, snapshot_id):
     expected_previous_root = str(paths["live_dist"]) if previous_state == "LIVE" else str(paths["web_current"])
     if snapshot.get("previousNginxRootPath") != expected_previous_root:
         fail("Staging web snapshot prior Nginx root path differs from the approved path.")
-    if not SHA_RE.fullmatch(snapshot.get("previousIndexSha256", "")):
+    if not SHA256_RE.fullmatch(snapshot.get("previousIndexSha256", "")):
         fail("Staging web snapshot prior index digest is invalid.")
     if not isinstance(snapshot.get("previousPointerExisted"), bool):
         fail("Staging web snapshot prior pointer state is invalid.")
