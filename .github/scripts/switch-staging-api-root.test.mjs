@@ -14,8 +14,19 @@ import {
 function makeFixture(t) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-api-switch-"));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sharedUploads = path.join(temp, "persistent-uploads");
+  fs.mkdirSync(sharedUploads, { recursive: true });
+  const sandboxEnvironment = {
+    NODE_ENV: "production",
+    STAGING_ENVIRONMENT: "true",
+    PORT: "5001",
+    ZARINPAL_SANDBOX: "true",
+    ZARINPAL_LIVE_PAYMENTS_ALLOWED: "false",
+    PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
+  };
   const paths = {
     releasesRoot: path.join(temp, "releases"),
+    liveUploadRoot: sharedUploads,
     apiCurrentLink: path.join(temp, "api-current"),
     liveBackend: path.join(temp, "live", "back-end"),
     candidateBackend: path.join(temp, "candidate", "back-end"),
@@ -79,6 +90,7 @@ function makeFixture(t) {
   let state = {
     activeState: "active", pid: "1001", user: "deploy",
     workingDirectory: paths.candidateBackend, processCwd: paths.candidateBackend,
+    environment: sandboxEnvironment,
   };
   let restartCount = 0;
   const inspectState = () => ({ ...state });
@@ -89,11 +101,13 @@ function makeFixture(t) {
         activeState: "active", pid: String(1001 + restartCount), user: "deploy",
         workingDirectory: paths.apiCurrentLink,
         processCwd: fs.realpathSync(paths.apiCurrentLink),
+        environment: sandboxEnvironment,
       };
     } else {
       state = {
         activeState: "active", pid: String(1001 + restartCount), user: "deploy",
         workingDirectory: paths.candidateBackend, processCwd: paths.candidateBackend,
+        environment: sandboxEnvironment,
       };
     }
   };
