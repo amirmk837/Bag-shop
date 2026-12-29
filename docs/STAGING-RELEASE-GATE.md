@@ -231,7 +231,10 @@
 - [x] Migration inventory، Prisma CLI و کتابخانهٔ PostgreSQL را از همان release بارگذاری می‌کند و پیش/پس از اجرا ثابت‌ماندن PID/CWD فرایند API فعال را مطالبه می‌کند.
 - [x] Markerهای عملیاتی قدیمی fixed-slot پیش از scp/SSH در workflow تشخیصی متوقف شده‌اند.
 - [ ] CI کامل برای تمام guardها و تغییرات workflow سبز شود و لاگ‌ها بازبینی شوند.
-- [ ] helper آماده‌سازی release نسخه‌دار و helperهای API-only/Web-only pointer switch همراه rollback پیاده‌سازی و تست شوند.
+- [x] helper آماده‌سازی release نسخه‌دار در GitHub اضافه شده است: bundle/SHA دقیق، npm ci، Prisma generate، Vite Sandbox build، حفظ inode پوشهٔ آپلود و مهروموم read-only؛ تست‌های واحد/ایستا نیز اضافه شده‌اند.
+- [ ] CI کامل helper آماده‌سازی و guardها سبز شود و لاگ‌ها بازبینی شوند.
+- [ ] helperهای API-only/Web-only pointer switch همراه snapshot، health-check، Nginx validation و rollback پیاده‌سازی و تست شوند.
+- [ ] workflow release-aware به helperهای جدید متصل شود و markerهای قدیمی غیرقابل‌دسترسی بمانند.
 - [ ] backup تازه، restore rehearsal واقعی روی PostgreSQL محلی ایزوله، و سپس migration دوگانه فقط پس از مجوز صریح Staging اجرا و ثبت شوند.
 - [ ] API و Web در Staging به‌ترتیب جابه‌جا شوند و کل مسیر پرداخت Sandbox و کارت‌به‌کارت از ابتدا تا انتها پذیرش شود.
 
