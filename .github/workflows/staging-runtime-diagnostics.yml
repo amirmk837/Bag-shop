@@ -220,6 +220,18 @@ jobs:
             -o ServerAliveCountMax=2
           )
 
+          if [[
+            "$STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER" == "ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]" ||
+            "$STAGING_CANDIDATE_REFRESH_TRIGGER" == "ops(staging): refresh Candidate frontend for Sandbox [RUN-STAGING-CANDIDATE-FRONTEND-REFRESH]" ||
+            "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ||
+            "$STAGING_BACKUP_TRIGGER" == "ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]" ||
+            "$STAGING_BACKUP_TRIGGER" == "ops(staging): rehearse protected database restore [RUN-STAGING-DB-RESTORE-REHEARSAL]" ||
+            "$STAGING_BACKUP_TRIGGER" == "ops(staging): link Candidate uploads to Staging store [RUN-STAGING-CANDIDATE-UPLOAD-LINK]"
+          ]]; then
+            echo "BLOCKED: legacy fixed-slot Staging operation marker retired. Immutable-release preparation and reviewed release-aware operations are not yet enabled."
+            exit 3
+          fi
+
           echo "Connecting to the pinned Staging host for read-only inspection."
           expected_backend_src_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/src")"
           expected_backend_prisma_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/prisma")"
