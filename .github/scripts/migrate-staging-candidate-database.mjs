@@ -7,11 +7,13 @@ import os from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
+import {
+  resolveStagingReleaseContext,
+  validateActiveStagingApiLocation,
+} from "./staging-release-context.mjs";
 
 const SERVICE = "persoona-staging-api.service";
-const LIVE_BACKEND = "/var/www/persoona-staging/back-end";
-const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
-const CANDIDATE_BACKEND = path.join(CANDIDATE_ROOT, "back-end");
+
 const EXPECTED_DATABASE = "persoona_staging";
 const PRODUCTION_ROLE = "persoona_app";
 const REQUIRED_RUNTIME = {
@@ -163,15 +165,11 @@ function getServiceSnapshot() {
   if (activeState !== "active" || !/^[1-9][0-9]*$/.test(pidText)) {
     fail("Staging API service is not active with a valid process identity.");
   }
-  if (serviceUser !== "deploy" || workingDirectory !== LIVE_BACKEND) {
-    fail("Staging API service is not bound to the approved Live Staging checkout.");
-  }
+  if (serviceUser !== "deploy") fail("Staging API service must run as the dedicated deploy account.");
   const pid = Number(pidText);
   const processCwd = fs.realpathSync("/proc/" + pid + "/cwd");
-  if (processCwd !== LIVE_BACKEND) {
-    fail("Active Staging API process is not running from the expected Live Staging backend.");
-  }
-  return { pid, processCwd };
+  const activeSlot = validateActiveStagingApiLocation({ workingDirectory, processCwd });
+  return { pid, processCwd, activeSlot };
 }
 
 function readServiceEnvironment(pid) {
@@ -204,8 +202,11 @@ function readDatabaseIdentityFile(tempDirectory) {
   return { host: host.trim(), role: role.trim() };
 }
 
-export function readMigrationFiles() {
-  const directory = path.join(CANDIDATE_BACKEND, "prisma", "migrations");
+export function readMigrationFiles(backendRoot) {
+  if (typeof backendRoot !== "string" || !path.isAbsolute(backendRoot)) {
+    fail("An explicit immutable Staging release backend is required for migration inventory.");
+  }
+  const directory = path.join(backendRoot, "prisma", "migrations");
   const result = new Map();
   for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory()) continue;
@@ -283,9 +284,9 @@ export function reconcileMigrationHistory(candidateMigrations, rows) {
   };
 }
 
-function createReadOnlyClient(connectionString) {
-  const candidateRequire = createRequire(path.join(CANDIDATE_BACKEND, "package.json"));
-  const { Client } = candidateRequire("pg");
+function createReadOnlyClient(connectionString, backendRoot) {
+  const releaseRequire = createRequire(path.join(backendRoot, "package.json"));
+  const { Client } = releaseRequire("pg");
   return new Client({
     connectionString,
     connectionTimeoutMillis: 8000,
@@ -294,8 +295,8 @@ function createReadOnlyClient(connectionString) {
   });
 }
 
-async function inspectDatabase(connectionString, candidateMigrations) {
-  const client = createReadOnlyClient(connectionString);
+async function inspectDatabase(connectionString, candidateMigrations, backendRoot) {
+  const client = createReadOnlyClient(connectionString, backendRoot);
   let opened = false;
   try {
     await client.connect();
@@ -356,6 +357,8 @@ function verifyRecentBackup(backupPath, expectedCommit) {
   if (
     manifest.environment !== "STAGING_ONLY" ||
     manifest.sourceCommit !== expectedCommit ||
+    manifest.release?.sourceCommit !== expectedCommit ||
+    manifest.release?.immutable !== true ||
     manifest.database?.name !== EXPECTED_DATABASE ||
     manifest.database?.roleIdentityVerified !== true ||
     manifest.database?.hostIdentityIndependentlyPinned !== true ||
@@ -370,8 +373,8 @@ function verifyRecentBackup(backupPath, expectedCommit) {
   }
 }
 
-function runPrismaMigration(databaseUrl) {
-  const prismaBin = path.join(CANDIDATE_BACKEND, "node_modules", ".bin", "prisma");
+function runPrismaMigration(databaseUrl, backendRoot) {
+  const prismaBin = path.join(backendRoot, "node_modules", ".bin", "prisma");
   if (!fs.existsSync(prismaBin)) fail("Candidate Prisma CLI is unavailable.");
   const env = {
     ...process.env,
@@ -385,7 +388,7 @@ function runPrismaMigration(databaseUrl) {
   };
   try {
     execFileSync(prismaBin, ["migrate", "deploy", "--schema", "prisma/schema.prisma"], {
-      cwd: CANDIDATE_BACKEND,
+      cwd: backendRoot,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -408,12 +411,13 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
     fail("Temporary migration directory is outside the approved Staging prefix.");
   }
 
-  const candidateReal = fs.realpathSync(CANDIDATE_ROOT);
-  if (candidateReal !== CANDIDATE_ROOT || fs.realpathSync(CANDIDATE_BACKEND) !== CANDIDATE_BACKEND) {
-    fail("Candidate checkout path is redirected.");
+  const release = resolveStagingReleaseContext({
+    releaseRoot: process.env.PERSOONA_STAGING_RELEASE_ROOT,
+    releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
+  });
+  if (release.releaseSha !== expectedCommit) {
+    fail("The selected immutable release SHA differs from the requested migration commit.");
   }
-  const currentHead = safeCommand("git", ["-C", CANDIDATE_ROOT, "rev-parse", "HEAD"]);
-  if (currentHead !== expectedCommit) fail("Candidate Git HEAD differs from the exact migration commit.");
 
   const serviceBefore = getServiceSnapshot();
   const serviceEnvironment = readServiceEnvironment(serviceBefore.pid);
@@ -425,8 +429,8 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
   if (!target.ok) fail("Active Staging DATABASE_URL does not match the independent Staging host/role identity pins.");
 
   verifyRecentBackup(backupPath, expectedCommit);
-  const migrations = readMigrationFiles();
-  const before = await inspectDatabase(target.connectionString, migrations);
+  const migrations = readMigrationFiles(release.backendRoot);
+  const before = await inspectDatabase(target.connectionString, migrations, release.backendRoot);
   if (before.identity.databaseName !== EXPECTED_DATABASE || before.identity.roleName !== identityPins.role) {
     fail("The connected PostgreSQL database identity differs from the exact Staging pins.");
   }
@@ -438,9 +442,9 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
     fail("Staging migration preflight did not find exactly 62 applied migrations, the prior audit enum migration, and the two reviewed new migrations pending.");
   }
 
-  runPrismaMigration(serviceEnvironment.DATABASE_URL);
+  runPrismaMigration(serviceEnvironment.DATABASE_URL, release.backendRoot);
 
-  const after = await inspectDatabase(target.connectionString, migrations);
+  const after = await inspectDatabase(target.connectionString, migrations, release.backendRoot);
   if (!after.history.ok || after.history.appliedCount !== EXPECTED_POST_MIGRATION_COUNT ||
       after.history.pending.length !== 0 || after.history.failed.length !== 0 ||
       !after.enumValuePresent) {
@@ -452,9 +456,10 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
     fail("Staging API process identity changed during database migration.");
   }
 
-  console.log("STAGING_DATABASE_MIGRATION=PASS; exact reviewed additive Prisma migration applied.");
+  console.log("STAGING_DATABASE_MIGRATION=PASS; exact reviewed immutable-release additive Prisma migration applied.");
   console.log("STAGING_DATABASE_IDENTITY=PASS; dedicated Staging database and pinned non-Production role verified.");
-  console.log("STAGING_MIGRATION_HISTORY=PASS; 64/64 Candidate migrations applied with matching checksums (62 existing + 2 reviewed additive).");
+  console.log("STAGING_MIGRATION_HISTORY=PASS; 64/64 immutable-release migrations applied with matching checksums (62 existing + 2 reviewed additive).");
+  console.log("STAGING_ACTIVE_API_SLOT=" + serviceBefore.activeSlot.slot + "; active API PID/CWD remained unchanged.");
   console.log("STAGING_PAYMENT_AUDIT_ENUM=PASS; provider-confirmed-unpaid action is present.");
   console.log("STAGING_API_UNTOUCHED=PASS; active API PID/CWD unchanged.");
   console.log("NO_DB_PUSH=PASS; NO_RESET=PASS; NO_MANUAL_SQL=PASS; NO_NGINX_RELOAD=PASS; PRODUCTION_UNTOUCHED=PASS.");
