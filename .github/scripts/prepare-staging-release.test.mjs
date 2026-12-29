@@ -85,6 +85,8 @@ test("release preparation is inactive-slot-only and builds Prisma plus Staging f
     "symlinkSync(liveUploadRoot, uploadPath",
     ".persoona-release.json",
     "sourceBundleSha256",
+    "sealReleaseTree(release.releaseRoot)",
+    "mode & 0o777 & ~0o222",
     "ZARINPAL_LIVE_PAYMENTS_ALLOWED",
     "2 * 1024 * 1024 * 1024",
   ]) {
