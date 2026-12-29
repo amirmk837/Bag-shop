@@ -21,6 +21,13 @@ function makeManifest() {
   return {
     environment:"STAGING_ONLY",
     sourceCommit,
+    release:{
+      sourceCommit,
+      immutable:true,
+      releaseRoot:"/var/www/persoona-staging-releases/"+sourceCommit,
+      backendRoot:"/var/www/persoona-staging-releases/"+sourceCommit+"/back-end",
+      frontendDistRoot:"/var/www/persoona-staging-releases/"+sourceCommit+"/front-end/dist"
+    },
     location:backupDirectory,
     database:{
       name:"persoona_staging",
@@ -51,6 +58,24 @@ test("accepts a complete Staging-only private backup manifest",()=>{
     backupDirectory
   );
   assert.equal(result.ok,true);
+});
+
+test("rejects backup manifests that are not tied to the exact immutable release",()=>{
+  const missing=makeManifest();
+  delete missing.release;
+  assert.equal(validateBackupManifest(
+    missing,
+    "persoona-staging-backup-20261227T235638Z-32d49efb9f7e-e2e389",
+    backupDirectory
+  ).ok,false);
+
+  const changed=makeManifest();
+  changed.release.sourceCommit="f".repeat(40);
+  assert.equal(validateBackupManifest(
+    changed,
+    "persoona-staging-backup-20261227T235638Z-32d49efb9f7e-e2e389",
+    backupDirectory
+  ).ok,false);
 });
 
 test("rejects non-Staging environment and production database metadata",()=>{

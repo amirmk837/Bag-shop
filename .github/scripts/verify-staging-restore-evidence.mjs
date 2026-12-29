@@ -4,14 +4,18 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { assertPrivateDirectory, readPrivateRegularFile } from "./private-file-io.mjs";
+import { readMigrationFiles, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
+import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
-const REQUIRED_MIGRATIONS = 62;
+const REQUIRED_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function validateRestoreEvidence(evidence, backupName, now = Date.now()) {
   if (!evidence || evidence.version !== 1 || evidence.status !== "PASS") return false;
   if (evidence.environment !== "STAGING_ONLY") return false;
   if (evidence.sourceBackupDirectory !== backupName) return false;
+  if (!/^[0-9a-f]{40}$/.test(evidence.sourceCommit || "")) return false;
+  if (evidence.sourceReleaseRoot !== "/var/www/persoona-staging-releases/" + evidence.sourceCommit) return false;
   if (evidence.stagingDatabase !== "persoona_staging") return false;
   if (evidence.stagingDatabaseAccess !== "READ_ONLY") return false;
   if (evidence.isolatedRestoreTarget !== "local-postgresql-unix-socket") return false;
@@ -39,12 +43,24 @@ async function main() {
     expectedMode: 0o700
   });
   const evidencePath = path.join(realBackup, "database-restore-rehearsal.json");
+  const release = resolveStagingReleaseContext({
+    releaseRoot: process.env.PERSOONA_STAGING_RELEASE_ROOT,
+    releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
+  });
+  const releaseMigrations = readMigrationFiles(release.backendRoot);
+  if (releaseMigrations.size !== REQUIRED_MIGRATIONS) {
+    throw new Error("Immutable release migration inventory does not match the reviewed release set.");
+  }
+  const candidateHead = release.releaseSha;
+
   const evidence = JSON.parse(readPrivateRegularFile(evidencePath, {
     expectedUid: process.getuid(),
     expectedMode: 0o600,
     maxBytes: 64 * 1024
   }).toString("utf8"));
-  if (!validateRestoreEvidence(evidence, path.basename(realBackup))) {
+  if (evidence.sourceCommit !== candidateHead ||
+      evidence.sourceReleaseRoot !== process.env.PERSOONA_STAGING_RELEASE_ROOT ||
+      !validateRestoreEvidence(evidence, path.basename(realBackup))) {
     throw new Error("Restore evidence content rejected.");
   }
   console.log("DATABASE_RESTORE_EVIDENCE=PASS");

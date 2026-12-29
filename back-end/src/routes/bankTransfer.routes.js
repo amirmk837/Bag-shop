@@ -6,6 +6,7 @@ import { receivePrivateBankTransferReceipt } from "../middlewares/bankTransferUp
 import {
   getActiveBankTransferAccounts, getBankTransferSettingsController, getCustomerBankTransferReceiptController, getCustomerBankTransferStatusController,
   startBankTransferOrderController, submitBankTransferReceiptController,
+  submitBankTransferCheckoutReceiptController, getBankTransferCheckoutStatusController,
 } from "../controllers/bankTransfer.controller.js";
 
 const router = express.Router();
@@ -30,6 +31,8 @@ router.get("/accounts", limitPublicBankTransferReads, getActiveBankTransferAccou
 router.get("/settings", limitPublicBankTransferReads, getBankTransferSettingsController);
 router.post("/start", requireAuth, limitStart, startBankTransferOrderController);
 router.post("/payments/:paymentId/receipt", requireAuth, limitReceipt, receivePrivateBankTransferReceipt, submitBankTransferReceiptController);
+router.post("/checkouts/:checkoutAttemptId/receipt", requireAuth, limitReceipt, receivePrivateBankTransferReceipt, submitBankTransferCheckoutReceiptController);
+router.get("/checkouts/:checkoutAttemptId/status", requireAuth, limitCustomerBankTransferStatus, getBankTransferCheckoutStatusController);
 router.get("/payments/:paymentId/status", requireAuth, limitCustomerBankTransferStatus, getCustomerBankTransferStatusController);
 router.get("/payments/:paymentId/receipt", requireAuth, limitCustomerBankTransferReceipt, getCustomerBankTransferReceiptController);
 

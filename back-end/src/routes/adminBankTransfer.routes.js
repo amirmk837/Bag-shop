@@ -6,6 +6,7 @@ import {
   createBankTransferAccountController, getBankTransferAccountsAdminController, getBankTransferSettingsController, updateBankTransferSettingsController,
   getBankTransferReceiptController, getBankTransferReviewQueueController,
   reviewBankTransferController, updateBankTransferAccountController,
+  getBankTransferCheckoutReceiptController, reviewBankTransferCheckoutController,
 } from "../controllers/bankTransfer.controller.js";
 
 const router = express.Router();
@@ -17,5 +18,7 @@ router.post("/accounts", createBankTransferAccountController);
 router.patch("/accounts/:accountId", updateBankTransferAccountController);
 router.get("/review-queue", getBankTransferReviewQueueController);
 router.get("/receipts/:submissionId", getBankTransferReceiptController);
+router.get("/checkout-receipts/:submissionId", getBankTransferCheckoutReceiptController);
 router.post("/review/:submissionId", limitBankTransferReview, reviewBankTransferController);
+router.post("/review-checkouts/:submissionId", limitBankTransferReview, reviewBankTransferCheckoutController);
 export default router;

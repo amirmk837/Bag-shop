@@ -129,10 +129,17 @@ export default function AdminBankTransfers() {
     }
     setBusyId(item.id); setError(""); setMessage("");
     try {
-      await request(`/admin/bank-transfers/review/${item.id}`, {
+      const endpoint = item.checkoutAttemptId
+        ? `/admin/bank-transfers/review-checkouts/${item.id}`
+        : `/admin/bank-transfers/review/${item.id}`;
+      const result = await request(endpoint, {
         method: "POST", body: JSON.stringify({ decision, reason }),
       });
-      setMessage(decision === "APPROVE" ? "پرداخت تأیید شد و سفارش به وضعیت پرداخت‌شده رفت." : "رسید رد شد.");
+      setMessage(result.data?.paymentStatus === "NEEDS_REVIEW"
+        ? "واریز تأیید شد، اما سفارش به‌دلیل مشکل موجودی یا اطلاعات ایجاد نشد؛ پیگیری دستی لازم است."
+        : decision === "APPROVE"
+          ? "پرداخت تأیید شد و سفارش ثبت شد."
+          : "رسید رد شد؛ مشتری می‌تواند رسید اصلاح‌شده ارسال کند.");
       setReviewModal(null);
       setReviewReason("");
       await load();
@@ -192,26 +199,27 @@ export default function AdminBankTransfers() {
 
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">تمام درخواست‌های کارت‌به‌کارت</h2><button type="button" onClick={load} disabled={loading} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 disabled:opacity-50">بروزرسانی</button></div>
-        {loading ? <p className="text-sm text-zinc-400">در حال دریافت...</p> : queue.length ? <div className="space-y-4">{queue.map((item) => <article key={item.id} className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+        {loading ? <p className="text-sm text-zinc-400">در حال دریافت...</p> : queue.length ? <div className="space-y-4">{queue.map((item) => <article key={item.checkoutAttemptId ? `checkout-${item.checkoutAttemptId}` : `legacy-${item.id}`} className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
           <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <p><span className="text-zinc-500">سفارش: </span>#{item.payment?.orderId}</p>
+            <p><span className="text-zinc-500">{item.checkoutAttemptId ? "تلاش پرداخت: " : "سفارش: "}</span>{item.payment?.orderId ? `#${item.payment.orderId}` : item.checkoutAttemptId ? `#${item.checkoutAttemptId} — سفارش هنوز ایجاد نشده` : "—"}</p>
             <p><span className="text-zinc-500">مشتری: </span>{item.payment?.order?.user?.username || "—"}</p>
             <p><span className="text-zinc-500">مبلغ: </span><strong>{money(item.payment?.amountRial)}</strong></p>
             <p><span className="text-zinc-500">وضعیت درخواست: </span>{item.status}</p>
             <p><span className="text-zinc-500">وضعیت پرداخت: </span>{item.payment?.status}</p>
-            <p><span className="text-zinc-500">وضعیت سفارش: </span>{item.payment?.order?.status}</p>
+            <p><span className="text-zinc-500">وضعیت سفارش: </span>{item.payment?.order?.status || (item.checkoutAttemptId ? "پس از تأیید رسید ساخته می‌شود" : "—")}</p>
+            {item.checkoutAttempt?.status === "NEEDS_REVIEW" && <p className="sm:col-span-2 rounded-lg border border-amber-800/60 bg-amber-950/30 p-2 text-amber-200">وجه تأیید شده اما سفارش ایجاد نشده است؛ بررسی بازپرداخت یا تعیین‌تکلیف دستی لازم است.</p>}
             {item.bankNameSnapshot && <p><span className="text-zinc-500">بانک مقصد: </span>{item.bankNameSnapshot}</p>}
             {item.accountHolderSnapshot && <p><span className="text-zinc-500">صاحب حساب: </span>{item.accountHolderSnapshot}</p>}
             {item.cardNumberSnapshot && <p><span className="text-zinc-500">کارت مقصد: </span><span dir="ltr">{item.cardNumberSnapshot}</span></p>}
           </div>
           {item.customerNote && <p className="mt-3 rounded-lg bg-zinc-900 p-3 text-sm text-zinc-300">توضیح مشتری: {item.customerNote}</p>}
           <div className="mt-4 flex flex-wrap gap-2">
-            {item.receiptAvailable && <a href={`${API_URL}/admin/bank-transfers/receipts/${item.id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-bold text-cyan-300">مشاهده رسید خصوصی</a>}
-            {item.status === "PENDING" && item.payment?.status === "UNDER_REVIEW" && <>
+            {item.receiptAvailable && <a href={`${API_URL}/admin/bank-transfers/${item.checkoutAttemptId ? "checkout-receipts" : "receipts"}/${item.id}`} target="_blank" rel="noreferrer" className="rounded-lg border border-cyan-800 px-3 py-2 text-xs font-bold text-cyan-300">مشاهده رسید خصوصی</a>}
+            {item.status === "PENDING" && (item.payment?.status === "UNDER_REVIEW" || (item.checkoutAttemptId && item.payment?.status === "REQUESTED")) && <>
               <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "APPROVE")} className="rounded-lg border border-emerald-700/70 bg-emerald-950/40 px-4 py-2 text-xs font-bold text-emerald-300 transition hover:bg-emerald-900/60 disabled:opacity-50">تأیید پرداخت</button>
               <button type="button" disabled={busyId === item.id} onClick={() => openReviewModal(item, "REJECT")} className="rounded-lg border border-red-700/70 bg-red-950/30 px-4 py-2 text-xs font-bold text-red-300 transition hover:bg-red-900/50 disabled:opacity-50">رد رسید</button>
             </>}
-            <button type="button" disabled={busyId === item.id} onClick={() => deleteRequest(item)} className="rounded-lg border border-red-700 bg-red-950/50 px-4 py-2 text-xs font-bold text-red-200 disabled:opacity-50">{busyId === item.id ? "در حال انجام..." : "حذف کامل درخواست و سفارش"}</button>
+            {!item.checkoutAttemptId && <button type="button" disabled={busyId === item.id} onClick={() => deleteRequest(item)} className="rounded-lg border border-red-700 bg-red-950/50 px-4 py-2 text-xs font-bold text-red-200 disabled:opacity-50">{busyId === item.id ? "در حال انجام..." : "حذف کامل درخواست و سفارش"}</button>}
           </div>
         </article>)}</div> : <p className="text-sm text-zinc-500">درخواستی برای نمایش وجود ندارد.</p>}
         {queuePagination && queuePagination.totalPages > 1 && <div className="mt-5 flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
@@ -225,9 +233,11 @@ export default function AdminBankTransfers() {
           <section role="dialog" aria-modal="true" aria-labelledby="bank-transfer-review-title" className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${reviewModal.decision === "APPROVE" ? "border-emerald-700/70 bg-zinc-950 shadow-emerald-950/30" : "border-red-700/70 bg-zinc-950 shadow-red-950/30"}`}>
             <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-full text-2xl font-black ${reviewModal.decision === "APPROVE" ? "bg-emerald-950 text-emerald-300" : "bg-red-950 text-red-300"}`}>{reviewModal.decision === "APPROVE" ? "✓" : "!"}</div>
             <h2 id="bank-transfer-review-title" className={`text-xl font-black ${reviewModal.decision === "APPROVE" ? "text-emerald-300" : "text-red-300"}`}>{reviewModal.decision === "APPROVE" ? "تأیید نهایی رسید پرداخت" : "رد نهایی رسید پرداخت"}</h2>
-            <p className="mt-3 text-sm leading-7 text-zinc-300">سفارش شماره <strong>#{reviewModal.item.payment?.orderId}</strong> به مبلغ <strong>{money(reviewModal.item.payment?.amountRial)}</strong></p>
+            <p className="mt-3 text-sm leading-7 text-zinc-300">{reviewModal.item.payment?.orderId ? <>سفارش شماره <strong>#{reviewModal.item.payment.orderId}</strong></> : <>تلاش پرداخت شماره <strong>#{reviewModal.item.checkoutAttemptId}</strong> — سفارش هنوز ساخته نشده</>} به مبلغ <strong>{money(reviewModal.item.payment?.amountRial)}</strong></p>
             {reviewModal.decision === "APPROVE" ? (
-              <p className="mt-3 rounded-xl border border-emerald-900/70 bg-emerald-950/30 p-3 text-sm leading-7 text-emerald-200">با تأیید، وضعیت پرداخت موفق می‌شود و سفارش به وضعیت «تأییدشده» منتقل خواهد شد. فقط در صورت تطبیق قطعی مبلغ و رسید ادامه بده.</p>
+              <p className="mt-3 rounded-xl border border-emerald-900/70 bg-emerald-950/30 p-3 text-sm leading-7 text-emerald-200">{reviewModal.item.checkoutAttemptId
+                ? "با تأیید، ابتدا موجودی دوباره کنترل می‌شود و سپس سفارش و پرداخت در یک تراکنش ثبت می‌شوند. فقط پس از تطبیق قطعی مبلغ، کارت مقصد و رسید ادامه بده؛ در صورت مشکل موجودی، سفارش ساخته نمی‌شود و مورد نیازمند تعیین‌تکلیف دستی خواهد بود."
+                : "با تأیید، وضعیت پرداخت موفق می‌شود و سفارش به وضعیت «تأییدشده» منتقل خواهد شد. فقط در صورت تطبیق قطعی مبلغ و رسید ادامه بده."}</p>
             ) : (
               <>
                 <p className="mt-3 rounded-xl border border-red-900/70 bg-red-950/30 p-3 text-sm leading-7 text-red-200">با رد رسید، مشتری باید علت رد را ببیند و رسید اصلاح‌شده ارسال کند.</p>

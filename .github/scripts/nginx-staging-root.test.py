@@ -58,6 +58,29 @@ class NginxStagingRootTests(unittest.TestCase):
         self.assertEqual(state, "CANDIDATE")
         self.assertEqual(updated, original)
 
+    def test_fixed_web_current_pointer_root_is_supported_for_release_switch(self):
+        original = self.fixture()
+        updated, previous = MODULE.transform_config(
+            original,
+            target_root="/var/www/persoona-staging-web-current",
+            extra_root="/var/www/persoona-staging-web-current",
+        )
+        self.assertEqual(previous, "LIVE")
+        self.assertIn("root /var/www/persoona-staging-web-current;", updated)
+        state, _, root = MODULE.inspect_config(
+            updated,
+            extra_root="/var/www/persoona-staging-web-current",
+        )
+        self.assertEqual(state, "WEB_CURRENT")
+        self.assertEqual(root, "/var/www/persoona-staging-web-current")
+        unchanged, state = MODULE.transform_config(
+            updated,
+            target_root="/var/www/persoona-staging-web-current",
+            extra_root="/var/www/persoona-staging-web-current",
+        )
+        self.assertEqual(state, "WEB_CURRENT")
+        self.assertEqual(unchanged, updated)
+
     def test_unexpected_root_fails_closed(self):
         original = self.fixture().replace(self.live, "/var/www/persoona/front-end/dist")
         with self.assertRaises(ValueError):

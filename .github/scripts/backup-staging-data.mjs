@@ -8,11 +8,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
 import { resolveCandidateArchiveSource } from "./verify-staging-backup.mjs";
+import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
 const SERVICE = "persoona-staging-api.service";
 const LIVE_UPLOAD_ROOT = "/var/www/persoona-staging/back-end/public/uploads";
 const CANDIDATE_UPLOAD_ROOT = "/var/www/persoona-staging-candidate/back-end/public/uploads";
-const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
+const LEGACY_CANDIDATE_ROOT = "/var/www/persoona-staging-candidate";
 const BACKUP_PARENT = path.join(os.homedir(), "persoona-staging-backups");
 let backupPhase = "startup";
 const EXPECTED_DB = "persoona_staging";
@@ -136,9 +137,9 @@ function runTar(sourceDirectory, destinationFile) {
   if (verify.error || verify.status !== 0) throw new Error("Upload archive integrity check failed.");
 }
 
-function inspectDatabase(connectionString) {
-  const candidateRequire = createRequire(path.join(CANDIDATE_ROOT, "back-end", "package.json"));
-  const { Client } = candidateRequire("pg");
+function inspectDatabase(connectionString, backendRoot) {
+  const releaseRequire = createRequire(path.join(backendRoot, "package.json"));
+  const { Client } = releaseRequire("pg");
   return (async () => {
     const client = new Client({
       connectionString,
@@ -215,6 +216,10 @@ async function main() {
     throw new Error("Backup must run as the dedicated non-root Staging service account.");
   }
 
+  const release = resolveStagingReleaseContext({
+    releaseRoot: process.env.PERSOONA_STAGING_RELEASE_ROOT,
+    releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
+  });
   const runtime = getServiceEnvironment();
   const runtimeCheck = validateStagingRuntime(runtime);
   if (!runtimeCheck.ok) throw new Error("Staging runtime isolation checks failed.");
@@ -233,7 +238,7 @@ async function main() {
   }
 
   backupPhase = "inspect_read_only_database";
-  const db = await inspectDatabase(parsed.connectionString);
+  const db = await inspectDatabase(parsed.connectionString, release.backendRoot);
   if (!Number.isFinite(db.databaseSizeBytes) || db.databaseSizeBytes <= 0) {
     throw new Error("Staging database size could not be established.");
   }
@@ -261,7 +266,7 @@ async function main() {
   const candidateArchiveSource = resolveCandidateArchiveSource(
     CANDIDATE_UPLOAD_ROOT,
     LIVE_UPLOAD_ROOT,
-    path.join(CANDIDATE_ROOT, "back-end", "public", "uploads-preserved")
+    path.join(LEGACY_CANDIDATE_ROOT, "back-end", "public", "uploads-preserved")
   );
   const candidateBefore = snapshotDirectory(candidateArchiveSource.sourceRoot);
   if (candidateBefore.length !== 30) {
@@ -271,8 +276,8 @@ async function main() {
   const requiredBytes = Math.ceil(db.databaseSizeBytes * 1.5) + uploadBytes + (512 * 1024 * 1024);
   if (freeBytes < requiredBytes) throw new Error("Staging backup disk-space safety threshold was not met.");
 
-  const sourceSha = process.env.STAGING_BACKUP_SOURCE_SHA ?? "manual";
-  if (sourceSha !== "manual" && !/^[0-9a-f]{40}$/.test(sourceSha)) throw new Error("Backup source revision is invalid.");
+  const sourceSha = release.releaseSha;
+  if (!/^[0-9a-f]{40}$/.test(sourceSha)) throw new Error("Backup source revision is invalid.");
 
   const timestamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const backupDirectory = path.join(
@@ -338,6 +343,13 @@ async function main() {
       createdAt: new Date().toISOString(),
       sourceCommit: sourceSha,
       environment: "STAGING_ONLY",
+      release: {
+        sourceCommit: release.releaseSha,
+        immutable: release.marker.immutable,
+        releaseRoot: release.releaseRoot,
+        backendRoot: release.backendRoot,
+        frontendDistRoot: release.frontendDistRoot,
+      },
       database: {
         name: EXPECTED_DB,
         roleIdentityVerified: true,

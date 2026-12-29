@@ -8,6 +8,7 @@ const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").re
 
 const STATUS_LABELS = {
   PENDING: "در انتظار پرداخت",
+  PAID: "پرداخت‌شده — در انتظار آماده‌سازی",
   CONFIRMED: "تأیید شده",
   PROCESSING: "در حال آماده‌سازی",
   SHIPPED: "ارسال شده",
@@ -29,6 +30,7 @@ const PAYMENT_LABELS = {
 
 const STATUS_STYLES = {
   PENDING: "bg-amber-950 text-amber-300",
+  PAID: "bg-emerald-950 text-emerald-300",
   CONFIRMED: "bg-blue-950 text-blue-300",
   PROCESSING: "bg-indigo-950 text-indigo-300",
   SHIPPED: "bg-cyan-950 text-cyan-300",

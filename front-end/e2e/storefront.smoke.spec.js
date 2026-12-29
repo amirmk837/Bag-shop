@@ -87,7 +87,7 @@ test("guest cart explains that sign-in is required and offers the login route", 
   await expect(page.locator('a[href="/login"]').last()).toHaveAttribute("href", "/login");
 });
 
-test("customer can add a product, create a bank-transfer order, and submit a receipt", async ({ page }) => {
+test("customer can start a bank-transfer checkout and submit a receipt without creating an order", async ({ page }) => {
   const product = {
     productCode: "TEST-BAG-001",
     title: "کوله پشتی آزمایشی Persoona",
@@ -124,8 +124,9 @@ test("customer can add a product, create a bank-transfer order, and submit a rec
       images: [],
     }],
   };
-  let createdOrderPayload = null;
+  let checkoutPayload = null;
   let receiptWasSubmitted = false;
+  let orderCreatedBeforeApproval = false;
 
   await page.route("**/api/auth/me", async (route) => {
     await route.fulfill({
@@ -166,23 +167,54 @@ test("customer can add a product, create a bank-transfer order, and submit a rec
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { reviewHoursText: "محیط آزمایشی؛ هیچ پرداخت واقعی انجام نمی‌شود." } }) });
   });
   await page.route("**/api/bank-transfers/start", async (route) => {
-    createdOrderPayload = route.request().postDataJSON();
+    checkoutPayload = route.request().postDataJSON();
+    orderCreatedBeforeApproval = false;
     await route.fulfill({
       status: 201,
       contentType: "application/json",
       body: JSON.stringify({ data: {
-        paymentId: 456,
-        orderId: 789,
+        checkoutAttemptId: 321,
+        orderId: null,
+        status: "CREATED",
+        amountRial: 1500000,
+        amountToman: 150000,
+        accountId: 7,
+        bankName: "بانک آزمایشی",
+        accountHolder: "Persoona Test",
+        cardNumber: "1111-2222-3333-4444",
+        receiptDeadlineAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      } }),
+    });
+  });
+  await page.route("**/api/bank-transfers/checkouts/321/status", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ data: {
+        checkoutAttemptId: 321,
+        paymentStatus: receiptWasSubmitted ? "REQUESTED" : "CREATED",
+        orderId: null,
+        orderStatus: null,
+        totalAmount: 150000,
+        amountRial: 1500000,
         amountToman: 150000,
         bankName: "بانک آزمایشی",
         accountHolder: "Persoona Test",
         cardNumber: "1111-2222-3333-4444",
+        receiptStatus: receiptWasSubmitted ? "PENDING" : null,
+        rejectionReason: null,
+        receiptDeadlineAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+        requiresManualReview: false,
       } }),
     });
   });
-  await page.route("**/api/bank-transfers/payments/456/receipt", async (route) => {
+  await page.route("**/api/bank-transfers/checkouts/321/receipt", async (route) => {
     receiptWasSubmitted = route.request().method() === "POST";
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: { submitted: true } }) });
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ data: { id: 654, checkoutAttemptId: 321, status: "PENDING" } }),
+    });
   });
 
   await page.goto("/product/TEST-BAG-001");
@@ -205,23 +237,27 @@ test("customer can add a product, create a bank-transfer order, and submit a rec
   await expect(submitOrder).toBeEnabled();
   await submitOrder.click();
 
-  await expect(page.getByRole("heading", { name: "اطلاعات واریز سفارش" })).toBeVisible();
-  await expect(page.getByText(/۷۸۹/).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/payment\/bank-transfer\?checkoutId=321$/);
+  await expect(page.getByRole("heading", { name: "پرداخت کارت‌به‌کارت" })).toBeVisible();
   await expect(page.getByText("بانک آزمایشی")).toBeVisible();
   await expect(page.getByText("Persoona Test")).toBeVisible();
   await expect(page.getByText("1111-2222-3333-4444")).toBeVisible();
-  await expect(page.getByRole("button", { name: "کپی شماره کارت" })).toBeVisible();
-  expect(createdOrderPayload).toEqual({ shippingMethodId: 3, accountId: 7 });
+  await expect(page.getByText("در انتظار ارسال رسید")).toBeVisible();
+  await expect(page.getByText("شناسه تلاش پرداخت").locator("..")).toContainText("۳۲۱");
+  expect(checkoutPayload).toEqual({ shippingMethodId: 3, accountId: 7 });
+  expect(orderCreatedBeforeApproval).toBe(false);
 
-  await page.locator("#bank-transfer-receipt").setInputFiles({
+  await page.locator('input[type="file"]').setInputFiles({
     name: "receipt-test.png",
     mimeType: "image/png",
     buffer: Buffer.from("browser-test-receipt"),
   });
   await page.getByRole("button", { name: "ثبت رسید برای بررسی" }).click();
 
-  await expect(page.getByText(/رسید ثبت شده و در انتظار بررسی مدیر است/)).toBeVisible();
+  await expect(page.getByText(/رسید ثبت شد و برای بررسی مدیریت ارسال شد/)).toBeVisible();
+  await expect(page.getByText("در انتظار بررسی رسید")).toBeVisible();
   expect(receiptWasSubmitted).toBe(true);
+  expect(orderCreatedBeforeApproval).toBe(false);
 });
 
 

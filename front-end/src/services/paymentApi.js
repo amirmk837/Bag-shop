@@ -71,8 +71,35 @@ export const startBankTransfer = async ({ shippingMethodId, accountId, idempoten
     headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ shippingMethodId: id, accountId: Number(accountId) }),
   });
-  if (!Number.isSafeInteger(Number(result?.data?.paymentId)) || !Number.isSafeInteger(Number(result?.data?.orderId))) throw new Error("اطلاعات سفارش کارت‌به‌کارت معتبر نیست.");
+  const checkoutAttemptId = Number(result?.data?.checkoutAttemptId);
+  if (!Number.isSafeInteger(checkoutAttemptId) || checkoutAttemptId <= 0) throw new Error("شناسه تلاش پرداخت کارت‌به‌کارت معتبر نیست.");
   return result.data;
+};
+
+export const getBankTransferCheckoutStatus = async (checkoutAttemptId) => {
+  const id = Number(checkoutAttemptId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("شناسه تلاش پرداخت معتبر نیست.");
+  const result = await request(`/bank-transfers/checkouts/${id}/status`);
+  if (!result?.data) throw new Error("پاسخ وضعیت پرداخت معتبر نیست.");
+  return result.data;
+};
+
+export const submitBankTransferCheckoutReceipt = async (checkoutAttemptId, receipt, note = "") => {
+  const id = Number(checkoutAttemptId);
+  if (!Number.isSafeInteger(id) || id <= 0 || !(receipt instanceof File)) throw new Error("تصویر رسید معتبر انتخاب نشده است.");
+  if (receipt.size > 5 * 1024 * 1024) throw new Error("حجم رسید نباید بیشتر از ۵ مگابایت باشد.");
+  const formData = new FormData();
+  formData.append("receipt", receipt);
+  formData.append("note", note);
+  const response = await fetch(`${API_URL}/bank-transfers/checkouts/${id}/receipt`, {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+    body: formData,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.message || "ثبت رسید پرداخت ناموفق بود.");
+  return data?.data;
 };
 
 export const submitBankTransferReceipt = async (paymentId, receipt, note = "") => {
