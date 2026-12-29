@@ -69,6 +69,6 @@ test("Staging preflight requires at least one active bank-transfer destination w
 test("Staging preflight verifies the bank-transfer settings request used by checkout initialization", () => {
   const settings = step("Check bank-transfer settings endpoint");
   assert.ok(settings.includes("/api/bank-transfers/settings"));
-  assert.match(settings, /response\?\.success === true/);
+  assert.match(settings, /response\?\.success !== true/);
   assert.match(settings, /reviewHoursText/);
 });
