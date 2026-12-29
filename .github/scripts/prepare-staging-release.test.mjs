@@ -70,7 +70,8 @@ test("immutable release marker pins commit, bundle checksum, Staging origins and
 test("release preparation is inactive-slot-only and builds Prisma plus Staging frontend before writing marker", () => {
   const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/prepare-staging-release.mjs"), "utf8");
   for (const required of [
-    "persoona-staging-releases",
+    "STAGING_RELEASES_ROOT",
+    'from "./staging-release-context.mjs"',
     "source.bundle",
     '["checkout", "--detach", expectedSha]',
     '["rev-parse", "HEAD"]',
