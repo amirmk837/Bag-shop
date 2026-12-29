@@ -11,7 +11,7 @@
     "build:staging": "vite build --mode staging"
   },
   "dependencies": {
-    "@code-plate/iran-cities": "^1.2.0",
+    "@code-plate/iran-cities": "^2.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "formik": "^2.4.9",
     "react": "^19.2.8",
