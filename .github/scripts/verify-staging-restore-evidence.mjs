@@ -15,6 +15,7 @@ export function validateRestoreEvidence(evidence, backupName, now = Date.now()) 
   if (evidence.environment !== "STAGING_ONLY") return false;
   if (evidence.sourceBackupDirectory !== backupName) return false;
   if (!/^[0-9a-f]{40}$/.test(evidence.sourceCommit || "")) return false;
+  if (evidence.sourceReleaseRoot !== "/var/www/persoona-staging-releases/" + evidence.sourceCommit) return false;
   if (evidence.stagingDatabase !== "persoona_staging") return false;
   if (evidence.stagingDatabaseAccess !== "READ_ONLY") return false;
   if (evidence.isolatedRestoreTarget !== "local-postgresql-unix-socket") return false;
