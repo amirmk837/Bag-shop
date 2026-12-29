@@ -55,6 +55,15 @@ const PaymentResult = () => {
     ["FAILED", "CANCELLED", "REJECTED"].includes(payment?.paymentStatus) ||
     payment?.orderStatus === "CANCELLED";
 
+  useEffect(() => {
+    if (!isFailed) return;
+    try {
+      window.sessionStorage.removeItem("persoona.checkout.idempotency.v1");
+    } catch {
+      // The next checkout will generate a new in-memory key if storage is unavailable.
+    }
+  }, [isFailed]);
+
   const paymentStatusLabel = isPaid
     ? "پرداخت‌شده"
     : needsManualReview
