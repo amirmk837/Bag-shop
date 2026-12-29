@@ -183,6 +183,22 @@ export function reconcileMigrationHistory(candidateMigrations, databaseRows) {
   };
 }
 
+export function summarizeBankTransferAccounts(row) {
+  const totalCount = Number(row?.total_count);
+  const activeCount = Number(row?.active_count);
+  const valid = Number.isSafeInteger(totalCount) &&
+    Number.isSafeInteger(activeCount) &&
+    totalCount >= 0 &&
+    activeCount >= 0 &&
+    activeCount <= totalCount;
+  return {
+    valid,
+    totalCount: valid ? totalCount : 0,
+    activeCount: valid ? activeCount : 0,
+    ready: valid && activeCount > 0
+  };
+}
+
 export function summarizePaymentSandboxSettings(row) {
   const checks = {
     settingsRowPresent: Boolean(row),
@@ -369,6 +385,29 @@ export async function inspectStagingDatabase(options = {}) {
       }
     } else {
       console.log("Sandbox payment database configuration: NOT READY; PaymentSettings table is missing.");
+    }
+
+    const bankTransferTableResult = await client.query(
+      'SELECT to_regclass(\'public."BankTransferAccount"\') IS NOT NULL AS present'
+    );
+    if (bankTransferTableResult.rows[0]?.present === true) {
+      const bankTransferAccountsResult = await client.query(
+        'SELECT COUNT(*)::int AS total_count, ' +
+        'COUNT(*) FILTER (WHERE "isActive" = true)::int AS active_count ' +
+        'FROM public."BankTransferAccount"'
+      );
+      const bankTransferSummary = summarizeBankTransferAccounts(bankTransferAccountsResult.rows[0] ?? null);
+      console.log(
+        "Bank-transfer account configuration: " + (bankTransferSummary.ready ? "READY" : "NOT READY") +
+        "; total_accounts=" + bankTransferSummary.totalCount +
+        "; active_accounts=" + bankTransferSummary.activeCount +
+        "; card numbers and account-holder names were not selected."
+      );
+      if (!bankTransferSummary.valid) {
+        console.log("Bank-transfer account metadata is invalid; no account details were selected.");
+      }
+    } else {
+      console.log("Bank-transfer account configuration: NOT READY; BankTransferAccount table is missing.");
     }
 
     const historyResult = await client.query(
