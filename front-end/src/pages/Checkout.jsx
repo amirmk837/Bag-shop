@@ -499,10 +499,10 @@ export default function Checkout() {
           accountId: selectedBankAccountId,
           idempotencyKey: getCheckoutIdempotencyKey("BANK_TRANSFER", selectedBankAccountId),
         });
-        setTransferSession(result);
-        setSuccess("سفارش ایجاد شد. مبلغ را به حساب مقصد واریز و تصویر رسید را ثبت کنید.");
+        window.location.assign(`/payment/bank-transfer?checkoutId=${encodeURIComponent(result.checkoutAttemptId)}`);
+        return;
       } catch (err) {
-        setError(getErrorMessage(err, "ایجاد سفارش کارت‌به‌کارت ناموفق بود."));
+        setError(getErrorMessage(err, "شروع پرداخت کارت‌به‌کارت ناموفق بود."));
       } finally {
         placingOrderLockRef.current = false;
         setPlacingOrder(false);
