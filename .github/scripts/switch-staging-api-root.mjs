@@ -205,7 +205,7 @@ function defaultInspectState(paths = API_SWITCH_PATHS) {
     ? fs.realpathSync("/proc/" + pid + "/cwd")
     : "";
   const processArgv = /^[1-9][0-9]*$/.test(pid)
-    ? fs.readFileSync("/proc/" + pid + "/cmdline").toString("utf8").split("\\0").filter(Boolean).slice(0, 2)
+    ? fs.readFileSync("/proc/" + pid + "/cmdline").toString("utf8").split("\0").filter(Boolean).slice(0, 2)
     : [];
   const environment = {};
   if (processCwd && fs.existsSync("/proc/" + pid + "/environ")) {
@@ -214,7 +214,7 @@ function defaultInspectState(paths = API_SWITCH_PATHS) {
       "NODE_ENV", "STAGING_ENVIRONMENT", "PORT", "ZARINPAL_SANDBOX",
       "ZARINPAL_LIVE_PAYMENTS_ALLOWED", "PAYMENT_CALLBACK_URL",
     ]);
-    for (const entry of raw.split("\\0")) {
+    for (const entry of raw.split("\0")) {
       const splitAt = entry.indexOf("=");
       if (splitAt <= 0) continue;
       const key = entry.slice(0, splitAt);
