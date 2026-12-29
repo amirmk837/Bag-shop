@@ -324,6 +324,7 @@ export async function prepareStagingRelease({
     const backendStatus = fs.statSync(release.backendRoot);
     const frontendStatus = fs.statSync(release.frontendRoot);
     if (!backendStatus.isDirectory() || !frontendStatus.isDirectory()) fail("Prepared release directory verification failed.");
+    sealReleaseTree(release.releaseRoot);
     completed = true;
     console.log("STAGING_RELEASE_PREPARATION=PASS");
     console.log("STAGING_RELEASE_SHA=" + expectedSha);
