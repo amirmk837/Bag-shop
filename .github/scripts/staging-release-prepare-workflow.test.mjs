@@ -22,7 +22,7 @@ test("release preparation is manual-only, owner-only and pinned to main", () => 
   assert.doesNotMatch(workflow, /^\s+(push|pull_request|schedule):/m);
   assert.match(workflow, /github\.actor == github\.repository_owner/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow, /RELEASE_CONFIRMATION == "PREPARE-STAGING-RELEASE"/);
+  assert.match(workflow, /"\$RELEASE_CONFIRMATION" == "PREPARE-STAGING-RELEASE"/);
   assert.match(workflow, /permissions:\s*\n\s+contents:\s+read/);
   assert.match(workflow, /cancel-in-progress: false/);
 });
@@ -39,7 +39,7 @@ test("workflow bundles and prepares the exact full Git SHA without checkout drif
 });
 
 test("workflow uses only the pinned deploy identity, host key and dedicated temporary path", () => {
-  assert.match(workflow, /STAGING_SSH_USER == "deploy"/);
+  assert.match(workflow, /"\$STAGING_SSH_USER" == "deploy"/);
   assert.match(workflow, /SHA256:uT8sYGwU2zk\/Fxy6Ej5jLfs5UwQ\+fvXUYcDuodMmRVc/);
   assert.match(workflow, /StrictHostKeyChecking=yes/);
   assert.match(workflow, /ssh-keygen -F/);
