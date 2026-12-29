@@ -107,13 +107,14 @@
 - این سند هیچ مجوزی برای Merge، Deploy یا اجرای Migration روی Production صادر نمی‌کند.
 
 
-### ST-31 — تطبیق Candidate و جداسازی فایل‌های آپلود
+### ST-31 — تطبیق سورس و ایمنی مسیر اجرای Candidate
 
 - [x] تشخیص فقط‌خواندنی ۲۹ دسامبر ۲۰۲۶ تأیید کرد سورس Backend در Candidate با GitHub منطبق است، اما درخت `front-end/src` با سورس مرجع GitHub اختلاف دارد؛ به همین دلیل runtime diagnostics با یک کنترل مسدودکننده متوقف شد ([گزارش میزبان](https://github.com/amirmk837/Bag-shop/actions/runs/52575195563)).
-- [ ] Candidate frontend پس از تعیین نسخهٔ دقیق و مجوز جداگانه refresh شود؛ تا آن زمان Build عمومی‌ای که Preflight با sourceCommit `a024a9283808f09a8b2f58b1c09dc51d437cafb6` گزارش کرده، تأیید نسخهٔ فرانت‌اند PR فعلی محسوب نمی‌شود.
-- [x] مسیر آپلود Candidate در بررسی میزبان symlink به پوشهٔ Live بود؛ دو مسیر به همان device/inode اشاره می‌کردند و ۳۲ فایل یکسان داشتند. این برابری محتوا، جداسازی یا قابلیت بازگشت مستقل را ثابت نمی‌کند.
-- [ ] قبل از هر cutover، برای Candidate مسیر آپلود مستقل ایجاد و داده‌های لازم با روش backup/copy کنترل‌شده منتقل شوند؛ سپس مالکیت، دسترسی سرویس و مستقل بودن مسیرها مجدداً فقط‌خواندنی تأیید شود.
-- [ ] پس از اصلاح هر دو مورد، runtime diagnostics باید بدون اختلاف source tree و بدون symlink مشترک موفق شود. تا آن زمان Candidate برای cutover آماده نیست.
+- [ ] Candidate frontend پس از تعیین نسخهٔ دقیق refresh و Build آن با سورس PR نهایی تأیید شود؛ Preflight عمومی sourceCommit `a024a9283808f09a8b2f58b1c09dc51d437cafb6` را گزارش کرده و به‌تنهایی Build فرانت‌اند PR فعلی را تأیید نمی‌کند.
+- [x] مسیر آپلود Candidate به‌صورت symlink به پوشهٔ پایدار Live Staging متصل است؛ دو مسیر device/inode یکسان و ۳۲ فایل محتوایی یکسان داشتند. این mapping عمدی و مطابق قرارداد helper است تا فایل‌های پایدار بین نسخه‌ها حفظ شوند؛ جداسازی محتوایی از Production همچنان باید در سطح زیرساخت و backup کنترل شود.
+- [x] فرایند API فعال با PID `755101` از `/var/www/persoona-staging-candidate/back-end` اجرا می‌شود. در مقابل، helperهای فعلی refresh و migration برای امن نگه‌داشتن نسخهٔ فعال، صریحاً انتظار دارند API روی `/var/www/persoona-staging/back-end` بماند و Candidate غیرفعال باشد.
+- [ ] پیش از هر backend refresh یا migration باید مسیر انتشار blue/green با یک Candidate غیرفعال و مستقل تعریف و تست شود؛ تا آن زمان markerهای refresh/migration نباید اجرا شوند.
+- [ ] پس از اصلاح اختلاف Frontend و مسیر اجرای Backend، runtime diagnostics باید روی همان commit هدف بدون اختلاف source tree و با PID/CWD ثابت موفق شود.
 
 
 ### ST-21 — لغو، فعال‌سازی مجدد و تعیین‌تکلیف پرداخت
