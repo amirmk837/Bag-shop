@@ -3,6 +3,7 @@ import {
   startPaymentController,
   zarinpalCallbackController,
   getPaymentStatusController,
+  getCheckoutPaymentStatusController,
 } from "../controllers/payment.controller.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
 import { createRateLimiter } from "../middlewares/rateLimit.middleware.js";
@@ -19,7 +20,10 @@ router.post("/start", limitPaymentStart, requireAuth, startPaymentController);
 // بازگشت از زرین‌پال؛ این مسیر باید عمومی باشد
 router.get("/callback", limitPaymentCallback, zarinpalCallbackController);
 
-// دریافت وضعیت پرداخت سفارش متعلق به کاربر فعلی
+// دریافت وضعیت تلاش پرداخت، حتی پیش از ایجاد سفارش
+router.get("/checkouts/:checkoutAttemptId/status", limitPaymentStatus, requireAuth, getCheckoutPaymentStatusController);
+
+// مسیر سازگاری برای سفارش‌های قدیمی
 router.get("/orders/:orderId/status", limitPaymentStatus, requireAuth, getPaymentStatusController);
 
 export default router;

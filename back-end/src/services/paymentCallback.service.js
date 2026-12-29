@@ -5,6 +5,7 @@ import { getDefinitiveFailedZarinpalCode, isOnlinePaymentCallbackReady } from ".
 import { getVerifiedZarinpalReference } from "../utils/paymentAmount.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 import { enqueueAdminNotification, enqueueAdminNotificationSafely } from "./adminNotification.service.js";
+import { createPaidOrderFromCheckoutSnapshotInTransaction } from "./order.service.js";
 
 const fail = (status, message) => {
   const error = new Error(message);
@@ -120,6 +121,186 @@ const finalizeProviderConfirmedUnpaidSandboxPayment = async ({
   };
 });
 
+
+const handleCheckoutPaymentAttemptCallback = async ({ attempt, authority, verifyPayment }) => {
+  if (attempt.status === "PAID") {
+    return { status: "success", checkoutAttemptId: attempt.id, orderId: attempt.payment?.orderId ?? null, referenceId: attempt.refId };
+  }
+  if (attempt.status === "NEEDS_REVIEW") {
+    return { status: "review", checkoutAttemptId: attempt.id, referenceId: attempt.refId };
+  }
+  if (attempt.status !== "REQUESTED") throw fail(409, "وضعیت تلاش پرداخت برای تأیید معتبر نیست.");
+
+  let verification;
+  try {
+    const merchantId = attempt.merchantIdSnapshotEncrypted
+      ? decryptPaymentSecret(attempt.merchantIdSnapshotEncrypted)
+      : "";
+    if (!merchantId) throw fail(503, "شناسه پذیرنده ذخیره‌شده برای این پرداخت موجود نیست.");
+    verification = await verifyPayment({
+      merchantId: merchantId.trim(),
+      amountRial: attempt.amountRial,
+      authority,
+      sandbox: attempt.providerEnvironment === "SANDBOX",
+    });
+  } catch (error) {
+    if (error?.status) throw error;
+    console.error("ZARINPAL CHECKOUT VERIFY ERROR", { checkoutAttemptId: attempt.id, errorType: error?.name || "Error" });
+    await enqueueAdminNotificationSafely({
+      eventKey: "CHECKOUT_PAYMENT_VERIFY_UNCERTAIN:" + attempt.id,
+      type: "PAYMENT_ATTENTION",
+      title: "تأیید پرداخت سبد خرید نامشخص است",
+      message: "پاسخ قطعی تأیید زرین‌پال برای تلاش پرداخت " + attempt.id + " دریافت نشد؛ هنوز سفارشی ساخته نشده است.",
+      href: "/admin/payment-reconciliation",
+    });
+    throw fail(503, "نتیجه تأیید پرداخت مشخص نیست؛ وضعیت تراکنش در حال بررسی است.");
+  }
+
+  const referenceId = getVerifiedZarinpalReference(verification);
+  if (!referenceId) {
+    const failedCode = getDefinitiveFailedZarinpalCode(verification);
+    if (failedCode !== null) {
+      return runSerializablePaymentTransaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "CheckoutPaymentAttempt" WHERE "id" = ${attempt.id} FOR UPDATE`;
+        const current = await tx.checkoutPaymentAttempt.findUnique({ where: { id: attempt.id } });
+        if (!current) throw fail(404, "تلاش پرداخت پیدا نشد.");
+        if (current.status === "FAILED") return { status: "failed", checkoutAttemptId: current.id };
+        if (current.status !== "REQUESTED" || current.authority !== authority) throw fail(409, "وضعیت تلاش پرداخت تغییر کرده است.");
+        await tx.checkoutPaymentAttempt.update({ where: { id: current.id }, data: { status: "FAILED" } });
+        await enqueueAdminNotification(tx, {
+          eventKey: "CHECKOUT_PAYMENT_FAILED:" + current.id,
+          type: "PAYMENT_FAILED",
+          title: "پرداخت سبد خرید ناموفق بود",
+          message: "زرین‌پال ناموفق بودن پرداخت سبد خرید با شناسه " + current.id + " را تأیید کرد؛ سفارش و موجودی تغییر نکرده‌اند.",
+          href: "/admin/payment-reconciliation",
+        });
+        return { status: "failed", checkoutAttemptId: current.id };
+      });
+    }
+    await enqueueAdminNotificationSafely({
+      eventKey: "CHECKOUT_PAYMENT_VERIFY_NOT_CONFIRMED:" + attempt.id,
+      type: "PAYMENT_ATTENTION",
+      title: "پرداخت سبد خرید هنوز تأیید نشده است",
+      message: "برای تلاش پرداخت " + attempt.id + " شناسه پیگیری معتبر دریافت نشد؛ سفارش و موجودی دست‌نخورده هستند.",
+      href: "/admin/payment-reconciliation",
+    });
+    throw fail(409, "پرداخت تأیید قطعی نشده است؛ هنوز سفارشی ثبت نشده است.");
+  }
+
+  try {
+    return await runSerializablePaymentTransaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "CheckoutPaymentAttempt" WHERE "id" = ${attempt.id} FOR UPDATE`;
+      const current = await tx.checkoutPaymentAttempt.findUnique({
+        where: { id: attempt.id },
+        include: { payment: { select: { orderId: true, refId: true } } },
+      });
+      if (!current) throw fail(404, "تلاش پرداخت پیدا نشد.");
+      if (current.status === "PAID") {
+        return { status: "success", checkoutAttemptId: current.id, orderId: current.payment?.orderId ?? null, referenceId: current.refId };
+      }
+      if (current.status === "NEEDS_REVIEW") return { status: "review", checkoutAttemptId: current.id, referenceId: current.refId };
+      if (current.status !== "REQUESTED" || current.authority !== authority) {
+        throw fail(409, "وضعیت تلاش پرداخت با پاسخ درگاه سازگار نیست.");
+      }
+
+      const paymentReferenceOwner = await tx.payment.findUnique({ where: { refId: referenceId }, select: { id: true } });
+      const attemptReferenceOwner = await tx.checkoutPaymentAttempt.findUnique({ where: { refId: referenceId }, select: { id: true } });
+      if (paymentReferenceOwner || (attemptReferenceOwner && attemptReferenceOwner.id !== current.id)) {
+        const collision = fail(409, "شناسه پیگیری درگاه قبلاً به تراکنش دیگری اختصاص یافته است.");
+        collision.code = "PAYMENT_REFERENCE_COLLISION";
+        throw collision;
+      }
+
+      const snapshot = JSON.parse(decryptPaymentSecret(current.checkoutSnapshotEncrypted));
+      const order = await createPaidOrderFromCheckoutSnapshotInTransaction(tx, current.userId, snapshot);
+      const payment = await tx.payment.create({
+        data: {
+          orderId: order.id,
+          checkoutAttemptId: current.id,
+          provider: "ZARINPAL",
+          status: "PAID",
+          amountRial: current.amountRial,
+          idempotencyKey: current.idempotencyKey,
+          requestFingerprint: current.requestFingerprint,
+          authority: current.authority,
+          refId: referenceId,
+          verifiedAt: new Date(),
+          merchantIdSnapshotEncrypted: current.merchantIdSnapshotEncrypted,
+          providerEnvironment: current.providerEnvironment,
+        },
+        select: { id: true, orderId: true },
+      });
+
+      const updated = await tx.checkoutPaymentAttempt.updateMany({
+        where: { id: current.id, status: "REQUESTED", authority },
+        data: { status: "PAID", refId: referenceId, verifiedAt: new Date() },
+      });
+      if (updated.count !== 1) throw fail(409, "ثبت نهایی پرداخت هم‌زمان تغییر کرده است.");
+
+      await tx.adminNotificationOutbox.update({
+        where: { eventKey: "ORDER_CREATED:" + order.id },
+        data: {
+          payload: {
+            eventKey: "ORDER_CREATED:" + order.id,
+            type: "ORDER",
+            title: "سفارش پرداخت‌شده جدید ثبت شد",
+            message: "سفارش شماره " + order.id + " پس از تأیید پرداخت با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
+            href: "/admin/orders",
+            orderId: order.id,
+            paymentId: payment.id,
+          },
+        },
+      });
+      await enqueueAdminNotification(tx, {
+        eventKey: "PAYMENT_PAID:" + payment.id,
+        type: "PAYMENT_SUCCESS",
+        title: "پرداخت با موفقیت تأیید شد",
+        message: "پرداخت سفارش شماره " + order.id + " با موفقیت توسط زرین‌پال تأیید شد.",
+        href: "/admin/payment-reconciliation",
+        orderId: order.id,
+        paymentId: payment.id,
+      });
+      return { status: "success", checkoutAttemptId: current.id, orderId: order.id, referenceId };
+    });
+  } catch (error) {
+    // A verified payment can race with stock changes. Never create a partial order;
+    // persist a durable review state so the money is not lost from the workflow.
+    try {
+      return await runSerializablePaymentTransaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "CheckoutPaymentAttempt" WHERE "id" = ${attempt.id} FOR UPDATE`;
+        const current = await tx.checkoutPaymentAttempt.findUnique({ where: { id: attempt.id } });
+        if (!current) throw fail(404, "تلاش پرداخت پیدا نشد.");
+        if (current.status === "PAID") {
+          const paid = await tx.payment.findUnique({ where: { checkoutAttemptId: current.id }, select: { orderId: true } });
+          return { status: "success", checkoutAttemptId: current.id, orderId: paid?.orderId ?? null, referenceId: current.refId };
+        }
+        if (current.status === "NEEDS_REVIEW") return { status: "review", checkoutAttemptId: current.id, referenceId: current.refId };
+        if (current.status !== "REQUESTED") throw fail(409, "وضعیت تلاش پرداخت برای بررسی معتبر نیست.");
+
+        await tx.checkoutPaymentAttempt.update({
+          where: { id: current.id },
+          data: { status: "NEEDS_REVIEW", refId: error?.code === "PAYMENT_REFERENCE_COLLISION" ? null : referenceId, verifiedAt: new Date() },
+        });
+        await enqueueAdminNotification(tx, {
+          eventKey: "CHECKOUT_PAYMENT_STOCK_REVIEW:" + current.id,
+          type: "PAYMENT_ATTENTION",
+          title: "پرداخت موفق است اما ثبت سفارش نیازمند بررسی است",
+          message: "زرین‌پال پرداخت تلاش " + current.id + " را تأیید کرده، اما ثبت سفارش خودکار انجام نشد. هیچ سفارش ناقص یا رزرو موجودی ثبت نشده است؛ بررسی و تعیین‌تکلیف وجه لازم است.",
+          href: "/admin/payment-reconciliation",
+        });
+        return { status: "review", checkoutAttemptId: current.id, referenceId: error?.code === "PAYMENT_REFERENCE_COLLISION" ? null : referenceId };
+      });
+    } catch (reviewError) {
+      console.error("VERIFIED_CHECKOUT_REQUIRES_MANUAL_REVIEW", {
+        checkoutAttemptId: attempt.id,
+        originalErrorType: error?.name || "Error",
+        reviewErrorType: reviewError?.name || "Error",
+      });
+      throw fail(503, "پرداخت توسط درگاه تأیید شده است اما ثبت سفارش نیازمند بررسی مدیریت است.");
+    }
+  }
+};
+
 export const handleZarinpalCallback = async ({ authority, auditAdminId = null, verifyPayment = verifyZarinpalPayment }) => {
   if (typeof authority !== "string" || !authority.trim()) {
     throw fail(400, "شناسه پرداخت معتبر نیست.");
@@ -130,6 +311,14 @@ export const handleZarinpalCallback = async ({ authority, auditAdminId = null, v
   // The browser's callback Status query is untrusted and must never decide
   // whether a payment is verified. Always ask Zarinpal for the authoritative
   // result using the stored authority, amount and merchant snapshot.
+
+  const checkoutAttempt = await prisma.checkoutPaymentAttempt.findUnique({
+    where: { authority: normalizedAuthority },
+    include: { payment: { select: { orderId: true, refId: true } } },
+  });
+  if (checkoutAttempt) {
+    return handleCheckoutPaymentAttemptCallback({ attempt: checkoutAttempt, authority: normalizedAuthority, verifyPayment });
+  }
 
   const payment = await prisma.payment.findUnique({
     where: { authority: normalizedAuthority },
