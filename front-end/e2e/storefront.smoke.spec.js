@@ -192,7 +192,7 @@ test("customer can start a bank-transfer checkout and submit a receipt without c
       contentType: "application/json",
       body: JSON.stringify({ data: {
         checkoutAttemptId: 321,
-        paymentStatus: "CREATED",
+        paymentStatus: receiptWasSubmitted ? "REQUESTED" : "CREATED",
         orderId: null,
         orderStatus: null,
         totalAmount: 150000,
@@ -201,7 +201,7 @@ test("customer can start a bank-transfer checkout and submit a receipt without c
         bankName: "بانک آزمایشی",
         accountHolder: "Persoona Test",
         cardNumber: "1111-2222-3333-4444",
-        receiptStatus: null,
+        receiptStatus: receiptWasSubmitted ? "PENDING" : null,
         rejectionReason: null,
         receiptDeadlineAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
         requiresManualReview: false,
