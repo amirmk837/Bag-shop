@@ -180,7 +180,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         (self.release_a["dist"] / "persoona-staging-build.json").write_text(json.dumps(marker))
         os.chmod(self.release_a["dist"] / "persoona-staging-build.json", 0o444)
         with self.assertRaises(RuntimeError):
-            MODULE.resolve_release(self.sha_a, self.releases)
+            MODULE.resolve_release(self.sha_a, self.releases, self.live_upload_root)
 
     def test_web_activation_switches_only_exact_tls_vhost_and_records_snapshot(self):
         result = self.switch(self.sha_a)
@@ -195,7 +195,8 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.assertIn("root /var/www/api-static;", updated)
         saved = json.loads((self.snapshot_root / result["snapshotId"] / "snapshot.json").read_text())
         self.assertEqual(saved["previousPointerExisted"], False)
-        self.assertEqual(saved["previousNginxRoot"], str(MODULE.LIVE_DIST))
+        self.assertEqual(saved["previousNginxRoot"], "LIVE")
+        self.assertEqual(saved["previousNginxRootPath"], str(MODULE.LIVE_DIST))
         self.assertEqual(self.reloads, 1)
 
     def test_web_rollback_restores_live_document_root_and_removes_first_pointer(self):
