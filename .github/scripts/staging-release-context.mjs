@@ -7,6 +7,7 @@ export const STAGING_API_CURRENT_LINK = "/var/www/persoona-staging-api-current";
 export const STAGING_WEB_CURRENT_LINK = "/var/www/persoona-staging-web-current";
 export const STAGING_LIVE_BACKEND = "/var/www/persoona-staging/back-end";
 export const STAGING_CANDIDATE_BACKEND = "/var/www/persoona-staging-candidate/back-end";
+export const STAGING_LIVE_UPLOADS = "/var/www/persoona-staging/back-end/public/uploads";
 
 function fail(message) {
   throw new Error(message);
@@ -32,6 +33,55 @@ export function validateReleaseSha(value) {
   return typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 }
 
+export function assertReadOnlyReleaseTree(releaseRoot, options = {}) {
+  const expectedUploads = path.resolve(options.liveUploadRoot ?? STAGING_LIVE_UPLOADS);
+  const maxEntries = options.maxEntries ?? 300000;
+  let visited = 0;
+
+  function visit(current, relative) {
+    visited += 1;
+    if (visited > maxEntries) fail("Staging release tree exceeds the approved entry-count limit.");
+    const stat = fs.lstatSync(current);
+
+    if (stat.isSymbolicLink()) {
+      if (relative === path.join("back-end", "public", "uploads")) {
+        if (fs.realpathSync(current) !== expectedUploads) {
+          fail("Immutable release uploads symlink does not target the exact persistent Staging storage.");
+        }
+        return;
+      }
+      const target = fs.realpathSync(current);
+      const prefix = path.resolve(releaseRoot) + path.sep;
+      if (target !== path.resolve(releaseRoot) && !target.startsWith(prefix)) {
+        fail("Immutable release contains a symbolic link that escapes its versioned directory.");
+      }
+      return;
+    }
+
+    if (stat.isDirectory()) {
+      if ((stat.mode & 0o222) !== 0) fail("Immutable Staging release contains a writable directory.");
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        if (entry.name === "." || entry.name === "..") fail("Immutable release contains an invalid entry.");
+        visit(path.join(current, entry.name), path.join(relative, entry.name));
+      }
+      return;
+    }
+
+    if (stat.isFile()) {
+      if ((stat.mode & 0o222) !== 0) fail("Immutable Staging release contains a writable regular file.");
+      return;
+    }
+
+    fail("Immutable Staging release contains an unsupported filesystem object.");
+  }
+
+  visit(path.resolve(releaseRoot), "");
+  if (!fs.lstatSync(path.join(releaseRoot, "back-end", "public", "uploads")).isSymbolicLink()) {
+    fail("Immutable release is missing the persistent Staging uploads symlink.");
+  }
+  return { entries: visited, uploadsTarget: expectedUploads };
+}
+
 /**
  * Resolves a fully prepared immutable Staging release. The target is explicit:
  * no fallback to Live or Candidate is allowed. A release must have the exact
@@ -52,6 +102,8 @@ export function resolveStagingReleaseContext(input = process.env, options = {}) 
   }
   requireDirectory(releasesRoot, "Staging releases root");
   requireDirectory(releaseRoot, "Staging release root");
+  const liveUploadRoot = path.resolve(options.liveUploadRoot ?? STAGING_LIVE_UPLOADS);
+  assertReadOnlyReleaseTree(releaseRoot, { liveUploadRoot });
 
   const backendRoot = path.join(releaseRoot, "back-end");
   const frontendRoot = path.join(releaseRoot, "front-end");
@@ -111,6 +163,7 @@ export function resolveStagingReleaseContext(input = process.env, options = {}) 
     markerPath,
     marker,
     buildMarker,
+    uploadsRoot: liveUploadRoot,
   });
 }
 
