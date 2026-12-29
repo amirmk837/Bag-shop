@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /account
+Disallow: /cart
+Disallow: /checkout
+Disallow: /login
+Disallow: /register
+Disallow: /payment/
+Disallow: /api/
+Allow: /api/seo/sitemap.xml
+
+Sitemap: https://persoona.ir/api/seo/sitemap.xml

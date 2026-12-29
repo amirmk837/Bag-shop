@@ -1,9 +1,11 @@
+import { config } from "../config/env.js";
+import prisma from "../config/prisma.js";
 import { startCustomerPayment } from "../services/payment.service.js";
 import { handleZarinpalCallback } from "../services/paymentCallback.service.js";
 import { getCustomerPaymentStatus } from "../services/paymentStatus.service.js";
 
 const getFrontendUrl = () => {
-  const value = process.env.FRONTEND_URL?.trim();
+  const value = config.FRONTEND_URL;
 
   if (!value) {
     throw new Error("آدرس فرانت‌اند تنظیم نشده است.");
@@ -55,7 +57,7 @@ export const startPaymentController = async (req, res) => {
       });
     }
 
-    const result = await startCustomerPayment(userId, numericShippingMethodId);
+    const result = await startCustomerPayment(userId, numericShippingMethodId, req.get("Idempotency-Key"));
 
     return res.status(200).json({
       orderId: result.orderId,
@@ -76,17 +78,16 @@ export const startPaymentController = async (req, res) => {
 };
 
 export const zarinpalCallbackController = async (req, res) => {
-  try {
-    const authority =
-      typeof req.query.Authority === "string" ? req.query.Authority.trim() : "";
-    const callbackStatus =
-      typeof req.query.Status === "string" ? req.query.Status.trim() : "";
+  let authority = "";
 
+  try {
+    authority =
+      typeof req.query.Authority === "string" ? req.query.Authority.trim() : "";
     if (!authority) {
       return redirectToResult(res, "error");
     }
 
-    const result = await handleZarinpalCallback({ authority, callbackStatus });
+    const result = await handleZarinpalCallback({ authority });
 
     return redirectToResult(res, result.status, result.orderId);
   } catch (error) {
@@ -96,7 +97,16 @@ export const zarinpalCallbackController = async (req, res) => {
     });
 
     try {
-      return redirectToResult(res, "error");
+      // حتی در بازگشت ناموفق درگاه، شناسه سفارش را نگه می‌داریم تا
+      // صفحه نتیجه بتواند وضعیت واقعی را از API و با احراز هویت بگیرد.
+      const payment = authority
+        ? await prisma.payment.findUnique({
+            where: { authority },
+            select: { orderId: true },
+          })
+        : null;
+
+      return redirectToResult(res, "error", payment?.orderId);
     } catch (redirectError) {
       console.error("PAYMENT RESULT REDIRECT ERROR:", {
         message: redirectError?.message,

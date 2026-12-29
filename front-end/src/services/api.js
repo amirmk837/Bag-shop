@@ -9,13 +9,19 @@ const API_ORIGIN = API_URL.startsWith("http") ? new URL(API_URL).origin : "";
 // =================================================
 
 const GET_CACHE_TTL = 15_000;
+const MAX_READ_CACHE_ENTRIES = 60;
 const responseCache = new Map();
 const inFlightGetRequests = new Map();
+let productCacheVersion = 0;
 
 const invalidateReadCache = (path) => {
   if (path.startsWith("/products")) {
+    productCacheVersion += 1;
     for (const key of responseCache.keys()) {
       if (key.startsWith("/products")) responseCache.delete(key);
+    }
+    for (const key of inFlightGetRequests.keys()) {
+      if (key.startsWith("/products")) inFlightGetRequests.delete(key);
     }
   }
 
@@ -28,13 +34,20 @@ const request = async (path, options = {}) => {
   const method = (options.method || "GET").toUpperCase();
   const cacheable =
     method === "GET" && /^\/(products|categories)(\?|$)/.test(path);
+  const acceptHeader =
+    options.headers?.Accept || options.headers?.accept || "";
+  const requestKey = `${path}::${options.credentials || "same-origin"}::${acceptHeader}`;
 
-  if (cacheable) {
-    const cached = responseCache.get(path);
-    if (cached && cached.expiresAt > Date.now()) return cached.value;
-    if (cached) responseCache.delete(path);
+  if (method === "GET") {
+    if (cacheable) {
+      const cached = responseCache.get(requestKey);
+      if (cached && cached.expiresAt > Date.now()) return cached.value;
+      if (cached) responseCache.delete(requestKey);
+    }
 
-    const pending = inFlightGetRequests.get(path);
+    // Coalesce concurrent reads even for endpoints that are intentionally
+    // not cached (for example, product details and analytics).
+    const pending = inFlightGetRequests.get(requestKey);
     if (pending) return pending;
   }
 
@@ -71,6 +84,14 @@ const request = async (path, options = {}) => {
 
       error.status = response.status;
       error.productCount = result?.productCount;
+      error.details = Array.isArray(result?.errors) ? result.errors : [];
+      if (error.details.length) {
+        const messages = error.details
+          .map((issue) => issue?.message)
+          .filter(Boolean);
+        if (messages.length)
+          error.message = `${error.message}: ${messages.join("، ")}`;
+      }
       throw error;
     }
 
@@ -78,20 +99,38 @@ const request = async (path, options = {}) => {
     return result;
   };
 
-  if (!cacheable) return execute();
+  if (method !== "GET") return execute();
 
-  const pending = execute();
-  inFlightGetRequests.set(path, pending);
+  const requestVersion = path.startsWith("/products")
+    ? productCacheVersion
+    : null;
+  const pendingRequest = execute();
+  inFlightGetRequests.set(requestKey, pendingRequest);
 
   try {
-    const result = await pending;
-    responseCache.set(path, {
-      value: result,
-      expiresAt: Date.now() + GET_CACHE_TTL,
-    });
+    const result = await pendingRequest;
+    // A GET started before a product mutation must never repopulate the cache
+    // with stale product/discount data after that mutation completes.
+    if (
+      cacheable &&
+      (requestVersion === null || requestVersion === productCacheVersion)
+    ) {
+      responseCache.delete(requestKey);
+      responseCache.set(requestKey, {
+        value: result,
+        expiresAt: Date.now() + GET_CACHE_TTL,
+      });
+
+      while (responseCache.size > MAX_READ_CACHE_ENTRIES) {
+        const oldestKey = responseCache.keys().next().value;
+        responseCache.delete(oldestKey);
+      }
+    }
     return result;
   } finally {
-    inFlightGetRequests.delete(path);
+    if (inFlightGetRequests.get(requestKey) === pendingRequest) {
+      inFlightGetRequests.delete(requestKey);
+    }
   }
 };
 
@@ -142,6 +181,7 @@ const normalizeProduct = (product) => {
           name: product.category.name,
           slug: product.category.slug,
           image: product.category.image,
+          parentId: product.category.parentId ?? null,
         }
       : null,
 
@@ -172,7 +212,11 @@ export const getProductsPage = async ({
   categorySlug,
   page = 1,
   limit = 12,
+  discountedOnly = false,
   search = "",
+  searchField = "all",
+  sortBy = "",
+  sortOrder = "desc",
 } = {}) => {
   const query = new URLSearchParams({
     page: String(page),
@@ -180,7 +224,13 @@ export const getProductsPage = async ({
   });
 
   if (categorySlug) query.set("categorySlug", categorySlug);
-  if (search.trim()) query.set("search", search.trim());
+  if (discountedOnly) query.set("discountedOnly", "true");
+  if (search.trim()) {
+    query.set("search", search.trim());
+    query.set("searchField", searchField);
+  }
+  if (sortBy) query.set("sortBy", sortBy);
+  if (sortOrder) query.set("sortOrder", sortOrder);
 
   const result = await request(`/products?${query.toString()}`);
   const data = getData(result);
@@ -219,6 +269,29 @@ export const getProductByCode = async (productCode) => {
 
     throw error;
   }
+};
+
+// =================================================
+// GET /api/products/popular
+// =================================================
+
+export const getPopularProducts = async ({ days = 30 } = {}) => {
+  const safeDays = Math.max(1, Math.min(Number.parseInt(days, 10) || 30, 90));
+  const result = await request(`/products/popular?days=${safeDays}`);
+  const data = getData(result);
+
+  if (!Array.isArray(data?.products)) {
+    throw new Error("ساختار پاسخ محصولات محبوب معتبر نیست.");
+  }
+
+  return {
+    rangeDays: data.rangeDays,
+    products: data.products.map((product) => ({
+      ...normalizeProduct(product),
+      viewCount: product.viewCount,
+      uniqueVisitors: product.uniqueVisitors,
+    })),
+  };
 };
 
 // =================================================
@@ -303,14 +376,28 @@ export const uploadProductImage = async (file) => {
 // =================================================
 
 export const getCategories = async () => {
-  const result = await request("/categories");
+  const result = await request("/categories", {
+    method: "GET",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+    },
+  });
+
   const data = getData(result);
 
   if (!Array.isArray(data)) {
-    throw new Error("ساختار دسته‌بندی‌ها معتبر نیست.");
+    console.error("Invalid categories response:", result);
+    throw new Error("ساختار دسته‌بندی‌های دریافتی از سرور معتبر نیست.");
   }
 
-  return data;
+  return data.filter(
+    (category) =>
+      category &&
+      typeof category === "object" &&
+      category.id != null &&
+      typeof category.name === "string",
+  );
 };
 
 // =================================================
@@ -354,15 +441,14 @@ export const updateCategory = async (categoryId, data) => {
 // DELETE /api/categories/:categoryId
 // =================================================
 
-export const deleteCategory = async (categoryId, force = false) => {
-  const query = force ? "?force=true" : "";
+export const deleteCategory = async (categoryId, moveProductsTo = null) => {
+  const query = moveProductsTo
+    ? `?moveProductsTo=${encodeURIComponent(moveProductsTo)}`
+    : "";
 
   const result = await request(
     `/categories/${encodeURIComponent(categoryId)}${query}`,
-    {
-      method: "DELETE",
-      credentials: "include",
-    },
+    { method: "DELETE", credentials: "include" },
   );
 
   return getData(result);

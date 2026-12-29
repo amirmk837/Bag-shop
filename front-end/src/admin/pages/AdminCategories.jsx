@@ -14,11 +14,15 @@ const AdminCategories = () => {
   const [categories, setCategories] = useState([]);
   const [name, setName] = useState("");
   const [image, setImage] = useState("");
+  const [parentId, setParentId] = useState("");
+  const [sortOrder, setSortOrder] = useState("0");
   const [editingCategory, setEditingCategory] = useState(null);
   const [editForm, setEditForm] = useState({
     name: "",
     slug: "",
     image: "",
+    parentId: "",
+    sortOrder: "0",
   });
   const [dialog, setDialog] = useState({
     open: false,
@@ -34,6 +38,8 @@ const AdminCategories = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingCategoryId, setDeletingCategoryId] = useState(null);
+  const [deleteCandidate, setDeleteCandidate] = useState(null);
+  const [deleteTargetCategoryId, setDeleteTargetCategoryId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -190,8 +196,8 @@ const AdminCategories = () => {
       return;
     }
 
-    if (!image) {
-      setError("برای دسته‌بندی تصویر انتخاب کنید.");
+    if (!image && !parentId) {
+      setError("برای دسته‌بندی مادر تصویر انتخاب کنید.");
       return;
     }
 
@@ -202,16 +208,13 @@ const AdminCategories = () => {
 
       const slug = trimmedName.toLowerCase().replace(/\s+/g, "-");
 
-      const category = await createCategory({
-        name: trimmedName,
-        slug,
-        image,
-      });
-
-      setCategories((prev) => [...prev, category]);
+      await createCategory({name:trimmedName,slug,image:image||null,parentId:parentId?Number(parentId):null,sortOrder:Number(sortOrder)||0});
+      setCategories(await getCategories());
 
       setName("");
       setImage("");
+      setParentId("");
+      setSortOrder("0");
 
       setSuccess("دسته‌بندی با موفقیت ایجاد شد.");
     } catch (error) {
@@ -234,6 +237,8 @@ const AdminCategories = () => {
       name: category.name || "",
       slug: category.slug || "",
       image: category.image || "",
+      parentId: category.parentId ? String(category.parentId) : "",
+      sortOrder: String(category.sortOrder ?? 0),
     });
 
     setError("");
@@ -273,8 +278,8 @@ const AdminCategories = () => {
       return;
     }
 
-    if (!editForm.image) {
-      setError("دسته‌بندی باید تصویر داشته باشد.");
+    if (!editForm.image && !editForm.parentId) {
+      setError("برای دسته‌بندی مادر تصویر انتخاب کنید.");
       return;
     }
 
@@ -283,17 +288,8 @@ const AdminCategories = () => {
       setError("");
       setSuccess("");
 
-      const updatedCategory = await updateCategory(editingCategory.id, {
-        name: trimmedName,
-        slug: trimmedSlug,
-        image: editForm.image,
-      });
-
-      setCategories((prev) =>
-        prev.map((category) =>
-          category.id === updatedCategory.id ? updatedCategory : category,
-        ),
-      );
+      await updateCategory(editingCategory.id,{name:trimmedName,slug:trimmedSlug,image:editForm.image||null,parentId:editForm.parentId?Number(editForm.parentId):null,sortOrder:Number(editForm.sortOrder)||0});
+      setCategories(await getCategories());
 
       setEditingCategory(null);
 
@@ -320,83 +316,58 @@ const AdminCategories = () => {
   // حذف Category
   // =================================================
 
-  const handleDelete = async (category) => {
+  const handleDelete = (category) => {
+    if (category.children?.length || category._count?.children > 0) {
+      showError("این گروه زیرمجموعه دارد. ابتدا زیرمجموعه‌ها را به گروه دیگری منتقل کنید.");
+      return;
+    }
+
+    if (Number(category._count?.products || 0) > 0) {
+      setDeleteCandidate(category);
+      setDeleteTargetCategoryId("");
+      setError("");
+      setSuccess("");
+      return;
+    }
+
+    showConfirm({
+      title: "حذف دسته‌بندی",
+      message: `آیا می‌خواهید دسته‌بندی «${category.name}» حذف شود؟`,
+      confirmText: "حذف دسته‌بندی",
+      onConfirm: async () => {
+        try {
+          setDeletingCategoryId(category.id);
+          await deleteCategory(category.id);
+          setCategories(await getCategories());
+          setSuccess("دسته‌بندی با موفقیت حذف شد.");
+          setDeletingCategoryId(null);
+          return true;
+        } catch (deleteError) {
+          setDeletingCategoryId(null);
+          showError(deleteError.message || "حذف دسته‌بندی ناموفق بود.");
+          return false;
+        }
+      },
+    });
+  };
+
+  const handleMoveProductsAndDelete = async () => {
+    if (!deleteCandidate || !deleteTargetCategoryId || deletingCategoryId) return;
     try {
-      setDeletingCategoryId(category.id);
-
-      await deleteCategory(category.id);
-
-      setCategories((prev) => prev.filter((item) => item.id !== category.id));
-
-      setSuccess("دسته‌بندی با موفقیت حذف شد.");
+      setDeletingCategoryId(deleteCandidate.id);
+      setError("");
+      await deleteCategory(deleteCandidate.id, Number(deleteTargetCategoryId));
+      setCategories(await getCategories());
+      setSuccess(`محصولات به دسته مقصد منتقل و «${deleteCandidate.name}» حذف شد.`);
+      setDeleteCandidate(null);
+      setDeleteTargetCategoryId("");
+    } catch (deleteError) {
+      setError(deleteError.message || "انتقال محصولات و حذف دسته‌بندی ناموفق بود.");
+    } finally {
       setDeletingCategoryId(null);
-    } catch (error) {
-      console.error("Delete category error:", error);
-
-      if (error.status === 409 && typeof error.productCount === "number") {
-        const productCount = error.productCount;
-
-        const message =
-          productCount === 0
-            ? `آیا می‌خواهید دسته‌بندی «${category.name}» حذف شود؟`
-            : `این دسته‌بندی ${productCount} محصول دارد.\n\n` +
-              `با حذف آن، تمام محصولات این دسته‌بندی نیز حذف خواهند شد.\n\n` +
-              `آیا مطمئن هستید؟`;
-
-        showConfirm({
-          title:
-            productCount === 0 ? "حذف دسته‌بندی" : "حذف دسته‌بندی و محصولات",
-
-          message,
-
-          confirmText: "حذف",
-          cancelText: "انصراف",
-
-          onConfirm: async () => {
-            try {
-              await deleteCategory(category.id, true);
-
-              setCategories((prev) =>
-                prev.filter((item) => item.id !== category.id),
-              );
-
-              setSuccess(
-                productCount === 0
-                  ? "دسته‌بندی با موفقیت حذف شد."
-                  : `دسته‌بندی و ${productCount} محصول آن حذف شدند.`,
-              );
-
-              setDeletingCategoryId(null);
-
-              return true;
-            } catch (deleteError) {
-              console.error("Force delete category error:", deleteError);
-
-              setDeletingCategoryId(null);
-
-              showError(
-                deleteError.message || "خطا در حذف دسته‌بندی و محصولات",
-                "خطا در حذف",
-              );
-
-              return false;
-            }
-          },
-        });
-
-        return;
-      }
-
-      setDeletingCategoryId(null);
-
-      showError(
-        error.message || "خطا در حذف دسته‌بندی",
-        "خطا در حذف دسته‌بندی",
-      );
     }
   };
 
-  // =================================================
   // Loading
   // =================================================
 
@@ -481,8 +452,13 @@ const AdminCategories = () => {
             />
           </div>
 
+          <div>
+            <label className="mb-2 block text-sm text-zinc-300">ترتیب نمایش</label>
+            <input type="number" min="0" max="10000" value={sortOrder} onChange={e=>setSortOrder(e.target.value)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white"/>
+            <label className="mb-2 mt-4 block text-sm text-zinc-300">دسته‌بندی مادر</label>
+            <select value={parentId} onChange={e=>setParentId(e.target.value)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white"><option value="">بدون والد (گروه اصلی)</option>{categories.filter(item=>!item.parentId).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>
+          </div>
           {/* Image */}
-
           <div>
             <label className="mb-2 block text-sm text-zinc-300">
               تصویر دسته‌بندی
@@ -639,8 +615,13 @@ const AdminCategories = () => {
             </div>
           </div>
 
+          <div className="mt-5">
+            <label className="mb-2 block text-sm text-zinc-300">ترتیب نمایش</label>
+            <input name="sortOrder" type="number" min="0" max="10000" value={editForm.sortOrder} onChange={handleEditChange} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white"/>
+            <label className="mb-2 mt-4 block text-sm text-zinc-300">دسته‌بندی مادر</label>
+            <select name="parentId" value={editForm.parentId} onChange={handleEditChange} disabled={Boolean(editingCategory?.children?.length)} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white disabled:opacity-50"><option value="">بدون والد (گروه اصلی)</option>{categories.filter(item=>!item.parentId&&item.id!==editingCategory?.id).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select>
+          </div>
           {/* Image */}
-
           <div className="mt-5">
             <label className="mb-2 block text-sm text-zinc-300">
               تصویر دسته‌بندی
@@ -738,6 +719,32 @@ const AdminCategories = () => {
         </form>
       )}
 
+      {deleteCandidate && (
+        <section role="dialog" aria-modal="true" aria-labelledby="category-delete-title" className="mb-8 max-w-4xl rounded-2xl border border-amber-800/60 bg-amber-950/20 p-5 sm:p-7">
+          <h3 id="category-delete-title" className="text-lg font-bold text-amber-200">انتقال محصولات پیش از حذف</h3>
+          <p className="mt-2 text-sm leading-7 text-zinc-300">
+            دسته «{deleteCandidate.name}» دارای {Number(deleteCandidate._count?.products || 0).toLocaleString("fa-IR")} محصول است. محصولات حذف نمی‌شوند؛ ابتدا مقصد انتقال را انتخاب کنید.
+          </p>
+          <label className="mt-4 block text-sm text-zinc-300">
+            دسته‌بندی مقصد
+            <select value={deleteTargetCategoryId} onChange={(event) => setDeleteTargetCategoryId(event.target.value)} className="mt-2 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white">
+              <option value="">انتخاب دسته مقصد</option>
+              {categories.filter((item) => item.id !== deleteCandidate.id).map((item) => (
+                <option key={item.id} value={item.id}>{item.parent?.name ? `${item.parent.name} / ${item.name}` : item.name}</option>
+              ))}
+            </select>
+          </label>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" onClick={handleMoveProductsAndDelete} disabled={!deleteTargetCategoryId || deletingCategoryId === deleteCandidate.id} className="rounded-xl bg-amber-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+              {deletingCategoryId === deleteCandidate.id ? "در حال انتقال..." : "انتقال محصولات و حذف دسته"}
+            </button>
+            <button type="button" onClick={() => { setDeleteCandidate(null); setDeleteTargetCategoryId(""); }} disabled={deletingCategoryId === deleteCandidate.id} className="rounded-xl border border-zinc-700 px-5 py-3 text-sm text-zinc-300">
+              انصراف
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* ================================================= */}
       {/* Categories */}
       {/* ================================================= */}
@@ -780,8 +787,8 @@ const AdminCategories = () => {
 
               <div className="p-4">
                 <h3 className="font-bold text-white">{category.name}</h3>
-
-                <p className="mt-1 text-sm text-zinc-500">مشاهده محصولات</p>
+                {category.parent?.name && <p className="mt-1 text-xs text-cyan-300/70">{category.parent.name}</p>}
+                <p className="mt-1 text-sm text-zinc-500">مشاهده محصولات · {Number(category._count?.products || 0).toLocaleString("fa-IR")} محصول</p>
               </div>
             </Link>
 

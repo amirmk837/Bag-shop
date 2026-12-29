@@ -1,0 +1,372 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+APP_DIR="${STAGING_APP_DIR:-/var/www/persoona-staging}"
+LIVE_ROOT="${STAGING_LIVE_ROOT:-/var/www/persoona-staging}"
+SERVICE="${STAGING_API_SERVICE:-persoona-staging-api}"
+EXPECT_PROCESS_CWD_INSIDE="${STAGING_EXPECT_PROCESS_CWD_INSIDE:-true}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ "$EXPECT_PROCESS_CWD_INSIDE" != "true" && "$EXPECT_PROCESS_CWD_INSIDE" != "false" ]]; then
+  echo "ERROR: STAGING_EXPECT_PROCESS_CWD_INSIDE must be true or false."
+  exit 2
+fi
+
+section() {
+  printf '\n=== %s ===\n' "$1"
+}
+
+failures=0
+
+if ! command -v git >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1; then
+  echo "ERROR: git and systemctl are required."
+  exit 2
+fi
+
+if [[ ! -d "$APP_DIR" ]]; then
+  echo "ERROR: Staging checkout directory not found: $APP_DIR"
+  echo "Set STAGING_APP_DIR to the existing Staging checkout; this script will not create or modify it."
+  exit 2
+fi
+
+APP_DIR_REAL="$(readlink -f "$APP_DIR")"
+EXPECTED_SOURCE_TREE_VARS=(
+  STAGING_EXPECT_BACKEND_SRC_TREE_SHA
+  STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA
+  STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA
+  STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA
+  STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA
+  STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA
+  STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_SRC_TREE_SHA
+  STAGING_EXPECT_FRONTEND_PUBLIC_TREE_SHA
+  STAGING_EXPECT_FRONTEND_INDEX_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_PACKAGE_BLOB_SHA
+  STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA
+)
+
+check_candidate_source_tree() {
+  local rel_path="$1"
+  local expected="$2"
+  local label="$3"
+  local actual
+
+  if [[ ! "$expected" =~ ^[0-9a-f]{40}$ ]]; then
+    printf 'FAIL: expected Git tree/blob identifier for %s is missing or invalid.\n' "$label"
+    failures=$((failures + 1))
+    return
+  fi
+
+  if [[ "$rel_path" == "front-end/vite.config.js" ]]; then
+    if [[ ! -f "$APP_DIR_REAL/$rel_path" || -L "$APP_DIR_REAL/$rel_path" ]]; then
+      printf 'FAIL: Candidate Vite configuration is missing or symbolic: %s.\n' "$label"
+      failures=$((failures + 1))
+      return
+    fi
+    if ! actual="$(git -C "$APP_DIR_REAL" hash-object -- "$APP_DIR_REAL/$rel_path" 2>/dev/null)"; then
+      printf 'FAIL: Candidate Vite configuration could not be fingerprinted: %s.\n' "$label"
+      failures=$((failures + 1))
+      return
+    fi
+  elif ! actual="$(git -C "$APP_DIR_REAL" rev-parse "HEAD:$rel_path" 2>/dev/null)"; then
+    printf 'FAIL: Candidate source path is missing: %s.\n' "$label"
+    failures=$((failures + 1))
+    return
+  fi
+
+  if [[ "$actual" == "$expected" ]]; then
+    printf 'PASS: Candidate source matches exact GitHub %s.\n' "$label"
+  else
+    printf 'FAIL: Candidate source differs from exact GitHub %s (actual %s; expected %s).\n' \
+      "$label" "$actual" "$expected"
+    failures=$((failures + 1))
+  fi
+}
+
+section "Staging checkout (metadata only)"
+if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
+  actual_checkout_sha="$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
+  printf 'Checkout: %s\n' "$APP_DIR_REAL"
+  printf 'Git SHA:  %s\n' "$actual_checkout_sha"
+
+  expected_source_tree_count=0
+  for expected_var in "${EXPECTED_SOURCE_TREE_VARS[@]}"; do
+    if [[ -n "${!expected_var:-}" ]]; then
+      expected_source_tree_count=$((expected_source_tree_count + 1))
+    fi
+  done
+
+  if (( expected_source_tree_count > 0 )); then
+    if (( expected_source_tree_count != ${#EXPECTED_SOURCE_TREE_VARS[@]} )); then
+      echo "ERROR: incomplete GitHub application source fingerprint set; refusing partial verification."
+      failures=$((failures + 1))
+    else
+      check_candidate_source_tree "back-end/src" "$STAGING_EXPECT_BACKEND_SRC_TREE_SHA" "Backend application source"
+      check_candidate_source_tree "back-end/prisma" "$STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA" "Backend Prisma schema/migrations"
+      check_candidate_source_tree "back-end/public" "$STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA" "Backend tracked public assets"
+      check_candidate_source_tree "back-end/server.js" "$STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA" "Backend server entrypoint"
+      check_candidate_source_tree "back-end/package.json" "$STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA" "Backend dependency manifest"
+      check_candidate_source_tree "back-end/package-lock.json" "$STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA" "Backend dependency lockfile"
+      check_candidate_source_tree "back-end/prisma.config.ts" "$STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA" "Backend Prisma configuration"
+      check_candidate_source_tree "front-end/src" "$STAGING_EXPECT_FRONTEND_SRC_TREE_SHA" "Frontend application source"
+      check_candidate_source_tree "front-end/public" "$STAGING_EXPECT_FRONTEND_PUBLIC_TREE_SHA" "Frontend public assets"
+      check_candidate_source_tree "front-end/index.html" "$STAGING_EXPECT_FRONTEND_INDEX_BLOB_SHA" "Frontend HTML entrypoint"
+      check_candidate_source_tree "front-end/vite.config.js" "$STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA" "Frontend Vite configuration"
+      check_candidate_source_tree "front-end/package.json" "$STAGING_EXPECT_FRONTEND_PACKAGE_BLOB_SHA" "Frontend dependency manifest"
+      check_candidate_source_tree "front-end/package-lock.json" "$STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA" "Frontend dependency lockfile"
+    fi
+  fi
+  printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
+  checkout_status="$(git -C "$APP_DIR_REAL" status --porcelain --untracked-files=all)"
+  if [[ -z "$checkout_status" ]]; then
+    echo "Working tree: clean"
+  elif [[ "$checkout_status" == "?? front-end/.env.staging" &&
+          -f "$APP_DIR_REAL/front-end/.env.staging" &&
+          ! -L "$APP_DIR_REAL/front-end/.env.staging" ]]; then
+    echo "Working tree: source files clean; only the expected generated public Staging frontend environment file is present."
+    echo "The generated front-end/.env.staging file is not read, modified, or printed."
+  elif bash "$SCRIPT_DIR/check-staging-candidate-mapped-worktree.sh" "$APP_DIR_REAL" "$LIVE_ROOT"; then
+    echo "Working tree: Candidate application files clean except a Vite config overlay independently matched to the exact GitHub blob; the verified Live uploads symlink and preserved 30-file snapshot are the only other allowed paths."
+  else
+    echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
+    printf '%s\n' "$checkout_status"
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: $APP_DIR_REAL is not a Git checkout."
+  failures=$((failures + 1))
+fi
+
+section "Systemd service (no unit environment or secret values)"
+ACTIVE_STATE="$(systemctl show "$SERVICE" --property=ActiveState --value 2>/dev/null || true)"
+MAIN_PID="$(systemctl show "$SERVICE" --property=MainPID --value 2>/dev/null || true)"
+FRAGMENT_PATH="$(systemctl show "$SERVICE" --property=FragmentPath --value 2>/dev/null || true)"
+ACTIVE_SINCE="$(systemctl show "$SERVICE" --property=ActiveEnterTimestamp --value 2>/dev/null || true)"
+printf 'Service:      %s\n' "$SERVICE"
+printf 'ActiveState:  %s\n' "${ACTIVE_STATE:-<unavailable>}"
+printf 'MainPID:      %s\n' "${MAIN_PID:-<unavailable>}"
+printf 'Unit file:    %s\n' "${FRAGMENT_PATH:-<unavailable>}"
+printf 'Active since: %s\n' "${ACTIVE_SINCE:-<unavailable>}"
+
+if [[ "$ACTIVE_STATE" != "active" || ! "$MAIN_PID" =~ ^[1-9][0-9]*$ || ! -d "/proc/$MAIN_PID" ]]; then
+  echo "ERROR: Staging API service is not active with a readable main process."
+  exit 1
+fi
+
+PROCESS_CWD="$(readlink -f "/proc/$MAIN_PID/cwd" 2>/dev/null || true)"
+PROCESS_EXE="$(readlink -f "/proc/$MAIN_PID/exe" 2>/dev/null || true)"
+printf 'Process cwd:  %s\n' "${PROCESS_CWD:-<unavailable>}"
+printf 'Process exe:  %s\n' "${PROCESS_EXE:-<unavailable>}"
+
+PROCESS_CWD_MATCHES_CHECKOUT=false
+if [[ -n "$PROCESS_CWD" && "$PROCESS_CWD" == "$APP_DIR_REAL"/* ]]; then
+  PROCESS_CWD_MATCHES_CHECKOUT=true
+  echo "Process cwd is inside the selected Staging checkout."
+else
+  if [[ "$EXPECT_PROCESS_CWD_INSIDE" == "false" ]]; then
+    echo "INFO: Process cwd is outside the selected Candidate checkout (expected for non-activated Candidate inspection)."
+  else
+    echo "WARNING: Process cwd is not inside the configured Staging checkout."
+    failures=$((failures + 1))
+  fi
+fi
+
+section "Live Staging source checkout (metadata only; local paths and contents hidden)"
+if [[ -d "$LIVE_ROOT" ]]; then
+  LIVE_ROOT_REAL="$(readlink -f "$LIVE_ROOT" 2>/dev/null || true)"
+  if [[ -n "$LIVE_ROOT_REAL" && -d "$LIVE_ROOT_REAL" ]]; then
+    printf 'Live root: %s\n' "$LIVE_ROOT_REAL"
+    if git -C "$LIVE_ROOT_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
+      printf 'Live Git SHA: %s\n' "$(git -C "$LIVE_ROOT_REAL" rev-parse HEAD)"
+      printf 'Live branch:  %s\n' "$(git -C "$LIVE_ROOT_REAL" branch --show-current)"
+      live_status="$(git -C "$LIVE_ROOT_REAL" status --porcelain=v1 --untracked-files=all)"
+      if [[ -z "$live_status" ]]; then
+        echo "Live working tree: clean"
+      else
+        live_status_counts="$(printf '%s\n' "$live_status" | awk '
+          substr($0, 1, 2) == "??" { untracked++ ; next }
+          { tracked++ }
+          END { printf "%d %d\n", tracked, untracked }
+        ')"
+        read -r live_tracked_entries live_untracked_entries <<< "$live_status_counts"
+        printf 'Live working tree: DIRTY (tracked entries %s; untracked paths %s; names and contents withheld)\n' \
+          "$live_tracked_entries" "$live_untracked_entries"
+      fi
+    else
+      echo "Live checkout metadata: configured root is not a Git worktree."
+    fi
+    if [[ -n "$PROCESS_CWD" && ( "$PROCESS_CWD" == "$LIVE_ROOT_REAL" || "$PROCESS_CWD" == "$LIVE_ROOT_REAL"/* ) ]]; then
+      echo "Process cwd is inside the configured Live Staging root."
+    else
+      echo "Process cwd is outside the configured Live Staging root."
+    fi
+  else
+    echo "Live checkout metadata: root could not be resolved."
+  fi
+else
+  echo "Live checkout metadata: configured Live root is missing."
+fi
+
+section "Effective process environment (strict allowlist; secrets are never read or printed)"
+if [[ ! -r "/proc/$MAIN_PID/environ" ]]; then
+  echo "ERROR: Cannot read the service process environment as the current user."
+  echo "Re-run with sudo: sudo STAGING_APP_DIR='$APP_DIR_REAL' STAGING_API_SERVICE='$SERVICE' bash .github/scripts/inspect-staging-runtime.sh"
+  exit 2
+fi
+
+read_runtime_env() {
+  local key="$1"
+  tr '\0' '\n' < "/proc/$MAIN_PID/environ" |
+    awk -v key="$key" 'index($0, key "=") == 1 { sub(/^[^=]*=/, ""); print; found=1 } END { if (!found) print "__UNSET__" }'
+}
+
+check_runtime_env() {
+  local key="$1"
+  local expected="$2"
+  local actual
+  actual="$(read_runtime_env "$key")"
+  if [[ "$actual" == "$expected" ]]; then
+    printf 'PASS %-34s %s\n' "$key" "$actual"
+  else
+    if [[ "$actual" == "__UNSET__" ]]; then
+      printf 'FAIL %-34s actual=<unset> expected=%s\n' "$key" "$expected"
+    else
+      printf 'FAIL %-34s actual=<different; value redacted> expected=%s\n' "$key" "$expected"
+    fi
+    failures=$((failures + 1))
+  fi
+}
+
+check_payment_encryption_key() {
+  local encoded decoded_size canonical
+  encoded="$(read_runtime_env PAYMENT_SETTINGS_ENCRYPTION_KEY)"
+  if [[ "$encoded" == "__UNSET__" || -z "$encoded" ]]; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY is missing (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if [[ ! "$encoded" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY is not canonical Base64 for 32 bytes (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if ! decoded_size="$(printf '%s' "$encoded" | base64 --decode 2>/dev/null | wc -c | tr -d '[:space:]')"; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY could not be decoded (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if ! canonical="$(printf '%s' "$encoded" | base64 --decode 2>/dev/null | base64 | tr -d '\r\n')"; then
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY could not be validated (secret value redacted)."
+    failures=$((failures + 1))
+    return
+  fi
+  if [[ "$decoded_size" == "32" && "$canonical" == "$encoded" ]]; then
+    echo "PASS PAYMENT_SETTINGS_ENCRYPTION_KEY is a valid 32-byte Base64 key (value redacted)."
+  else
+    echo "FAIL PAYMENT_SETTINGS_ENCRYPTION_KEY must decode to exactly 32 bytes (secret value redacted)."
+    failures=$((failures + 1))
+  fi
+}
+
+check_runtime_env NODE_ENV "production"
+check_runtime_env STAGING_ENVIRONMENT "true"
+check_runtime_env PORT "5001"
+check_runtime_env FRONTEND_URL "https://staging.persoona.ir"
+check_runtime_env FRONTEND_ORIGINS "https://staging.persoona.ir"
+check_runtime_env ZARINPAL_SANDBOX "true"
+check_runtime_env ZARINPAL_LIVE_PAYMENTS_ALLOWED "false"
+check_runtime_env PAYMENT_CALLBACK_URL "https://staging-api.persoona.ir/api/payments/callback"
+check_payment_encryption_key
+
+section "Nginx Sitemap and Cache policy (sanitized directives only)"
+NGINX_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-nginx-sitemap.sh"
+if [[ -f "$NGINX_INSPECTOR" ]]; then
+  if bash "$NGINX_INSPECTOR"; then
+    echo "PASS: Staging API Nginx inspection completed."
+  else
+    echo "FAIL: Staging API Nginx configuration could not be inspected."
+    failures=$((failures + 1))
+  fi
+  if STAGING_NGINX_SERVER_NAME=staging.persoona.ir bash "$NGINX_INSPECTOR"; then
+    echo "PASS: Staging frontend Nginx inspection completed."
+  else
+    echo "FAIL: Staging frontend Nginx configuration could not be inspected."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Nginx diagnostic helper is missing: $NGINX_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
+section "Persistent upload and frontend build footprints (metadata only)"
+DATA_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-data.sh"
+if [[ -f "$DATA_INSPECTOR" ]]; then
+  if bash "$DATA_INSPECTOR"; then
+    echo "PASS: Staging asset inventory completed."
+  else
+    echo "FAIL: One or more upload or frontend dist roots need review."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Asset inventory helper is missing: $DATA_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
+section "Persistent upload path mapping and service-account access (read-only)"
+MAPPING_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-upload-mapping.sh"
+if [[ -f "$MAPPING_INSPECTOR" ]]; then
+  if STAGING_LIVE_UPLOAD_ROOT="$LIVE_ROOT/back-end/public/uploads" \
+     STAGING_CANDIDATE_UPLOAD_ROOT="${STAGING_CANDIDATE_ROOT:-/var/www/persoona-staging-candidate}/back-end/public/uploads" \
+     STAGING_SERVICE_USER="${STAGING_SERVICE_USER:-deploy}" \
+     bash "$MAPPING_INSPECTOR"; then
+    echo "PASS: persistent upload path mapping inspection completed."
+  else
+    echo "FAIL: persistent upload mapping or service-account access needs review."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Upload mapping helper is missing: $MAPPING_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
+section "Staging database identity and migration history (read-only)"
+DATABASE_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-database.mjs"
+if [[ -f "$DATABASE_INSPECTOR" ]]; then
+  if STAGING_APP_DIR="$APP_DIR_REAL" STAGING_API_SERVICE="$SERVICE" node "$DATABASE_INSPECTOR"; then
+    echo "PASS: Staging database identity and migration history were inspected read-only."
+  else
+    echo "FAIL: Staging database identity or migration history needs review."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Database diagnostic helper is missing: $DATABASE_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
+section "Staging operational capability audit (read-only)"
+OPS_ACCESS_INSPECTOR="$(dirname "$0")/inspect-staging-operations-access.sh"
+if [[ -f "$OPS_ACCESS_INSPECTOR" ]]; then
+  if bash "$OPS_ACCESS_INSPECTOR"; then
+    echo "PASS: Staging operational capability audit completed."
+  else
+    echo "FAIL: Staging operational capability audit could not complete."
+    failures=$((failures + 1))
+  fi
+else
+  echo "ERROR: Operational capability helper is missing: $OPS_ACCESS_INSPECTOR"
+  failures=$((failures + 1))
+fi
+
+section "Result"
+if (( failures == 0 )); then
+  echo "PASS: selected checkout metadata and allowlisted Staging runtime values match the documented expectations."
+  if [[ "$PROCESS_CWD_MATCHES_CHECKOUT" == "false" ]]; then
+    echo "NOTE: the active service is NOT using this selected Candidate checkout; this diagnostic does not activate or deploy it."
+  fi
+  echo "NOTE: Git metadata does not cryptographically prove which JavaScript files are already loaded in memory."
+  exit 0
+fi
+
+printf 'BLOCKED: %s check(s) need investigation. No files, services, or environment settings were changed.\n' "$failures"
+exit 1

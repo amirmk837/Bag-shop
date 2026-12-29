@@ -1,4 +1,6 @@
 import prisma from "../config/prisma.js";
+import { createPopularProductsQuery } from "../utils/popularProductsQuery.js";
+import { toJsonSafeInteger } from "../utils/jsonSafeInteger.js";
 
 const SALES_STATUSES = ["PAID", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"];
 
@@ -83,7 +85,7 @@ const getSiteVisitReport = async (from) => {
     `,
     prisma.$queryRaw`
       SELECT
-        TO_CHAR(DATE_TRUNC('day', ("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tehran'), 'YYYY-MM-DD') AS "date",
+        TO_CHAR(DATE_TRUNC('day', "createdAt" AT TIME ZONE 'Asia/Tehran'), 'YYYY-MM-DD') AS "date",
         COUNT(*)::int AS "pageViews",
         COUNT(DISTINCT "visitorId")::int AS "uniqueVisitors"
       FROM "SiteVisitEvent"
@@ -99,47 +101,31 @@ const getSiteVisitReport = async (from) => {
   };
 };
 
+// گزارش مدیریتی بر اساس داده‌های واقعی فروش، سفارش، مشتری و بازدید
+const getPopularProductsForRange = async (from) => {
+  const { query, params } = createPopularProductsQuery(from, 8);
+  return prisma.$queryRawUnsafe(query, ...params);
+};
 
-/**
- * محصولات پربازدید بر اساس رویدادهای واقعی بازدید صفحه جزئیات.
- * بازه زمانی و تعداد خروجی محدود است تا گزارش عمومی هزینه نامحدود نداشته باشد.
- */
-export const getMostViewedProducts = async (requestedDays = 30) => {
+export const getPopularProducts = async (requestedDays) => {
   const days = parseDays(requestedDays);
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-
-  const rows = await prisma.$queryRaw`
-    SELECT
-      p."productCode" AS "productCode",
-      p."title" AS "title",
-      p."price" AS "price",
-      p."images"[1] AS "imageUrl",
-      COUNT(v."id")::int AS "viewCount",
-      COUNT(DISTINCT v."visitorId")::int AS "uniqueVisitors"
-    FROM "Product" p
-    INNER JOIN "SiteVisitEvent" v
-      ON v."path" = '/product/' || p."productCode"
-      AND v."createdAt" >= ${from}
-    GROUP BY p."id", p."productCode", p."title", p."price", p."images"
-    ORDER BY "viewCount" DESC, "uniqueVisitors" DESC, p."productCode" ASC
-    LIMIT 8
-  `;
-
-  return rows.map((row) => ({
+  const rows = await getPopularProductsForRange(from);
+  const products = rows.map((row) => ({
     ...row,
-    price: Number(row.price || 0),
+    price: toJsonSafeInteger(row.price),
+    discountedPrice: toJsonSafeInteger(row.discountedPrice),
     viewCount: Number(row.viewCount || 0),
     uniqueVisitors: Number(row.uniqueVisitors || 0),
   }));
+  return { rangeDays: days, products };
 };
 
-// گزارش مدیریتی بر اساس داده‌های واقعی فروش، سفارش، مشتری و بازدید
 export const getAnalyticsReport = async (requestedDays) => {
   const days = parseDays(requestedDays);
   const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const periodOrders = { createdAt: { gte: from } };
   const successfulOrders = {
-    ...periodOrders,
+    createdAt: { gte: from },
     status: { in: SALES_STATUSES },
   };
 
@@ -153,10 +139,10 @@ export const getAnalyticsReport = async (requestedDays) => {
     mostViewedProducts,
     siteVisits,
   ] = await Promise.all([
-    prisma.order.count({ where: periodOrders }),
+    prisma.order.count({ where: successfulOrders }),
     prisma.order.aggregate({
       where: successfulOrders,
-      _sum: { totalAmount: true },
+      _sum: { totalAmount: true, shippingCost: true },
       _count: { _all: true },
     }),
     prisma.user.count({
@@ -167,7 +153,7 @@ export const getAnalyticsReport = async (requestedDays) => {
     }),
     prisma.order.groupBy({
       by: ["status"],
-      where: periodOrders,
+      where: successfulOrders,
       _count: { _all: true },
       orderBy: { status: "asc" },
     }),
@@ -183,12 +169,15 @@ export const getAnalyticsReport = async (requestedDays) => {
       orderBy: [{ _sum: { quantity: "desc" } }, { productCode: "asc" }],
       take: 8,
     }),
-    getMostViewedProducts(days),
+    getPopularProductsForRange(from),
     getSiteVisitReport(from),
   ]);
 
   const paidOrders = successfulSales._count._all;
-  const paidRevenue = successfulSales._sum.totalAmount || 0;
+  const paidRevenue = Number(
+    (successfulSales._sum.totalAmount || 0n) -
+    (successfulSales._sum.shippingCost || 0n),
+  );
   const statusCounts = Object.fromEntries(
     statusGroups.map((group) => [group.status, group._count._all]),
   );
@@ -202,15 +191,13 @@ export const getAnalyticsReport = async (requestedDays) => {
       averageOrderValue: paidOrders ? Math.round(paidRevenue / paidOrders) : 0,
       newCustomers,
       totalCustomers,
-      pendingOrders: statusCounts.PENDING || 0,
-      cancelledOrders: statusCounts.CANCELLED || 0,
     },
     siteVisits,
+    mostViewedProducts,
     orderStatuses: statusGroups.map((group) => ({
       status: group.status,
       count: group._count._all,
     })),
-    mostViewedProducts,
     bestSellingProducts: bestSellingGroups.map((group) => ({
       productCode: group.productCode,
       title: group.title,
@@ -223,14 +210,22 @@ export const getAnalyticsReport = async (requestedDays) => {
 export const getLoggedInUsers = async ({ page = 1, pageSize = 20 } = {}) => {
   const safePage = Math.max(1, Math.min(Number.parseInt(page, 10) || 1, 100000));
   const safeSize = Math.max(1, Math.min(Number.parseInt(pageSize, 10) || 20, 50));
+  // This endpoint is the admin activity view, not a customer login report.
+  // Exclude regular customers and disabled/deleted accounts.
+  const where = {
+    role: { in: ["ADMIN", "ADMIN_STAFF"] },
+    isActive: true,
+    deletedAt: null,
+    lastLoginAt: { not: null },
+  };
   const [total, items] = await Promise.all([
-    prisma.user.count({ where: { lastLoginAt: { not: null } } }),
+    prisma.user.count({ where }),
     prisma.user.findMany({
-      where: { lastLoginAt: { not: null } },
+      where,
       orderBy: { lastLoginAt: "desc" },
       skip: (safePage - 1) * safeSize,
       take: safeSize,
-      select: { id: true, username: true, phone: true, role: true, lastLoginAt: true, createdAt: true },
+      select: { id: true, username: true, role: true, lastLoginAt: true, createdAt: true },
     }),
   ]);
   return { items, pagination: { page: safePage, pageSize: safeSize, total, totalPages: Math.ceil(total / safeSize) } };

@@ -53,27 +53,29 @@ async function main() {
     throw new Error("روش ارسال پیدا نشد یا فعال نیست.");
   }
 
+  const productPrice = Number(product.discountedPrice ?? product.price);
+
   if (
-    !Number.isSafeInteger(product.price) ||
-    product.price < 0 ||
+    !Number.isSafeInteger(productPrice) ||
+    productPrice < 0 ||
     !Number.isSafeInteger(shippingMethod.price) ||
     shippingMethod.price < 0
   ) {
     throw new Error("مبلغ محصول یا ارسال معتبر نیست.");
   }
 
-  const totalAmount = product.price * TEST_QUANTITY + shippingMethod.price;
+  const totalAmount = productPrice * TEST_QUANTITY + shippingMethod.price;
 
-  if (!Number.isSafeInteger(totalAmount) || totalAmount > 2_147_483_647) {
-    throw new Error("مبلغ سفارش خارج از محدوده مجاز دیتابیس است.");
+  if (!Number.isSafeInteger(totalAmount)) {
+    throw new Error("مبلغ سفارش خارج از محدوده امن محاسبات است.");
   }
 
   const order = await prisma.order.create({
     data: {
       userId: user.id,
       status: "PENDING",
-      totalAmount,
-      shippingCost: shippingMethod.price,
+      totalAmount: BigInt(totalAmount),
+      shippingCost: BigInt(shippingMethod.price),
       shippingMethod: shippingMethod.name,
       shippingMethodId: shippingMethod.id,
 
@@ -92,9 +94,9 @@ async function main() {
           productCode: product.productCode,
           title: product.title,
           color: product.color ?? "",
-          unitPrice: product.price,
+          unitPrice: BigInt(productPrice),
           quantity: TEST_QUANTITY,
-          subtotal: product.price * TEST_QUANTITY,
+          subtotal: BigInt(productPrice * TEST_QUANTITY),
         },
       },
     },

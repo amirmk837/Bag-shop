@@ -1,9 +1,11 @@
 import prisma from "../config/prisma.js";
+import { arePermissionsEqual, hasAuthStateChanged } from "../utils/authState.js";
+import { assertCustomerAccountMutation, buildUserSearchPattern } from "../utils/userQuery.rules.js";
 // =========================================
 // CONSTANTS
 // =========================================
 
-const VALID_ROLES = ["USER", "ADMIN"];
+const VALID_ROLES = ["USER", "ADMIN", "ADMIN_STAFF"];
 
 const VALID_PERMISSIONS = [
   "MANAGE_PRODUCTS",
@@ -11,6 +13,19 @@ const VALID_PERMISSIONS = [
   "VIEW_ORDERS",
   "MANAGE_ORDERS",
   "MANAGE_USERS",
+  "RECONCILE_PAYMENTS",
+  "VIEW_CUSTOMERS",
+  "MANAGE_CUSTOMERS",
+  "VIEW_ANALYTICS",
+  "MANAGE_BANNERS",
+  "MANAGE_CONTENT",
+  "MANAGE_SITE_SETTINGS",
+  "MANAGE_SOCIAL_LINKS",
+  "MANAGE_SHIPPING_SETTINGS",
+  "MODERATE_COMMENTS",
+  "MANAGE_SUPPORT",
+  "VIEW_AUDIT_LOGS",
+  "VIEW_ADMIN_ACTIVITY",
 ];
 
 const ORDER_BY_MAP = {
@@ -75,15 +90,17 @@ export const getUsers = async ({
   const whereParts = [];
   const params = [];
 
+  whereParts.push(`u."role" = 'USER'`);
+
   if (search?.trim()) {
-    const searchPattern = `%${search.trim()}%`;
+    const searchPattern = buildUserSearchPattern(search);
 
     params.push(searchPattern);
 
     whereParts.push(`
       (
-        u."username" ILIKE $${params.length}
-        OR COALESCE(u."phone", '') ILIKE $${params.length}
+        u."username" ILIKE $${params.length} ESCAPE E'\\\\'
+        OR COALESCE(u."phone", '') ILIKE $${params.length} ESCAPE E'\\\\'
       )
     `);
   }
@@ -125,7 +142,6 @@ export const getUsers = async ({
       u."username",
       u."phone",
       u."role",
-      u."permissions",
       u."isActive",
       u."deletedAt",
       u."createdAt",
@@ -135,12 +151,12 @@ export const getUsers = async ({
       COALESCE(
         MAX(o."totalAmount"),
         0
-      )::int AS "maxOrderAmount",
+      )::bigint AS "maxOrderAmount",
 
       COALESCE(
         SUM(o."totalAmount"),
         0
-      )::int AS "totalSpent",
+      )::bigint AS "totalSpent",
 
       COALESCE((
         SELECT SUM(oi."quantity")
@@ -246,16 +262,16 @@ export const getUserDetail = async (
   const currentPage = parsePositiveInt(orderPage, 1, 100000);
   const currentPageSize = parsePositiveInt(orderPageSize, 10, 50);
 
-  const user = await prisma.user.findUnique({
+  const user = await prisma.user.findFirst({
     where: {
       id,
+      role: "USER",
     },
     select: {
       id: true,
       username: true,
       phone: true,
       role: true,
-      permissions: true,
       isActive: true,
       deletedAt: true,
       createdAt: true,
@@ -366,7 +382,6 @@ const USER_SELECT = {
   username: true,
   phone: true,
   role: true,
-  permissions: true,
   isActive: true,
   deletedAt: true,
   createdAt: true,
@@ -405,7 +420,11 @@ const runUserAdminTransaction = async (operation) => {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       return await prisma.$transaction(
-        (tx) => operation(tx),
+        async (tx) => {
+          // Acquire the shared lock before the transaction reads its snapshot.
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(741852963)`;
+          return operation(tx);
+        },
         { isolationLevel: "Serializable" },
       );
     } catch (error) {
@@ -420,6 +439,7 @@ const runUserAdminTransaction = async (operation) => {
 export const updateUser = async ({
   targetUserId,
   actorUserId,
+  actorRole,
   role,
   permissions,
   isActive,
@@ -428,6 +448,7 @@ export const updateUser = async ({
     targetUserId,
     actorUserId,
   );
+  assertCustomerAccountMutation({ role, permissions });
 
   return runUserAdminTransaction(async (tx) => {
     const existingUser = await tx.user.findUnique({
@@ -435,6 +456,13 @@ export const updateUser = async ({
     });
 
     if (!existingUser) throw new Error("کاربر پیدا نشد.");
+    if (existingUser.role !== "USER") throw new Error("این بخش فقط برای مدیریت حساب مشتریان است.");
+
+    const actorIsSuperAdmin = actorRole === "ADMIN";
+    const targetIsAdmin = ["ADMIN", "ADMIN_STAFF"].includes(existingUser.role);
+    if (!actorIsSuperAdmin && (targetIsAdmin || role !== undefined || permissions !== undefined)) {
+      throw new Error("تغییر نقش، مجوز یا وضعیت حساب‌های مدیریتی فقط برای مدیر کل مجاز است.");
+    }
 
     if (
       targetId === actorId &&
@@ -475,6 +503,21 @@ export const updateUser = async ({
 
     if (isLosingAdminStatus) await ensureAnotherActiveAdmin(tx);
 
+    const beforeState = {
+      role: existingUser.role,
+      permissions: existingUser.permissions,
+      isActive: existingUser.isActive,
+    };
+    const proposedState = {
+      role: nextRole,
+      permissions: nextPermissions,
+      isActive: nextIsActive,
+    };
+
+    if (!hasAuthStateChanged(beforeState, proposedState)) {
+      return tx.user.findUnique({ where: { id: targetId }, select: USER_SELECT });
+    }
+
     const updatedUser = await tx.user.update({
       where: { id: targetId },
       data: {
@@ -482,37 +525,70 @@ export const updateUser = async ({
         permissions: nextPermissions,
         isActive: nextIsActive,
         deletedAt: nextIsActive ? null : existingUser.deletedAt || new Date(),
+        tokenVersion: { increment: 1 },
       },
       select: USER_SELECT,
     });
 
-    await tx.adminAuditLog.create({
-      data: {
-        adminId: actorId,
-        action: "USER_UPDATED",
-        targetType: "USER",
+    const afterState = {
+      role: updatedUser.role,
+      permissions: updatedUser.permissions,
+      isActive: updatedUser.isActive,
+    };
+
+    const auditEvents = [{
+      action: "USER_UPDATED",
+      targetType: "USER",
+      targetId,
+      details: { before: beforeState, after: afterState },
+    }];
+
+    const isAdminAccount =
+      ["ADMIN", "ADMIN_STAFF"].includes(existingUser.role) ||
+      ["ADMIN", "ADMIN_STAFF"].includes(updatedUser.role);
+
+    if (isAdminAccount && existingUser.role !== updatedUser.role) {
+      auditEvents.push({
+        action: "ADMIN_ROLE_CHANGED",
+        targetType: "ADMIN",
+        targetId,
+        details: { before: existingUser.role, after: updatedUser.role },
+      });
+    }
+
+    if (
+      isAdminAccount &&
+      !arePermissionsEqual(existingUser.permissions, updatedUser.permissions)
+    ) {
+      auditEvents.push({
+        action: "ADMIN_PERMISSIONS_CHANGED",
+        targetType: "ADMIN",
         targetId,
         details: {
-          before: {
-            role: existingUser.role,
-            permissions: existingUser.permissions,
-            isActive: existingUser.isActive,
-          },
-          after: {
-            role: updatedUser.role,
-            permissions: updatedUser.permissions,
-            isActive: updatedUser.isActive,
-          },
+          before: existingUser.permissions,
+          after: updatedUser.permissions,
         },
-      },
-      select: { id: true },
+      });
+    }
+
+    if (isAdminAccount && existingUser.isActive !== updatedUser.isActive) {
+      auditEvents.push({
+        action: "ADMIN_STATUS_CHANGED",
+        targetType: "ADMIN",
+        targetId,
+        details: { before: existingUser.isActive, after: updatedUser.isActive },
+      });
+    }
+
+    await tx.adminAuditLog.createMany({
+      data: auditEvents.map((event) => ({ ...event, adminId: actorId })),
     });
 
     return updatedUser;
   });
 };
 
-export const hardDeleteUser = async (targetUserId, actorUserId) => {
+export const hardDeleteUser = async (targetUserId, actorUserId, actorRole, allowedTargetRoles = ["USER"]) => {
   const { targetId, actorId } = validateUserMutationIds(
     targetUserId,
     actorUserId,
@@ -534,6 +610,13 @@ export const hardDeleteUser = async (targetUserId, actorUserId) => {
     });
 
     if (!targetUser) throw new Error("کاربر پیدا نشد.");
+    if (!allowedTargetRoles.includes(targetUser.role)) {
+      throw new Error("این بخش اجازه حذف این نوع حساب را ندارد.");
+    }
+
+    if (["ADMIN", "ADMIN_STAFF"].includes(targetUser.role) && actorRole !== "ADMIN") {
+      throw new Error("حذف حساب مدیر فقط برای مدیر کل مجاز است.");
+    }
 
     if (
       targetUser.role === "ADMIN" &&
@@ -560,11 +643,12 @@ export const hardDeleteUser = async (targetUserId, actorUserId) => {
       },
     });
 
+    const deletingAdmin = ["ADMIN", "ADMIN_STAFF"].includes(targetUser.role);
     await tx.adminAuditLog.create({
       data: {
         adminId: actorId,
-        action: "USER_DELETED",
-        targetType: "USER",
+        action: deletingAdmin ? "ADMIN_DELETED" : "USER_DELETED",
+        targetType: deletingAdmin ? "ADMIN" : "USER",
         targetId,
         details: {
           previousRole: targetUser.role,

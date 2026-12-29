@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  FiGrid,
+  FiFileText,
   FiLogIn,
   FiLogOut,
   FiMenu,
@@ -18,15 +20,15 @@ const HamburgerMenu = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [open, setOpen] = useState(false);
+  const [menuState, setMenuState] = useState({ locationKey: null, open: false });
+  const open = menuState.locationKey === location.key && menuState.open;
   const menuRef = useRef(null);
   const buttonRef = useRef(null);
 
-  const closeMenu = () => setOpen(false);
-
-  useEffect(() => {
-    setOpen(false);
-  }, [location.pathname]);
+  const closeMenu = useCallback(
+    () => setMenuState({ locationKey: location.key, open: false }),
+    [location.key],
+  );
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -49,7 +51,7 @@ const HamburgerMenu = () => {
       document.removeEventListener("pointerdown", handleOutsideClick);
       document.removeEventListener("keydown", handleEscape);
     };
-  }, [open]);
+  }, [open, closeMenu]);
 
   const handleLogout = async () => {
     closeMenu();
@@ -71,7 +73,7 @@ const HamburgerMenu = () => {
       <button
         ref={buttonRef}
         type="button"
-        onClick={() => setOpen((previous) => !previous)}
+        onClick={() => setMenuState({ locationKey: location.key, open: !open })}
         aria-label={open ? "بستن منو" : "باز کردن منو"}
         aria-expanded={open}
         aria-controls="account-menu"
@@ -201,6 +203,25 @@ const HamburgerMenu = () => {
             />
           </>
         )}
+
+        <div className="mt-2 border-t border-white/10 pt-2">
+          <MenuLink
+            to="/categories"
+            icon={<FiGrid />}
+            label="دسته‌بندی‌ها"
+            onClick={closeMenu}
+            open={open}
+            delay={150}
+          />
+          <MenuLink
+            to="/terms"
+            icon={<FiFileText />}
+            label="قوانین و شرایط"
+            onClick={closeMenu}
+            open={open}
+            delay={200}
+          />
+        </div>
       </div>
     </div>
   );

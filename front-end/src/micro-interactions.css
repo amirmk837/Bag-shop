@@ -1,0 +1,73 @@
+/* Persoona — restrained, premium micro-interactions. */
+.header-active-glow {
+  z-index: 0;
+  background: linear-gradient(115deg, rgb(34 211 238 / 18%), rgb(56 189 248 / 13%) 58%, rgb(167 139 250 / 16%));
+  border: 1px solid rgb(103 232 249 / 22%);
+  box-shadow: 0 0 18px rgb(34 211 238 / 13%), inset 0 0 12px rgb(34 211 238 / 8%);
+  transition: right 420ms cubic-bezier(.22, 1, .36, 1), width 420ms cubic-bezier(.22, 1, .36, 1), opacity 180ms ease;
+}
+/* Removed the left-to-right sweep overlay; keep the active indicator's position/width transition. */
+
+/* Route content enters softly without shifting the layout. */
+.storefront-theme-scope > main > * { animation: page-soft-enter 360ms cubic-bezier(.2,.7,.25,1) both; }
+@keyframes page-soft-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Small tactile feedback across cards, controls and footer links. */
+.storefront-theme-scope .category-directory-card,
+.storefront-theme-scope .theme-product-card,
+.storefront-theme-scope .cart-item-card,
+.storefront-theme-scope .footer-premium-section,
+.storefront-theme-scope .footer-premium-top {
+  transition: transform 260ms cubic-bezier(.2,.7,.25,1), box-shadow 260ms ease, border-color 260ms ease;
+}
+.storefront-theme-scope .category-directory-card:hover,
+.storefront-theme-scope .theme-product-card:hover,
+.storefront-theme-scope .cart-item-card:hover { transform: translateY(-3px); }
+.storefront-theme-scope .footer-brand-block img { transition: transform 320ms cubic-bezier(.2,.7,.25,1), filter 320ms ease; }
+.storefront-theme-scope .footer-brand-block:hover img { transform: translateY(-2px) scale(1.055); filter: drop-shadow(0 5px 12px rgb(34 211 238 / 18%)); }
+.storefront-theme-scope .cart-primary-action,
+.storefront-theme-scope .store-primary-cta { transition: transform 180ms ease, box-shadow 220ms ease, filter 220ms ease; }
+.storefront-theme-scope .cart-primary-action:hover,
+.storefront-theme-scope .store-primary-cta:hover { transform: translateY(-2px); filter: brightness(1.06); }
+.storefront-theme-scope .category-directory-card img { transition: transform 520ms cubic-bezier(.2,.7,.25,1), filter 520ms ease; }
+.storefront-theme-scope .category-directory-card:hover img { filter: saturate(1.08); }
+.storefront-theme-scope .footer-premium-shell a,
+.storefront-theme-scope .footer-premium-shell button { transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, transform 220ms ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* Staggered category entrance and footer contrast polish. */
+.storefront-theme-scope .category-directory-card { animation: category-card-enter 440ms cubic-bezier(.2,.7,.25,1) both; }
+.storefront-theme-scope .category-directory-card:nth-child(2) { animation-delay: 45ms; }
+.storefront-theme-scope .category-directory-card:nth-child(3) { animation-delay: 90ms; }
+.storefront-theme-scope .category-directory-card:nth-child(4) { animation-delay: 135ms; }
+.storefront-theme-scope .category-directory-card:nth-child(5) { animation-delay: 180ms; }
+.storefront-theme-scope .category-directory-card:nth-child(6) { animation-delay: 225ms; }
+@keyframes category-card-enter { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-top,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-section,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-links {
+  background: linear-gradient(145deg, #fffefa 0%, #f2f4ee 55%, #f1edf5 100%) !important;
+  border-color: #d9e1d8 !important;
+  box-shadow: 0 12px 30px rgb(52 68 56 / 7%), inset 0 1px 0 rgb(255 255 255 / 90%) !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .footer-brand-title { color: #243b36 !important; }
+:root[data-theme="light"] .storefront-theme-scope .footer-brand-subtitle,
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-label,
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-muted,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-caption { color: #56665f !important; }
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-link {
+  background: #f7faf6 !important;
+  border-color: #d7e2d8 !important;
+  color: #243b36 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-value { color: #244e48 !important; }
+:root[data-theme="light"] .storefront-theme-scope .footer-contact-icon {
+  background: #e2eee7 !important;
+  color: #286c61 !important;
+}
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-section h2,
+:root[data-theme="light"] .storefront-theme-scope .footer-premium-links h2 { color: #263b35 !important; }

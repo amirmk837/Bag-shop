@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useEffect,
   useState,
 } from "react";
 const loadCartApi = () => import("../services/cartApi");
@@ -20,6 +21,7 @@ export const CartProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [lastAddAnimation, setLastAddAnimation] = useState(null);
   const [previousAuthentication, setPreviousAuthentication] = useState(isAuthenticated);
 
   if (previousAuthentication !== isAuthenticated) {
@@ -29,10 +31,10 @@ export const CartProvider = ({ children }) => {
       setLoading(false);
       setInitialized(false);
       setLoadError("");
+      setLastAddAnimation(null);
     }
   }
 
-  // دریافت سبد فقط هنگام ورود به صفحه سبد/تسویه یا درخواست صریح.
   const refreshCart = useCallback(async () => {
     if (!isAuthenticated) {
       setCart(emptyCart);
@@ -58,10 +60,16 @@ export const CartProvider = ({ children }) => {
     }
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    refreshCart().catch(() => {});
+  }, [isAuthenticated, refreshCart]);
+
   const addToCart = async (productCode, quantity = 1, color = "") => {
     const { addToCart } = await loadCartApi();
     const data = await addToCart(productCode, quantity, color);
     setCart(data);
+    setLastAddAnimation((previous) => ({ id: (previous?.id || 0) + 1, quantity: Math.max(1, Number(quantity) || 1) }));
     setInitialized(true);
     setLoadError("");
     return data;
@@ -101,6 +109,7 @@ export const CartProvider = ({ children }) => {
     loading,
     initialized,
     loadError,
+    lastAddAnimation,
     addToCart,
     updateCartItem,
     removeCartItem,

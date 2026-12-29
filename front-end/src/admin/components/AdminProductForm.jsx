@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { getCategories, uploadProductImage } from "../../services/api";
 import { optimizeImage } from "../../utils/optimizeImage";
+import { getSafeImageSrc } from "../../utils/safeImageSrc";
 
 const getInitialForm = (initialValues) => ({
   productCode: initialValues?.productCode || "",
@@ -10,6 +11,8 @@ const getInitialForm = (initialValues) => ({
   count: initialValues?.count ?? "",
   color: initialValues?.color || "",
   price: initialValues?.price ?? "",
+  discountedPrice: initialValues?.discountedPrice ?? "",
+  discountPercent: initialValues?.discountedPrice && initialValues?.price ? Math.round((1 - initialValues.discountedPrice / initialValues.price) * 100) : "",
   description: initialValues?.description || "",
   specifications: Array.isArray(initialValues?.specifications) ? initialValues.specifications : [],
   images: Array.isArray(initialValues?.images) ? initialValues.images : [],
@@ -120,6 +123,25 @@ const AdminProductForm = ({
 
     setFormError("");
   };
+
+  const addSpecification = () => {
+    if (form.specifications.length >= 30) {
+      setFormError("حداکثر ۳۰ ویژگی برای هر محصول قابل ثبت است.");
+      return;
+    }
+    setForm((prev) => ({ ...prev, specifications: [...prev.specifications, { name: "", value: "" }] }));
+  };
+
+  const updateSpecification = (index, key, value) => {
+    setForm((prev) => ({
+      ...prev,
+      specifications: prev.specifications.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item),
+    }));
+  };
+
+  const removeSpecification = (index) => {
+    setForm((prev) => ({ ...prev, specifications: prev.specifications.filter((_, itemIndex) => itemIndex !== index) }));
+  };
   // =================================================
   // تغییر فیلد
   // =================================================
@@ -127,10 +149,53 @@ const AdminProductForm = ({
   const handleChange = (event) => {
     const { name, value } = event.target;
 
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setForm((prev) => {
+      if (name === "price") {
+        const basePrice = Number(value);
+        const percent = Number(prev.discountPercent);
+        const discountedPrice = Number(prev.discountedPrice);
+
+        if (
+          prev.discountPercent !== "" &&
+          Number.isInteger(percent) &&
+          percent >= 1 &&
+          percent <= 99 &&
+          basePrice > 0
+        ) {
+          return {
+            ...prev,
+            price: value,
+            discountedPrice: String(Math.round(basePrice * (100 - percent) / 100)),
+          };
+        }
+
+        return {
+          ...prev,
+          price: value,
+          discountPercent:
+            basePrice > 0 &&
+            discountedPrice > 0 &&
+            discountedPrice < basePrice
+              ? String(Math.round((1 - discountedPrice / basePrice) * 100))
+              : "",
+          discountedPrice:
+            discountedPrice > 0 && discountedPrice < basePrice
+              ? prev.discountedPrice
+              : "",
+        };
+      }
+      if (name === "discountPercent") {
+        const percent = value === "" ? "" : Number(value);
+        const basePrice = Number(prev.price);
+        return { ...prev, discountPercent: value, discountedPrice: percent === "" || !Number.isInteger(percent) || percent < 1 || percent > 99 || basePrice <= 0 ? "" : String(Math.round(basePrice * (100 - percent) / 100)) };
+      }
+      if (name === "discountedPrice") {
+        const discounted = value === "" ? "" : Number(value);
+        const basePrice = Number(prev.price);
+        return { ...prev, discountedPrice: value, discountPercent: discounted === "" || !Number.isInteger(discounted) || basePrice <= 0 || discounted <= 0 || discounted >= basePrice ? "" : String(Math.round((1 - discounted / basePrice) * 100)) };
+      }
+      return { ...prev, [name]: value };
+    });
 
     setFormError("");
   };
@@ -202,6 +267,7 @@ const AdminProductForm = ({
     const categoryId = Number(form.categoryId);
     const count = Number(form.count);
     const price = Number(form.price);
+    const discountedPrice = form.discountedPrice === "" ? null : Number(form.discountedPrice);
 
     if (!productCode) {
       setFormError("کد محصول الزامی است.");
@@ -223,8 +289,13 @@ const AdminProductForm = ({
       return;
     }
 
-    if (!Number.isFinite(price) || price < 0) {
+    if (!Number.isSafeInteger(price) || price < 1) {
       setFormError("قیمت محصول نامعتبر است.");
+      return;
+    }
+
+    if (discountedPrice !== null && (!Number.isSafeInteger(discountedPrice) || discountedPrice <= 0 || discountedPrice >= price)) {
+      setFormError("قیمت تخفیف‌خورده باید عدد صحیح و کمتر از قیمت اصلی باشد.");
       return;
     }
 
@@ -235,10 +306,11 @@ const AdminProductForm = ({
       count,
       color: form.color.trim() || null,
       price,
+      discountedPrice,
       description: form.description.trim() || null,
       specifications: form.specifications
-        .map((item) => ({ label: String(item.label || "").trim(), value: String(item.value || "").trim() }))
-        .filter((item) => item.label && item.value),
+        .map((item) => ({ name: item.name.trim(), value: item.value.trim() }))
+        .filter((item) => item.name && item.value),
       images: form.images.filter(Boolean),
     };
 
@@ -377,9 +449,9 @@ const AdminProductForm = ({
                 : "انتخاب دسته‌بندی"}
             </option>
 
-            {categories.map((category) => (
+            {categories.filter((category) => !category.children?.length || Number(category.id) === Number(form.categoryId)).map((category) => (
               <option key={category.id} value={category.id}>
-                {category.name}
+                {category.parent?.name ? `${category.parent.name} / ${category.name}` : category.name}
               </option>
             ))}
           </select>
@@ -485,46 +557,19 @@ const AdminProductForm = ({
           </div>
         </div>
 
-        {/* قیمت */}
-
+        {/* قیمت اصلی و تخفیف */}
         <div>
-          <label className="mb-2 block text-sm text-zinc-300">قیمت</label>
-
-          <input
-            name="price"
-            type="number"
-            min="0"
-            value={form.price}
-            onChange={handleChange}
-            required
-            className="
-              w-full rounded-xl
-              border border-zinc-700
-              bg-zinc-950
-              px-4 py-3
-              text-white
-              outline-none
-              focus:border-zinc-400
-            "
-          />
+          <label className="mb-2 block text-sm text-zinc-300">قیمت اصلی (تومان)</label>
+          <input name="price" type="number" min="1" step="1" value={form.price} onChange={handleChange} required className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-zinc-400" />
         </div>
-
-        {/* مشخصات فنی */}
-        <div className="md:col-span-2 rounded-xl border border-zinc-800 bg-zinc-950/50 p-4">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div><label className="block text-sm font-semibold text-zinc-200">مشخصات محصول</label><p className="mt-1 text-xs text-zinc-500">ویژگی‌هایی مثل جنس، ابعاد، وزن و ظرفیت را وارد کن.</p></div>
-            <button type="button" onClick={() => setForm((prev) => ({ ...prev, specifications: [...prev.specifications, { label: "", value: "" }] }))} className="rounded-lg bg-zinc-700 px-3 py-2 text-xs font-bold text-white hover:bg-zinc-600">افزودن مشخصه</button>
-          </div>
-          <div className="space-y-3">
-            {form.specifications.map((item, index) => (
-              <div key={index} className="grid gap-2 sm:grid-cols-[1fr_1.5fr_auto]">
-                <input value={item.label} onChange={(event) => setForm((prev) => ({ ...prev, specifications: prev.specifications.map((spec, i) => i === index ? { ...spec, label: event.target.value } : spec) }))} maxLength={80} placeholder="عنوان؛ مثلاً جنس" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-zinc-400" />
-                <input value={item.value} onChange={(event) => setForm((prev) => ({ ...prev, specifications: prev.specifications.map((spec, i) => i === index ? { ...spec, value: event.target.value } : spec) }))} maxLength={500} placeholder="مقدار؛ مثلاً برزنت" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white outline-none focus:border-zinc-400" />
-                <button type="button" onClick={() => setForm((prev) => ({ ...prev, specifications: prev.specifications.filter((_, i) => i !== index) }))} aria-label="حذف مشخصه" className="rounded-lg px-3 py-2 text-sm text-red-400 hover:bg-red-950/40">حذف</button>
-              </div>
-            ))}
-            {form.specifications.length === 0 && <p className="text-sm text-zinc-500">هنوز مشخصه‌ای اضافه نشده است.</p>}
-          </div>
+        <div>
+          <label className="mb-2 block text-sm text-zinc-300">درصد تخفیف</label>
+          <input name="discountPercent" type="number" min="1" max="99" step="1" value={form.discountPercent} onChange={handleChange} placeholder="بدون تخفیف خالی بماند" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-zinc-400" />
+        </div>
+        <div>
+          <label className="mb-2 block text-sm text-zinc-300">قیمت پس از تخفیف (تومان)</label>
+          <input name="discountedPrice" type="number" min="1" step="1" value={form.discountedPrice} onChange={handleChange} placeholder="یا قیمت نهایی را وارد کنید" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none focus:border-zinc-400" />
+          <p className="mt-2 text-xs text-zinc-500">با وارد کردن درصد یا قیمت نهایی، مقدار دیگر محاسبه می‌شود. برای حذف تخفیف هر دو فیلد را خالی کنید.</p>
         </div>
 
         {/* توضیحات */}
@@ -549,6 +594,26 @@ const AdminProductForm = ({
             "
           />
         </div>
+
+        {/* ویژگی‌های ساختاریافته */}
+
+        <section className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-zinc-200">مشخصات محصول</h3>
+              <p className="mt-1 text-xs text-zinc-500">ویژگی‌هایی مثل جنس، ابعاد، وزن و ظرفیت را به‌صورت نام و مقدار ثبت کن.</p>
+            </div>
+            <button type="button" onClick={addSpecification} disabled={form.specifications.length >= 30} className="rounded-lg bg-cyan-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">افزودن ویژگی</button>
+          </div>
+          {form.specifications.map((item, index) => (
+            <div key={index} className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+              <input value={item.name} onChange={(event) => updateSpecification(index, "name", event.target.value)} maxLength={80} placeholder="نام ویژگی؛ مثلاً جنس" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white" />
+              <input value={item.value} onChange={(event) => updateSpecification(index, "value", event.target.value)} maxLength={300} placeholder="مقدار؛ مثلاً پلی‌استر" className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white" />
+              <button type="button" onClick={() => removeSpecification(index)} className="rounded-lg border border-red-900 px-3 py-2 text-sm text-red-300">حذف</button>
+            </div>
+          ))}
+          {form.specifications.length === 0 && <p className="text-xs text-zinc-500">هنوز مشخصاتی ثبت نشده است؛ این بخش برای محصولات قدیمی اختیاری است.</p>}
+        </section>
 
         {/* تصاویر */}
 
@@ -602,7 +667,7 @@ const AdminProductForm = ({
                   "
                 >
                   <img
-                    src={image}
+                    src={getSafeImageSrc(image)}
                     alt={`تصویر ${index + 1}`}
                     className="
                       h-48 w-full

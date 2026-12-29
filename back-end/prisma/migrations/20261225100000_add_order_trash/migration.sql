@@ -1,0 +1,11 @@
+ALTER TABLE "Order"
+  ADD COLUMN "deletedAt" TIMESTAMP(3),
+  ADD COLUMN "deletedById" INTEGER,
+  ADD COLUMN "deletionReason" TEXT;
+
+CREATE INDEX "Order_deletedAt_createdAt_idx"
+  ON "Order"("deletedAt", "createdAt");
+
+ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'ORDER_SOFT_DELETED';
+ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'ORDER_RESTORED_FROM_TRASH';
+ALTER TYPE "AdminAuditAction" ADD VALUE IF NOT EXISTS 'ORDER_PURGED';

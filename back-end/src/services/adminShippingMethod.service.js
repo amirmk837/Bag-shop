@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { validateTrackingUrl } from "../validators/trackingUrl.validator.js";
 
 const createError = (status, message) =>
   Object.assign(new Error(message), { status });
@@ -49,6 +50,7 @@ export const createShippingMethod = async (body = {}) => {
   const name = validateName(body.name);
   const price = validatePrice(body.price);
   const description = validateDescription(body.description);
+  const trackingUrl = validateTrackingUrl(body.trackingUrl);
 
   if (body.isActive !== undefined && typeof body.isActive !== "boolean") {
     throw createError(400, "وضعیت فعال بودن معتبر نیست.");
@@ -60,6 +62,7 @@ export const createShippingMethod = async (body = {}) => {
         name,
         price,
         description,
+        trackingUrl,
         isActive: body.isActive ?? true,
       },
     });
@@ -83,6 +86,7 @@ export const updateShippingMethod = async (methodId, body = {}) => {
   if (body.description !== undefined) {
     data.description = validateDescription(body.description);
   }
+  if (body.trackingUrl !== undefined) data.trackingUrl = validateTrackingUrl(body.trackingUrl);
 
   if (body.isActive !== undefined) {
     if (typeof body.isActive !== "boolean") {

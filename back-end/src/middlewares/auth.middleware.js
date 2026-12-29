@@ -1,4 +1,5 @@
 import { getAuthUserById, getUserById, verifyToken } from "../services/auth.service.js";
+import { AUTH_COOKIE_NAME } from "../utils/authCookie.js";
 
 // =========================================
 // READ TOKEN FROM COOKIE
@@ -12,12 +13,12 @@ const getTokenFromCookie = (req) => {
   const authCookies = cookieHeader
     .split(";")
     .map((cookie) => cookie.trim())
-    .filter((cookie) => cookie.startsWith("auth_token="));
+    .filter((cookie) => cookie.startsWith(`${AUTH_COOKIE_NAME}=`));
 
   // Duplicate authentication cookies are ambiguous and must be rejected.
   if (authCookies.length !== 1) return null;
 
-  const rawToken = authCookies[0].slice("auth_token=".length);
+  const rawToken = authCookies[0].slice(`${AUTH_COOKIE_NAME}=`.length);
   if (!rawToken) return null;
 
   try {
@@ -36,16 +37,19 @@ export const requireAuth = async (req, res, next) => {
   try {
     const token = getTokenFromCookie(req);
 
-    if (!token) {
+    // Always perform signature verification. Missing, duplicate or malformed
+    // cookies become an empty token and are rejected by the JWT verifier.
+    const payload = verifyToken(token ?? "");
+
+    const subject = payload?.sub;
+    if (typeof subject !== "string" || !/^[1-9]\d*$/.test(subject)) {
       return res.status(401).json({
-        message: "احراز هویت الزامی است.",
+        message: "توکن نامعتبر یا منقضی شده است.",
       });
     }
 
-    const payload = verifyToken(token);
-
-    const userId = Number(payload?.sub);
-    if (!Number.isSafeInteger(userId) || userId < 1) {
+    const userId = Number(subject);
+    if (!Number.isSafeInteger(userId)) {
       return res.status(401).json({
         message: "توکن نامعتبر یا منقضی شده است.",
       });
@@ -65,7 +69,7 @@ export const requireAuth = async (req, res, next) => {
       });
     }
 
-    const tokenVersion = Number(payload?.tokenVersion);
+    const tokenVersion = payload?.tokenVersion;
     if (
       !Number.isSafeInteger(tokenVersion) ||
       tokenVersion < 0 ||
@@ -123,22 +127,5 @@ export const requireAdmin = (req, res, next) => {
   return next();
 };
 
-// =========================================
-// PERMISSION
-// =========================================
-
-export const requirePermission = (permission) => {
-  return (req, res, next) => {
-    if (req.user?.role === "ADMIN") {
-      return next();
-    }
-
-    if (req.user?.permissions?.includes(permission)) {
-      return next();
-    }
-
-    return res.status(403).json({
-      message: "شما مجوز انجام این عملیات را ندارید.",
-    });
-  };
-};
+// Keep the legacy import path, but use the role-safe implementation.
+export { requirePermission } from "./authorization.middleware.js";

@@ -1,30 +1,75 @@
 import { lazy, Suspense } from "react";
+import { Link } from "react-router-dom";
+import { FiArrowLeft, FiGrid, FiPercent, FiZap } from "react-icons/fi";
 import Banner from "./Banner";
 import DeferredMount from "../../components/DeferredMount";
+import { useSiteSettings } from "../../context/useSiteSettings";
 
 const Brands = lazy(() => import("./Brands"));
+const DiscountShowcase = lazy(() => import("./DiscountShowcase"));
+const PopularShowcase = lazy(() => import("./PopularShowcase"));
 
 const Content = () => {
+  const { siteSettings } = useSiteSettings();
   return (
-    <main
-      className="
-        mt-6
-        w-full
-        overflow-hidden
-        py-6
-        sm:mt-8
-        sm:py-8
-        md:mt-10
-        md:py-10
-      "
-    >
-      <Banner />
+    <main dir="rtl" className="relative w-full overflow-hidden bg-transparent pb-12 pt-5 text-white sm:pt-8">
 
-      <DeferredMount rootMargin="500px 0px" minHeight={220}>
-        <Suspense fallback={<div aria-hidden="true" className="min-h-[220px]" />}>
-          <Brands />
-        </Suspense>
-      </DeferredMount>
+      <div className="mx-auto w-full max-w-[1440px]">
+        <section className="mx-auto mb-6 flex max-w-7xl flex-col gap-5 px-4 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:px-6 lg:px-8">
+          <div className="max-w-2xl">
+            <h1 className="text-2xl font-black leading-[1.5] tracking-tight text-white sm:text-3xl lg:text-4xl">
+              برای هر روز، <span className="theme-brand-gradient bg-gradient-to-l from-cyan-200 via-sky-300 to-violet-300 bg-clip-text text-transparent">انتخابی بهتر</span>
+            </h1>
+          </div>
+          <div className="storefront-hero-actions flex shrink-0 items-center gap-2">
+            <a href="#store-categories" className="inline-flex h-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.045] px-4 text-xs font-bold text-zinc-200 transition hover:border-cyan-300/30 hover:bg-cyan-300/[0.07] hover:text-cyan-100 sm:text-sm">دسته‌ها</a>
+            <Link to="/discounts" className="store-primary-cta inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-cyan-300 to-sky-500 px-4 text-xs font-black text-[#061018] shadow-[0_10px_28px_rgba(6,182,212,.18)] transition hover:-translate-y-0.5 hover:shadow-[0_14px_34px_rgba(6,182,212,.25)] sm:text-sm"><FiPercent aria-hidden="true" size={16} />تخفیف‌ها <FiArrowLeft aria-hidden="true" size={15} /></Link>
+          </div>
+        </section>
+
+        <div className="px-3 sm:px-5 md:px-6">
+          <div className="theme-banner-frame mx-auto max-w-7xl overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#101722] p-1.5 shadow-[0_24px_80px_rgba(0,0,0,.35)] sm:rounded-[2rem] sm:p-2">
+            <Banner />
+          </div>
+        </div>
+
+        <div className="mx-auto mt-5 grid max-w-7xl grid-cols-3 gap-2 px-3 sm:mt-6 sm:gap-3 sm:px-6 lg:px-8">
+          {(Array.isArray(siteSettings?.storeBenefits) ? siteSettings.storeBenefits : [
+            { title: "انتخاب متنوع", detail: "دسته‌بندی‌های کاربردی" },
+            { title: "پیشنهادهای ویژه", detail: "قیمت‌های تخفیف‌دار" },
+            { title: "خرید آسان", detail: "دسترسی سریع به محصولات" },
+          ]).map((item, index) => (
+            <div key={item.title} className="store-benefit-card flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-3 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-4">
+              <span className="store-benefit-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-lg sm:h-10 sm:w-10 sm:rounded-xl">{index === 0 ? <FiGrid size={18} /> : index === 1 ? <FiPercent size={18} /> : <FiZap size={18} />}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-[10px] font-extrabold text-zinc-100 sm:text-sm">{item.title}</span>
+                <span className="mt-1 hidden truncate text-[10px] text-zinc-500 sm:block">{item.detail}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {siteSettings?.showPopularShowcase !== false && (
+          <DeferredMount rootMargin="350px 0px" minHeight={260}>
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[260px]" />}>
+              <PopularShowcase />
+            </Suspense>
+          </DeferredMount>
+        )}
+        {siteSettings?.showDiscountShowcase !== false && (
+          <DeferredMount rootMargin="350px 0px" minHeight={260}>
+            <Suspense fallback={<div aria-hidden="true" className="min-h-[260px]" />}>
+              <DiscountShowcase />
+            </Suspense>
+          </DeferredMount>
+        )}
+
+        <DeferredMount rootMargin="500px 0px" minHeight={300}>
+          <Suspense fallback={<div aria-hidden="true" className="min-h-[260px]" />}>
+            <Brands />
+          </Suspense>
+        </DeferredMount>
+      </div>
     </main>
   );
 };

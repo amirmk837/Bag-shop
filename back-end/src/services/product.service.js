@@ -1,4 +1,5 @@
 import prisma from "../config/prisma.js";
+import { Prisma } from "../generated/prisma/client.ts";
 
 const productInclude = {
   category: true,
@@ -42,22 +43,46 @@ const joinColors = (stocks) => stocks.map((item) => item.color).join("، ");
 // =========================================
 
 const getProducts = async (filters = {}) => {
-  const where = {
-    ...(filters.categorySlug ? { category: { slug: filters.categorySlug } } : {}),
-    ...(filters.search ? { OR: [
-      { title: { contains: filters.search, mode: "insensitive" } },
-      { productCode: { contains: filters.search, mode: "insensitive" } },
-      { brand: { contains: filters.search, mode: "insensitive" } },
-    ] } : {}),
-  };
+  const conditions = [];
 
+  if (filters.categorySlug) {
+    const selectedCategory = await prisma.category.findUnique({
+      where: { slug: filters.categorySlug },
+      select: { id: true, children: { select: { id: true } } },
+    });
+    const ids = selectedCategory ? [selectedCategory.id, ...selectedCategory.children.map((item) => item.id)] : [-1];
+    conditions.push({ categoryId: { in: ids } });
+  }
+
+  if (filters.discountedOnly) {
+    conditions.push({ discountedPrice: { not: null } });
+  }
+
+  if (filters.search) {
+    const searchField = filters.searchField || "all";
+    if (searchField === "title") {
+      conditions.push({ title: { contains: filters.search, mode: "insensitive" } });
+    } else if (searchField === "brand") {
+      conditions.push({ brand: { contains: filters.search, mode: "insensitive" } });
+    } else {
+      conditions.push({
+        OR: [
+          { title: { contains: filters.search, mode: "insensitive" } },
+          { productCode: { contains: filters.search, mode: "insensitive" } },
+          { brand: { contains: filters.search, mode: "insensitive" } },
+        ],
+      });
+    }
+  }
+
+  const where = conditions.length ? { AND: conditions } : undefined;
   const query = {
     where,
     include: productInclude,
     orderBy: { id: "asc" },
   };
 
-  // درخواست‌های قدیمی (از جمله پنل مدیریت) همچنان همه محصولات را می‌گیرند.
+  // درخواست‌های قدیمی همچنان همه محصولات را بدون صفحه‌بندی دریافت می‌کنند.
   if (filters.page === undefined && filters.limit === undefined) {
     return prisma.product.findMany(query);
   }
@@ -65,14 +90,72 @@ const getProducts = async (filters = {}) => {
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 12;
 
-  const [items, total] = await Promise.all([
-    prisma.product.findMany({
+  const totalPromise = prisma.product.count({ where });
+
+  let itemsPromise;
+  if (
+    filters.discountedOnly &&
+    (filters.sortBy === "discountPercent" || filters.sortBy === "discountedPrice")
+  ) {
+    const sqlConditions = [Prisma.sql`p."discountedPrice" IS NOT NULL`];
+
+    if (filters.categorySlug) {
+      sqlConditions.push(Prisma.sql`EXISTS (
+        SELECT 1 FROM "Category" c
+        WHERE c."id" = p."categoryId"
+          AND (c."slug" = ${filters.categorySlug}
+            OR c."parentId" = (SELECT parent."id" FROM "Category" parent WHERE parent."slug" = ${filters.categorySlug}))
+      )`);
+    }
+
+    if (filters.search) {
+      const searchTerm = `%${filters.search}%`;
+      if (filters.searchField === "title") {
+        sqlConditions.push(Prisma.sql`p."title" ILIKE ${searchTerm}`);
+      } else if (filters.searchField === "brand") {
+        sqlConditions.push(Prisma.sql`p."brand" ILIKE ${searchTerm}`);
+      } else {
+        sqlConditions.push(Prisma.sql`(
+          p."title" ILIKE ${searchTerm}
+          OR p."productCode" ILIKE ${searchTerm}
+          OR p."brand" ILIKE ${searchTerm}
+        )`);
+      }
+    }
+
+    const sortExpression =
+      filters.sortBy === "discountPercent"
+        ? Prisma.sql`(p."price" - p."discountedPrice")::numeric / p."price"`
+        : Prisma.sql`p."discountedPrice"`;
+    const direction =
+      filters.sortOrder === "asc" ? Prisma.raw("ASC") : Prisma.raw("DESC");
+
+    itemsPromise = prisma.$queryRaw(Prisma.sql`
+      SELECT p."id"
+      FROM "Product" p
+      WHERE ${Prisma.join(sqlConditions, " AND ")}
+      ORDER BY ${sortExpression} ${direction}, p."id" ASC
+      LIMIT ${limit}
+      OFFSET ${(page - 1) * limit}
+    `).then(async (rows) => {
+      const ids = rows.map((row) => row.id);
+      if (ids.length === 0) return [];
+      const fetched = await prisma.product.findMany({
+        where: { id: { in: ids } },
+        include: productInclude,
+      });
+      const byId = new Map(fetched.map((product) => [product.id, product]));
+      return ids.map((id) => byId.get(id)).filter(Boolean);
+    });
+  } else {
+    itemsPromise = prisma.product.findMany({
       ...query,
       skip: (page - 1) * limit,
       take: limit,
-    }),
-    prisma.product.count({ where }),
-  ]);
+    });
+  }
+
+  const [items, total] = await Promise.all([itemsPromise, totalPromise]);
 
   return {
     items,
@@ -102,15 +185,9 @@ const getProductByCode = async (productCode) => {
 // =========================================
 
 const createProduct = async (data) => {
-  const category = await prisma.category.findUnique({
-    where: {
-      id: Number(data.categoryId),
-    },
-  });
-
-  if (!category) {
-    throw createProductError("CATEGORY_NOT_FOUND", "دسته‌بندی پیدا نشد");
-  }
+  const category = await prisma.category.findUnique({where:{id:Number(data.categoryId)},select:{id:true,name:true,_count:{select:{children:true}}}});
+  if (!category) throw createProductError("CATEGORY_NOT_FOUND","دسته‌بندی پیدا نشد");
+  if (category._count.children>0) throw createProductError("CATEGORY_IS_PARENT","محصول باید به یک زیر‌دسته‌بندی متصل شود.");
 
   const stocks = normalizeColorStocks(data.colorStocks);
   const hasColors = stocks.length > 0;
@@ -129,7 +206,8 @@ const createProduct = async (data) => {
       // با رنگ‌بندی، موجودی کل مجموع موجودی رنگ‌هاست.
       count: hasColors ? sumStocks(stocks) : data.count,
       color: hasColors ? joinColors(stocks) : null,
-      price: data.price,
+      price: BigInt(data.price),
+      discountedPrice: data.discountedPrice == null ? null : BigInt(data.discountedPrice),
       description: data.description,
       specifications: data.specifications ?? [],
       images: data.images,
@@ -146,15 +224,9 @@ const createProduct = async (data) => {
 // =========================================
 
 const updateProduct = async (productCode, data) => {
-  const category = await prisma.category.findUnique({
-    where: {
-      id: data.categoryId,
-    },
-  });
-
-  if (!category) {
-    throw createProductError("CATEGORY_NOT_FOUND", "دسته‌بندی پیدا نشد");
-  }
+  const category = await prisma.category.findUnique({where:{id:data.categoryId},select:{id:true,name:true,_count:{select:{children:true}}}});
+  if (!category) throw createProductError("CATEGORY_NOT_FOUND","دسته‌بندی پیدا نشد");
+  if (category._count.children>0) throw createProductError("CATEGORY_IS_PARENT","محصول باید به یک زیر‌دسته‌بندی متصل شود.");
 
   const { colorStocks, color, count, ...fields } = data;
 
@@ -174,9 +246,16 @@ const updateProduct = async (productCode, data) => {
     const updateData = {
       ...fields,
 
+      // Prisma BigInt fields are converted only at the database boundary.
+      ...(fields.price !== undefined ? { price: BigInt(fields.price) } : {}),
+      ...(fields.discountedPrice !== undefined
+        ? { discountedPrice: fields.discountedPrice == null ? null : BigInt(fields.discountedPrice) }
+        : {}),
+
       // موقتاً برای سازگاری Frontend قدیمی
       brand: category.name,
     };
+
 
     if (stocks === null) {
       if (count !== undefined) updateData.count = count;

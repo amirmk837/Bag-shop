@@ -1,7 +1,7 @@
 ﻿import "dotenv/config";
 
 import prisma from "../config/prisma.js";
-import { hashPassword } from "../services/auth.service.js";
+import { hashPassword, isValidPassword } from "../services/auth.service.js";
 
 const createAdmin = async () => {
   const username = process.env.ADMIN_USERNAME;
@@ -13,8 +13,8 @@ const createAdmin = async () => {
     );
   }
 
-  if (Buffer.byteLength(password, "utf8") > 72) {
-    throw new Error("Password must not exceed 72 bytes.");
+  if (!isValidPassword(password)) {
+    throw new Error("Password must be at least 8 printable ASCII characters and no more than 72 bytes.");
   }
 
   const existingUser = await prisma.user.findUnique({
@@ -24,7 +24,7 @@ const createAdmin = async () => {
   });
 
   if (existingUser) {
-    console.log("User " + username + " already exists.");
+    console.log("Admin account already exists.");
     return;
   }
 
@@ -43,8 +43,7 @@ const createAdmin = async () => {
     },
   });
 
-  console.log("Admin created successfully:");
-  console.log(admin);
+  console.log(`Admin created successfully (user id: ${admin.id}).`);
 };
 
 try {

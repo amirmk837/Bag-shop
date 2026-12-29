@@ -1,5 +1,8 @@
 import prisma from "../config/prisma.js";
 import { reserveStock, releaseStock } from "./stock.service.js";
+import { isAllowedOrderTransition, normalizeRequiredReason } from "./orderLifecycle.rules.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { enqueueAdminNotification } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS
@@ -14,18 +17,6 @@ const VALID_STATUSES = [
   "DELIVERED",
   "CANCELLED",
 ];
-
-const ALLOWED_TRANSITIONS = {
-  PENDING: ["CANCELLED"],
-  PAID: ["CONFIRMED"],
-  CONFIRMED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["SHIPPED", "CANCELLED"],
-  SHIPPED: ["DELIVERED"],
-  DELIVERED: [],
-  CANCELLED: ["PENDING"],
-};
-
-const DELETABLE_STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "CANCELLED"];
 
 const createOrderError = (status, message) => {
   const error = new Error(message);
@@ -52,6 +43,10 @@ const parsePositiveInt = (
 // =========================================
 
 const orderInclude = {
+  payments: {
+    where: { provider: "BANK_TRANSFER" },
+    select: { id: true, provider: true, status: true },
+  },
   user: {
     select: {
       id: true,
@@ -72,6 +67,15 @@ const orderInclude = {
       unitPrice: true,
       quantity: true,
       subtotal: true,
+      inventoryReturnStatus: true,
+      inventoryReturnedAt: true,
+      inventoryReturnedById: true,
+      inventoryReturnReceived: true,
+      inventoryReturnSaleable: true,
+      inventoryReturnIssues: {
+        orderBy: { createdAt: "desc" },
+        select: { id: true, reason: true, status: true, resolutionNote: true, createdAt: true, resolvedAt: true },
+      },
     },
   },
 };
@@ -90,11 +94,22 @@ export const getAdminOrders = async ({
   period = "all",
   sortBy = "createdAt",
   sortOrder = "desc",
+  archiveMode = "active",
+  trashMode = "active",
 } = {}) => {
   const currentPage = parsePositiveInt(page, 1, 100000);
   const currentPageSize = parsePositiveInt(pageSize, 10, 10);
 
   const where = {};
+  if (!["active", "archived", "all"].includes(archiveMode)) {
+    throw createOrderError(400, "فیلتر آرشیو سفارش‌ها معتبر نیست.");
+  }
+  if (trashMode !== "trash" && archiveMode === "active") where.archivedAt = null;
+  if (trashMode !== "trash" && archiveMode === "archived") where.archivedAt = { not: null };
+  if (!["active", "trash", "all"].includes(trashMode)) throw createOrderError(400, "فیلتر موارد حذف‌شده معتبر نیست.");
+  if (trashMode === "active") where.deletedAt = null;
+  if (trashMode === "trash") where.deletedAt = { not: null };
+
   const now = new Date();
   let rangeStart = null;
   let rangeEnd = null;
@@ -164,6 +179,10 @@ export const getAdminOrders = async ({
   // مرتب‌سازی و صفحه‌بندی شناسه‌ها در دیتابیس؛ جزئیات فقط برای همین صفحه خوانده می‌شود.
   const sqlConditions = ["1 = 1"];
   const sqlParams = [];
+  if (trashMode !== "trash" && archiveMode === "active") sqlConditions.push('o."archivedAt" IS NULL');
+  if (trashMode !== "trash" && archiveMode === "archived") sqlConditions.push('o."archivedAt" IS NOT NULL');
+  if (trashMode === "active") sqlConditions.push('o."deletedAt" IS NULL');
+  if (trashMode === "trash") sqlConditions.push('o."deletedAt" IS NOT NULL');
 
   if (rangeStart && rangeEnd) {
     sqlParams.push(rangeStart, rangeEnd);
@@ -262,7 +281,13 @@ export const getAdminOrderDetail = async (orderId) => {
 
   const order = await prisma.order.findUnique({
     where: { id },
-    include: orderInclude,
+    include: {
+      ...orderInclude,
+      payments: {
+        where: { provider: "BANK_TRANSFER" },
+        select: { id: true, provider: true, status: true },
+      },
+    },
   });
 
   if (!order) {
@@ -280,7 +305,8 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   const currentPage = parsePositiveInt(page, 1, 100000);
   const currentPageSize = parsePositiveInt(pageSize, 20, 100);
   const where = {
-    status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
+    provider: "ZARINPAL",
+    status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED"] },
     order: { status: "PENDING" },
   };
 
@@ -316,18 +342,31 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
   return {
     items: payments.map((payment) => {
       const { authority, ...safePayment } = payment;
-      const isOldEnough =
-        Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
+      const ageMinutes = Math.max(0, Math.floor((Date.now() - payment.createdAt.getTime()) / 60000));
+      const isOldEnough = ageMinutes >= 15;
 
       return {
         ...safePayment,
+        ageMinutes,
+        requiresManualReview: (payment.status === "REQUESTING" && ageMinutes >= 2) || payment.status === "FAILED",
+        canVerify: payment.status === "REQUESTED" && Boolean(authority),
+        safeNextStep: payment.status === "REQUESTING"
+          ? "CONTACT_GATEWAY_SUPPORT_BEFORE_ANY_RETRY_OR_STOCK_RELEASE"
+          : payment.status === "REQUESTED"
+            ? "VERIFY_WITH_GATEWAY"
+            : payment.status === "FAILED"
+              ? "ADMIN_REVIEW_AND_CANCEL_ORDER_SEPARATELY"
+              : "EXPIRE_ONLY_IF_CONFIRMED_UNSENT",
         reconciliationHint:
           payment.status === "CREATED"
             ? "NOT_SENT_TO_GATEWAY_YET"
             : payment.status === "REQUESTING"
               ? "REQUEST_RESULT_UNKNOWN_NO_AUTHORITY_SAVED"
-              : "AWAITING_CALLBACK_OR_VERIFICATION",
+              : payment.status === "REQUESTED"
+                ? "AWAITING_CALLBACK_OR_VERIFICATION"
+                : "PROVIDER_CONFIRMED_UNPAID_STOCK_HELD_FOR_MANUAL_ORDER_CANCELLATION",
         hasAuthority: Boolean(authority),
+        canCancelOrder: payment.status === "FAILED",
         canExpireUnsent:
           payment.status === "CREATED" && !authority && isOldEnough,
       };
@@ -391,7 +430,7 @@ const releaseOrderStockOnce = async (tx, order) => {
 // UPDATE ORDER STATUS
 // =========================================
 
-export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
+export const updateAdminOrderStatus = async (orderId, nextStatus, adminId, reasonValue, forceOverride = false) => {
   const id = parsePositiveInt(orderId);
 
   if (!id) {
@@ -402,10 +441,16 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
     throw createOrderError(400, "وضعیت سفارش نامعتبر است.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
+  const cancellationReason = nextStatus === "CANCELLED"
+    ? normalizeRequiredReason(reasonValue)
+    : null;
+  if (nextStatus === "CANCELLED" && !cancellationReason) {
+    throw createOrderError(400, "علت لغو سفارش باید بین ۵ تا ۵۰۰ نویسه باشد.");
+  }
+  const overrideReason = forceOverride ? normalizeRequiredReason(reasonValue) : null;
+  if (forceOverride && !overrideReason) throw createOrderError(400, "برای تغییر اجباری وضعیت، علت معتبر الزامی است.");
+
+  const result = await runSerializableTransaction(prisma, async (tx) => {
           const order = await tx.order.findUnique({
             where: { id },
             include: orderInclude,
@@ -414,10 +459,12 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
           if (!order) {
             throw createOrderError(404, "سفارش پیدا نشد.");
           }
+          if (order.deletedAt) throw createOrderError(409, "ابتدا سفارش را از تاریخچه حذف‌شده‌ها بازیابی کنید.");
+          if (order.archivedAt) {
+            throw createOrderError(409, "ابتدا سفارش را از آرشیو خارج کنید.");
+          }
 
-          const allowedStatuses = ALLOWED_TRANSITIONS[order.status] ?? [];
-
-          if (!allowedStatuses.includes(nextStatus)) {
+          if (!forceOverride && !isAllowedOrderTransition(order.status, nextStatus)) {
             throw createOrderError(
               400,
               `تغییر وضعیت از ${order.status} به ${nextStatus} مجاز نیست.`,
@@ -446,18 +493,66 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
           // تراکنش در حال انجام را نمی‌توان با لغو سفارش بی‌اثر کرد؛
           // ممکن است پرداخت در درگاه انجام شده باشد و callback هنوز نرسیده باشد.
           if (order.status === "PENDING" && nextStatus === "CANCELLED") {
-            const inFlightPayment = await tx.payment.findFirst({
+            const inFlightPayments = await tx.payment.findMany({
               where: {
                 orderId: order.id,
-                status: { in: ["CREATED", "REQUESTING", "REQUESTED"] },
+                status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW"] },
               },
-              select: { id: true },
+              select: {
+                id: true,
+                provider: true,
+                status: true,
+                createdAt: true,
+                bankTransferSubmission: { select: { id: true } },
+              },
             });
 
-            if (inFlightPayment) {
+            const blockingPayments = [];
+            for (const payment of inFlightPayments) {
+              const isAbandonedUnsubmittedTransfer =
+                payment.provider === "BANK_TRANSFER" &&
+                payment.status === "CREATED" &&
+                !payment.bankTransferSubmission &&
+                Date.now() - payment.createdAt.getTime() >= 15 * 60 * 1000;
+
+              if (!isAbandonedUnsubmittedTransfer) {
+                blockingPayments.push(payment);
+                continue;
+              }
+
+              const expired = await tx.payment.updateMany({
+                where: { id: payment.id, provider: "BANK_TRANSFER", status: "CREATED" },
+                data: { status: "FAILED" },
+              });
+              if (expired.count !== 1) {
+                throw createOrderError(409, "وضعیت پرداخت کارت‌به‌کارت هم‌زمان تغییر کرده است.");
+              }
+              await tx.adminAuditLog.create({
+                data: {
+                  adminId: Number(adminId),
+                  action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
+                  targetType: "PAYMENT",
+                  targetId: payment.id,
+                  orderId: order.id,
+                  details: { reason: "NO_RECEIPT_AFTER_15_MINUTES" },
+                },
+              });
+
+              await enqueueAdminNotification(tx, {
+                eventKey: "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + payment.id,
+                type: "PAYMENT_FAILED",
+                title: "درخواست کارت‌به‌کارت منقضی شد",
+                message: "به‌دلیل ارسال‌نشدن رسید در مهلت مقرر، پرداخت سفارش شماره " + order.id + " منقضی شد.",
+                href: "/admin/bank-transfers",
+                orderId: order.id,
+                paymentId: payment.id,
+              });
+            }
+
+            if (blockingPayments.length) {
               throw createOrderError(
                 409,
-                "برای این سفارش تراکنش پرداخت تعیین‌تکلیف‌نشده وجود دارد؛ تا بررسی قطعی وضعیت درگاه، لغو سفارش و آزادسازی موجودی مجاز نیست.",
+                "برای این سفارش پرداخت در حال انجام یا رسید در انتظار بررسی وجود دارد؛ لغو سفارش مجاز نیست.",
               );
             }
           }
@@ -473,7 +568,7 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
           }
 
           // فعال‌سازی مجدد سفارش لغوشده: رزرو مجدد موجودی
-          if (order.status === "CANCELLED" && nextStatus === "PENDING") {
+          if (order.status === "CANCELLED" && nextStatus !== "CANCELLED") {
             for (const item of order.items) {
               const product = await findOrderProduct(tx, item);
 
@@ -505,12 +600,17 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
             confirmedAt:
               nextStatus === "CONFIRMED"
                 ? new Date()
-                : order.status === "CANCELLED" && nextStatus === "PENDING"
+                : order.status === "CANCELLED" && nextStatus !== "CANCELLED"
                   ? null
                   : undefined,
             shippedAt: nextStatus === "SHIPPED" ? new Date() : undefined,
             deliveredAt: nextStatus === "DELIVERED" ? new Date() : undefined,
-            stockReleasedAt: order.status === "CANCELLED" && nextStatus === "PENDING" ? null : undefined,
+            stockReleasedAt: order.status === "CANCELLED" && nextStatus !== "CANCELLED" ? null : undefined,
+            cancellationReason: nextStatus === "CANCELLED"
+              ? cancellationReason
+              : order.status === "CANCELLED" && nextStatus !== "CANCELLED"
+                ? null
+                : undefined,
           };
 
           const updated = await tx.order.updateMany({
@@ -529,120 +629,47 @@ export const updateAdminOrderStatus = async (orderId, nextStatus, adminId) => {
           }
 
           // لغو سفارش: ثبت و آزادسازی اتمیک و یک‌باره موجودی
-          if (nextStatus === "CANCELLED") {
+          if (nextStatus === "CANCELLED" && !order.stockReleasedAt) {
             await releaseOrderStockOnce(tx, order);
           }
 
-          await tx.adminAuditLog.create({
+          const audit = await tx.adminAuditLog.create({
             data: {
               adminId: Number(adminId),
               action: "ORDER_STATUS_CHANGED",
               targetType: "ORDER",
               targetId: id,
               orderId: id,
-              details: { from: order.status, to: nextStatus },
+              details: {
+                from: order.status,
+                to: nextStatus,
+                ...(nextStatus === "CANCELLED" ? { cancellationReason } : {}),
+                forceOverride: Boolean(forceOverride),
+                ...(forceOverride ? { overrideReason } : {}),
+              },
             },
           });
 
-          return tx.order.findUnique({
-            where: { id },
-            include: orderInclude,
+          await enqueueAdminNotification(tx, {
+            eventKey: "ORDER_STATUS_CHANGED:" + audit.id,
+            type: "ORDER",
+            title: "وضعیت سفارش تغییر کرد",
+            message: "وضعیت سفارش شماره " + id + " از " + order.status + " به " + nextStatus + " تغییر کرد.",
+            href: "/admin/orders",
+            orderId: id,
           });
-        },
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
 
-      throw error;
-    }
-  }
+          return {
+            order: await tx.order.findUnique({
+              where: { id },
+              include: orderInclude,
+            }),
+            auditId: audit.id,
+            previousStatus: order.status,
+          };
+  }, { maxAttempts: 5 });
 
-  throw createOrderError(409, "به‌روزرسانی سفارش انجام نشد؛ دوباره تلاش کنید.");
-};
-
-// =========================================
-// DELETE ORDER PERMANENTLY
-// =========================================
-
-export const deleteAdminOrder = async (orderId, adminId) => {
-  const id = Number(orderId);
-
-  if (!Number.isSafeInteger(id) || id < 1) {
-    throw createOrderError(400, "شماره سفارش معتبر نیست.");
-  }
-
-  return prisma.$transaction(
-    async (tx) => {
-      const order = await tx.order.findUnique({
-        where: { id },
-        include: {
-          items: {
-            select: {
-              id: true,
-              productId: true,
-              productCode: true,
-              title: true,
-              color: true,
-              quantity: true,
-            },
-          },
-        },
-      });
-
-      if (!order) {
-        throw createOrderError(404, "سفارش پیدا نشد.");
-      }
-
-      if (!DELETABLE_STATUSES.includes(order.status)) {
-        throw createOrderError(
-          409,
-          "سفارش پرداخت‌شده، ارسال‌شده یا تحویل‌شده قابل حذف دائمی نیست.",
-        );
-      }
-
-      // حتی سفارش PENDING نیز در صورت داشتن تراکنش پرداخت نباید حذف شود.
-      const relatedPayment = await tx.payment.findFirst({
-        where: {
-          orderId: order.id,
-          status: { in: ["CREATED", "REQUESTING", "REQUESTED", "PAID"] },
-        },
-        select: { id: true, status: true },
-      });
-
-      if (relatedPayment) {
-        throw createOrderError(
-          409,
-          "این سفارش دارای تراکنش پرداخت است و حذف دائمی آن مجاز نیست.",
-        );
-      }
-
-      // سفارش لغوشده قبلاً موجودی را آزاد کرده؛ سایر سفارش‌ها فقط یک‌بار آزاد می‌شوند.
-      if (order.status !== "CANCELLED") {
-        await releaseOrderStockOnce(tx, order);
-      }
-
-      await tx.adminAuditLog.create({
-        data: {
-          adminId: Number(adminId),
-          action: "ORDER_DELETED",
-          targetType: "ORDER",
-          targetId: order.id,
-          orderId: order.id,
-          details: { previousStatus: order.status },
-        },
-      });
-
-      await tx.order.delete({
-        where: { id: order.id },
-      });
-
-      return { id: order.id };
-    },
-    { isolationLevel: "Serializable" },
-  );
+  return result.order;
 };
 
 // =========================================
@@ -683,19 +710,21 @@ export const updateAdminOrderShipping = async (
     throw createOrderError(401, "شناسه مدیر معتبر نیست.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
     const order = await tx.order.findUnique({
       where: { id },
-      select: { id: true, status: true, shippingMethod: true, trackingCode: true },
+      select: { id: true, status: true, archivedAt: true, deletedAt: true, shippingMethod: true, trackingCode: true },
     });
 
     if (!order) throw createOrderError(404, "سفارش پیدا نشد.");
-    if (order.status !== "PROCESSING") {
-      throw createOrderError(400, "اطلاعات ارسال فقط برای سفارش در حال پردازش قابل ثبت است.");
+    if (order.deletedAt) throw createOrderError(409, "ابتدا سفارش را از تاریخچه حذف‌شده‌ها بازیابی کنید.");
+    if (order.archivedAt) throw createOrderError(409, "ابتدا سفارش را از آرشیو خارج کنید.");
+    if (!["CONFIRMED", "PROCESSING"].includes(order.status)) {
+      throw createOrderError(400, "اطلاعات ارسال فقط پس از تأیید سفارش قابل ثبت است.");
     }
 
     const result = await tx.order.updateMany({
-      where: { id, status: "PROCESSING" },
+      where: { id, status: { in: ["CONFIRMED", "PROCESSING"] } },
       data: { shippingMethod: method, trackingCode: tracking },
     });
 
@@ -703,7 +732,7 @@ export const updateAdminOrderShipping = async (
       throw createOrderError(409, "وضعیت سفارش تغییر کرده است؛ صفحه را تازه‌سازی کنید.");
     }
 
-    await tx.adminAuditLog.create({
+    const audit = await tx.adminAuditLog.create({
       data: {
         adminId: normalizedAdminId,
         action: "ORDER_SHIPPING_UPDATED",
@@ -719,8 +748,22 @@ export const updateAdminOrderShipping = async (
       },
     });
 
-    return tx.order.findUnique({ where: { id }, include: orderInclude });
-  }, { isolationLevel: "Serializable" });
+    await enqueueAdminNotification(tx, {
+      eventKey: "ORDER_SHIPPING_UPDATED:" + audit.id,
+      type: "ORDER",
+      title: "اطلاعات ارسال سفارش به‌روزرسانی شد",
+      message: "روش ارسال و کد رهگیری سفارش شماره " + id + " ثبت یا اصلاح شد.",
+      href: "/admin/orders",
+      orderId: id,
+    });
+
+    return {
+      order: await tx.order.findUnique({ where: { id }, include: orderInclude }),
+      auditId: audit.id,
+    };
+  }, { maxAttempts: 5 });
+
+  return result.order;
 };
 
 
@@ -729,7 +772,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
   const id = parsePositiveInt(paymentId);
   if (!id) throw createOrderError(400, "شناسه تراکنش معتبر نیست.");
 
-  return prisma.$transaction(async (tx) => {
+  const result = await runSerializableTransaction(prisma, async (tx) => {
     const payment = await tx.payment.findUnique({
       where: { id },
       include: {
@@ -742,6 +785,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     if (!payment) throw createOrderError(404, "تراکنش پرداخت پیدا نشد.");
 
     if (
+      payment.provider !== "ZARINPAL" ||
       payment.status !== "CREATED" ||
       payment.authority ||
       payment.order.status !== "PENDING"
@@ -761,7 +805,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
     }
 
     const claimed = await tx.payment.updateMany({
-      where: { id, status: "CREATED", authority: null },
+      where: { id, provider: "ZARINPAL", status: "CREATED", authority: null },
       data: { status: "FAILED" },
     });
 
@@ -773,7 +817,7 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
 
     const cancelledOrder = await tx.order.updateMany({
       where: { id: payment.orderId, status: "PENDING" },
-      data: { status: "CANCELLED" },
+      data: { status: "CANCELLED", cancellationReason: "پرداخت در مهلت مقرر تکمیل نشد." },
     });
 
     if (cancelledOrder.count !== 1) {
@@ -792,10 +836,84 @@ export const expireUnsentPayment = async (paymentId, adminId) => {
         targetType: "PAYMENT",
         targetId: id,
         orderId: payment.orderId,
-        details: { paymentStatus: "FAILED" },
+        details: { paymentStatus: "FAILED", cancellationReason: "پرداخت در مهلت مقرر تکمیل نشد." },
       },
     });
 
+    await enqueueAdminNotification(tx, {
+      eventKey: "PAYMENT_EXPIRED_UNSENT:" + id,
+      type: "PAYMENT_FAILED",
+      title: "پرداخت ارسال‌نشده بسته شد",
+      message: "پرداخت ارسال‌نشده سفارش شماره " + payment.orderId + " پس از بررسی مدیریت بسته و موجودی آزاد شد.",
+      href: "/admin/payment-reconciliation",
+      orderId: payment.orderId,
+      paymentId: id,
+    });
+
     return { paymentId: id, orderId: payment.orderId, status: "FAILED" };
-  }, { isolationLevel: "Serializable" });
+  }, { maxAttempts: 5 });
+
+  return result;
+};
+
+
+// Soft-delete orders into a seven-day recovery window.
+export const softDeleteAdminOrder = async (orderId, adminId, reason) => {
+  const id = parsePositiveInt(orderId);
+  const aid = parsePositiveInt(adminId);
+  const note = typeof reason === "string" ? reason.trim() : "";
+  if (!id || !aid) throw createOrderError(400, "شناسه سفارش یا مدیر معتبر نیست.");
+  if (note.length < 5 || note.length > 500) throw createOrderError(400, "علت حذف باید بین ۵ تا ۵۰۰ نویسه باشد.");
+  return runSerializableTransaction(prisma, async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: { items: { orderBy: { id: "asc" }, select: { id: true, productId: true, productCode: true, title: true, color: true, quantity: true } } },
+    });
+    if (!order) throw createOrderError(404, "سفارش پیدا نشد.");
+    if (order.deletedAt) throw createOrderError(409, "سفارش قبلاً به تاریخچه حذف منتقل شده است.");
+    if (order.status === "PENDING" && !order.stockReleasedAt) {
+      await releaseOrderStockOnce(tx, order);
+      if (order.userId) {
+        const cart = await tx.cart.upsert({ where: { userId: order.userId }, create: { userId: order.userId }, update: {}, select: { id: true } });
+        for (const item of order.items) {
+          const product = await findOrderProduct(tx, item);
+          if (!product) continue;
+          await tx.cartItem.upsert({
+            where: { cartId_productId_color: { cartId: cart.id, productId: product.id, color: item.color || "" } },
+            create: { cartId: cart.id, productId: product.id, color: item.color || "", quantity: item.quantity },
+            update: { quantity: { increment: item.quantity } },
+          });
+        }
+      }
+    }
+    const deletedAt = new Date();
+    await tx.order.update({ where: { id }, data: { deletedAt, deletedById: aid, deletionReason: note } });
+    await tx.adminAuditLog.create({ data: { adminId: aid, action: "ORDER_SOFT_DELETED", targetType: "ORDER", targetId: id, orderId: id, details: { status: order.status, restoreUntil: new Date(deletedAt.getTime() + 7 * 86400000).toISOString(), reason: note } } });
+    return { id, deletedAt, restoreUntil: new Date(deletedAt.getTime() + 7 * 86400000) };
+  }, { maxAttempts: 5 });
+};
+
+export const restoreAdminOrderFromTrash = async (orderId, adminId) => {
+  const id = parsePositiveInt(orderId);
+  const aid = parsePositiveInt(adminId);
+  if (!id || !aid) throw createOrderError(400, "شناسه سفارش یا مدیر معتبر نیست.");
+  return runSerializableTransaction(prisma, async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id },
+      include: { items: { orderBy: { id: "asc" }, select: { id: true, productId: true, productCode: true, title: true, color: true, quantity: true } } },
+    });
+    if (!order || !order.deletedAt) throw createOrderError(404, "سفارش حذف‌شده پیدا نشد.");
+    if (Date.now() - order.deletedAt.getTime() >= 7 * 86400000) throw createOrderError(410, "مهلت هفت‌روزه بازیابی سفارش تمام شده است.");
+    if (order.status === "PENDING" && order.stockReleasedAt) {
+      for (const item of order.items) {
+        const product = await findOrderProduct(tx, item);
+        if (!product) throw createOrderError(409, "محصول «" + item.title + "» دیگر در فروشگاه موجود نیست؛ سفارش قابل بازیابی نیست.");
+        await reserveStock(tx, { productId: product.id, color: item.color || "", quantity: item.quantity, title: item.title });
+        if (item.productId !== product.id) await tx.orderItem.update({ where: { id: item.id }, data: { productId: product.id } });
+      }
+    }
+    await tx.order.update({ where: { id }, data: { deletedAt: null, deletedById: null, deletionReason: null, ...(order.status === "PENDING" && order.stockReleasedAt ? { stockReleasedAt: null } : {}) } });
+    await tx.adminAuditLog.create({ data: { adminId: aid, action: "ORDER_RESTORED_FROM_TRASH", targetType: "ORDER", targetId: id, orderId: id } });
+    return tx.order.findUnique({ where: { id }, include: orderInclude });
+  }, { maxAttempts: 5 });
 };

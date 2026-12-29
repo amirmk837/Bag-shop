@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import BackPage from "../../components/BackPage";
 import { getCustomerOrders } from "../../services/orderApi";
+import { getBankTransferSettings, submitBankTransferReceipt } from "../../services/paymentApi";
+
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace(/\/+$/, "");
 
 const STATUS_LABELS = {
   PENDING: "در انتظار پرداخت",
@@ -15,6 +18,9 @@ const STATUS_LABELS = {
 const PAYMENT_LABELS = {
   NOT_FOUND: "اطلاعات پرداخت موجود نیست",
   PENDING: "در انتظار پرداخت",
+  UNDER_REVIEW: "رسید در انتظار بررسی مدیر",
+  REJECTED: "رسید رد شده؛ نیازمند ارسال مجدد",
+  PAID: "پرداخت موفق",
   SUCCESS: "پرداخت موفق",
   VERIFIED: "پرداخت تأیید شده",
   FAILED: "پرداخت ناموفق",
@@ -51,7 +57,16 @@ const formatPrice = (value) => {
   return `${amount.toLocaleString("fa-IR")} تومان`;
 };
 
-const getTrackingInfo = (shippingMethod) => {
+const getTrackingInfo = (shippingMethod, configuredUrl, trackingCode) => {
+  if (typeof configuredUrl === "string" && configuredUrl.trim()) {
+    try {
+      const url = configuredUrl.trim().replaceAll("{trackingCode}", encodeURIComponent(String(trackingCode || "")));
+      const parsed = new URL(url);
+      if (parsed.protocol === "https:") return { label: "رهگیری مرسوله", url: parsed.toString() };
+    } catch {
+      // Keep the legacy carrier fallback for invalid historical values.
+    }
+  }
   const method = String(shippingMethod || "")
     .trim()
     .toLowerCase();
@@ -76,9 +91,9 @@ const Info = ({ label, children }) => (
   </div>
 );
 
-function TrackingCode({ trackingCode, shippingMethod }) {
+function TrackingCode({ trackingCode, shippingMethod, trackingUrl }) {
   const [copied, setCopied] = useState(false);
-  const tracking = getTrackingInfo(shippingMethod);
+  const tracking = getTrackingInfo(shippingMethod, trackingUrl, trackingCode);
 
   const copyTrackingCode = async () => {
     try {
@@ -114,6 +129,64 @@ function TrackingCode({ trackingCode, shippingMethod }) {
         {tracking.label}
       </a>
     </div>
+  );
+}
+
+
+function BankTransferReceiptPanel({ payment }) {
+  const [file, setFile] = useState(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(payment.status === "UNDER_REVIEW");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => getBankTransferSettings()).then((value) => {
+      if (active) setReviewHoursText(value);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const canSubmit = ["CREATED", "REJECTED"].includes(payment.status) && !submitted;
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (!file || busy) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await submitBankTransferReceipt(payment.id, file, note);
+      setSubmitted(true);
+      setMessage("رسید ثبت شد و در انتظار بررسی مدیر است.");
+    } catch (err) {
+      setError(err.message || "ثبت رسید ناموفق بود.");
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="rounded-xl border border-cyan-900/50 bg-cyan-950/20 p-4">
+      <h3 className="font-bold text-cyan-200">پرداخت کارت‌به‌کارت</h3>
+      <p className="mt-2 text-xs leading-6 text-zinc-400">ثبت سفارش و ارسال رسید در تمام ساعات شبانه‌روز امکان‌پذیر است؛ {reviewHoursText}</p>
+      {payment.bankTransferSubmission && <a href={`${API_URL}/bank-transfers/payments/${payment.id}/receipt`} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs font-semibold text-cyan-300 underline underline-offset-4">مشاهده رسید ثبت‌شده</a>}
+      {payment.status === "UNDER_REVIEW" || submitted ? (
+        <p className="mt-2 text-sm leading-7 text-emerald-300">{message || "رسید شما ثبت شده و در صف بررسی مدیر قرار دارد."}</p>
+      ) : payment.status === "PAID" ? (
+        <p className="mt-2 text-sm text-emerald-300">پرداخت تأیید شده است.</p>
+      ) : (
+        <>
+          {payment.status === "REJECTED" && <p className="mt-2 rounded-lg bg-red-950/40 p-3 text-sm leading-7 text-red-300">رسید قبلی رد شده است: {payment.bankTransferSubmission?.rejectionReason || "لطفاً رسید معتبر دیگری ارسال کنید."}</p>}
+          {payment.bankTransferBankNameSnapshot && <div className="mt-3 rounded-lg bg-zinc-950 p-3 text-sm"><p>{payment.bankTransferBankNameSnapshot} — {payment.bankTransferAccountHolderSnapshot}</p><p dir="ltr" className="mt-2 text-left font-bold tracking-wider">{payment.bankTransferCardNumberSnapshot}</p></div>}
+          {canSubmit && <form onSubmit={handleSubmit} className="mt-3 space-y-3">
+            <label className="block text-xs text-zinc-400">تصویر رسید (حداکثر ۵ مگابایت)<input type="file" required accept="image/jpeg,image/png,image/webp,image/avif" onChange={(event) => setFile(event.target.files?.[0] || null)} className="mt-2 block w-full text-sm" /></label>
+            <textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} placeholder="توضیحات اختیاری" className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-sm" />
+            <button type="submit" disabled={!file || busy} className="rounded-lg bg-cyan-700 px-4 py-2 text-xs font-bold disabled:opacity-50">{busy ? "در حال ثبت..." : "ارسال رسید برای بررسی"}</button>
+          </form>}
+        </>
+      )}
+      {error && <p role="alert" className="mt-3 text-xs text-red-300">{error}</p>}
+      {message && <p role="status" className="mt-3 text-xs text-emerald-300">{message}</p>}
+    </section>
   );
 }
 
@@ -197,7 +270,7 @@ export default function MyOrders() {
         <div className="space-y-5">
           {orders.map((order) => {
             const items = Array.isArray(order.items) ? order.items : [];
-            const payment = order.payment;
+            const payment = order.payments?.[0] ?? order.payment;
             const statusLabel = STATUS_LABELS[order.status] || "وضعیت نامشخص";
 
             return (
@@ -239,11 +312,16 @@ export default function MyOrders() {
 
                   <Info label="روش ارسال">{order.shippingMethod}</Info>
 
+                  {payment?.provider === "BANK_TRANSFER" && (
+                    <div className="sm:col-span-2"><BankTransferReceiptPanel payment={payment} /></div>
+                  )}
+
                   <Info label="کد رهگیری مرسوله">
                     {order.trackingCode ? (
                       <TrackingCode
                         trackingCode={order.trackingCode}
                         shippingMethod={order.shippingMethod}
+                        trackingUrl={order.shippingOption?.trackingUrl}
                       />
                     ) : (
                       <span className="text-sm text-zinc-500">

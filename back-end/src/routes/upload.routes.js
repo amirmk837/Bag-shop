@@ -1,10 +1,13 @@
 import express from "express";
+import crypto from "node:crypto";
 import multer from "multer";
 import path from "node:path";
 import fs from "node:fs";
-import { requireAuth, requireAdmin } from "../middlewares/auth.middleware.js";
+import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
 import { validateUploadedImages } from "../middlewares/validateImage.middleware.js";
 import { handleUploadError } from "../middlewares/uploadError.middleware.js";
+import { convertUploadedImagesToWebp } from "../middlewares/convertUploadedImages.middleware.js";
+import { limitProductImageUpload } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 
@@ -21,7 +24,7 @@ const storage = multer.diskStorage({
 
   filename: (_req, file, callback) => {
     const extension = path.extname(file.originalname).toLowerCase();
-    const name = `${Date.now()}-${Math.round(Math.random() * 1e9)}${extension}`;
+    const name = `${crypto.randomUUID()}${extension}`;
     callback(null, name);
   },
 });
@@ -35,14 +38,18 @@ const upload = multer({
       "image/png",
       "image/webp",
       "image/avif",
+      "image/gif",
+      "image/bmp",
+      "image/tiff",
+      "image/svg+xml",
     ];
 
-    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif"];
+    const allowedExtensions = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif", ".bmp", ".tif", ".tiff", ".svg"];
     const extension = path.extname(file.originalname).toLowerCase();
 
     if (!allowedTypes.includes(file.mimetype) || !allowedExtensions.includes(extension)) {
       return callback(
-        new Error("فقط فایل‌های JPG، PNG، WEBP و AVIF مجاز هستند."),
+        new Error("فرمت‌های JPG، PNG، WEBP، AVIF، GIF، BMP، TIFF و SVG مجاز هستند."),
       );
     }
 
@@ -64,10 +71,12 @@ const upload = multer({
 router.post(
   "/product-image",
   requireAuth,
-  requireAdmin,
+  requirePermission("MANAGE_PRODUCTS"),
+  limitProductImageUpload,
   upload.single("image"),
   handleUploadError,
   validateUploadedImages,
+  convertUploadedImagesToWebp,
   (req, res) => {
     if (!req.file) {
       return res.status(400).json({

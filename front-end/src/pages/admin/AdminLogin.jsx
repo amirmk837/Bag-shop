@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import * as Yup from "yup";
 import { useAuth } from "../../context/useAuth";
 import PasswordField from "../../components/forms/PasswordField";
+import ThemeToggle from "../../components/ThemeToggle";
 
 // VALIDATION
 // =========================================
@@ -31,8 +32,11 @@ const AdminLogin = () => {
   return (
     <div
       dir="rtl"
-      className="flex min-h-screen items-center justify-center bg-zinc-950 px-4"
+      className="admin-theme-scope admin-login-shell flex min-h-screen items-center justify-center bg-zinc-950 px-4"
     >
+      <div className="absolute left-4 top-4">
+        <ThemeToggle />
+      </div>
       <Formik
         initialValues={{
           identifier: "",
@@ -51,7 +55,7 @@ const AdminLogin = () => {
               throw new Error("اطلاعات کاربر پس از ورود دریافت نشد.");
             }
 
-            if (user.role !== "ADMIN") {
+            if (!["ADMIN", "ADMIN_STAFF"].includes(user.role)) {
               await logout();
 
               setStatus("این حساب دسترسی مدیر ندارد.");

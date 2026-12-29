@@ -72,16 +72,20 @@ const AdminProductEdit = () => {
       setError("");
       setSuccess("");
 
-      await updateProduct(productCode, {
+      const updatedProduct = await updateProduct(productCode, {
         title: data.title,
         categoryId: data.categoryId,
         count: data.count,
         color: data.color,
         price: data.price,
+        discountedPrice: data.discountedPrice,
         description: data.description,
-        specifications: data.specifications,
         images: data.images,
       });
+
+      if ((updatedProduct.discountedPrice == null ? null : Number(updatedProduct.discountedPrice)) !== data.discountedPrice) {
+        throw new Error("سرور قیمت پس از تخفیف را با مقدار ثبت‌شده برنگرداند؛ ذخیره را بررسی کنید.");
+      }
 
       setSuccess("محصول با موفقیت ویرایش شد.");
 
@@ -166,8 +170,8 @@ const AdminProductEdit = () => {
           count: product.count ?? "",
           color: product.color || "",
           price: product.price ?? "",
+          discountedPrice: product.discountedPrice ?? "",
           description: product.description || "",
-          specifications: Array.isArray(product.specifications) ? product.specifications : [],
           images: Array.isArray(product.url) ? product.url : [],
         }}
         onSubmit={handleSubmit}

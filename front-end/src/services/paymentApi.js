@@ -23,7 +23,7 @@ const request = async (path, options = {}) => {
   return data;
 };
 
-export const startPayment = async ({ shippingMethodId } = {}) => {
+export const startPayment = async ({ shippingMethodId, idempotencyKey } = {}) => {
   const numericShippingMethodId = Number(shippingMethodId);
 
   if (!Number.isSafeInteger(numericShippingMethodId) || numericShippingMethodId <= 0) {
@@ -32,6 +32,7 @@ export const startPayment = async ({ shippingMethodId } = {}) => {
 
   const result = await request("/payments/start", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ shippingMethodId: numericShippingMethodId }),
   });
 
@@ -69,4 +70,48 @@ export const getPaymentStatus = async (orderId) => {
   }
 
   return result.data;
+};
+
+
+export const getBankTransferAccounts = async () => {
+  const result = await request("/bank-transfers/accounts");
+  return Array.isArray(result?.items) ? result.items : [];
+};
+
+export const startBankTransfer = async ({ shippingMethodId, accountId, idempotencyKey } = {}) => {
+  const id = Number(shippingMethodId);
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error("لطفاً یک روش ارسال معتبر انتخاب کنید.");
+  const result = await request("/bank-transfers/start", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ shippingMethodId: id, accountId: Number(accountId) }),
+  });
+  if (!Number.isSafeInteger(Number(result?.data?.paymentId)) || !Number.isSafeInteger(Number(result?.data?.orderId))) {
+    throw new Error("اطلاعات سفارش کارت‌به‌کارت معتبر نیست.");
+  }
+  return result.data;
+};
+
+export const submitBankTransferReceipt = async (paymentId, receipt, note = "") => {
+  const id = Number(paymentId);
+  if (!Number.isSafeInteger(id) || id < 1 || !(receipt instanceof File)) {
+    throw new Error("تصویر رسید معتبر انتخاب نشده است.");
+  }
+  const formData = new FormData();
+  formData.append("receipt", receipt);
+  formData.append("note", note);
+  const response = await fetch(`${API_URL}/bank-transfers/payments/${id}/receipt`, {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+    body: formData,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.message || "ثبت رسید پرداخت ناموفق بود.");
+  return data?.data;
+};
+
+export const getBankTransferSettings = async () => {
+  const result = await request("/bank-transfers/settings");
+  return typeof result?.data?.reviewHoursText === "string" ? result.data.reviewHoursText : "رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.";
 };

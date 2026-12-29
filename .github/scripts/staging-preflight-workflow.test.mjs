@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const workflowPath = path.resolve(
+  process.cwd(),
+  ".github/workflows/staging-preflight.yml"
+);
+const workflow = fs.readFileSync(workflowPath, "utf8");
+
+function step(name) {
+  const marker = "      - name: " + name + "\n";
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, "Missing workflow step: " + name);
+  const next = workflow.indexOf("\n      - name: ", start + marker.length);
+  return workflow.slice(start, next === -1 ? workflow.length : next);
+}
+
+test("Staging preflight keeps strict Staging-only origin validation", () => {
+  const origin = step("Validate target URLs and reject Production");
+  assert.match(origin, /staging-preflight\.mjs/);
+  assert.match(workflow, /https:\/\/staging\.persoona\.ir/);
+  assert.match(workflow, /https:\/\/staging-api\.persoona\.ir/);
+});
+
+test("Staging preflight requires frontend HTTP 200 and HTML", () => {
+  const frontend = step("Check frontend availability");
+  assert.ok(frontend.includes("%{http_code}"));
+  assert.match(frontend, /status.*200/);
+  assert.match(frontend, /doctype html|<html/);
+});
+
+test("Staging preflight requires backend and products API HTTP 200 with valid JSON", () => {
+  const backend = step("Check backend and products API");
+  assert.match(backend, /Backend is working!/);
+  assert.ok(backend.includes("/api/products"));
+  assert.match(backend, /api_status.*200/);
+  assert.ok(backend.includes("JSON.parse"));
+});
+
+test("release preflight deliberately excludes SEO, Sitemap, prerender and canonical requirements", () => {
+  assert.doesNotMatch(workflow, /      - name: [^\n]*(sitemap|prerender|canonical)/i);
+  assert.doesNotMatch(workflow, /\/api\/seo\/sitemap|X-Persoona-Sitemap-Policy|data-persoona-seo/i);
+  assert.match(workflow, /SEO, Sitemap, prerender and canonical checks are intentionally excluded/);
+  assert.match(workflow, /No payment requests were sent/);
+  assert.match(workflow, /No deployment was performed/);
+});
+
+
+test("Staging preflight verifies the served Sandbox build flag and keeps live payments disabled", () => {
+  const build = step("Verify Staging frontend payment build");
+  assert.ok(build.includes("/persoona-staging-build.json"));
+  assert.match(build, /paymentFlowReady: true/);
+  assert.match(build, /serverLivePaymentsAllowed: false/);
+  assert.match(build, /sourceCommit/);
+});
+
+test("Staging preflight requires at least one active bank-transfer destination without printing account data", () => {
+  const bank = step("Check Staging payment availability");
+  assert.ok(bank.includes("/api/bank-transfers/accounts"));
+  assert.match(bank, /Array\.isArray\(response\.items\)/);
+  assert.match(bank, /activeCount === 0/);
+  assert.match(bank, /Active bank-transfer destination accounts/);
+  assert.doesNotMatch(bank, /console\.log\([^\n]*(?:cardNumber|accountHolder|bankName)/i);
+});
+
+
+test("Staging preflight verifies the bank-transfer settings request used by checkout initialization", () => {
+  const settings = step("Check bank-transfer settings endpoint");
+  assert.ok(settings.includes("/api/bank-transfers/settings"));
+  assert.match(settings, /response\?\.success !== true/);
+  assert.match(settings, /reviewHoursText/);
+});

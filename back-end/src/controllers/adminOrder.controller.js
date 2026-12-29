@@ -4,12 +4,19 @@ import { getAdminAuditLogs } from "../services/adminAudit.service.js";
 import {
   getPaymentReconciliationQueue,
   expireUnsentPayment,
-  deleteAdminOrder,
   getAdminOrderDetail,
   getAdminOrders,
   updateAdminOrderStatus,
   updateAdminOrderShipping,
+  softDeleteAdminOrder,
+  restoreAdminOrderFromTrash,
 } from "../services/adminOrder.service.js";
+import {
+  archiveAdminOrder,
+  restoreAdminOrder,
+  updateAdminOrderItemInventoryReturn,
+  resolveInventoryReturnIssue,
+} from "../services/orderLifecycle.service.js";
 
 // =========================================
 // GET PAYMENT RECONCILIATION QUEUE
@@ -54,6 +61,8 @@ export const getAdminOrdersController = async (req, res) => {
       period: req.query.period,
       sortBy: req.query.sortBy,
       sortOrder: req.query.sortOrder,
+      archiveMode: req.query.archiveMode || "active",
+      trashMode: req.path === "/trash" ? "trash" : (req.query.trashMode || "active"),
     });
 
     return res.status(200).json(result);
@@ -90,7 +99,7 @@ export const getAdminOrderDetailController = async (req, res) => {
 
 export const updateAdminOrderStatusController = async (req, res) => {
   try {
-    const order = await updateAdminOrderStatus(req.params.id, req.body?.status, req.user.id);
+    const order = await updateAdminOrderStatus(req.params.id, req.body?.status, req.user.id, req.body?.reason, req.body?.forceOverride === true);
 
     return res.status(200).json({
       message: "وضعیت سفارش با موفقیت تغییر کرد.",
@@ -130,22 +139,49 @@ export const updateAdminOrderShippingController = async (req, res) => {
 };
 
 // =========================================
-// DELETE ORDER
+// ARCHIVE AND RESTORE ORDER
 // =========================================
 
-export const deleteAdminOrderController = async (req, res) => {
+export const archiveAdminOrderController = async (req, res) => {
   try {
-    const result = await deleteAdminOrder(req.params.id, req.user.id);
-
-    return res.status(200).json({
-      message: "سفارش با موفقیت حذف شد.",
-      orderId: result.id,
-    });
+    const order = await archiveAdminOrder(req.params.id, req.body, req.user.id);
+    return res.status(200).json({ message: "سفارش با حفظ سوابق مالی به آرشیو منتقل شد.", order });
   } catch (error) {
-    console.error("DELETE ADMIN ORDER ERROR:", error);
-
     return res.status(error.status || 500).json({
-      message: error.status ? error.message : "خطا در حذف سفارش.",
+      message: error.status ? error.message : "آرشیو سفارش ناموفق بود.",
+    });
+  }
+};
+
+export const restoreAdminOrderController = async (req, res) => {
+  try {
+    const order = await restoreAdminOrder(req.params.id, req.user.id);
+    return res.status(200).json({ message: "سفارش از آرشیو بازیابی شد.", order });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : "بازیابی سفارش ناموفق بود.",
+    });
+  }
+};
+
+export const updateAdminOrderItemInventoryReturnController = async (req, res) => {
+  try {
+    const order = await updateAdminOrderItemInventoryReturn(req.params.id, req.params.itemId, req.body, req.user.id);
+    return res.status(200).json({ message: "وضعیت بازگشت کالای سفارش ثبت شد.", order });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : "ثبت بازگشت موجودی ناموفق بود.",
+    });
+  }
+};
+
+export const resolveInventoryReturnIssueController = async (req, res) => {
+  try {
+    const issue = await resolveInventoryReturnIssue(req.params.issueId, req.body, req.user.id);
+    return res.status(200).json({ message: "مشکل بازگشت موجودی تعیین‌تکلیف شد.", issue });
+  } catch (error) {
+    return res.status(error.status || 500).json({
+      message: error.status ? error.message : "تعیین‌تکلیف مشکل بازگشت موجودی ناموفق بود.",
     });
   }
 };
@@ -157,7 +193,9 @@ export const reconcileRequestedPaymentController = async (req, res) => {
     const result = await reconcileRequestedPaymentById(req.params.paymentId, req.user.id);
     return res.status(200).json({
       success: true,
-      message: "وضعیت پرداخت با پاسخ تأیید زرین‌پال بررسی شد.",
+      message: result.status === "failed"
+        ? "زرین‌پال ناموفق بودن پرداخت Sandbox را تأیید کرد؛ سفارش و موجودی برای تصمیم جداگانه مدیریت حفظ شده‌اند."
+        : "وضعیت پرداخت با پاسخ تأیید زرین‌پال بررسی شد.",
       data: result,
     });
   } catch (error) {
@@ -218,5 +256,24 @@ export const getAdminAuditLogsController = async (req, res) => {
       success: false,
       message: status >= 500 ? "دریافت سوابق مدیریتی ناموفق بود." : error.message,
     });
+  }
+};
+
+
+export const softDeleteAdminOrderController = async (req, res) => {
+  try {
+    const result = await softDeleteAdminOrder(req.params.id, req.user.id, req.body?.reason);
+    return res.status(200).json({ success: true, message: "سفارش به مدت ۷ روز به تاریخچه حذف‌شده‌ها منتقل شد.", ...result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "انتقال سفارش به تاریخچه حذف ناموفق بود." });
+  }
+};
+
+export const restoreAdminOrderFromTrashController = async (req, res) => {
+  try {
+    const order = await restoreAdminOrderFromTrash(req.params.id, req.user.id);
+    return res.status(200).json({ success: true, message: "سفارش از تاریخچه حذف‌شده‌ها بازیابی شد.", order });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "بازیابی سفارش ناموفق بود." });
   }
 };

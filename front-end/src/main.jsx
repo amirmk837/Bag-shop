@@ -4,16 +4,19 @@ import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import { SiteSettingsProvider } from "./context/SiteSettingsContext";
-import "../public/main.css";
+import { ThemeProvider } from "./context/ThemeContext";
+import "./main.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
-  <BrowserRouter>
-    <AuthProvider>
-      <CartProvider>
-        <SiteSettingsProvider>
-          <App />
-        </SiteSettingsProvider>
-      </CartProvider>
-    </AuthProvider>
-  </BrowserRouter>,
+  <ThemeProvider>
+    <BrowserRouter>
+      <AuthProvider>
+        <CartProvider>
+          <SiteSettingsProvider>
+            <App />
+          </SiteSettingsProvider>
+        </CartProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </ThemeProvider>,
 );

@@ -10,6 +10,7 @@ import {
 
 import FeedbackDialog from "../components/ui/FeedbackDialog";
 import { optimizeImage } from "../../utils/optimizeImage";
+import { getSafeImageSrc } from "../../utils/safeImageSrc";
 
 import {
   activateBanner,
@@ -21,7 +22,7 @@ import {
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
-const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif", "image/bmp", "image/tiff", "image/svg+xml"];
 
 const formatDate = (value) => {
   if (!value) return "ثبت نشده";
@@ -140,7 +141,7 @@ const AdminBanners = () => {
     if (!selectedFile) return;
 
     if (!ALLOWED_TYPES.includes(selectedFile.type)) {
-      setError("فرمت تصویر باید JPG، PNG، WEBP یا AVIF باشد.");
+      setError("فرمت تصویر پشتیبانی نمی‌شود.");
       return;
     }
 
@@ -439,7 +440,7 @@ const AdminBanners = () => {
 
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
+                accept="image/*"
                 onChange={(event) => handleImageChange(event, "desktop")}
                 disabled={saving}
                 className="hidden"
@@ -485,7 +486,7 @@ const AdminBanners = () => {
 
                 <div className="aspect-[5/1] max-h-36 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
                   <img
-                    src={desktopPreviewUrl}
+                    src={getSafeImageSrc(desktopPreviewUrl)}
                     alt="پیش‌نمایش بنر دسکتاپ"
                     className="h-full w-full"
                     style={{ objectFit: fit }}
@@ -500,7 +501,7 @@ const AdminBanners = () => {
 
                 <div className="mx-auto aspect-[9/16] max-h-44 max-w-[7rem] overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
                   <img
-                    src={mobilePreviewUrl}
+                    src={getSafeImageSrc(mobilePreviewUrl)}
                     alt="پیش‌نمایش بنر موبایل"
                     className="h-full w-full"
                     style={{ objectFit: fit }}

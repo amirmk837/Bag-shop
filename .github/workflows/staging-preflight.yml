@@ -1,0 +1,252 @@
+
+name: Staging preflight
+
+on:
+  push:
+    branches:
+      - feature/persoona-completion-pass
+  workflow_dispatch:
+    inputs:
+      frontend_url:
+        description: "Staging frontend origin"
+        required: true
+        type: string
+        default: "https://staging.persoona.ir"
+      backend_url:
+        description: "Staging backend origin"
+        required: true
+        type: string
+        default: "https://staging-api.persoona.ir"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify isolated Staging environment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Test strict Staging host allowlist
+        run: node --test .github/scripts/staging-preflight.test.mjs
+
+      - name: Validate target URLs and reject Production
+        env:
+          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/staging-preflight.mjs
+
+      - name: Check frontend availability
+        env:
+          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+
+          status="$(curl --silent --show-error \
+            --connect-timeout 10 \
+            --max-time 30 \
+            --output "$body" \
+            --write-out '%{http_code}' \
+            "$FRONTEND_URL/")"
+
+          if [ "$status" != "200" ]; then
+            echo "Frontend returned HTTP $status"
+            exit 1
+          fi
+
+          if ! grep -Eiq '<!doctype html|<html' "$body"; then
+            echo "Frontend did not return HTML"
+            exit 1
+          fi
+
+          echo "PASS: Staging frontend returned HTTP 200."
+
+
+      - name: Verify Staging frontend payment build
+        env:
+          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          build_body="$(mktemp)"
+          trap 'rm -f "$build_body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' \
+            --output "$build_body" --write-out '%{http_code}' \
+            "$FRONTEND_URL/persoona-staging-build.json")"
+
+          if [ "$status" != "200" ]; then
+            echo "Staging frontend build metadata returned HTTP $status"
+            exit 1
+          fi
+
+          node --input-type=module - "$build_body" "$FRONTEND_URL" "$BACKEND_URL" <<'NODE'
+          import fs from "node:fs";
+
+          const [file, siteOrigin, backendOrigin] = process.argv.slice(2);
+          const build = JSON.parse(fs.readFileSync(file, "utf8"));
+          const expected = {
+            environment: "STAGING",
+            siteOrigin,
+            apiOrigin: `${backendOrigin}/api`,
+            paymentFlowReady: true,
+            serverLivePaymentsAllowed: false,
+          };
+
+          for (const [key, value] of Object.entries(expected)) {
+            if (build?.[key] !== value) {
+              throw new Error(`Staging frontend build metadata mismatch: ${key}`);
+            }
+          }
+          if (typeof build.sourceCommit !== "string" || !/^[0-9a-f]{40}$/.test(build.sourceCommit)) {
+            throw new Error("Staging frontend source commit metadata is missing or invalid.");
+          }
+
+          console.log("PASS: Staging frontend build enables Sandbox checkout only; live payments remain disabled.");
+          console.log(`Staging frontend source commit: ${build.sourceCommit}`);
+          NODE
+
+      - name: Check Staging payment availability
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          accounts_body="$(mktemp)"
+          trap 'rm -f "$accounts_body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output "$accounts_body" --write-out '%{http_code}' \
+            "$BACKEND_URL/api/bank-transfers/accounts")"
+
+          if [ "$status" != "200" ]; then
+            echo "Bank-transfer accounts endpoint returned HTTP $status"
+            exit 1
+          fi
+
+          node --input-type=module - "$accounts_body" <<'NODE'
+          import fs from "node:fs";
+
+          const response = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (response?.success !== true || !Array.isArray(response.items)) {
+            throw new Error("Bank-transfer accounts response has an invalid shape.");
+          }
+
+          const activeCount = response.items.filter((item) =>
+            Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0
+          ).length;
+
+          console.log(`Active bank-transfer destination accounts: ${activeCount}`);
+          if (activeCount === 0) {
+            throw new Error("No active bank-transfer destination account is configured in Staging.");
+          }
+          console.log("PASS: Card-to-card checkout has at least one active destination account.");
+          NODE
+
+
+      - name: Check bank-transfer settings endpoint
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          settings_body="$(mktemp)"
+          trap 'rm -f "$settings_body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output "$settings_body" --write-out '%{http_code}' \
+            "$BACKEND_URL/api/bank-transfers/settings")"
+
+          if [ "$status" != "200" ]; then
+            echo "Bank-transfer settings endpoint returned HTTP $status"
+            exit 1
+          fi
+
+          node --input-type=module - "$settings_body" <<'NODE'
+          import fs from "node:fs";
+
+          const response = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (response?.success !== true || typeof response?.data?.reviewHoursText !== "string") {
+            throw new Error("Bank-transfer settings response is incomplete.");
+          }
+          console.log("PASS: Bank-transfer settings endpoint is healthy.");
+          NODE
+
+
+      - name: Check backend and products API
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          root_body="$(mktemp)"
+          api_body="$(mktemp)"
+          trap 'rm -f "$root_body" "$api_body"' EXIT
+
+          root_status="$(curl --silent --show-error \
+            --connect-timeout 10 \
+            --max-time 30 \
+            --output "$root_body" \
+            --write-out '%{http_code}' \
+            "$BACKEND_URL/")"
+
+          if [ "$root_status" != "200" ]; then
+            echo "Backend root returned HTTP $root_status"
+            exit 1
+          fi
+
+          if ! grep -q 'Backend is working!' "$root_body"; then
+            echo "Backend application marker was not found"
+            exit 1
+          fi
+
+          api_status="$(curl --silent --show-error \
+            --connect-timeout 10 \
+            --max-time 30 \
+            --output "$api_body" \
+            --write-out '%{http_code}' \
+            "$BACKEND_URL/api/products")"
+
+          if [ "$api_status" != "200" ]; then
+            echo "Products API returned HTTP $api_status"
+            cat "$api_body"
+            exit 1
+          fi
+
+          node --input-type=module - "$api_body" <<'NODE'
+          import fs from "node:fs";
+
+          const body = fs.readFileSync(process.argv[2], "utf8");
+
+          try {
+            JSON.parse(body);
+          } catch {
+            throw new Error("Products API returned invalid JSON");
+          }
+
+          console.log("PASS: Backend and products API.");
+          NODE
+
+
+      - name: Report validation scope
+        if: always()
+        run: |
+          echo "Staging core service-health preflight completed."
+          echo "SEO, Sitemap, prerender and canonical checks are intentionally excluded from release acceptance."
+          echo "No SSH access was used."
+          echo "No database changes or migrations were performed."
+          echo "No payment requests were sent."
+          echo "No deployment was performed."
+          echo "No Production endpoint was probed."

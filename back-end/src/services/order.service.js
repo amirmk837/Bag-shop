@@ -1,11 +1,15 @@
 import prisma from "../config/prisma.js";
 import { reserveStock } from "./stock.service.js";
+import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { enqueueAdminNotification } from "./adminNotification.service.js";
 
 // =========================================
 // CONSTANTS & HELPERS
 // =========================================
 
 const MAX_DATABASE_INT = 2147483647;
+
+const getEffectivePrice = (product) => Number(product.discountedPrice ?? product.price);
 
 const createOrderError = (status, message) => {
   const error = new Error(message);
@@ -19,7 +23,7 @@ const parsePositiveInt = (value) => {
 };
 
 const validateAmount = (amount) =>
-  Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_DATABASE_INT;
+  Number.isSafeInteger(amount) && amount > 0;
 
 const orderSelect = {
   id: true,
@@ -28,6 +32,7 @@ const orderSelect = {
   shippingCost: true,
   shippingMethod: true,
   trackingCode: true,
+  shippingOption: { select: { trackingUrl: true } },
   shippedAt: true,
   deliveredAt: true,
   createdAt: true,
@@ -55,7 +60,7 @@ export const createCustomerOrderInTransaction = async (
   tx,
   userId,
   shippingMethodId,
-  maxTotalAmount = MAX_DATABASE_INT,
+  maxTotalAmount = Number.MAX_SAFE_INTEGER,
 ) => {
   const numericUserId = parsePositiveInt(userId);
   const numericShippingMethodId = parsePositiveInt(shippingMethodId);
@@ -102,6 +107,7 @@ export const createCustomerOrderInTransaction = async (
               productCode: true,
               title: true,
               price: true,
+              discountedPrice: true,
             },
           },
         },
@@ -122,13 +128,14 @@ export const createCustomerOrderInTransaction = async (
       !product ||
       !Number.isSafeInteger(item.quantity) ||
       item.quantity < 1 ||
-      !Number.isSafeInteger(product.price) ||
-      product.price < 1
+      !Number.isSafeInteger(getEffectivePrice(product)) ||
+      getEffectivePrice(product) < 1
     ) {
       throw createOrderError(400, "اطلاعات یکی از اقلام سفارش معتبر نیست.");
     }
 
-    const subtotal = product.price * item.quantity;
+    const unitPrice = getEffectivePrice(product);
+    const subtotal = unitPrice * item.quantity;
     productsTotal += subtotal;
 
     if (!validateAmount(subtotal) || !validateAmount(productsTotal)) {
@@ -140,7 +147,7 @@ export const createCustomerOrderInTransaction = async (
       productCode: product.productCode,
       title: product.title,
       color: item.color || "",
-      unitPrice: product.price,
+      unitPrice,
       quantity: item.quantity,
       subtotal,
     };
@@ -178,8 +185,8 @@ export const createCustomerOrderInTransaction = async (
     data: {
       userId: numericUserId,
       status: "PENDING",
-      totalAmount,
-      shippingCost,
+      totalAmount: BigInt(totalAmount),
+      shippingCost: BigInt(shippingCost),
       shippingMethod: shippingMethod.name,
       shippingMethodId: shippingMethod.id,
       shippingRecipientName: address.recipientName,
@@ -196,9 +203,9 @@ export const createCustomerOrderInTransaction = async (
           productCode: item.productCode,
           title: item.title,
           color: item.color,
-          unitPrice: item.unitPrice,
+          unitPrice: BigInt(item.unitPrice),
           quantity: item.quantity,
-          subtotal: item.subtotal,
+          subtotal: BigInt(item.subtotal),
         })),
       },
     },
@@ -207,6 +214,15 @@ export const createCustomerOrderInTransaction = async (
 
   await tx.cartItem.deleteMany({
     where: { cartId: cart.id },
+  });
+
+  await enqueueAdminNotification(tx, {
+    eventKey: "ORDER_CREATED:" + order.id,
+    type: "ORDER",
+    title: "سفارش جدید ثبت شد",
+    message: "سفارش شماره " + order.id + " با مبلغ " + Number(order.totalAmount).toLocaleString("fa-IR") + " تومان ثبت شد.",
+    href: "/admin/orders",
+    orderId: order.id,
   });
 
   return order;
@@ -219,7 +235,7 @@ export const createCustomerOrderInTransaction = async (
 export const createCustomerOrder = async (
   userId,
   shippingMethodId,
-  maxTotalAmount = MAX_DATABASE_INT,
+  maxTotalAmount = Number.MAX_SAFE_INTEGER,
 ) => {
   const numericUserId = parsePositiveInt(userId);
   const numericShippingMethodId = parsePositiveInt(shippingMethodId);
@@ -228,29 +244,18 @@ export const createCustomerOrder = async (
     throw createOrderError(400, "اطلاعات سفارش معتبر نیست.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) =>
-          createCustomerOrderInTransaction(
-            tx,
-            numericUserId,
-            numericShippingMethodId,
-            maxTotalAmount,
-          ),
+  const order = await runSerializableTransaction(
+    prisma,
+    (tx) => createCustomerOrderInTransaction(
+      tx,
+      numericUserId,
+      numericShippingMethodId,
+      maxTotalAmount,
+    ),
+    { maxAttempts: 5 },
+  );
 
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw createOrderError(409, "ثبت سفارش انجام نشد؛ دوباره تلاش کنید.");
+  return order;
 };
 
 // =========================================
@@ -265,16 +270,25 @@ export const getCustomerOrders = async (userId) => {
   }
 
   return prisma.order.findMany({
-    where: { userId: numericUserId },
+    where: { userId: numericUserId, archivedAt: null, deletedAt: null },
     select: {
       ...orderSelect,
       payments: {
         orderBy: { createdAt: "desc" },
         take: 1,
         select: {
+          id: true,
+          provider: true,
           status: true,
+          bankTransferAccountId: true,
+          bankTransferBankNameSnapshot: true,
+          bankTransferAccountHolderSnapshot: true,
+          bankTransferCardNumberSnapshot: true,
           refId: true,
           verifiedAt: true,
+          bankTransferSubmission: {
+            select: { status: true, rejectionReason: true, createdAt: true, reviewedAt: true },
+          },
         },
       },
     },
@@ -302,6 +316,7 @@ export const getCustomerOrderPaymentStatus = async (userId, orderId) => {
     where: {
       id: numericOrderId,
       userId: numericUserId,
+      deletedAt: null,
     },
     select: {
       id: true,
@@ -371,10 +386,7 @@ export const createProductShippingTestOrder = async (
     throw createOrderError(400, "اطلاعات سفارش آزمایشی معتبر نیست.");
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await prisma.$transaction(
-        async (tx) => {
+  return runSerializableTransaction(prisma, async (tx) => {
           const address = await tx.userAddress.findUnique({
             where: { userId: numericUserId },
           });
@@ -409,6 +421,7 @@ export const createProductShippingTestOrder = async (
                       productCode: true,
                       title: true,
                       price: true,
+                      discountedPrice: true,
                     },
                   },
                 },
@@ -429,8 +442,8 @@ export const createProductShippingTestOrder = async (
               !product ||
               !Number.isSafeInteger(item.quantity) ||
               item.quantity < 1 ||
-              !Number.isSafeInteger(product.price) ||
-              product.price < 1
+              !Number.isSafeInteger(getEffectivePrice(product)) ||
+              getEffectivePrice(product) < 1
             ) {
               throw createOrderError(
                 400,
@@ -438,7 +451,8 @@ export const createProductShippingTestOrder = async (
               );
             }
 
-            const subtotal = product.price * item.quantity;
+            const unitPrice = getEffectivePrice(product);
+            const subtotal = unitPrice * item.quantity;
             productsTotal += subtotal;
 
             if (!validateAmount(subtotal) || !validateAmount(productsTotal)) {
@@ -450,7 +464,7 @@ export const createProductShippingTestOrder = async (
               productCode: product.productCode,
               title: product.title,
               color: item.color || "",
-              unitPrice: product.price,
+              unitPrice,
               quantity: item.quantity,
               subtotal,
             };
@@ -481,8 +495,8 @@ export const createProductShippingTestOrder = async (
             data: {
               userId: numericUserId,
               status: "PROCESSING",
-              totalAmount,
-              shippingCost,
+              totalAmount: BigInt(totalAmount),
+              shippingCost: BigInt(shippingCost),
               shippingMethod: shippingMethod.name,
               shippingMethodId: shippingMethod.id,
               shippingRecipientName: address.recipientName,
@@ -499,9 +513,9 @@ export const createProductShippingTestOrder = async (
                   productCode: item.productCode,
                   title: item.title,
                   color: item.color,
-                  unitPrice: item.unitPrice,
+                  unitPrice: BigInt(item.unitPrice),
                   quantity: item.quantity,
-                  subtotal: item.subtotal,
+                  subtotal: BigInt(item.subtotal),
                 })),
               },
             },
@@ -513,20 +527,5 @@ export const createProductShippingTestOrder = async (
           });
 
           return order;
-        },
-        { isolationLevel: "Serializable" },
-      );
-    } catch (error) {
-      if (error?.code === "P2034" && attempt < 2) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw createOrderError(
-    409,
-    "ساخت سفارش آزمایشی انجام نشد؛ دوباره تلاش کنید.",
-  );
+  }, { maxAttempts: 5 });
 };

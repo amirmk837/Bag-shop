@@ -7,8 +7,33 @@ import {
   invalidateUserTokens,
 } from "../services/auth.service.js";
 import { getRegistrationConflictMessage } from "../utils/registrationErrors.js";
+import { recordAdminAudit } from "../services/adminAudit.service.js";
+import { AUTH_COOKIE_NAME } from "../utils/authCookie.js";
 
-const COOKIE_NAME = "auth_token";
+const auditAdminAuthEvent = async (user, action) => {
+  if (!user || !["ADMIN", "ADMIN_STAFF"].includes(user.role)) return;
+
+  try {
+    await recordAdminAudit({
+      adminId: user.id,
+      action,
+      targetType: "ADMIN",
+      targetId: user.id,
+      details: { method: "PASSWORD" },
+    });
+  } catch (error) {
+    // Audit failures must not prevent a valid login or secure logout.
+    console.error("ADMIN AUTH AUDIT ERROR:", {
+      action,
+      errorType: error?.name || "Error",
+    });
+  }
+};
+
+const COOKIE_NAME = AUTH_COOKIE_NAME;
+
+const getObjectBody = (body) =>
+  body !== null && typeof body === "object" && !Array.isArray(body) ? body : {};
 
 const getCookieOptions = () => ({
   httpOnly: true,
@@ -37,14 +62,7 @@ const toPublicUser = (user) => ({
 
 export const loginController = async (req, res) => {
   try {
-    const { identifier, password } = req.body ?? {};
-
-    if (!identifier || !password) {
-      return res.status(400).json({
-        message: "نام کاربری یا شماره تماس و رمز عبور الزامی است.",
-      });
-    }
-
+    const { identifier, password } = getObjectBody(req.body);
     const user = await loginUser(identifier, password);
 
     if (!user) {
@@ -52,6 +70,8 @@ export const loginController = async (req, res) => {
         message: "اطلاعات ورود صحیح نیست.",
       });
     }
+
+    await auditAdminAuthEvent(user, "ADMIN_LOGIN_SUCCESS");
 
     const token = createAuthToken(user);
 
@@ -97,14 +117,7 @@ export const loginController = async (req, res) => {
 
 export const registerController = async (req, res) => {
   try {
-    const { username, phone, password } = req.body ?? {};
-
-    if (!username || !phone || !password) {
-      return res.status(400).json({
-        message: "نام کاربری، شماره تماس و رمز عبور الزامی است.",
-      });
-    }
-
+    const { username, phone, password } = getObjectBody(req.body);
     const user = await registerUser(username, phone, password);
 
     if (!user) {
@@ -199,6 +212,8 @@ export const logoutController = async (req, res) => {
       message: "خروج امن انجام نشد؛ دوباره تلاش کنید.",
     });
   }
+
+  await auditAdminAuthEvent(req.user, "ADMIN_LOGOUT");
 
   res.clearCookie(COOKIE_NAME, getCookieOptions());
 

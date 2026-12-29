@@ -23,17 +23,21 @@ const AdminProductCreate = () => {
       setError("");
       setSuccess("");
 
-      await createProduct({
+      const createdProduct = await createProduct({
         productCode: data.productCode,
         title: data.title,
         categoryId: data.categoryId,
         count: data.count,
         color: data.color,
         price: data.price,
+        discountedPrice: data.discountedPrice,
         description: data.description,
-        specifications: data.specifications,
         images: data.images,
       });
+
+      if ((createdProduct.discountedPrice == null ? null : Number(createdProduct.discountedPrice)) !== data.discountedPrice) {
+        throw new Error("سرور قیمت پس از تخفیف را با مقدار ثبت‌شده برنگرداند؛ ذخیره را بررسی کنید.");
+      }
 
       setSuccess("محصول با موفقیت ایجاد شد.");
 

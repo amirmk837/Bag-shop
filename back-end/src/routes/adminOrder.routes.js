@@ -5,29 +5,41 @@ import {
   getAdminAuditLogsController,
   expireUnsentPaymentController,
   reconcileRequestedPaymentController,
-  deleteAdminOrderController,
+  archiveAdminOrderController,
+  restoreAdminOrderController,
+  updateAdminOrderItemInventoryReturnController,
+  resolveInventoryReturnIssueController,
   getAdminOrderDetailController,
   getAdminOrdersController,
   updateAdminOrderShippingController,
   updateAdminOrderStatusController,
+  softDeleteAdminOrderController,
+  restoreAdminOrderFromTrashController,
 } from "../controllers/adminOrder.controller.js";
 
-import { requireAuth, requireAdmin } from "../middlewares/auth.middleware.js";
+import { requireAuth } from "../middlewares/auth.middleware.js";
+import { requireAdminAccess, requirePermission } from "../middlewares/authorization.middleware.js";
+import { limitAdminOrderReads, limitAdminOrderMutations } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 
-router.use(requireAuth, requireAdmin);
+router.use(requireAuth, requireAdminAccess);
 
-router.get("/", getAdminOrdersController);
-router.get("/payment-reconciliation", getPaymentReconciliationQueueController);
-router.get("/audit-logs", getAdminAuditLogsController);
-router.post("/payment-reconciliation/:paymentId/verify", reconcileRequestedPaymentController);
-router.post("/payment-reconciliation/:paymentId/expire-unsent", expireUnsentPaymentController);
-router.get("/:id", getAdminOrderDetailController);
+router.get("/", requirePermission("VIEW_ORDERS"), limitAdminOrderReads, getAdminOrdersController);
+router.get("/trash", requirePermission("VIEW_ORDERS"), limitAdminOrderReads, getAdminOrdersController);
+router.get("/payment-reconciliation", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderReads, getPaymentReconciliationQueueController);
+router.get("/audit-logs", requirePermission("VIEW_AUDIT_LOGS"), limitAdminOrderReads, getAdminAuditLogsController);
+router.post("/inventory-return-issues/:issueId/resolve", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, resolveInventoryReturnIssueController);
+router.post("/payment-reconciliation/:paymentId/verify", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderMutations, reconcileRequestedPaymentController);
+router.post("/payment-reconciliation/:paymentId/expire-unsent", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderMutations, expireUnsentPaymentController);
+router.get("/:id", requirePermission("VIEW_ORDERS"), limitAdminOrderReads, getAdminOrderDetailController);
 
-router.patch("/:id/status", updateAdminOrderStatusController);
-router.patch("/:id/shipping", updateAdminOrderShippingController);
-
-router.delete("/:id", deleteAdminOrderController);
+router.post("/:id/trash", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, softDeleteAdminOrderController);
+router.post("/:id/trash/restore", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, restoreAdminOrderFromTrashController);
+router.patch("/:id/status", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, updateAdminOrderStatusController);
+router.patch("/:id/shipping", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, updateAdminOrderShippingController);
+router.patch("/:id/items/:itemId/inventory-return", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, updateAdminOrderItemInventoryReturnController);
+router.post("/:id/archive", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, archiveAdminOrderController);
+router.post("/:id/restore", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, restoreAdminOrderController);
 
 export default router;

@@ -1,5 +1,13 @@
 import { getAuthUserById, verifyToken } from "../services/auth.service.js";
-import { getAnalyticsReport, getLoggedInUsers, getMostViewedProducts, recordSiteVisit } from "../services/analytics.service.js";
+import { getAnalyticsReport, getLoggedInUsers, getPopularProducts, recordSiteVisit } from "../services/analytics.service.js";
+
+export const popularProductsController = async (req, res) => {
+  try { return res.json(await getPopularProducts(req.query.days)); }
+  catch (error) {
+    console.error("Popular products report failed:", { errorType: error?.name || "Error" });
+    return res.status(500).json({ message: "دریافت محصولات محبوب ناموفق بود." });
+  }
+};
 
 export const analyticsReportController = async (req, res) => {
   try { return res.json(await getAnalyticsReport(req.query.days)); }
@@ -29,19 +37,5 @@ export const recordSiteVisitController = async (req, res) => {
   } catch (error) {
     console.error("Site visit tracking failed:", { errorType: error?.name || "Error" });
     return res.status(204).end();
-  }
-};
-
-export const popularProductsController = async (req, res) => {
-  try {
-    const requestedDays = Number.parseInt(req.query.days, 10);
-    const days = Number.isInteger(requestedDays) && requestedDays >= 1
-      ? Math.min(requestedDays, 90)
-      : 30;
-    const products = await getMostViewedProducts(days);
-    return res.json({ items: products, rangeDays: days });
-  } catch (error) {
-    console.error("Popular products report failed:", { errorType: error?.name || "Error" });
-    return res.status(500).json({ message: "دریافت محصولات پربازدید ناموفق بود." });
   }
 };

@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { FiRefreshCw, FiSearch, FiTrash2 } from "react-icons/fi";
-
+import { FiRefreshCw, FiSearch, FiArchive, FiRotateCcw } from "react-icons/fi";
 import FeedbackDialog from "../components/ui/FeedbackDialog";
 
 import {
-  deleteAdminOrder,
+  archiveAdminOrder,
+  restoreAdminOrder,
+  updateAdminOrderItemInventoryReturn,
+  resolveInventoryReturnIssue,
   getAdminOrders,
   getAdminOrderDetail,
   updateAdminOrderStatus,
   updateAdminOrderShipping,
+  softDeleteAdminOrder,
+  restoreAdminOrderFromTrash,
 } from "../../services/adminOrderApi";
 
 const STATUS_LABELS = {
@@ -32,17 +36,7 @@ const STATUS_CLASSES = {
   CANCELLED: "bg-red-950/40 text-red-300",
 };
 
-const ALLOWED_NEXT_STATUSES = {
-  PENDING: ["CANCELLED"],
-  PAID: ["CONFIRMED"],
-  CONFIRMED: ["PROCESSING", "CANCELLED"],
-  PROCESSING: ["SHIPPED", "CANCELLED"],
-  SHIPPED: ["DELIVERED"],
-  DELIVERED: [],
-  CANCELLED: ["PENDING"],
-};
-
-const DELETABLE_STATUSES = ["PENDING", "CONFIRMED", "PROCESSING", "CANCELLED"];
+const ALLOWED_NEXT_STATUSES = Object.fromEntries(Object.keys(STATUS_LABELS).map((status) => [status, Object.keys(STATUS_LABELS).filter((next) => next !== status)]));
 
 const formatPrice = (value) => Number(value || 0).toLocaleString("fa-IR");
 
@@ -116,9 +110,16 @@ const AdminOrders = () => {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [statusSuccess, setStatusSuccess] = useState("");
 
-  const [deletingOrderId, setDeletingOrderId] = useState(null);
-  const [orderToDelete, setOrderToDelete] = useState(null);
-  const [deleteDialogMessage, setDeleteDialogMessage] = useState("");
+  const [archiveMode, setArchiveMode] = useState("active");
+  const [trashMode, setTrashMode] = useState("active");
+  const [archivingOrderId, setArchivingOrderId] = useState(null);
+  const [restoringOrderId, setRestoringOrderId] = useState(null);
+  const [deletingBankTransferOrderId, setDeletingBankTransferOrderId] = useState(null);
+  const [deleteOrderCandidate, setDeleteOrderCandidate] = useState(null);
+  const [deleteOrderReason, setDeleteOrderReason] = useState("");
+  const [restoreTrashCandidate, setRestoreTrashCandidate] = useState(null);
+  const [inventoryUpdatingId, setInventoryUpdatingId] = useState(null);
+  const [resolvingIssueId, setResolvingIssueId] = useState(null);
 
   const [shippingMethod, setShippingMethod] = useState("");
   const [trackingCode, setTrackingCode] = useState("");
@@ -154,6 +155,8 @@ const AdminOrders = () => {
           period,
           sortBy,
           sortOrder: "desc",
+          archiveMode,
+          trashMode,
         });
 
         if (ignore) return;
@@ -177,7 +180,7 @@ const AdminOrders = () => {
     return () => {
       ignore = true;
     };
-  }, [pagination.page, pagination.pageSize, search, status, from, to, period, sortBy, refreshKey]);
+  }, [pagination.page, pagination.pageSize, search, status, from, to, period, sortBy, archiveMode, trashMode, refreshKey]);
 
   const openOrder = useCallback(async (orderId) => {
     setModalOpen(true);
@@ -208,7 +211,7 @@ const AdminOrders = () => {
   }, [searchParams, openOrder]);
 
   const closeModal = () => {
-    if (updatingStatus || updatingShipping || deletingOrderId !== null) {
+    if (updatingStatus || updatingShipping || archivingOrderId !== null || restoringOrderId !== null || deletingBankTransferOrderId !== null || inventoryUpdatingId !== null || resolvingIssueId !== null) {
       return;
     }
 
@@ -230,21 +233,10 @@ const AdminOrders = () => {
       return;
     }
 
-    if (statusDraft === "CANCELLED") {
-      if (
-        !window.confirm(
-          "از لغو این سفارش مطمئن هستید؟ موجودی باید طبق منطق بک‌اند مدیریت شود.",
-        )
-      ) {
-        return;
-      }
-    }
-
-    if (selectedOrder.status === "CANCELLED" && statusDraft === "PENDING") {
-      if (!window.confirm("سفارش دوباره فعال می‌شود. آیا ادامه می‌دهید؟")) {
-        return;
-      }
-    }
+    if (!window.confirm("مرحله اول تأیید: وضعیت سفارش #" + selectedOrder.id + " از «" + (STATUS_LABELS[selectedOrder.status] || selectedOrder.status) + "» به «" + (STATUS_LABELS[statusDraft] || statusDraft) + "» تغییر کند؟ این عملیات با اختیار ویژه مدیر انجام می‌شود.")) return;
+    const overrideReason = window.prompt("علت تغییر وضعیت را وارد کنید (حداقل ۵ نویسه):", "");
+    if (!overrideReason || overrideReason.trim().length < 5) { setDetailError("برای تغییر وضعیت، علت معتبر با حداقل ۵ نویسه الزامی است."); return; }
+    if (!window.confirm("تأیید نهایی: تغییر وضعیت سفارش #" + selectedOrder.id + " به «" + (STATUS_LABELS[statusDraft] || statusDraft) + "» با ثبت علت «" + overrideReason.trim() + "». این تغییر می‌تواند بر پرداخت و موجودی اثر بگذارد. ادامه می‌دهید؟")) return;
 
     try {
       setUpdatingStatus(true);
@@ -254,6 +246,8 @@ const AdminOrders = () => {
       const result = await updateAdminOrderStatus(
         selectedOrder.id,
         statusDraft,
+        overrideReason.trim(),
+        true,
       );
 
       if (!result?.order) {
@@ -313,70 +307,161 @@ const AdminOrders = () => {
     }
   };
 
-  const handleDeleteOrder = (order) => {
-    if (!order || deletingOrderId !== null) return;
-
-    if (!DELETABLE_STATUSES.includes(order.status)) {
-      setError("حذف این سفارش با وضعیت فعلی مجاز نیست.");
-      return;
-    }
-
-    const stockMessage =
-      order.status === "CANCELLED"
-        ? "سفارش قبلاً لغو شده است؛ وضعیت موجودی باید در بک‌اند کنترل شود."
-        : "بک‌اند باید قبل از حذف، وضعیت موجودی را به‌درستی مدیریت کند.";
-
-    setError("");
-    setDeleteDialogMessage(
-      `آیا از حذف دائمی سفارش شماره ${order.id} مطمئن هستید؟\n\n${stockMessage}\n\nاین عملیات قابل بازگشت نیست.`,
-    );
-    setOrderToDelete(order);
+  const handleSoftDeleteOrder = (order) => {
+    if (!order || trashMode === "trash" || deletingBankTransferOrderId !== null) return;
+    setDeleteOrderReason("");
+    setDeleteOrderCandidate(order);
   };
 
-  const confirmDeleteOrder = async () => {
-    const order = orderToDelete;
-
-    if (!order || deletingOrderId !== null) return false;
-
+  const confirmSoftDeleteOrder = async () => {
+    const order = deleteOrderCandidate;
+    if (!order || deletingBankTransferOrderId !== null) return false;
+    const reason = deleteOrderReason.trim();
+    if (reason.length < 5) return false;
     try {
-      setDeletingOrderId(order.id);
-      setError("");
-      setDetailError("");
-      setNotice("");
-
-      const result = await deleteAdminOrder(order.id);
-
-      if (selectedOrder?.id === order.id) {
-        setModalOpen(false);
-        setSelectedOrder(null);
-      }
-
-      setNotice(result?.message || `سفارش شماره ${order.id} حذف شد.`);
-      setOrderToDelete(null);
-      setDeleteDialogMessage("");
+      setDeletingBankTransferOrderId(order.id);
+      setError(""); setDetailError("");
+      const result = await softDeleteAdminOrder(order.id, reason.trim());
+      setDeleteOrderCandidate(null);
+      setModalOpen(false); setSelectedOrder(null);
+      if (searchParams.has("orderId")) setSearchParams({}, { replace: true });
+      setNotice(result.message || "سفارش به تاریخچه حذف‌شده‌ها منتقل شد.");
       setRefreshKey((current) => current + 1);
-
       return true;
     } catch (err) {
-      const message = err.message || "حذف سفارش ناموفق بود.";
+      const message = err.message || "انتقال سفارش به تاریخچه حذف‌شده‌ها ناموفق بود.";
+      setError(message); setDetailError(message);
+      return false;
+    } finally { setDeletingBankTransferOrderId(null); }
+  };
 
+  const handleRestoreFromTrash = (order) => {
+    if (!order || restoringOrderId !== null) return;
+    setRestoreTrashCandidate(order);
+  };
+
+  const confirmRestoreFromTrash = async () => {
+    const order = restoreTrashCandidate;
+    if (!order || restoringOrderId !== null) return false;
+    try {
+      setRestoringOrderId(order.id); setError(""); setDetailError("");
+      const result = await restoreAdminOrderFromTrash(order.id);
+      setNotice(result.message || "سفارش بازیابی شد.");
+      setRestoreTrashCandidate(null);
+      setRefreshKey((current) => current + 1);
+    } catch (err) {
+      const message = err.message || "بازیابی سفارش ناموفق بود.";
+      setError(message); setDetailError(message);
+      return false;
+    } finally { setRestoringOrderId(null); }
+    return true;
+  };
+
+  const handleArchiveOrder = async (order) => {
+    if (!order || order.status !== "CANCELLED" || archivingOrderId !== null) return;
+    if (!window.confirm("مرحله اول تأیید: سفارش شماره " + order.id + " وارد فرایند آرشیو شود؟ سوابق مالی حذف نمی‌شوند.")) return;
+    const reason = window.prompt("علت آرشیو سفارش را وارد کنید (حداقل ۵ نویسه):", "");
+    if (!reason || reason.trim().length < 5) {
+      setError("برای آرشیو سفارش، علت معتبر الزامی است.");
+      return;
+    }
+    let returnStock = false;
+    if (!["SHIPPED", "DELIVERED"].includes(order.status)) {
+      returnStock = window.confirm("آیا موجودی رزروشده این سفارش نیز به انبار برگردد؟ اگر «خیر» را بزنید، رزرو موجودی حفظ می‌شود.");
+    }
+    const stockDecision = returnStock ? "موجودی آزاد شود" : "رزرو موجودی حفظ شود";
+    if (!window.confirm(
+      "تأیید نهایی آرشیو سفارش شماره " + order.id + " با علت «" + reason.trim() + "»؛ تصمیم موجودی: " + stockDecision + ". سوابق مالی حفظ می‌شوند.",
+    )) return;
+    try {
+      setArchivingOrderId(order.id);
+      setError("");
+      setDetailError("");
+      const result = await archiveAdminOrder(order.id, { reason: reason.trim(), returnStock });
+      if (selectedOrder?.id === order.id) setSelectedOrder(result.order);
+      setNotice(result.message || "سفارش به آرشیو منتقل شد.");
+      setRefreshKey((current) => current + 1);
+    } catch (err) {
+      const message = err.message || "آرشیو سفارش ناموفق بود.";
       setError(message);
       setDetailError(message);
-      setDeleteDialogMessage(
-        `${message}\n\nبرای تلاش مجدد، دکمه تأیید را بزنید.`,
-      );
-
-      return false;
     } finally {
-      setDeletingOrderId(null);
+      setArchivingOrderId(null);
     }
   };
 
-  const closeDeleteDialog = () => {
-    if (deletingOrderId !== null) return;
+  const handleRestoreOrder = async (order) => {
+    if (!order || restoringOrderId !== null) return;
+    if (!window.confirm("سفارش شماره " + order.id + " از آرشیو خارج شود؟ اگر موجودی قبلاً آزاد شده باشد، سرور ابتدا رزرو مجدد را کنترل می‌کند.")) return;
+    try {
+      setRestoringOrderId(order.id);
+      setError("");
+      setDetailError("");
+      const result = await restoreAdminOrder(order.id);
+      if (selectedOrder?.id === order.id) setSelectedOrder(result.order);
+      setNotice(result.message || "سفارش بازیابی شد.");
+      setRefreshKey((current) => current + 1);
+    } catch (err) {
+      const message = err.message || "بازیابی سفارش ناموفق بود.";
+      setError(message);
+      setDetailError(message);
+    } finally {
+      setRestoringOrderId(null);
+    }
+  };
 
-    setOrderToDelete(null);
-    setDeleteDialogMessage("");
+  const handleInventoryReturn = async (item) => {
+    if (!selectedOrder || inventoryUpdatingId !== null) return;
+    const received = window.confirm("آیا این کالا به‌صورت فیزیکی به فروشگاه برگشته است؟");
+    const saleable = received && window.confirm("آیا کالا سالم و قابل فروش مجدد است؟");
+    let reason = "";
+    if (!received || !saleable) {
+      reason = window.prompt("علت دریافت‌نشدن یا غیرقابل‌فروش بودن کالا را وارد کنید:", "") || "";
+      if (reason.trim().length < 5) {
+        setDetailError("برای ثبت کالای نیازمند بررسی، علت حداقل ۵ نویسه‌ای الزامی است.");
+        return;
+      }
+    }
+    try {
+      setInventoryUpdatingId(item.id);
+      setDetailError("");
+      const result = await updateAdminOrderItemInventoryReturn(selectedOrder.id, item.id, {
+        received, saleable, reason: reason.trim(),
+      });
+      setSelectedOrder(result.order);
+      setStatusSuccess(result.message || "وضعیت بازگشت کالا ثبت شد.");
+      setRefreshKey((current) => current + 1);
+    } catch (err) {
+      setDetailError(err.message || "ثبت بازگشت موجودی ناموفق بود.");
+    } finally {
+      setInventoryUpdatingId(null);
+    }
+  };
+
+  const handleResolveInventoryIssue = async (issue) => {
+    if (!issue || resolvingIssueId !== null) return;
+    const returnStock = window.confirm("آیا مشکل برطرف شده و کالا اکنون سالم، قابل فروش و آماده بازگشت به موجودی است؟ با انتخاب «خیر»، مشکل بدون تغییر موجودی بسته می‌شود.");
+    const resolutionNote = window.prompt("توضیح تصمیم مدیر (حداقل ۳ نویسه):", "") || "";
+    if (resolutionNote.trim().length < 3) {
+      setDetailError("توضیح تعیین‌تکلیف باید حداقل ۳ نویسه باشد.");
+      return;
+    }
+    try {
+      setResolvingIssueId(issue.id);
+      setDetailError("");
+      const result = await resolveInventoryReturnIssue(issue.id, {
+        action: returnStock ? "RETURN_STOCK" : "DISMISS",
+        resolutionNote: resolutionNote.trim(),
+      });
+      const refreshed = await getAdminOrderDetail(selectedOrder.id);
+      setSelectedOrder(refreshed);
+      setStatusSuccess(result.message || "مشکل بازگشت موجودی تعیین‌تکلیف شد.");
+      setRefreshKey((current) => current + 1);
+    } catch (err) {
+      setDetailError(err.message || "تعیین‌تکلیف مشکل ناموفق بود.");
+    } finally {
+      setResolvingIssueId(null);
+    }
   };
 
   return (
@@ -419,7 +504,7 @@ const AdminOrders = () => {
         </div>
       )}
 
-      <div className="mb-6 grid gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 md:grid-cols-[minmax(0,1fr)_180px_180px_200px]">
+      <div className="mb-6 grid gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 p-4 md:grid-cols-[minmax(0,1fr)_160px_180px_180px_180px_200px]">
         <div className="relative">
           <FiSearch className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-500" />
           <input
@@ -449,6 +534,30 @@ const AdminOrders = () => {
           <option value="all">تمام سفارش‌ها</option>
           {period === "custom" && <option value="custom">ماه انتخاب‌شده در نمودار</option>}
         </select>
+        <select
+          value={archiveMode}
+          onChange={(event) => {
+            setArchiveMode(event.target.value);
+            setPagination((current) => ({ ...current, page: 1 }));
+          }}
+          aria-label="فیلتر آرشیو سفارش‌ها"
+          className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none"
+        >
+          <option value="active">سفارش‌های فعال</option>
+          <option value="archived">سفارش‌های آرشیوشده</option>
+          <option value="all">همه سفارش‌ها</option>
+        </select>
+
+        <select
+          value={trashMode}
+          onChange={(event) => { setTrashMode(event.target.value); setPagination((current) => ({ ...current, page: 1 })); }}
+          aria-label="فیلتر تاریخچه حذف‌شده‌ها"
+          className="rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-white outline-none"
+        >
+          <option value="active">سفارش‌های عادی</option>
+          <option value="trash">تاریخچه حذف‌شده‌ها (۷ روز)</option>
+        </select>
+
         <select
           value={status}
           onChange={(event) => {
@@ -526,7 +635,7 @@ const AdminOrders = () => {
                     (total, item) => total + Number(item.quantity || 0),
                     0,
                   );
-                  const canDelete = DELETABLE_STATUSES.includes(order.status);
+                  const isArchived = Boolean(order.archivedAt);
 
                   return (
                     <tr
@@ -535,6 +644,13 @@ const AdminOrders = () => {
                     >
                       <td className="whitespace-nowrap px-4 py-4 font-bold">
                         #{order.id}
+                        {trashMode === "trash" && order.deletedAt && (
+                          <div className="mt-1 max-w-[230px] whitespace-normal text-[11px] font-normal leading-5 text-amber-300">
+                            <p>حذف: {formatDate(order.deletedAt)}</p>
+                            <p>پاک‌سازی نهایی: {formatDate(new Date(new Date(order.deletedAt).getTime() + 7 * 86400000))}</p>
+                            {order.deletionReason && <p className="text-zinc-400">علت: {order.deletionReason}</p>}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-4">
                         <p className="font-medium">
@@ -565,19 +681,26 @@ const AdminOrders = () => {
                           >
                             جزئیات
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteOrder(order)}
-                            disabled={
-                              deletingOrderId === order.id || !canDelete
-                            }
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-900/60 px-3 py-2 text-sm text-red-400 transition hover:bg-red-950/50 disabled:cursor-not-allowed disabled:opacity-35"
-                          >
-                            <FiTrash2 />
-                            {deletingOrderId === order.id
-                              ? "در حال حذف..."
-                              : "حذف"}
-                          </button>
+                          {trashMode === "trash" ? (
+                            <button type="button" onClick={() => handleRestoreFromTrash(order)} disabled={restoringOrderId === order.id} className="whitespace-nowrap rounded-lg border border-emerald-800 px-3 py-2 text-sm text-emerald-300 disabled:opacity-40">{restoringOrderId === order.id ? "در حال بازیابی..." : "بازیابی سفارش"}</button>
+                          ) : (
+                            <button type="button" onClick={() => handleSoftDeleteOrder(order)} disabled={deletingBankTransferOrderId === order.id} className="whitespace-nowrap rounded-lg border border-red-800 bg-red-950/30 px-3 py-2 text-sm text-red-300 disabled:opacity-40">{deletingBankTransferOrderId === order.id ? "در حال انتقال..." : "حذف موقت (۷ روز)"}</button>
+                          )}
+                          {isArchived ? (
+                            <button type="button" onClick={() => handleRestoreOrder(order)}
+                              disabled={restoringOrderId === order.id}
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-800/70 px-3 py-2 text-sm text-emerald-300 transition hover:bg-emerald-950/40 disabled:opacity-40">
+                              <FiRotateCcw />
+                              {restoringOrderId === order.id ? "در حال بازیابی..." : "بازیابی"}
+                            </button>
+                          ) : order.status === "CANCELLED" ? (
+                            <button type="button" onClick={() => handleArchiveOrder(order)}
+                              disabled={archivingOrderId === order.id}
+                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-amber-800/70 px-3 py-2 text-sm text-amber-300 transition hover:bg-amber-950/40 disabled:opacity-40">
+                              <FiArchive />
+                              {archivingOrderId === order.id ? "در حال آرشیو..." : "آرشیو"}
+                            </button>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -667,6 +790,17 @@ const AdminOrders = () => {
                     <p className="mt-2 text-sm text-zinc-500">
                       تاریخ ثبت: {formatDate(selectedOrder.createdAt)}
                     </p>
+                    {selectedOrder.cancellationReason && (
+                      <p className="mt-2 rounded-lg border border-red-900/40 bg-red-950/20 p-3 text-xs leading-6 text-red-200">
+                        علت لغو سفارش: {selectedOrder.cancellationReason}
+                      </p>
+                    )}
+                    {selectedOrder.archivedAt && (
+                      <p className="mt-2 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs leading-6 text-amber-200">
+                        این سفارش در تاریخ {formatDate(selectedOrder.archivedAt)} آرشیو شده است.
+                        {selectedOrder.archiveReason ? ` علت: ${selectedOrder.archiveReason}` : ""}
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -674,7 +808,7 @@ const AdminOrders = () => {
                     disabled={
                       updatingStatus ||
                       updatingShipping ||
-                      deletingOrderId === selectedOrder.id
+                      archivingOrderId === selectedOrder.id || restoringOrderId === selectedOrder.id || deletingBankTransferOrderId === selectedOrder.id || inventoryUpdatingId !== null || resolvingIssueId !== null
                     }
                     className="rounded-xl border border-zinc-700 px-3 py-2 text-zinc-300 transition hover:bg-zinc-800 disabled:opacity-50"
                   >
@@ -709,9 +843,9 @@ const AdminOrders = () => {
                           setStatusSuccess("");
                         }}
                         disabled={
+                          Boolean(selectedOrder.archivedAt) || Boolean(selectedOrder.deletedAt) ||
                           updatingStatus ||
-                          !(ALLOWED_NEXT_STATUSES[selectedOrder.status] || [])
-                            .length
+                          !(ALLOWED_NEXT_STATUSES[selectedOrder.status] || []).length
                         }
                         className="min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-white outline-none focus:border-zinc-400 disabled:opacity-60"
                       >
@@ -731,10 +865,10 @@ const AdminOrders = () => {
                         type="button"
                         onClick={handleStatusUpdate}
                         disabled={
+                          Boolean(selectedOrder.archivedAt) || Boolean(selectedOrder.deletedAt) ||
                           updatingStatus ||
                           statusDraft === selectedOrder.status ||
-                          !(ALLOWED_NEXT_STATUSES[selectedOrder.status] || [])
-                            .length
+                          !(ALLOWED_NEXT_STATUSES[selectedOrder.status] || []).length
                         }
                         className="rounded-xl bg-white px-5 py-3 font-bold text-zinc-900 transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
                       >
@@ -821,7 +955,7 @@ const AdminOrders = () => {
                     />
                   </div>
 
-                  {selectedOrder.status === "PROCESSING" ? (
+                  {["CONFIRMED", "PROCESSING"].includes(selectedOrder.status) && !selectedOrder.archivedAt ? (
                     <>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
@@ -922,6 +1056,7 @@ const AdminOrders = () => {
                               "تعداد",
                               "قیمت واحد",
                               "جمع",
+                              "بازگشت موجودی",
                             ].map((label) => (
                               <th key={label} className="px-3 py-3">
                                 {label}
@@ -953,6 +1088,30 @@ const AdminOrders = () => {
                               <td className="whitespace-nowrap px-3 py-4 font-bold">
                                 {formatPrice(item.subtotal)} تومان
                               </td>
+                              <td className="px-3 py-4">
+                                <div className="flex min-w-[180px] flex-col items-start gap-2">
+                                  <span className={item.inventoryReturnStatus === "RETURNED" ? "text-xs font-bold text-emerald-300" : item.inventoryReturnStatus === "NEEDS_REVIEW" ? "text-xs font-bold text-amber-300" : "text-xs text-zinc-500"}>
+                                    {item.inventoryReturnStatus === "RETURNED" ? "موجودی برگشت داده شد" : item.inventoryReturnStatus === "NEEDS_REVIEW" ? "نیازمند بررسی" : "برگشت داده نشده"}
+                                  </span>
+                                  {["SHIPPED", "DELIVERED"].includes(selectedOrder.status) && item.inventoryReturnStatus !== "RETURNED" && (
+                                    <button type="button" onClick={() => handleInventoryReturn(item)}
+                                      disabled={inventoryUpdatingId === item.id}
+                                      className="rounded-lg border border-cyan-800/70 px-2.5 py-1.5 text-xs text-cyan-300 hover:bg-cyan-950/40 disabled:opacity-40">
+                                      {inventoryUpdatingId === item.id ? "در حال ثبت..." : "بررسی دریافت کالا"}
+                                    </button>
+                                  )}
+                                  {(item.inventoryReturnIssues || []).filter((issue) => issue.status === "OPEN").map((issue) => (
+                                    <div key={issue.id} className="w-full rounded-lg border border-amber-900/50 bg-amber-950/20 p-2">
+                                      <p className="text-[11px] leading-5 text-amber-200">{issue.reason}</p>
+                                      <button type="button" onClick={() => handleResolveInventoryIssue(issue)}
+                                        disabled={resolvingIssueId === issue.id}
+                                        className="mt-2 rounded-md border border-amber-800/70 px-2 py-1 text-[11px] text-amber-200 disabled:opacity-40">
+                                        {resolvingIssueId === issue.id ? "در حال ثبت..." : "تعیین‌تکلیف مشکل"}
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -962,29 +1121,33 @@ const AdminOrders = () => {
                 </section>
 
                 <div className="mt-5 flex flex-wrap justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteOrder(selectedOrder)}
-                    disabled={
-                      !DELETABLE_STATUSES.includes(selectedOrder.status) ||
-                      deletingOrderId === selectedOrder.id ||
-                      updatingStatus ||
-                      updatingShipping
-                    }
-                    className="inline-flex items-center gap-2 rounded-xl border border-red-900/60 px-5 py-3 text-sm text-red-400 transition hover:bg-red-950/50 disabled:cursor-not-allowed disabled:opacity-35"
-                  >
-                    <FiTrash2 />
-                    {deletingOrderId === selectedOrder.id
-                      ? "در حال حذف..."
-                      : "حذف سفارش"}
-                  </button>
+                  {trashMode === "trash" ? (
+                    <button type="button" onClick={() => handleRestoreFromTrash(selectedOrder)} disabled={restoringOrderId === selectedOrder.id} className="rounded-xl border border-emerald-800 px-5 py-3 text-sm text-emerald-300 disabled:opacity-40">بازیابی از تاریخچه حذف‌شده‌ها</button>
+                  ) : (
+                    <button type="button" onClick={() => handleSoftDeleteOrder(selectedOrder)} disabled={deletingBankTransferOrderId === selectedOrder.id} className="rounded-xl border border-red-800 bg-red-950/30 px-5 py-3 text-sm text-red-300 disabled:opacity-40">{deletingBankTransferOrderId === selectedOrder.id ? "در حال انتقال..." : "حذف موقت سفارش (۷ روز)"}</button>
+                  )}
+                  {selectedOrder.archivedAt ? (
+                    <button type="button" onClick={() => handleRestoreOrder(selectedOrder)}
+                      disabled={restoringOrderId === selectedOrder.id}
+                      className="inline-flex items-center gap-2 rounded-xl border border-emerald-800/70 px-5 py-3 text-sm text-emerald-300 transition hover:bg-emerald-950/40 disabled:opacity-40">
+                      <FiRotateCcw />
+                      {restoringOrderId === selectedOrder.id ? "در حال بازیابی..." : "بازیابی سفارش"}
+                    </button>
+                  ) : selectedOrder.status === "CANCELLED" ? (
+                    <button type="button" onClick={() => handleArchiveOrder(selectedOrder)}
+                      disabled={archivingOrderId === selectedOrder.id}
+                      className="inline-flex items-center gap-2 rounded-xl border border-amber-800/70 px-5 py-3 text-sm text-amber-300 transition hover:bg-amber-950/40 disabled:opacity-40">
+                      <FiArchive />
+                      {archivingOrderId === selectedOrder.id ? "در حال آرشیو..." : "آرشیو سفارش"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={closeModal}
                     disabled={
                       updatingStatus ||
                       updatingShipping ||
-                      deletingOrderId === selectedOrder.id
+                      archivingOrderId === selectedOrder.id || restoringOrderId === selectedOrder.id || inventoryUpdatingId !== null || resolvingIssueId !== null
                     }
                     className="rounded-xl border border-zinc-700 px-5 py-3 text-sm transition hover:bg-zinc-800 disabled:opacity-50"
                   >
@@ -998,14 +1161,28 @@ const AdminOrders = () => {
       )}
 
       <FeedbackDialog
-        open={Boolean(orderToDelete)}
+        open={Boolean(deleteOrderCandidate)}
         type="confirm"
-        title={`حذف سفارش شماره ${orderToDelete?.id ?? ""}`}
-        message={deleteDialogMessage}
-        confirmText={deletingOrderId ? "در حال حذف..." : "حذف دائمی سفارش"}
+        title="حذف موقت سفارش"
+        message={deleteOrderCandidate ? `سفارش شماره #${deleteOrderCandidate.id} از فهرست عادی خارج می‌شود؛ تا ۷ روز قابل بازیابی است و پس از پایان مهلت به‌طور خودکار و دائمی حذف خواهد شد.` : ""}
+        inputLabel="علت انتقال به تاریخچه حذف‌شده‌ها"
+        inputValue={deleteOrderReason}
+        inputPlaceholder="علت را حداقل در ۵ نویسه بنویسید"
+        inputMinLength={5}
+        onInputChange={setDeleteOrderReason}
+        confirmText={deletingBankTransferOrderId !== null ? "در حال انتقال..." : "تأیید حذف موقت"}
         cancelText="انصراف"
-        onConfirm={confirmDeleteOrder}
-        onClose={closeDeleteDialog}
+        onConfirm={confirmSoftDeleteOrder}
+        onClose={() => deletingBankTransferOrderId === null && setDeleteOrderCandidate(null)}
+      />
+      <FeedbackDialog
+        open={Boolean(restoreTrashCandidate)}
+        type="confirm"
+        title="بازیابی سفارش"
+        message={restoreTrashCandidate ? `سفارش شماره #${restoreTrashCandidate.id} از تاریخچه حذف‌شده‌ها بازیابی شود؟` : ""}
+        confirmText={restoringOrderId !== null ? "در حال بازیابی..." : "بازیابی سفارش"}
+        onConfirm={confirmRestoreFromTrash}
+        onClose={() => restoringOrderId === null && setRestoreTrashCandidate(null)}
       />
     </div>
   );

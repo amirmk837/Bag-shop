@@ -131,6 +131,7 @@ export const getAdminDashboard = async () => {
     ),
 
     prisma.order.findMany({
+      where: { status: { in: SALES_STATUSES }, archivedAt: null, deletedAt: null },
       take: 3,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: {
@@ -200,7 +201,7 @@ export const getAdminDashboard = async () => {
     }),
 
     prisma.product.count(),
-    prisma.order.count(),
+    prisma.order.count({ where: { status: { in: SALES_STATUSES }, archivedAt: null, deletedAt: null } }),
   ]);
 
   for (const row of monthlySalesRows) {

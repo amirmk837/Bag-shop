@@ -8,7 +8,9 @@ import {
   deleteProductController,
 } from "../controllers/product.controller.js";
 
-import { requireAuth, requireAdmin } from "../middlewares/auth.middleware.js";
+import { requireAuth, requirePermission } from "../middlewares/auth.middleware.js";
+import { popularProductsController } from "../controllers/analytics.controller.js";
+import { limitProductAdmin } from "../middlewares/adminRouteRateLimits.middleware.js";
 
 const router = express.Router();
 
@@ -19,6 +21,9 @@ const router = express.Router();
 // دریافت همه محصولات
 router.get("/", getProductsController);
 
+// Popular products must be registered before the dynamic product-code route.
+router.get("/popular", popularProductsController);
+
 // دریافت یک محصول
 router.get("/:productCode", getProductByCodeController);
 
@@ -27,13 +32,14 @@ router.get("/:productCode", getProductByCodeController);
 // =========================================
 
 // ایجاد محصول
-router.post("/", requireAuth, requireAdmin, createProductController);
+router.post("/", requireAuth, requirePermission("MANAGE_PRODUCTS"), limitProductAdmin, createProductController);
 
 // ویرایش محصول
 router.patch(
   "/:productCode",
   requireAuth,
-  requireAdmin,
+  requirePermission("MANAGE_PRODUCTS"),
+  limitProductAdmin,
   updateProductController,
 );
 
@@ -41,7 +47,8 @@ router.patch(
 router.delete(
   "/:productCode",
   requireAuth,
-  requireAdmin,
+  requirePermission("MANAGE_PRODUCTS"),
+  limitProductAdmin,
   deleteProductController,
 );
 

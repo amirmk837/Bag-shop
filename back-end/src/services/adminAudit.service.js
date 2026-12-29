@@ -1,14 +1,54 @@
 import prisma from "../config/prisma.js";
 
+const getExcludedOrderIds = async () => {
+  const orders = await prisma.order.findMany({
+    where: { status: { in: ["PENDING", "CANCELLED"] } },
+    select: { id: true },
+  });
+  return orders.map(({ id }) => id);
+};
+
+const excludeUnpaidAndCancelledOrderLogs = (where, excludedOrderIds) => {
+  if (!excludedOrderIds.length) return where;
+  return {
+    ...where,
+    AND: [
+      ...(where.AND || []),
+      { OR: [{ orderId: null }, { orderId: { notIn: excludedOrderIds } }] },
+    ],
+  };
+};
+
 const ALLOWED_ACTIONS = new Set([
+  "ORDER_ARCHIVED",
+  "ORDER_RESTORED",
+  "ORDER_INVENTORY_RETURNED",
+  "ORDER_INVENTORY_RETURN_ISSUE_CREATED",
+  "ORDER_INVENTORY_RETURN_ISSUE_RESOLVED",
   "PAYMENT_RECONCILIATION",
+  "PAYMENT_SETTINGS_UPDATED",
+  "PAYMENT_SETTINGS_SECRET_REVEALED",
   "PAYMENT_EXPIRED_UNSENT",
+  "BANK_TRANSFER_SUBMITTED",
+  "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
+  "BANK_TRANSFER_ACCOUNT_CREATED",
+  "BANK_TRANSFER_ACCOUNT_UPDATED",
+  "BANK_TRANSFER_SETTINGS_UPDATED",
+  "BANK_TRANSFER_APPROVED",
+  "BANK_TRANSFER_REJECTED",
   "ORDER_STATUS_CHANGED",
   "ORDER_SHIPPING_UPDATED",
   "ORDER_DELETED",
   "ADMIN_LOGIN_FAILED",
+  "ADMIN_LOGIN_SUCCESS",
+  "ADMIN_LOGOUT",
+  "ADMIN_ROLE_CHANGED",
+  "ADMIN_PERMISSIONS_CHANGED",
+  "ADMIN_STATUS_CHANGED",
+  "ADMIN_DELETED",
   "USER_UPDATED",
   "USER_SOFT_DELETED",
+  "USER_DELETED",
 ]);
 
 export const recordAdminAudit = async ({
@@ -95,10 +135,13 @@ export const getAdminAuditLogs = async ({
     if (toDate) where.createdAt.lte = toDate;
   }
 
+  const excludedOrderIds = await getExcludedOrderIds();
+  const visibleWhere = excludeUnpaidAndCancelledOrderLogs(where, excludedOrderIds);
+
   const [total, items] = await prisma.$transaction([
-    prisma.adminAuditLog.count({ where }),
+    prisma.adminAuditLog.count({ where: visibleWhere }),
     prisma.adminAuditLog.findMany({
-      where,
+      where: visibleWhere,
       select: {
         id: true,
         action: true,
@@ -124,4 +167,36 @@ export const getAdminAuditLogs = async ({
       totalPages: Math.ceil(total / currentPageSize),
     },
   };
+};
+
+
+export const getRecentAdminActivity = async (adminId, requestedLimit = 50) => {
+  const normalizedAdminId = Number(adminId);
+  if (!Number.isSafeInteger(normalizedAdminId) || normalizedAdminId < 1) {
+    const error = new Error("شناسه مدیر معتبر نیست.");
+    error.status = 400;
+    throw error;
+  }
+
+  const parsedLimit = Number(requestedLimit);
+  const limit = Number.isSafeInteger(parsedLimit) && parsedLimit > 0
+    ? Math.min(parsedLimit, 50)
+    : 50;
+
+  const excludedOrderIds = await getExcludedOrderIds();
+  const where = excludeUnpaidAndCancelledOrderLogs({ adminId: normalizedAdminId }, excludedOrderIds);
+
+  return prisma.adminAuditLog.findMany({
+    where,
+    select: {
+      id: true,
+      action: true,
+      targetType: true,
+      targetId: true,
+      orderId: true,
+      createdAt: true,
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
 };

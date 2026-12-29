@@ -1,99 +1,329 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { deleteProduct, getProductsPage } from "../../services/api";
+import FeedbackDialog from "../components/ui/FeedbackDialog";
 
 const AdminProducts = () => {
   const [products, setProducts] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState("");
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [searchField, setSearchField] = useState("all");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+
+  // =================================================
+  // دریافت محصولات
+  // =================================================
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setSearch(searchInput.trim());
+    const timer = window.setTimeout(() => {
       setPagination((current) => ({ ...current, page: 1 }));
-    }, 350);
-    return () => clearTimeout(timer);
+      setSearch(searchInput.trim());
+    }, 300);
+    return () => window.clearTimeout(timer);
   }, [searchInput]);
 
   useEffect(() => {
-    let ignore = false;
+    let active = true;
     const loadProducts = async () => {
       try {
         setLoading(true);
         setError("");
-        const result = await getProductsPage({ page: pagination.page, limit: 10, search });
-        if (ignore) return;
+        const result = await getProductsPage({
+          page: pagination.page,
+          limit: pagination.limit,
+          search,
+          searchField,
+        });
+        if (!active) return;
         setProducts(result.products);
-        setPagination((current) => ({ ...current, ...result.pagination }));
-      } catch (requestError) {
-        if (!ignore) setError(requestError.message || "خطا در دریافت محصولات");
+        setPagination(result.pagination);
+      } catch (error) {
+        if (!active) return;
+        console.error("Admin products error:", error);
+        setError(error.message || "خطا در دریافت محصولات");
       } finally {
-        if (!ignore) setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    loadProducts();
-    return () => { ignore = true; };
-  }, [pagination.page, search]);
+    void loadProducts();
+    return () => { active = false; };
+  }, [pagination.page, pagination.limit, search, searchField, refreshKey]);
 
-  const handleDelete = async (productCode) => {
-    if (!window.confirm(`آیا از حذف محصول ${productCode} مطمئن هستید؟`)) return;
+  // =================================================
+  // حذف محصول
+  // =================================================
+
+  const handleDelete = async () => {
+    if (!productToDelete) return;
+    const productCode = productToDelete;
     try {
       setDeleting(productCode);
       await deleteProduct(productCode);
-      if (products.length === 1 && pagination.page > 1) {
-        setPagination((current) => ({ ...current, page: current.page - 1 }));
-      } else {
-        const result = await getProductsPage({ page: pagination.page, limit: 10, search });
-        setProducts(result.products);
-        setPagination((current) => ({ ...current, ...result.pagination }));
-      }
-    } catch (requestError) {
-      window.alert(requestError.message || "خطا در حذف محصول");
+      setProducts((prev) => prev.filter((product) => product.productCode !== productCode));
+      setRefreshKey((value) => value + 1);
+      setProductToDelete(null);
+    } catch (error) {
+      console.error("Delete product error:", error);
+      setError(error.message || "خطا در حذف محصول");
+      setProductToDelete(null);
     } finally {
       setDeleting("");
     }
   };
 
+  // =================================================
+  // Loading
+  // =================================================
+
+  if (loading) {
+    return (
+      <div className="py-10 text-center text-zinc-400">
+        در حال دریافت محصولات...
+      </div>
+    );
+  }
+
+  // =================================================
+  // Error
+  // =================================================
+
+  if (error) {
+    return <div className="py-10 text-center text-red-400">{error}</div>;
+  }
+
+  // =================================================
+  // Render
+  // =================================================
+
   return (
     <div dir="rtl">
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div><h2 className="text-2xl font-bold">مدیریت محصولات</h2><p className="mt-2 text-sm text-zinc-400">{Number(pagination.total || 0).toLocaleString("fa-IR")} محصول</p></div>
-        <Link to="/admin/products/create" className="inline-flex items-center justify-center rounded-xl bg-white px-5 py-3 text-sm font-bold text-zinc-900 transition hover:bg-zinc-200">افزودن محصول</Link>
+      {/* ================================================= */}
+      {/* Header */}
+      {/* ================================================= */}
+
+      <div
+        className="
+          mb-6
+          flex
+          flex-col
+          gap-4
+          sm:flex-row
+          sm:items-center
+          sm:justify-between
+        "
+      >
+        <div>
+          <h2 className="text-2xl font-bold">مدیریت محصولات</h2>
+
+          <p className="mt-2 text-sm text-zinc-400">{Number(pagination.total).toLocaleString("fa-IR")} محصول</p>
+        </div>
+
+        {/* افزودن محصول */}
+
+        <Link
+          to="/admin/products/create"
+          className="
+            inline-flex
+            items-center
+            justify-center
+            rounded-xl
+            bg-white
+            px-5
+            py-3
+            text-sm
+            font-bold
+            text-zinc-900
+            transition
+            hover:bg-zinc-200
+          "
+        >
+          افزودن محصول
+        </Link>
       </div>
-      <div className="mb-5">
-        <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="جست‌وجوی نام، برند یا کد محصول..." aria-label="جست‌وجوی محصولات" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-white outline-none transition focus:border-zinc-400" />
+
+      <div className="mb-5 grid gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:grid-cols-[minmax(0,1fr)_190px]">
+        <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="جست‌وجوی نام، برند یا کد محصول در همه محصولات..." className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-sm text-white outline-none focus:border-cyan-500" />
+        <select value={searchField} onChange={(event) => { setSearchField(event.target.value); setPagination((current) => ({ ...current, page: 1 })); }} aria-label="محدوده جست‌وجوی محصولات" className="rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-sm text-white">
+          <option value="all">عنوان، برند و کد</option>
+          <option value="title">عنوان محصول</option>
+          <option value="brand">برند</option>
+        </select>
       </div>
-      {error && <div role="alert" className="mb-5 rounded-xl border border-red-900/50 bg-red-950/30 p-4 text-sm text-red-400">{error}</div>}
-      <div className="overflow-x-auto rounded-2xl border border-zinc-800 bg-zinc-900">
-        <table className="w-full min-w-[950px] text-right">
-          <thead className="bg-zinc-800/60"><tr><th className="px-4 py-4">کد محصول</th><th className="px-4 py-4">عنوان</th><th className="px-4 py-4">برند</th><th className="px-4 py-4">موجودی</th><th className="px-4 py-4">قیمت</th><th className="px-4 py-4">عملیات</th></tr></thead>
-          <tbody>
-            {loading ? <tr><td colSpan={6} className="px-4 py-12 text-center text-zinc-500">در حال دریافت محصولات...</td></tr> :
-              products.length === 0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-zinc-500">{search ? "محصولی با این عبارت پیدا نشد." : "هیچ محصولی وجود ندارد."}</td></tr> :
-              products.map((product) => <tr key={product.productCode} className="border-t border-zinc-800 transition hover:bg-zinc-800/30">
-                <td className="px-4 py-4 font-medium">{product.productCode}</td>
-                <td className="max-w-[280px] px-4 py-4"><span className="block truncate text-zinc-300" title={product.title}>{product.title}</span></td>
-                <td className="px-4 py-4 text-zinc-400">{product.brand}</td>
-                <td className="px-4 py-4">{product.count}</td>
-                <td className="whitespace-nowrap px-4 py-4">{Number(product.price || 0).toLocaleString("fa-IR")} تومان</td>
-                <td className="px-4 py-4"><div className="flex flex-wrap gap-2">
-                  <Link to={`/admin/products/${encodeURIComponent(product.productCode)}/edit`} className="inline-flex items-center justify-center rounded-lg bg-zinc-800 px-3 py-2 text-sm font-medium text-white transition hover:bg-zinc-700">ویرایش</Link>
-                  <button type="button" disabled={deleting === product.productCode} onClick={() => handleDelete(product.productCode)} className="rounded-lg bg-red-950/50 px-3 py-2 text-sm font-medium text-red-400 transition hover:bg-red-950 disabled:cursor-not-allowed disabled:opacity-50">{deleting === product.productCode ? "در حال حذف..." : "حذف"}</button>
-                </div></td>
-              </tr>)
-            }
-          </tbody>
-        </table>
+
+      {/* ================================================= */}
+      {/* Empty */}
+      {/* ================================================= */}
+
+      {products.length === 0 ? (
+        <div
+          className="
+            rounded-2xl
+            border
+            border-zinc-800
+            bg-zinc-900
+            p-10
+            text-center
+            text-zinc-500
+          "
+        >
+          هیچ محصولی وجود ندارد.
+        </div>
+      ) : (
+        /* ================================================= */
+        /* Table */
+        /* ================================================= */
+
+        <div
+          className="
+            overflow-x-auto
+            rounded-2xl
+            border
+            border-zinc-800
+            bg-zinc-900
+          "
+        >
+          <table className="w-full min-w-[950px] text-right">
+            <thead className="bg-zinc-800/60">
+              <tr>
+                <th className="px-4 py-4">کد محصول</th>
+
+                <th className="px-4 py-4">عنوان</th>
+
+                <th className="px-4 py-4">برند</th>
+
+                <th className="px-4 py-4">موجودی</th>
+
+                <th className="px-4 py-4">قیمت</th>
+
+                <th className="px-4 py-4">عملیات</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {products.map((product) => (
+                <tr
+                  key={product.productCode}
+                  className="
+                    border-t
+                    border-zinc-800
+                    transition
+                    hover:bg-zinc-800/30
+                  "
+                >
+                  {/* کد */}
+
+                  <td className="px-4 py-4 font-medium">
+                    {product.productCode}
+                  </td>
+
+                  {/* عنوان */}
+
+                  <td className="max-w-[280px] px-4 py-4">
+                    <span
+                      className="
+                        block
+                        truncate
+                        text-zinc-300
+                      "
+                      title={product.title || product.productCode}
+                    >
+                      {product.title || product.productCode}
+                    </span>
+                  </td>
+
+                  {/* برند */}
+
+                  <td className="px-4 py-4 text-zinc-400">{product.brand}</td>
+
+                  {/* موجودی */}
+
+                  <td className="px-4 py-4">{product.count}</td>
+
+                  {/* قیمت */}
+
+                  <td className="px-4 py-4">
+                    {Number(product.price || 0).toLocaleString("fa-IR")} تومان
+                  </td>
+
+                  {/* عملیات */}
+
+                  <td className="px-4 py-4">
+                    <div className="flex flex-wrap gap-2">
+                      {/* ویرایش */}
+
+                      <Link
+                        to={`/admin/products/${product.productCode}/edit`}
+                        className="
+                          inline-flex
+                          items-center
+                          justify-center
+                          rounded-lg
+                          bg-zinc-800
+                          px-3
+                          py-2
+                          text-sm
+                          font-medium
+                          text-white
+                          transition
+                          hover:bg-zinc-700
+                        "
+                      >
+                        ویرایش
+                      </Link>
+
+                      {/* حذف */}
+
+                      <button
+                        type="button"
+                        disabled={deleting === product.productCode}
+                        onClick={() => setProductToDelete(product.productCode)}
+                        className="
+                          rounded-lg
+                          bg-red-950/50
+                          px-3
+                          py-2
+                          text-sm
+                          font-medium
+                          text-red-400
+                          transition
+                          hover:bg-red-950
+                          disabled:cursor-not-allowed
+                          disabled:opacity-50
+                        "
+                      >
+                        {deleting === product.productCode
+                          ? "در حال حذف..."
+                          : "حذف"}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+        <p className="text-sm text-zinc-400">صفحه {Number(pagination.page).toLocaleString("fa-IR")} از {Number(pagination.totalPages || 0).toLocaleString("fa-IR")}</p>
+        <div className="flex gap-2">
+          <button type="button" disabled={pagination.page <= 1 || loading} onClick={() => setPagination((current) => ({ ...current, page: current.page - 1 }))} className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-white disabled:opacity-40">قبلی</button>
+          <button type="button" disabled={pagination.page >= pagination.totalPages || loading || pagination.totalPages === 0} onClick={() => setPagination((current) => ({ ...current, page: current.page + 1 }))} className="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-white disabled:opacity-40">بعدی</button>
+        </div>
       </div>
-      <div className="mt-5 flex items-center justify-between gap-3">
-        <button type="button" disabled={loading || pagination.page <= 1} onClick={() => setPagination((current) => ({ ...current, page: current.page - 1 }))} className="rounded-xl bg-zinc-800 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40">قبلی</button>
-        <span className="text-sm text-zinc-400">صفحه {Number(pagination.page || 1).toLocaleString("fa-IR")} از {Number(pagination.totalPages || 0).toLocaleString("fa-IR")}</span>
-        <button type="button" disabled={loading || pagination.page >= pagination.totalPages} onClick={() => setPagination((current) => ({ ...current, page: current.page + 1 }))} className="rounded-xl bg-zinc-800 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40">بعدی</button>
-      </div>
+    <FeedbackDialog
+      open={Boolean(productToDelete)}
+      type="confirm"
+      title="حذف محصول"
+      message={`آیا از حذف محصول ${productToDelete || ""} مطمئن هستید؟`}
+      confirmText={deleting ? "در حال حذف..." : "حذف محصول"}
+      onConfirm={handleDelete}
+      onClose={() => !deleting && setProductToDelete(null)}
+    />
     </div>
   );
 };

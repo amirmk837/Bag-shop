@@ -8,6 +8,11 @@ const FeedbackDialog = ({
   message,
   confirmText = "تأیید",
   cancelText = "انصراف",
+  inputLabel = "",
+  inputValue = "",
+  inputPlaceholder = "",
+  inputMinLength = 0,
+  onInputChange,
   onConfirm,
   onClose,
 }) => {
@@ -109,6 +114,23 @@ const FeedbackDialog = ({
             <p className="mt-2 whitespace-pre-line text-sm leading-7 text-zinc-400">
               {message}
             </p>
+            {inputLabel && (
+              <label className="mt-4 block space-y-2 text-sm text-zinc-300">
+                <span>{inputLabel}</span>
+                <textarea
+                  value={inputValue}
+                  onChange={(event) => onInputChange?.(event.target.value)}
+                  placeholder={inputPlaceholder}
+                  minLength={inputMinLength || undefined}
+                  rows={3}
+                  disabled={confirming}
+                  className="w-full resize-y rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-500 disabled:opacity-50"
+                />
+                {inputMinLength > 0 && inputValue.trim().length < inputMinLength && (
+                  <span className="block text-xs text-amber-300">حداقل {inputMinLength} نویسه وارد کنید.</span>
+                )}
+              </label>
+            )}
           </div>
         </div>
 
@@ -152,7 +174,7 @@ const FeedbackDialog = ({
           <button
             type="button"
             onClick={isConfirm ? handleConfirm : onClose}
-            disabled={confirming}
+            disabled={confirming || (inputLabel && inputValue.trim().length < inputMinLength)}
             className={`
               inline-flex
               items-center

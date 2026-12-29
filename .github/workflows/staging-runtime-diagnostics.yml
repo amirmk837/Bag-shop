@@ -1,0 +1,596 @@
+name: Staging runtime diagnostics
+
+on:
+  push:
+    branches:
+      - feature/persoona-completion-pass
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-runtime-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    name: Read-only Staging host diagnostics
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/feature/persoona-completion-pass'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout trusted Candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 350
+
+      - name: Initialize diagnostic report
+        shell: bash
+        run: |
+          {
+            echo "Persoona Staging runtime diagnostics"
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "Scope: exact-marker Candidate source/frontend refresh plus read-only host, systemd process, Nginx policy, database, and asset diagnostics."
+            echo
+          } > "$RUNNER_TEMP/staging-runtime-diagnostics.txt"
+
+      - name: Check one-time SSH configuration
+        id: ssh_config
+        shell: bash
+        env:
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+
+          missing=()
+          [[ -n "$STAGING_SSH_HOST" ]] || missing+=(STAGING_SSH_HOST)
+          [[ -n "$STAGING_SSH_USER" ]] || missing+=(STAGING_SSH_USER)
+          [[ -n "$STAGING_SSH_PRIVATE_KEY" ]] || missing+=(STAGING_SSH_PRIVATE_KEY)
+          [[ -n "$STAGING_SSH_KNOWN_HOSTS" ]] || missing+=(STAGING_SSH_KNOWN_HOSTS)
+
+          if (( ${#missing[@]} == 4 )); then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "STATUS: SKIPPED"
+              echo "Reason: GitHub repository SSH secrets are not configured."
+              echo "Required one-time secrets: STAGING_SSH_HOST, STAGING_SSH_USER,"
+              echo "STAGING_SSH_PRIVATE_KEY, STAGING_SSH_KNOWN_HOSTS."
+            } >> "$RUNNER_TEMP/staging-runtime-diagnostics.txt"
+            echo "Staging host diagnostics skipped; no SSH credentials are configured."
+            exit 0
+          fi
+
+          if (( ${#missing[@]} > 0 )); then
+            printf 'ERROR: incomplete SSH configuration; missing: %s\n' "${missing[*]}"
+            exit 1
+          fi
+
+          echo "Database identity pins are validated by the protected read-only database inspector; values are withheld."
+
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "SSH configuration is present; secret values are not displayed."
+
+      - name: Run read-only diagnostics on Staging
+        if: steps.ssh_config.outputs.configured == 'true'
+        shell: bash
+        env:
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT || '22' }}
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          STAGING_SSH_PRIVATE_KEY_PASSPHRASE: ${{ secrets.STAGING_SSH_PRIVATE_KEY_PASSPHRASE }}
+          STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+          STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}
+          STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}
+          STAGING_BACKUP_TRIGGER: ${{ github.event.head_commit.message }}
+          STAGING_CANDIDATE_REFRESH_TRIGGER: ${{ github.event.head_commit.message }}
+          STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER: ${{ github.event.head_commit.message }}
+          STAGING_MIGRATION_TRIGGER: ${{ github.event.head_commit.message }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+
+          case "$STAGING_SSH_HOST" in
+            ""|*[!A-Za-z0-9._-]*)
+              echo "ERROR: STAGING_SSH_HOST must be a hostname or IPv4 address."
+              exit 2
+              ;;
+          esac
+          case "$STAGING_SSH_USER" in
+            ""|*[!A-Za-z0-9._-]*)
+              echo "ERROR: STAGING_SSH_USER contains unsupported characters."
+              exit 2
+              ;;
+          esac
+          [[ "$STAGING_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || {
+            echo "ERROR: STAGING_SSH_PORT must be numeric."
+            exit 2
+          }
+          (( STAGING_SSH_PORT >= 1 && STAGING_SSH_PORT <= 65535 )) || {
+            echo "ERROR: STAGING_SSH_PORT is outside the TCP port range."
+            exit 2
+          }
+
+          key_file="$RUNNER_TEMP/staging_diagnostics_key"
+          known_hosts_file="$RUNNER_TEMP/staging_known_hosts"
+          public_key_file="$RUNNER_TEMP/staging_diagnostics_public_key"
+          keygen_error="$RUNNER_TEMP/staging_diagnostics_keygen_error"
+          database_identity_file="$RUNNER_TEMP/staging_database_identity"
+          report="$RUNNER_TEMP/staging-runtime-diagnostics.txt"
+
+          cleanup_local() {
+            rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error" "$database_identity_file"
+          }
+          # Install cleanup before writing any private key material so every
+          # validation/connection failure removes the temporary local files.
+          trap cleanup_local EXIT
+
+          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
+          chmod 600 "$key_file" "$known_hosts_file"
+          # Independent DB identity pins are metadata, not credentials.
+          # Keep them out of logs and transfer only inside the protected temp dir.
+          printf '%s\n%s\n' "$STAGING_DATABASE_HOST" "$STAGING_DATABASE_ROLE" > "$database_identity_file"
+          chmod 600 "$database_identity_file"
+
+          # Detect common configuration mistakes without printing any key material.
+          key_header="$(head -n 1 "$key_file" | tr -d '\r')"
+          case "$key_header" in
+            ssh-*|ecdsa-sha2-*|sk-*)
+              echo "ERROR: STAGING_SSH_PRIVATE_KEY contains a public authorized_keys line, not a private key file."
+              exit 2
+              ;;
+            "-----BEGIN OPENSSH PRIVATE KEY-----"|"-----BEGIN RSA PRIVATE KEY-----"|"-----BEGIN EC PRIVATE KEY-----"|"-----BEGIN DSA PRIVATE KEY-----"|"-----BEGIN PRIVATE KEY-----"|"-----BEGIN ENCRYPTED PRIVATE KEY-----")
+              ;;
+            *)
+              echo "ERROR: STAGING_SSH_PRIVATE_KEY does not start with a recognized OpenSSH/PEM private-key header."
+              echo "Store the complete multiline private-key file contents without quotes or literal \\n escapes."
+              exit 2
+              ;;
+          esac
+
+          if ! ssh-keygen -y -P "" -f "$key_file" > "$public_key_file" 2> "$keygen_error"; then
+            if [[ -z "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" ]]; then
+              if grep -qi "passphrase" "$keygen_error"; then
+                echo "ERROR: SSH key is passphrase-protected. Add the optional STAGING_SSH_PRIVATE_KEY_PASSPHRASE Actions secret."
+              else
+                echo "ERROR: ssh-keygen rejected the private-key block; verify that the complete key was copied without truncation."
+              fi
+              rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error"
+              exit 2
+            fi
+
+            if ! ssh-keygen -y -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -f "$key_file" > "$public_key_file" 2> "$keygen_error"; then
+              echo "ERROR: STAGING_SSH_PRIVATE_KEY_PASSPHRASE did not unlock the configured private key."
+              rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error"
+              exit 2
+            fi
+
+            # Decrypt only the temporary runner copy so the later SSH client
+            # can use it non-interactively; the GitHub secret remains encrypted.
+            if ! ssh-keygen -p -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -N "" -f "$key_file" >/dev/null 2>&1; then
+              echo "ERROR: could not prepare the temporary SSH key for the non-interactive connection."
+              rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error"
+              exit 2
+            fi
+          fi
+          key_fingerprint="$(ssh-keygen -lf "$public_key_file" 2>/dev/null | awk 'NR == 1 {print $2}')"
+          rm -f -- "$public_key_file" "$keygen_error"
+          if [[ "$key_fingerprint" != SHA256:* ]]; then
+            echo "ERROR: unable to derive the SSH public-key fingerprint from STAGING_SSH_PRIVATE_KEY."
+            exit 2
+          fi
+          {
+            echo "Configured SSH login user: $STAGING_SSH_USER"
+            echo "GitHub Actions SSH public-key fingerprint: $key_fingerprint"
+            echo "Expected Staging authorized-key fingerprint: SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc"
+          } | tee -a "$report"
+          if [[ "$key_fingerprint" != "SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc" ]]; then
+            echo "ERROR: GitHub Actions SSH key does not match the pinned Staging authorized key."
+            exit 2
+          fi
+          echo "GitHub Actions SSH key matches the pinned Staging authorized key."
+
+
+          host_key_name="$STAGING_SSH_HOST"
+          if [[ "$STAGING_SSH_PORT" != "22" ]]; then
+            host_key_name="[$STAGING_SSH_HOST]:$STAGING_SSH_PORT"
+          fi
+          if ! ssh-keygen -F "$host_key_name" -f "$known_hosts_file" >/dev/null 2>&1; then
+            echo "ERROR: pinned known_hosts data does not contain the configured Staging host and port."
+            exit 2
+          fi
+
+          target="$STAGING_SSH_USER@$STAGING_SSH_HOST"
+          ssh_options=(
+            -i "$key_file"
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=yes
+            -o "UserKnownHostsFile=$known_hosts_file"
+            -o ConnectTimeout=15
+            -o ServerAliveInterval=20
+            -o ServerAliveCountMax=2
+          )
+
+          echo "Connecting to the pinned Staging host for read-only inspection."
+          expected_backend_src_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/src")"
+          expected_backend_prisma_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/prisma")"
+          expected_backend_public_tree_sha="$(git rev-parse "$GITHUB_SHA:back-end/public")"
+          expected_backend_server_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/server.js")"
+          expected_backend_package_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/package.json")"
+          expected_backend_lock_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/package-lock.json")"
+          expected_backend_prisma_config_blob_sha="$(git rev-parse "$GITHUB_SHA:back-end/prisma.config.ts")"
+          expected_frontend_src_tree_sha="$(git rev-parse "$GITHUB_SHA:front-end/src")"
+          expected_frontend_public_tree_sha="$(git rev-parse "$GITHUB_SHA:front-end/public")"
+          expected_frontend_index_blob_sha="$(git rev-parse "$GITHUB_SHA:front-end/index.html")"
+          expected_frontend_vite_config_blob_sha="$(git rev-parse "$GITHUB_SHA:front-end/vite.config.js")"
+          expected_frontend_package_blob_sha="$(git rev-parse "$GITHUB_SHA:front-end/package.json")"
+          expected_frontend_lock_blob_sha="$(git rev-parse "$GITHUB_SHA:front-end/package-lock.json")"
+          remote_tmp="$(ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+            'mktemp -d /tmp/persoona-staging-diagnostics.XXXXXX')"
+
+          case "$remote_tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *)
+              echo "ERROR: remote temporary directory did not match the required safe prefix."
+              exit 2
+              ;;
+          esac
+
+          cleanup_remote() {
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "case '$remote_tmp' in /tmp/persoona-staging-diagnostics.*) rm -rf -- '$remote_tmp' ;; *) exit 2 ;; esac" \
+              >/dev/null 2>&1 || true
+            cleanup_local
+          }
+          trap cleanup_remote EXIT
+
+          scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+            .github/scripts/inspect-staging-runtime.sh \
+            .github/scripts/inspect-staging-nginx-sitemap.sh \
+            .github/scripts/inspect-staging-data.sh \
+            .github/scripts/inspect-staging-upload-mapping.sh \
+            .github/scripts/inspect-staging-database.mjs \
+            .github/scripts/inspect-staging-operations-access.sh \
+            .github/scripts/verify-staging-backup.mjs \
+            .github/scripts/prepare-staging-candidate-uploads-link.mjs \
+            .github/scripts/check-staging-candidate-mapped-worktree.sh \
+            .github/scripts/refresh-staging-candidate-frontend.sh \
+            .github/scripts/refresh-staging-candidate-backend.sh \
+            .github/scripts/migrate-staging-candidate-database.mjs \
+            "$target:$remote_tmp/"
+          scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+            "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
+
+          if [[ "$STAGING_CANDIDATE_BACKEND_REFRESH_TRIGGER" == "ops(staging): refresh Candidate backend for Sandbox [RUN-STAGING-CANDIDATE-BACKEND-REFRESH]" || "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
+            echo "Exact Candidate backend refresh marker confirmed; importing only the pinned Git commit into the inactive Staging Candidate checkout." | tee -a "$report"
+            candidate_base_head="c700625f4f9eb380d8e45220654ca9921540b726"
+            candidate_bundle_ref="refs/heads/persoona-staging-refresh"
+            if git show-ref --verify --quiet "$candidate_bundle_ref"; then
+              echo "ERROR: temporary Candidate bundle ref already exists on the runner." | tee -a "$report"
+              exit 2
+            fi
+            candidate_bundle="$RUNNER_TEMP/candidate-source-update.bundle"
+            expected_candidate_vite_blob_sha="$(git rev-parse "$GITHUB_SHA:front-end/vite.config.js")"
+
+            git merge-base --is-ancestor "$candidate_base_head" "$GITHUB_SHA" || {
+              echo "ERROR: target Candidate commit is not a descendant of the independently pinned Staging baseline." | tee -a "$report"
+              exit 2
+            }
+            git update-ref "$candidate_bundle_ref" "$GITHUB_SHA"
+            if ! git bundle create "$candidate_bundle" "$candidate_bundle_ref" "^$candidate_base_head"; then
+              git update-ref -d "$candidate_bundle_ref" || true
+              echo "ERROR: could not create the exact Staging Candidate source bundle." | tee -a "$report"
+              exit 2
+            fi
+            git update-ref -d "$candidate_bundle_ref"
+            git bundle verify "$candidate_bundle" || {
+              echo "ERROR: exact Candidate source bundle verification failed." | tee -a "$report"
+              exit 2
+            }
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              "$candidate_bundle" "$target:$remote_tmp/candidate-source-update.bundle"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash '$remote_tmp/refresh-staging-candidate-backend.sh' '$remote_tmp' '$candidate_base_head' '$GITHUB_SHA' '$expected_candidate_vite_blob_sha'" \
+              2>&1 | tee -a "$report"
+            candidate_refresh_status=${PIPESTATUS[0]}
+            set -e
+            if (( candidate_refresh_status != 0 )); then
+              echo "ERROR: Candidate backend refresh failed; the helper attempted a bounded rollback. No active service, Nginx configuration, database or Production path was targeted." | tee -a "$report"
+              exit "$candidate_refresh_status"
+            fi
+          fi
+
+          if [[ "$STAGING_MIGRATION_TRIGGER" == "ops(staging): apply Candidate Staging migrations [RUN-STAGING-CANDIDATE-MIGRATION]" ]]; then
+            echo "Exact Staging migration marker confirmed; creating a fresh verified Staging backup before applying the one pinned additive migration." | tee -a "$report"
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              .github/scripts/backup-staging-data.mjs \
+              "$target:$remote_tmp/"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash -s -- '$remote_tmp' '$GITHUB_SHA'" <<'REMOTE_STAGING_MIGRATION' 2>&1 | tee -a "$report"
+          set -Eeuo pipefail
+          set +x
+          tmp="$1"
+          expected_commit="$2"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe Staging migration temporary path."; exit 2 ;;
+          esac
+          [[ "$expected_commit" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: invalid Staging migration source commit."
+            exit 2
+          }
+          [[ "$(id -un)" == "deploy" ]] || {
+            echo "ERROR: Staging migration must run as the dedicated deploy account."
+            exit 2
+          }
+          chmod 600 "$tmp/staging-database-identity"
+          mapfile -t identities < "$tmp/staging-database-identity"
+          [[ "${#identities[@]}" -eq 2 && -n "${identities[0]}" && -n "${identities[1]}" ]] || {
+            echo "ERROR: independent Staging database identity pins are incomplete."
+            exit 2
+          }
+          export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
+          export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
+          export STAGING_BACKUP_SOURCE_SHA="$expected_commit"
+          unset identities
+
+          backup_output="$tmp/staging-migration-backup-output.txt"
+          if ! node "$tmp/backup-staging-data.mjs" >"$backup_output" 2>&1; then
+            echo "ERROR: fresh Staging backup failed; Prisma migration was not attempted."
+            exit 1
+          fi
+          cat "$backup_output"
+          backup_name="$(awk -F= '/^BACKUP_DIRECTORY_NAME=/ {print $2}' "$backup_output")"
+          [[ "$backup_name" =~ ^persoona-staging-backup-[0-9TZ-]+-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || {
+            echo "ERROR: fresh Staging backup directory name failed validation."
+            exit 2
+          }
+          backup_path="$HOME/persoona-staging-backups/$backup_name"
+          node "$tmp/verify-staging-backup.mjs" "$backup_path"
+          node "$tmp/migrate-staging-candidate-database.mjs" "$tmp" "$expected_commit" "$backup_path"
+          REMOTE_STAGING_MIGRATION
+            migration_status=${PIPESTATUS[0]}
+            set -e
+            if (( migration_status != 0 )); then
+              echo "ERROR: Staging migration operation failed. The verified backup was retained; the API service, Nginx and Production were not changed." | tee -a "$report"
+              exit "$migration_status"
+            fi
+          fi
+
+          if [[ "$STAGING_CANDIDATE_REFRESH_TRIGGER" == "ops(staging): refresh Candidate frontend for Sandbox [RUN-STAGING-CANDIDATE-FRONTEND-REFRESH]" ]]; then
+            echo "Exact Candidate frontend refresh marker confirmed; refreshing only the inactive Candidate Vite config and frontend dist." | tee -a "$report"
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              front-end/vite.config.js "$target:$remote_tmp/vite.config.js"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash '$remote_tmp/refresh-staging-candidate-frontend.sh' '$remote_tmp' '$expected_frontend_vite_config_blob_sha' '$GITHUB_SHA'" \
+              2>&1 | tee -a "$report"
+            refresh_status=${PIPESTATUS[0]}
+            set -e
+            if (( refresh_status != 0 )); then
+              echo "ERROR: Candidate frontend refresh failed; rollback was attempted and no active service or Nginx configuration was changed." | tee -a "$report"
+              exit "$refresh_status"
+            fi
+          fi
+
+          {
+            echo
+            echo "=== Remote inspection ==="
+          } >> "$report"
+
+          set +e
+          ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+            "GITHUB_EXPECT_BACKEND_SRC_TREE_SHA='$expected_backend_src_tree_sha' GITHUB_EXPECT_BACKEND_PRISMA_TREE_SHA='$expected_backend_prisma_tree_sha' GITHUB_EXPECT_BACKEND_PUBLIC_TREE_SHA='$expected_backend_public_tree_sha' GITHUB_EXPECT_BACKEND_SERVER_BLOB_SHA='$expected_backend_server_blob_sha' GITHUB_EXPECT_BACKEND_PACKAGE_BLOB_SHA='$expected_backend_package_blob_sha' GITHUB_EXPECT_BACKEND_LOCK_BLOB_SHA='$expected_backend_lock_blob_sha' GITHUB_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA='$expected_backend_prisma_config_blob_sha' GITHUB_EXPECT_FRONTEND_SRC_TREE_SHA='$expected_frontend_src_tree_sha' GITHUB_EXPECT_FRONTEND_PUBLIC_TREE_SHA='$expected_frontend_public_tree_sha' GITHUB_EXPECT_FRONTEND_INDEX_BLOB_SHA='$expected_frontend_index_blob_sha' GITHUB_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA='$expected_frontend_vite_config_blob_sha' GITHUB_EXPECT_FRONTEND_PACKAGE_BLOB_SHA='$expected_frontend_package_blob_sha' GITHUB_EXPECT_FRONTEND_LOCK_BLOB_SHA='$expected_frontend_lock_blob_sha' bash -s -- '$remote_tmp'" 2>&1 <<'REMOTE_DIAGNOSTICS' | tee -a "$report"
+          set -Eeuo pipefail
+          tmp="$1"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe temporary path."; exit 2 ;;
+          esac
+          chmod 600 "$tmp/staging-database-identity"
+          mapfile -t database_identity < "$tmp/staging-database-identity"
+          export STAGING_EXPECTED_DATABASE_HOST="${database_identity[0]:-}"
+          export STAGING_EXPECTED_DATABASE_ROLE="${database_identity[1]:-}"
+          unset database_identity
+
+          STAGING_EXPECT_BACKEND_SRC_TREE_SHA="$GITHUB_EXPECT_BACKEND_SRC_TREE_SHA" \
+          STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA="$GITHUB_EXPECT_BACKEND_PRISMA_TREE_SHA" \
+          STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA="$GITHUB_EXPECT_BACKEND_PUBLIC_TREE_SHA" \
+          STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA="$GITHUB_EXPECT_BACKEND_SERVER_BLOB_SHA" \
+          STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA="$GITHUB_EXPECT_BACKEND_PACKAGE_BLOB_SHA" \
+          STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA="$GITHUB_EXPECT_BACKEND_LOCK_BLOB_SHA" \
+          STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA="$GITHUB_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA" \
+          STAGING_EXPECT_FRONTEND_SRC_TREE_SHA="$GITHUB_EXPECT_FRONTEND_SRC_TREE_SHA" \
+          STAGING_EXPECT_FRONTEND_PUBLIC_TREE_SHA="$GITHUB_EXPECT_FRONTEND_PUBLIC_TREE_SHA" \
+          STAGING_EXPECT_FRONTEND_INDEX_BLOB_SHA="$GITHUB_EXPECT_FRONTEND_INDEX_BLOB_SHA" \
+          STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA="$GITHUB_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA" \
+          STAGING_EXPECT_FRONTEND_PACKAGE_BLOB_SHA="$GITHUB_EXPECT_FRONTEND_PACKAGE_BLOB_SHA" \
+          STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA="$GITHUB_EXPECT_FRONTEND_LOCK_BLOB_SHA" \
+          STAGING_APP_DIR=/var/www/persoona-staging-candidate \
+          STAGING_API_SERVICE=persoona-staging-api \
+          STAGING_EXPECT_PROCESS_CWD_INSIDE=false \
+          STAGING_LIVE_ROOT=/var/www/persoona-staging \
+          STAGING_CANDIDATE_ROOT=/var/www/persoona-staging-candidate \
+            bash "$tmp/inspect-staging-runtime.sh"
+          node "$tmp/verify-staging-backup.mjs"
+          REMOTE_DIAGNOSTICS
+          remote_status=${PIPESTATUS[0]}
+          set -e
+
+          if [[ "$remote_status" -eq 0 &&
+                "$STAGING_BACKUP_TRIGGER" == "ops(staging): create protected data backups [RUN-STAGING-DATA-BACKUP]" ]]; then
+            echo "Exact Staging backup marker confirmed; creating protected Staging-only backups." | tee -a "$report"
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              .github/scripts/backup-staging-data.mjs \
+              "$target:$remote_tmp/"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash -s -- '$remote_tmp' 'c700625f4f9eb380d8e45220654ca9921540b726'" <<'REMOTE_BACKUP' 2>&1 | tee -a "$report"
+          set -Eeuo pipefail
+          set +x
+          tmp="$1"
+          source_sha="$2"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe Staging backup temporary path."; exit 2 ;;
+          esac
+          [[ "$source_sha" == "c700625f4f9eb380d8e45220654ca9921540b726" ]] || {
+            echo "ERROR: Staging backup must be bound to the exact verified Candidate revision."
+            exit 2
+          }
+          candidate_root="/var/www/persoona-staging-candidate"
+          [[ -d "$candidate_root" && ! -L "$candidate_root" ]] || {
+            echo "ERROR: the fixed Candidate checkout is missing or symbolic."
+            exit 2
+          }
+          candidate_head="$(git -C "$candidate_root" rev-parse HEAD)"
+          [[ "$candidate_head" == "$source_sha" ]] || {
+            echo "ERROR: Candidate checkout differs from the independently verified Staging release."
+            exit 2
+          }
+          chmod 600 "$tmp/staging-database-identity"
+          mapfile -t identities < "$tmp/staging-database-identity"
+          [[ "${#identities[@]}" -eq 2 ]] || {
+            echo "ERROR: independent Staging database identity pins are incomplete."
+            exit 2
+          }
+          export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
+          export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
+          export STAGING_BACKUP_SOURCE_SHA="$source_sha"
+          unset identities
+          [[ "$(id -un)" == "deploy" ]] || {
+            echo "ERROR: backup execution identity is not the Staging deploy account."
+            exit 2
+          }
+          node "$tmp/backup-staging-data.mjs"
+          REMOTE_BACKUP
+            backup_status=${PIPESTATUS[0]}
+            set -e
+            if (( backup_status != 0 )); then
+              echo "ERROR: Staging backup helper failed; no cutover or service change was attempted." | tee -a "$report"
+              exit "$backup_status"
+            fi
+          elif [[ "$remote_status" -eq 0 &&
+                  "$STAGING_BACKUP_TRIGGER" == "ops(staging): rehearse protected database restore [RUN-STAGING-DB-RESTORE-REHEARSAL]" ]]; then
+            echo "Exact Staging database restore marker confirmed; rehearsing only against a private local PostgreSQL cluster." | tee -a "$report"
+            scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
+              .github/scripts/backup-staging-data.mjs \
+              .github/scripts/restore-test-staging-database.mjs \
+              .github/scripts/inspect-staging-database.mjs \
+              .github/scripts/verify-staging-backup.mjs \
+              .github/scripts/verify-staging-restore-evidence.mjs \
+              .github/scripts/private-file-io.mjs \
+              "$target:$remote_tmp/"
+
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash -s -- '$remote_tmp'" <<'REMOTE_DB_RESTORE' 2>&1 | tee -a "$report"
+          set -Eeuo pipefail
+          set +x
+          tmp="$1"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe isolated database restore temporary path."; exit 2 ;;
+          esac
+          chmod 600 "$tmp/staging-database-identity"
+          mapfile -t identities < "$tmp/staging-database-identity"
+          [[ "${#identities[@]}" -eq 2 ]] || {
+            echo "ERROR: independent database identity pins are incomplete."
+            exit 2
+          }
+          export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
+          export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
+          unset identities
+          [[ "$(id -un)" == "deploy" ]] || {
+            echo "ERROR: database restore rehearsal must run as the Staging deploy account."
+            exit 2
+          }
+          expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"
+          candidate_head="$(git -C /var/www/persoona-staging-candidate rev-parse HEAD)"
+          [[ "$candidate_head" == "$expected_candidate_head" ]] || {
+            echo "ERROR: Staging Candidate source is not the exact pinned 62-migration revision."
+            exit 2
+          }
+          export STAGING_BACKUP_SOURCE_SHA="$candidate_head"
+          backup_output="$tmp/staging-restore-backup-output.txt"
+          if ! node "$tmp/backup-staging-data.mjs" >"$backup_output" 2>&1; then
+            echo "ERROR: fresh 62-migration Staging backup failed; isolated restore was not started."
+            exit 1
+          fi
+          cat "$backup_output"
+          backup_name="$(awk -F= '/^BACKUP_DIRECTORY_NAME=/ {print $2}' "$backup_output")"
+          [[ "$backup_name" =~ ^persoona-staging-backup-[0-9TZ-]+-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || {
+            echo "ERROR: fresh Staging backup directory name failed validation."
+            exit 2
+          }
+          backup_path="$HOME/persoona-staging-backups/$backup_name"
+          node "$tmp/verify-staging-backup.mjs" "$backup_path"
+          node "$tmp/restore-test-staging-database.mjs"
+          node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
+          REMOTE_DB_RESTORE
+            restore_status=${PIPESTATUS[0]}
+            set -e
+            if (( restore_status != 0 )); then
+              echo "ERROR: isolated Staging database restore rehearsal failed; no live database or service was changed." | tee -a "$report"
+              exit "$restore_status"
+            fi
+          elif [[ "$remote_status" -eq 0 &&
+                  "$STAGING_BACKUP_TRIGGER" == "ops(staging): link Candidate uploads to Staging store [RUN-STAGING-CANDIDATE-UPLOAD-LINK]" ]]; then
+            echo "Exact Candidate upload-link marker confirmed; preserving the Candidate upload tree before mapping it to Live Staging storage." | tee -a "$report"
+            set +e
+            ssh -p "$STAGING_SSH_PORT" "${ssh_options[@]}" "$target" \
+              "bash -s -- '$remote_tmp'" <<'REMOTE_CANDIDATE_LINK' 2>&1 | tee -a "$report"
+          set -Eeuo pipefail
+          set +x
+          tmp="$1"
+          case "$tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: unsafe Candidate upload-link temporary path."; exit 2 ;;
+          esac
+          [[ "$(id -un)" == "deploy" ]] || {
+            echo "ERROR: Candidate upload-link must run as the Staging deploy account."
+            exit 2
+          }
+          node "$tmp/prepare-staging-candidate-uploads-link.mjs"
+          REMOTE_CANDIDATE_LINK
+            link_status=${PIPESTATUS[0]}
+            set -e
+            if (( link_status != 0 )); then
+              echo "ERROR: Candidate upload mapping failed; no active service or Live upload content was intentionally changed." | tee -a "$report"
+              exit "$link_status"
+            fi
+          else
+            echo "No exact backup marker or read-only diagnostics did not pass; no backup was executed." | tee -a "$report"
+          fi
+
+          {
+            echo
+            echo "Remote diagnostic exit status: $remote_status"
+            echo "No active service, Nginx config, database contents, or Live upload contents were changed. Candidate frontend refresh, backup and upload mapping require their exact Staging markers."
+          } >> "$report"
+
+          exit "$remote_status"
+
+      - name: Upload sanitized diagnostic report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-runtime-diagnostics-${{ github.run_id }}
+          path: ${{ runner.temp }}/staging-runtime-diagnostics.txt
+          if-no-files-found: warn
+          retention-days: 7
