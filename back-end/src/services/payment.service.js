@@ -170,7 +170,10 @@ export const startCustomerPayment = async (userId, shippingMethodId, rawIdempote
 
   if (replayed) {
     if (attempt.status === "PAID") return { checkoutAttemptId: attempt.id, orderId: attempt.payment?.orderId ?? null, status: "PAID" };
-    if (attempt.status === "NEEDS_REVIEW") return { checkoutAttemptId: attempt.id, status: "NEEDS_REVIEW" };
+    if (attempt.status === "NEEDS_REVIEW") return { checkoutAttemptId: attempt.id, orderId: null, status: "NEEDS_REVIEW" };
+    if (["FAILED", "CANCELLED"].includes(attempt.status)) {
+      return { checkoutAttemptId: attempt.id, orderId: null, status: attempt.status };
+    }
     if (attempt.status === "REQUESTED" && attempt.authority) {
       return { checkoutAttemptId: attempt.id, paymentUrl: startPayUrl(attempt.authority, attempt.providerEnvironment), status: "REQUESTED" };
     }
