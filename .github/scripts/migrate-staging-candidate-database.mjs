@@ -29,7 +29,7 @@ export const TARGET_MIGRATION_SQL = new Map([
   ],
   [
     "20261229100000_add_checkout_payment_attempt",
-    String.raw\`CREATE TYPE "CheckoutPaymentAttemptStatus" AS ENUM (
+    String.raw`CREATE TYPE "CheckoutPaymentAttemptStatus" AS ENUM (
   'CREATED', 'REQUESTING', 'REQUESTED', 'PAID', 'FAILED', 'CANCELLED', 'NEEDS_REVIEW'
 );
 
@@ -68,11 +68,11 @@ ALTER TABLE "Payment"
   ADD CONSTRAINT "Payment_checkoutAttemptId_fkey"
   FOREIGN KEY ("checkoutAttemptId") REFERENCES "CheckoutPaymentAttempt"("id")
   ON DELETE SET NULL ON UPDATE CASCADE;
-\`,
+`,
   ],
   [
     "20261229130000_add_bank_transfer_checkout_after_review",
-    String.raw\`ALTER TABLE "CheckoutPaymentAttempt"
+    String.raw`ALTER TABLE "CheckoutPaymentAttempt"
   ADD COLUMN "bankTransferAccountId" INTEGER,
   ADD COLUMN "bankTransferBankNameSnapshot" VARCHAR(80),
   ADD COLUMN "bankTransferAccountHolderSnapshot" VARCHAR(120),
@@ -126,7 +126,7 @@ ALTER TABLE "BankTransferCheckoutSubmission"
   ADD CONSTRAINT "BankTransferCheckoutSubmission_reviewedById_fkey"
   FOREIGN KEY ("reviewedById") REFERENCES "User"("id")
   ON DELETE SET NULL ON UPDATE CASCADE;
-\`,
+`,
   ],
 ]);
 export const TARGET_MIGRATIONS = [...TARGET_MIGRATION_SQL.keys()].sort();
