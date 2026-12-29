@@ -13,8 +13,14 @@ function makeRelease(root, sha) {
   const releaseRoot = path.join(root, sha);
   const backend = path.join(releaseRoot, "back-end");
   const migrations = path.join(backend, "prisma", "migrations");
-  const frontendDist = path.join(releaseRoot, "front-end", "dist");
+  const publicRoot = path.join(backend, "public");
+  const liveUploads = path.join(root, "persistent-uploads");
+  const frontendRoot = path.join(releaseRoot, "front-end");
+  const frontendDist = path.join(frontendRoot, "dist");
   fs.mkdirSync(migrations, { recursive: true });
+  fs.mkdirSync(publicRoot, { recursive: true });
+  fs.mkdirSync(liveUploads, { recursive: true });
+  fs.symlinkSync(liveUploads, path.join(publicRoot, "uploads"), "dir");
   fs.mkdirSync(frontendDist, { recursive: true });
   fs.writeFileSync(path.join(backend, "package.json"), "{}\n");
   fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\n");
@@ -50,6 +56,16 @@ function makeRelease(root, sha) {
       viteConfigBlobSha,
     },
   }) + "\n");
+  for (const directory of [releaseRoot, backend, path.join(backend, "prisma"), migrations, publicRoot, frontendRoot, frontendDist]) {
+    fs.chmodSync(directory, 0o555);
+  }
+  for (const file of [
+    path.join(backend, "package.json"),
+    path.join(backend, "prisma", "schema.prisma"),
+    path.join(migrations, "migration_lock.toml"),
+    path.join(frontendDist, "persoona-staging-build.json"),
+    path.join(releaseRoot, ".persoona-release.json"),
+  ]) fs.chmodSync(file, 0o444);
   return releaseRoot;
 }
 
@@ -62,7 +78,7 @@ test("release resolver accepts only an exact, prepared SHA directory", (t) => {
   const resolved = resolveStagingReleaseContext({
     releaseSha: sha,
     releaseRoot,
-  }, { releasesRoot: temp });
+  }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") });
 
   assert.equal(resolved.releaseSha, sha);
   assert.equal(resolved.releaseRoot, releaseRoot);
@@ -88,13 +104,15 @@ test("release resolver rejects absent, malformed, mismatched, or non-immutable r
     releaseRoot: path.join(temp, "elsewhere", sha),
   }, { releasesRoot: temp }), /SHA-pinned/);
 
+  fs.chmodSync(path.join(releaseRoot, ".persoona-release.json"), 0o644);
   fs.writeFileSync(path.join(releaseRoot, ".persoona-release.json"), JSON.stringify({
     version: 1, status: "PREPARED", immutable: false, sourceCommit: sha,
     backendDirectory: "back-end", frontendBuildDirectory: "front-end/dist",
   }));
+  fs.chmodSync(path.join(releaseRoot, ".persoona-release.json"), 0o444);
   assert.throws(() => resolveStagingReleaseContext({
     releaseSha: sha, releaseRoot,
-  }, { releasesRoot: temp }), /does not prove/);
+  }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") }), /does not prove/);
 });
 
 test("release resolver rejects a frontend build marker with a different source or live-payment flag", (t) => {
@@ -105,10 +123,12 @@ test("release resolver rejects a frontend build marker with a different source o
   const buildPath = path.join(releaseRoot, "front-end", "dist", "persoona-staging-build.json");
   const marker = JSON.parse(fs.readFileSync(buildPath, "utf8"));
   marker.serverLivePaymentsAllowed = true;
+  fs.chmodSync(buildPath, 0o644);
   fs.writeFileSync(buildPath, JSON.stringify(marker));
+  fs.chmodSync(buildPath, 0o444);
   assert.throws(() => resolveStagingReleaseContext({
     releaseSha: sha, releaseRoot,
-  }, { releasesRoot: temp }), /frontend build marker/);
+  }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") }), /frontend build marker/);
 });
 
 test("release resolver rejects symlinked release directories", (t) => {
@@ -122,7 +142,7 @@ test("release resolver rejects symlinked release directories", (t) => {
   assert.throws(() => resolveStagingReleaseContext({
     releaseSha: sha,
     releaseRoot: path.join(releasesRoot, sha),
-  }, { releasesRoot }), /real directory/);
+  }, { releasesRoot, liveUploadRoot: path.join(temp, "actual", "persistent-uploads") }), /real directory/);
 });
 
 test("active API location recognises the existing Live and Candidate slots", () => {
