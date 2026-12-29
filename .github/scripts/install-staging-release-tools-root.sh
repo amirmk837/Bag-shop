@@ -5,7 +5,6 @@ PATH="/usr/sbin:/usr/bin:/sbin:/bin"
 export PATH
 
 readonly EXPECTED_CALLER="deploy"
-readonly RELEASES_PARENT="/var/www"
 readonly RELEASES_ROOT="/var/www/persoona-staging-releases"
 readonly INSTALL_ROOT="/usr/local/libexec/persoona-staging-release"
 readonly SUDOERS_FILE="/etc/sudoers.d/persoona-staging-release-switch"
@@ -39,7 +38,7 @@ case "$source_root" in
     ;;
 esac
 
-for executable in "$NODE_BIN" "$PYTHON_BIN" "$VISUDO_BIN" /usr/bin/install /usr/bin/mv /usr/bin/cmp; do
+for executable in "$NODE_BIN" "$PYTHON_BIN" "$VISUDO_BIN" /usr/bin/git /usr/bin/id /usr/bin/stat /usr/bin/readlink /usr/bin/grep /usr/bin/head /usr/bin/mktemp /usr/bin/install /usr/bin/mv /usr/bin/cmp /usr/bin/chmod /usr/bin/chown /usr/bin/rm /usr/bin/rmdir /usr/bin/cat /usr/bin/awk; do
   [[ -x "$executable" ]] || fail "a fixed-path installer utility is unavailable."
 done
 
@@ -87,40 +86,57 @@ for protected_directory in /var/www /usr/local/libexec /usr/local/sbin /etc/sudo
   [[ "$mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 0022) == 0 )) ||
     fail "a fixed system install directory is writable by non-root users."
 done
+create_releases_root=false
 if [[ -e "$RELEASES_ROOT" || -L "$RELEASES_ROOT" ]]; then
   [[ -d "$RELEASES_ROOT" && ! -L "$RELEASES_ROOT" ]] ||
     fail "Staging releases root exists but is not a real directory."
   [[ "$(stat -c '%u:%g:%a' "$RELEASES_ROOT")" == "$deploy_uid:$(id -g "$EXPECTED_CALLER"):755" ]] ||
     fail "existing Staging releases root is not owned by deploy with mode 755."
 else
-  /usr/bin/install -d -o "$EXPECTED_CALLER" -g "$EXPECTED_CALLER" -m 755 "$RELEASES_ROOT"
-  [[ "$(stat -c '%u:%g:%a' "$RELEASES_ROOT")" == "$deploy_uid:$(id -g "$EXPECTED_CALLER"):755" ]] ||
-    fail "Staging releases root ownership/mode creation check failed."
+  create_releases_root=true
 fi
 [[ -d /etc/sudoers.d && ! -L /etc/sudoers.d ]] || fail "sudoers include directory is missing or symbolic."
+
+temporary_root=""
+temporary_api_wrapper=""
+temporary_web_wrapper=""
+temporary_sudoers=""
+installed_root=false
+installed_api=false
+installed_web=false
+installed_sudoers=false
+created_releases_root=false
+
+cleanup() {
+  status=$?
+  if [[ "$status" -ne 0 ]]; then
+    [[ "$installed_sudoers" != "true" ]] || rm -f -- "$SUDOERS_FILE"
+    [[ "$installed_web" != "true" ]] || rm -f -- "$WEB_WRAPPER"
+    [[ "$installed_api" != "true" ]] || rm -f -- "$API_WRAPPER"
+    [[ "$installed_root" != "true" ]] || rm -rf -- "$INSTALL_ROOT"
+    if [[ "$created_releases_root" == "true" ]]; then
+      rmdir -- "$RELEASES_ROOT" 2>/dev/null || true
+    fi
+  fi
+  for temporary in "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_sudoers"; do
+    [[ -z "$temporary" ]] || rm -f -- "$temporary"
+  done
+  [[ -z "$temporary_root" || ! -d "$temporary_root" ]] || rm -rf -- "$temporary_root"
+  exit "$status"
+}
+trap cleanup EXIT
 
 temporary_root="$(mktemp -d /usr/local/libexec/.persoona-staging-release-install.XXXXXX)"
 temporary_api_wrapper="$(mktemp /usr/local/sbin/.persoona-staging-api-switch.XXXXXX)"
 temporary_web_wrapper="$(mktemp /usr/local/sbin/.persoona-staging-web-switch.XXXXXX)"
 temporary_sudoers="$(mktemp /etc/sudoers.d/.persoona-staging-release-switch.XXXXXX)"
-installed_root=false
-installed_api=false
-installed_web=false
-installed_sudoers=false
 
-cleanup() {
-  status=$?
-  if [[ "$status" -ne 0 ]]; then
-    [[ "$installed_sudoers" == "true" ]] && rm -f -- "$SUDOERS_FILE"
-    [[ "$installed_web" == "true" ]] && rm -f -- "$WEB_WRAPPER"
-    [[ "$installed_api" == "true" ]] && rm -f -- "$API_WRAPPER"
-    [[ "$installed_root" == "true" ]] && rm -rf -- "$INSTALL_ROOT"
-  fi
-  rm -f -- "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_sudoers"
-  [[ ! -d "$temporary_root" ]] || rm -rf -- "$temporary_root"
-  exit "$status"
-}
-trap cleanup EXIT
+if [[ "$create_releases_root" == "true" ]]; then
+  /usr/bin/install -d -o "$EXPECTED_CALLER" -g "$EXPECTED_CALLER" -m 755 "$RELEASES_ROOT"
+  created_releases_root=true
+  [[ "$(stat -c '%u:%g:%a' "$RELEASES_ROOT")" == "$deploy_uid:$(id -g "$EXPECTED_CALLER"):755" ]] ||
+    fail "Staging releases root ownership/mode creation check failed."
+fi
 
 /usr/bin/install -d -o root -g root -m 755 "$temporary_root"
 for relative in "${SOURCE_FILES[@]}"; do
