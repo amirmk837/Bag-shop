@@ -212,9 +212,9 @@ def verify_effective_nginx(config: Path, nginx: Path = NGINX, runner=run_command
     runner(nginx, ["-t"], timeout=30)
 
 
-def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run_command):
+def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run_command, api_current: Path = API_CURRENT):
     expected_backend = releases_root / sha / "back-end"
-    api_pointer_target = API_CURRENT.resolve(strict=True)
+    api_pointer_target = api_current.resolve(strict=True)
     if api_pointer_target != expected_backend:
         fail("Web release switch refused because the API pointer is not on the same release SHA.")
     service = "persoona-staging-api.service"
@@ -267,6 +267,8 @@ def verify_served_release(release, runner=run_command, curl=CURL):
         ], timeout=20)
         if status != "200" or hash_file(index_out) != release["indexSha256"]:
             fail("Staging frontend index response does not match the selected immutable release.")
+        if release.get("sha") is None:
+            return
         marker_out = temp / "build.json"
         status = runner(curl, [
             "--silent", "--show-error", "--fail", "--connect-timeout", "3", "--max-time", "10",
@@ -290,11 +292,17 @@ def make_snapshot_id():
 def create_snapshot(paths, snapshot):
     root = paths["snapshot_root"]
     root.parent.mkdir(mode=0o700, parents=False, exist_ok=True)
-    if root.parent.is_symlink() or not root.parent.is_dir():
+    parent_stat = root.parent.lstat()
+    if not stat.S_ISDIR(parent_stat.st_mode) or stat.S_ISLNK(parent_stat.st_mode):
         fail("Staging web rollback parent directory is unsafe.")
+    if parent_stat.st_uid != os.geteuid() or (stat.S_IMODE(parent_stat.st_mode) & 0o077):
+        fail("Staging web rollback parent directory must be private to the executing privileged identity.")
     root.mkdir(mode=0o700, exist_ok=True)
-    if root.is_symlink() or not root.is_dir():
+    root_stat = root.lstat()
+    if not stat.S_ISDIR(root_stat.st_mode) or stat.S_ISLNK(root_stat.st_mode):
         fail("Staging web rollback directory is unsafe.")
+    if root_stat.st_uid != os.geteuid() or (stat.S_IMODE(root_stat.st_mode) & 0o077):
+        fail("Staging web rollback directory must be private to the executing privileged identity.")
     directory = root / snapshot["snapshotId"]
     directory.mkdir(mode=0o700)
     config_copy = directory / "nginx.conf"
@@ -365,10 +373,14 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
     }
     paths = {key: Path(value) for key, value in paths.items()}
     release = resolve_release(release_sha, paths["releases_root"])
-    api_verifier(release_sha, paths["releases_root"], runner)
+    api_verifier(release_sha, paths["releases_root"], runner, paths["api_current"])
     config_stat = paths["config"].lstat()
-    if not stat.S_ISREG(config_stat.st_mode) or stat.S_ISLNK(config_stat.st_mode):
-        fail("Pinned Staging Nginx configuration is missing or symbolic.")
+    if (
+        not stat.S_ISREG(config_stat.st_mode) or stat.S_ISLNK(config_stat.st_mode)
+        or config_stat.st_uid != os.geteuid()
+        or (stat.S_IMODE(config_stat.st_mode) & 0o022)
+    ):
+        fail("Pinned Staging Nginx configuration is missing, symbolic, or not protected from unprivileged writes.")
     content = paths["config"].read_text(encoding="utf-8")
     state, _, current_root = inspect_root(content, paths["web_current"])
     if state not in ("LIVE", "WEB_CURRENT"):
@@ -469,7 +481,7 @@ def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
     state, _, root_value = inspect_root(paths["config"].read_text(encoding="utf-8"), paths["web_current"])
     if state != "WEB_CURRENT" or root_value != str(paths["web_current"]):
         fail("Web rollback refused because the active Nginx root changed after activation.")
-    api_verifier(snapshot["activatedReleaseSha"], paths["releases_root"], runner)
+    api_verifier(snapshot["activatedReleaseSha"], paths["releases_root"], runner, paths["api_current"])
 
     config_copy = snapshot_dir / "nginx.conf"
     atomic_write_config(config_copy.read_text(encoding="utf-8"), paths["config"])
