@@ -278,6 +278,7 @@ jobs:
             .github/scripts/refresh-staging-candidate-frontend.sh \
             .github/scripts/refresh-staging-candidate-backend.sh \
             .github/scripts/migrate-staging-candidate-database.mjs \
+            .github/scripts/staging-release-context.mjs \
             "$target:$remote_tmp/"
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$database_identity_file" "$target:$remote_tmp/staging-database-identity"
@@ -356,7 +357,8 @@ jobs:
           }
           export STAGING_EXPECTED_DATABASE_HOST="${identities[0]}"
           export STAGING_EXPECTED_DATABASE_ROLE="${identities[1]}"
-          export STAGING_BACKUP_SOURCE_SHA="$expected_commit"
+          export PERSOONA_STAGING_RELEASE_ROOT="/var/www/persoona-staging-releases/$expected_commit"
+          export PERSOONA_STAGING_RELEASE_SHA="$expected_commit"
           unset identities
 
           backup_output="$tmp/staging-migration-backup-output.txt"
@@ -506,6 +508,8 @@ jobs:
               .github/scripts/inspect-staging-database.mjs \
               .github/scripts/verify-staging-backup.mjs \
               .github/scripts/verify-staging-restore-evidence.mjs \
+              .github/scripts/migrate-staging-candidate-database.mjs \
+              .github/scripts/staging-release-context.mjs \
               .github/scripts/private-file-io.mjs \
               "$target:$remote_tmp/"
 
