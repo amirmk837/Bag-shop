@@ -394,19 +394,25 @@ test("Staging migration marker synchronizes Candidate, verifies a fresh backup, 
 });
 
 
-test("Staging database restore marker creates a fresh backup of the current 62-migration Candidate before isolated restore", () => {
+test("Staging database restore marker binds a fresh backup to the exact 64-migration Candidate before isolated restore", () => {
   const marker = workflow.indexOf("Exact Staging database restore marker confirmed");
   assert.notEqual(marker, -1);
   const end = workflow.indexOf('"$STAGING_BACKUP_TRIGGER" == "ops(staging): link Candidate uploads', marker);
   assert.notEqual(end, -1);
   const restoreBlock = workflow.slice(marker, end);
-  assert.match(restoreBlock, /restore-test-staging-database\.mjs/);
-  assert.match(restoreBlock, /backup-staging-data\.mjs/);
-  assert.match(restoreBlock, /verify-staging-backup\.mjs/);
-  assert.match(restoreBlock, /verify-staging-restore-evidence\.mjs/);
-  assert.match(restoreBlock, /62-migration Staging backup/);
-  assert.match(restoreBlock, /expected_candidate_head="c700625f4f9eb380d8e45220654ca9921540b726"/);
-  assert.match(restoreBlock, /STAGING_BACKUP_SOURCE_SHA="\$candidate_head"/);
+  for (const required of [
+    "restore-test-staging-database.mjs",
+    "backup-staging-data.mjs",
+    "verify-staging-backup.mjs",
+    "verify-staging-restore-evidence.mjs",
+    "64-migration Staging backup",
+    'expected_candidate_base="c700625f4f9eb380d8e45220654ca9921540b726"',
+    "merge-base --is-ancestor",
+    '[[ "$migration_count" == "64" ]]',
+    'STAGING_BACKUP_SOURCE_SHA="$candidate_head"',
+  ]) {
+    assert.ok(restoreBlock.includes(required), "Missing exact Candidate restore guard: " + required);
+  }
   assert.ok(
     restoreBlock.indexOf('node "$tmp/backup-staging-data.mjs"') <
     restoreBlock.indexOf('node "$tmp/verify-staging-backup.mjs"'),
@@ -417,5 +423,9 @@ test("Staging database restore marker creates a fresh backup of the current 62-m
     restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"'),
     "The exact fresh backup must be verified before isolated restore."
   );
-  assert.ok(restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"') < restoreBlock.indexOf('node "$tmp/verify-staging-restore-evidence.mjs"'));
+  assert.ok(
+    restoreBlock.indexOf('node "$tmp/restore-test-staging-database.mjs"') <
+    restoreBlock.indexOf('node "$tmp/verify-staging-restore-evidence.mjs"'),
+    "Restore evidence must be verified only after the isolated database restore succeeds."
+  );
 });
