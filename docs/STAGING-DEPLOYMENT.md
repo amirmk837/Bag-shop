@@ -81,6 +81,8 @@ Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی
 
 مانع عملیاتی مهم‌تر این است که فرایند فعال API با PID `755101` از `/var/www/persoona-staging-candidate/back-end` اجرا می‌شود، درحالی‌که helperهای فعلی refresh/migration فقط وقتی مجاز به دست‌کاری Candidate هستند که API فعال روی `/var/www/persoona-staging/back-end` باقی بماند. بنابراین مسیر فعلی آبی/سبز با precondition ابزارهای refresh/migration سازگار نیست؛ پیش از هر marker عملیاتی باید یک Candidate غیرفعال و مستقل برای آماده‌سازی نسخهٔ جدید تعریف و بررسی شود. این موارد در اجرای تشخیصی تغییر داده نشدند.
 
+برای وضعیت مختلط فعلی API و Nginx، مسیر گذار پیشنهادی در [طرح Blue/Green نسخه‌دار](./STAGING-BLUE-GREEN-TRANSITION.md) ثبت شده است. این طرح فقط طراحی است و اجرای آن نیازمند تکمیل helperهای release-aware، تست host isolation و تأیید جداگانهٔ عملیات Staging است. تا آن زمان از markerهای refresh/migration موجود استفاده نکنید؛ precondition آن‌ها Candidate غیرفعال و API فعال روی Live است.
+
 
 1. نسخه و commit دقیق برنامه و وضعیت migration ثبت شود.
 2. backup و restore دیتابیس آزمایشی بررسی شود.
