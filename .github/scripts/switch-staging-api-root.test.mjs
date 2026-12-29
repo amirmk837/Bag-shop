@@ -11,9 +11,26 @@ import {
   validateApiSwitchSnapshot,
 } from "./switch-staging-api-root.mjs";
 
+function makeWritableForCleanup(root) {
+  function visit(current) {
+    const stat = fs.lstatSync(current);
+    if (stat.isSymbolicLink()) return;
+    if (stat.isDirectory()) {
+      fs.chmodSync(current, 0o755);
+      for (const entry of fs.readdirSync(current)) visit(path.join(current, entry));
+    } else if (stat.isFile()) {
+      fs.chmodSync(current, 0o644);
+    }
+  }
+  visit(root);
+}
+
 function makeFixture(t) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-api-switch-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
   const sharedUploads = path.join(temp, "persistent-uploads");
   fs.mkdirSync(sharedUploads, { recursive: true });
   const sandboxEnvironment = {
@@ -48,8 +65,12 @@ function makeFixture(t) {
     const root = path.join(paths.releasesRoot, sha);
     const backend = path.join(root, "back-end");
     const migrations = path.join(backend, "prisma", "migrations");
-    const frontend = path.join(root, "front-end", "dist");
+    const publicRoot = path.join(backend, "public");
+    const frontendRoot = path.join(root, "front-end");
+    const frontend = path.join(frontendRoot, "dist");
     fs.mkdirSync(migrations, { recursive: true });
+    fs.mkdirSync(publicRoot, { recursive: true });
+    fs.symlinkSync(sharedUploads, path.join(publicRoot, "uploads"), "dir");
     fs.mkdirSync(frontend, { recursive: true });
     fs.writeFileSync(path.join(backend, "package.json"), "{}\n");
     fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\n");
@@ -74,7 +95,7 @@ function makeFixture(t) {
         viteConfigBlobSha,
       },
     }));
-    for (const dir of [root, backend, path.join(backend, "prisma"), migrations, path.join(root, "front-end"), frontend]) {
+    for (const dir of [root, backend, path.join(backend, "prisma"), migrations, publicRoot, frontendRoot, frontend]) {
       fs.chmodSync(dir, 0o555);
     }
     for (const file of [
