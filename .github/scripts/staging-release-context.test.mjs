@@ -83,6 +83,16 @@ function makeRelease(root, sha) {
   return releaseRoot;
 }
 
+test("release metadata is opened without following symlinks and checked on one descriptor", () => {
+  const source = fs.readFileSync(path.resolve(root, ".github/scripts/staging-release-context.mjs"), "utf8");
+  assert.match(source, /fs\.openSync\(filePath, fs\.constants\.O_RDONLY \| noFollow\)/);
+  assert.match(source, /fs\.fstatSync\(fd, \{ bigint: true \}\)/);
+  assert.match(source, /fs\.readFileSync\(fd, "utf8"\)/);
+  assert.match(source, /before\.ctimeNs !== after\.ctimeNs/);
+  assert.doesNotMatch(source, /fs\.lstatSync\(filePath\)/);
+  assert.doesNotMatch(source, /fs\.readFileSync\(filePath, "utf8"\)/);
+});
+
 test("release resolver accepts only an exact, prepared SHA directory", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-context-"));
   t.after(() => {
@@ -102,6 +112,31 @@ test("release resolver accepts only an exact, prepared SHA directory", (t) => {
   assert.equal(resolved.backendRoot, path.join(releaseRoot, "back-end"));
   assert.equal(resolved.frontendDistRoot, path.join(releaseRoot, "front-end", "dist"));
   assert.equal(resolved.marker.immutable, true);
+});
+
+test("release resolver refuses an in-tree symlink for a regular release marker", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-marker-symlink-"));
+  t.after(() => {
+    makeWritableForCleanup(temp);
+    fs.rmSync(temp, { recursive: true, force: true });
+  });
+  const sha = "e".repeat(40);
+  const releaseRoot = makeRelease(temp, sha);
+  const markerPath = path.join(releaseRoot, ".persoona-release.json");
+  const markerContent = fs.readFileSync(markerPath, "utf8");
+  const alternate = path.join(releaseRoot, "alternate-marker.json");
+
+  fs.writeFileSync(alternate, markerContent);
+  fs.chmodSync(alternate, 0o444);
+  fs.chmodSync(releaseRoot, 0o755);
+  fs.unlinkSync(markerPath);
+  fs.symlinkSync(alternate, markerPath, "file");
+  fs.chmodSync(releaseRoot, 0o555);
+
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: sha,
+    releaseRoot,
+  }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") }), /bounded regular file|O_NOFOLLOW/);
 });
 
 test("release resolver rejects absent, malformed, mismatched, or non-immutable release metadata", (t) => {
