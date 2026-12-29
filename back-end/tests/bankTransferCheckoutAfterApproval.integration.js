@@ -183,25 +183,17 @@ test("PostgreSQL card-transfer checkout creates no order or stock reservation un
     assert.equal(statusBefore.orderId, null);
     assert.equal(wrongOwner?.status, 404, "Checkout status must be owner-restricted.");
 
-    const approvedResult = await reviewBankTransferCheckout(
-      approved.submissionId,
-      "APPROVE",
-      "",
-      adminId,
-    );
+    // Two administrator retries may race. Both should observe the same
+    // terminal result without duplicating an order or inventory deduction.
+    const [approvedResult, duplicateApproval] = await Promise.all([
+      reviewBankTransferCheckout(approved.submissionId, "APPROVE", "", adminId),
+      reviewBankTransferCheckout(approved.submissionId, "APPROVE", "", adminId),
+    ]);
     assert.equal(approvedResult.paymentStatus, "PAID");
+    assert.equal(duplicateApproval.paymentStatus, "PAID");
     assert.ok(approvedResult.orderId);
-    orderIds.push(approvedResult.orderId);
-
-    // Repeated approval/callback-like admin retries are idempotent and do not
-    // deduct stock or create duplicate orders/payments.
-    const duplicateApproval = await reviewBankTransferCheckout(
-      approved.submissionId,
-      "APPROVE",
-      "",
-      adminId,
-    );
     assert.equal(duplicateApproval.orderId, approvedResult.orderId);
+    orderIds.push(approvedResult.orderId);
 
     const [ordersAfter, paymentAfter, attemptAfter, submissionAfter, productAfter, colorAfter, cartAfter] = await Promise.all([
       prisma.order.findMany({ where: { userId: approvedFixture.userId }, select: { id: true, status: true } }),
@@ -352,7 +344,23 @@ test("PostgreSQL card-transfer checkout creates no order or stock reservation un
         "BANK_TRANSFER_CHECKOUT_NEEDS_REVIEW:" + (attempt.bankTransferSubmission?.id ?? ""),
       );
     }
-    eventKeys.push(...submissionIds.map((id) => "BANK_TRANSFER_CHECKOUT_RECEIPT:" + id));
+    eventKeys.push(
+      ...submissionIds.flatMap((id) => [
+        "BANK_TRANSFER_CHECKOUT_APPROVED:" + id,
+        "BANK_TRANSFER_CHECKOUT_NEEDS_REVIEW:" + id,
+      ]),
+    );
+    if (submissionIds.length) {
+      const prefixes = submissionIds.flatMap((id) => [
+        { eventKey: { startsWith: "BANK_TRANSFER_CHECKOUT_RECEIPT:" + id + ":" } },
+        { eventKey: { startsWith: "BANK_TRANSFER_CHECKOUT_REJECTED:" + id + ":" } },
+      ]);
+      const dynamicEvents = await prisma.adminNotificationOutbox.findMany({
+        where: { OR: prefixes },
+        select: { eventKey: true },
+      });
+      eventKeys.push(...dynamicEvents.map((event) => event.eventKey));
+    }
 
     if (attemptIds.length) {
       await prisma.bankTransferCheckoutSubmission.deleteMany({ where: { checkoutAttemptId: { in: attemptIds } } });
