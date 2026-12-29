@@ -131,6 +131,28 @@ test("release resolver rejects a frontend build marker with a different source o
   }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") }), /frontend build marker/);
 });
 
+test("release resolver rejects writable files and uploads symlinks outside persistent Staging storage", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-tree-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sha = "9".repeat(40);
+  const releaseRoot = makeRelease(temp, sha);
+  const migrationsFile = path.join(releaseRoot, "back-end", "prisma", "migrations", "migration_lock.toml");
+  fs.chmodSync(migrationsFile, 0o644);
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: sha, releaseRoot,
+  }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") }), /writable regular file/);
+  fs.chmodSync(migrationsFile, 0o444);
+
+  const uploads = path.join(releaseRoot, "back-end", "public", "uploads");
+  fs.unlinkSync(uploads);
+  const outside = path.join(temp, "outside-uploads");
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, uploads, "dir");
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: sha, releaseRoot,
+  }, { releasesRoot: temp, liveUploadRoot: path.join(temp, "persistent-uploads") }), /persistent Staging storage/);
+});
+
 test("release resolver rejects symlinked release directories", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-symlink-"));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
