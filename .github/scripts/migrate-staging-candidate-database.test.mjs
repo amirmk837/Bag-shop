@@ -42,6 +42,16 @@ const rowsFor = (map, excluded = []) => [...map.entries()]
     rolled_back_at: null,
   }));
 
+test("Staging migration evidence is read through no-follow private file descriptors", () => {
+  assert.match(script, /assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile/);
+  assert.match(script, /readPrivateRegularFile\(file/);
+  assert.match(script, /readPrivateRegularFile\(manifestPath/);
+  assert.match(script, /hashPrivateRegularFile\(path\.join\(resolved, "staging-database\.dump"\)/);
+  assert.match(script, /expectedSize: dumpEntry\.bytes/);
+  assert.doesNotMatch(script, /fs\.lstatSync\(manifestPath\)/);
+  assert.doesNotMatch(script, /fs\.readFileSync\(manifestPath/);
+});
+
 test("Staging migration runner pins three SQL snapshots: one already applied and two new pending additive migrations", () => {
   assert.deepEqual(TARGET_MIGRATIONS, [
     "20261228180500_add_provider_confirmed_unpaid_audit_action",
