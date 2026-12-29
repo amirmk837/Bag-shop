@@ -22,11 +22,49 @@ function requireDirectory(directory, label) {
 }
 
 function requireRegularFile(filePath, label, maxBytes = 1024 * 1024) {
-  const stat = fs.lstatSync(filePath);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > maxBytes) {
+  const noFollow = fs.constants.O_NOFOLLOW;
+  if (!Number.isInteger(noFollow) || noFollow === 0) {
+    fail("Staging release file validation requires O_NOFOLLOW support.");
+  }
+
+  let fd;
+  try {
+    fd = fs.openSync(filePath, fs.constants.O_RDONLY | noFollow);
+  } catch {
     fail(label + " must be a bounded regular file, not a symlink.");
   }
-  return fs.readFileSync(filePath, "utf8");
+
+  try {
+    const before = fs.fstatSync(fd, { bigint: true });
+    if (
+      !before.isFile() ||
+      before.nlink !== 1n ||
+      before.size > BigInt(maxBytes) ||
+      (before.mode & 0o222n) !== 0n
+    ) {
+      fail(label + " must be a bounded, single-link, read-only regular file.");
+    }
+
+    const content = fs.readFileSync(fd, "utf8");
+    const after = fs.fstatSync(fd, { bigint: true });
+    if (
+      before.dev !== after.dev ||
+      before.ino !== after.ino ||
+      before.uid !== after.uid ||
+      before.gid !== after.gid ||
+      before.mode !== after.mode ||
+      before.nlink !== after.nlink ||
+      before.size !== after.size ||
+      before.mtimeNs !== after.mtimeNs ||
+      before.ctimeNs !== after.ctimeNs ||
+      BigInt(Buffer.byteLength(content, "utf8")) !== before.size
+    ) {
+      fail(label + " changed while it was being read.");
+    }
+    return content;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 export function validateReleaseSha(value) {
