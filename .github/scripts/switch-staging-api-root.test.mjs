@@ -45,6 +45,7 @@ function makeFixture(t) {
     releasesRoot: path.join(temp, "releases"),
     liveUploadRoot: sharedUploads,
     apiCurrentLink: path.join(temp, "api-current"),
+    nodeBinary: "/usr/bin/node",
     liveBackend: path.join(temp, "live", "back-end"),
     candidateBackend: path.join(temp, "candidate", "back-end"),
     service: "persoona-staging-api.service",
@@ -99,7 +100,7 @@ function makeFixture(t) {
       fs.chmodSync(dir, 0o555);
     }
     for (const file of [
-      path.join(backend, "package.json"), path.join(backend, "prisma", "schema.prisma"),
+      path.join(backend, "package.json"), path.join(backend, "server.js"), path.join(backend, "prisma", "schema.prisma"),
       path.join(migrations, "migration_lock.toml"),
       path.join(frontend, "persoona-staging-build.json"), path.join(frontend, "index.html"),
       path.join(root, ".persoona-release.json"),
@@ -111,6 +112,7 @@ function makeFixture(t) {
   let state = {
     activeState: "active", pid: "1001", user: "deploy",
     workingDirectory: paths.candidateBackend, processCwd: paths.candidateBackend,
+    processArgv: [paths.nodeBinary, path.join(paths.candidateBackend, "server.js")],
     environment: sandboxEnvironment,
   };
   let restartCount = 0;
@@ -122,12 +124,14 @@ function makeFixture(t) {
         activeState: "active", pid: String(1001 + restartCount), user: "deploy",
         workingDirectory: paths.apiCurrentLink,
         processCwd: fs.realpathSync(paths.apiCurrentLink),
+        processArgv: [paths.nodeBinary, path.join(paths.apiCurrentLink, "server.js")],
         environment: sandboxEnvironment,
       };
     } else {
       state = {
         activeState: "active", pid: String(1001 + restartCount), user: "deploy",
         workingDirectory: paths.candidateBackend, processCwd: paths.candidateBackend,
+        processArgv: [paths.nodeBinary, path.join(paths.candidateBackend, "server.js")],
         environment: sandboxEnvironment,
       };
     }
@@ -147,6 +151,8 @@ test("API release activation uses a fixed systemd pointer and returns a rollback
   assert.equal(result.processCwd, f.releaseA.backend);
   assert.equal(fs.realpathSync(f.paths.apiCurrentLink), f.releaseA.backend);
   assert.equal(fs.readFileSync(f.paths.releaseDropIn, "utf8"), buildApiReleaseDropIn(f.paths));
+  assert.match(fs.readFileSync(f.paths.releaseDropIn, "utf8"), /ExecStart=\\nExecStart=\\/usr\\/bin\\/node .*api-current\\/server\\.js/);
+  assert.deepEqual(f.getState().processArgv, [f.paths.nodeBinary, path.join(f.paths.apiCurrentLink, "server.js")]);
   assert.equal(f.getState().workingDirectory, f.paths.apiCurrentLink);
   const saved = JSON.parse(fs.readFileSync(path.join(f.paths.snapshotRoot, result.snapshotId, "snapshot.json"), "utf8"));
   assert.equal(saved.previousProcessCwd, f.paths.candidateBackend);
@@ -257,6 +263,7 @@ test("API rollback refuses a snapshot identifier/path mismatch and changed drop-
     previousPointerExisted: false, previousPointerTarget: null,
     previousWorkingDirectory: f.paths.candidateBackend,
     previousProcessCwd: f.paths.candidateBackend,
+    previousProcessArgv: [f.paths.nodeBinary, path.join(f.paths.candidateBackend, "server.js")],
     previousReleaseDropInExisted: false,
     apiCurrentLink: "/bad", releaseDropIn: f.paths.releaseDropIn,
     service: f.paths.service,
