@@ -22,10 +22,116 @@ const REQUIRED_RUNTIME = {
   ZARINPAL_LIVE_PAYMENTS_ALLOWED: "false",
   PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
 };
-const TARGET_MIGRATION = "20261228180500_add_provider_confirmed_unpaid_audit_action";
-const TARGET_SQL = 'ALTER TYPE "AdminAuditAction"\nADD VALUE IF NOT EXISTS \'PAYMENT_PROVIDER_CONFIRMED_UNPAID\';\n';
-const EXPECTED_PRE_MIGRATION_COUNT = 61;
-const EXPECTED_POST_MIGRATION_COUNT = 62;
+export const TARGET_MIGRATION_SQL = new Map([
+  [
+    "20261228180500_add_provider_confirmed_unpaid_audit_action",
+    'ALTER TYPE "AdminAuditAction"\nADD VALUE IF NOT EXISTS \'PAYMENT_PROVIDER_CONFIRMED_UNPAID\';\n',
+  ],
+  [
+    "20261229100000_add_checkout_payment_attempt",
+    String.raw\`CREATE TYPE "CheckoutPaymentAttemptStatus" AS ENUM (
+  'CREATED', 'REQUESTING', 'REQUESTED', 'PAID', 'FAILED', 'CANCELLED', 'NEEDS_REVIEW'
+);
+
+CREATE TABLE "CheckoutPaymentAttempt" (
+  "id" SERIAL NOT NULL,
+  "userId" INTEGER,
+  "provider" TEXT NOT NULL DEFAULT 'ZARINPAL',
+  "status" "CheckoutPaymentAttemptStatus" NOT NULL DEFAULT 'CREATED',
+  "amountRial" INTEGER NOT NULL,
+  "idempotencyKey" VARCHAR(80) NOT NULL,
+  "requestFingerprint" CHAR(64) NOT NULL,
+  "checkoutSnapshotEncrypted" TEXT NOT NULL,
+  "merchantIdSnapshotEncrypted" TEXT,
+  "providerEnvironment" "PaymentGatewayEnvironment",
+  "authority" TEXT,
+  "refId" TEXT,
+  "verifiedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "CheckoutPaymentAttempt_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "CheckoutPaymentAttempt_userId_fkey"
+    FOREIGN KEY ("userId") REFERENCES "User"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+ALTER TABLE "Payment" ADD COLUMN "checkoutAttemptId" INTEGER;
+
+CREATE UNIQUE INDEX "CheckoutPaymentAttempt_idempotencyKey_key" ON "CheckoutPaymentAttempt"("idempotencyKey");
+CREATE UNIQUE INDEX "CheckoutPaymentAttempt_authority_key" ON "CheckoutPaymentAttempt"("authority");
+CREATE UNIQUE INDEX "CheckoutPaymentAttempt_refId_key" ON "CheckoutPaymentAttempt"("refId");
+CREATE INDEX "CheckoutPaymentAttempt_userId_status_createdAt_idx" ON "CheckoutPaymentAttempt"("userId", "status", "createdAt");
+CREATE INDEX "CheckoutPaymentAttempt_status_createdAt_idx" ON "CheckoutPaymentAttempt"("status", "createdAt");
+CREATE UNIQUE INDEX "Payment_checkoutAttemptId_key" ON "Payment"("checkoutAttemptId");
+
+ALTER TABLE "Payment"
+  ADD CONSTRAINT "Payment_checkoutAttemptId_fkey"
+  FOREIGN KEY ("checkoutAttemptId") REFERENCES "CheckoutPaymentAttempt"("id")
+  ON DELETE SET NULL ON UPDATE CASCADE;
+\`,
+  ],
+  [
+    "20261229130000_add_bank_transfer_checkout_after_review",
+    String.raw\`ALTER TABLE "CheckoutPaymentAttempt"
+  ADD COLUMN "bankTransferAccountId" INTEGER,
+  ADD COLUMN "bankTransferBankNameSnapshot" VARCHAR(80),
+  ADD COLUMN "bankTransferAccountHolderSnapshot" VARCHAR(120),
+  ADD COLUMN "bankTransferCardNumberSnapshot" VARCHAR(19);
+
+CREATE INDEX "CheckoutPaymentAttempt_bankTransferAccountId_idx"
+  ON "CheckoutPaymentAttempt"("bankTransferAccountId");
+
+ALTER TABLE "CheckoutPaymentAttempt"
+  ADD CONSTRAINT "CheckoutPaymentAttempt_bankTransferAccountId_fkey"
+  FOREIGN KEY ("bankTransferAccountId") REFERENCES "BankTransferAccount"("id")
+  ON DELETE SET NULL ON UPDATE CASCADE;
+
+CREATE TABLE "BankTransferCheckoutSubmission" (
+  "id" SERIAL NOT NULL,
+  "checkoutAttemptId" INTEGER NOT NULL,
+  "accountId" INTEGER,
+  "bankNameSnapshot" VARCHAR(80) NOT NULL,
+  "accountHolderSnapshot" VARCHAR(120) NOT NULL,
+  "cardNumberSnapshot" VARCHAR(19) NOT NULL,
+  "receiptStorageKey" VARCHAR(180) NOT NULL,
+  "receiptMimeType" VARCHAR(40) NOT NULL,
+  "receiptSize" INTEGER NOT NULL,
+  "receiptSha256" CHAR(64) NOT NULL,
+  "status" "BankTransferReviewStatus" NOT NULL DEFAULT 'PENDING',
+  "customerNote" VARCHAR(500),
+  "rejectionReason" VARCHAR(500),
+  "reviewedById" INTEGER,
+  "reviewedAt" TIMESTAMP(3),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "BankTransferCheckoutSubmission_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "BankTransferCheckoutSubmission_checkoutAttemptId_key"
+  ON "BankTransferCheckoutSubmission"("checkoutAttemptId");
+CREATE UNIQUE INDEX "BankTransferCheckoutSubmission_receiptStorageKey_key"
+  ON "BankTransferCheckoutSubmission"("receiptStorageKey");
+CREATE INDEX "BankTransferCheckoutSubmission_status_createdAt_idx"
+  ON "BankTransferCheckoutSubmission"("status", "createdAt");
+
+ALTER TABLE "BankTransferCheckoutSubmission"
+  ADD CONSTRAINT "BankTransferCheckoutSubmission_checkoutAttemptId_fkey"
+  FOREIGN KEY ("checkoutAttemptId") REFERENCES "CheckoutPaymentAttempt"("id")
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "BankTransferCheckoutSubmission"
+  ADD CONSTRAINT "BankTransferCheckoutSubmission_accountId_fkey"
+  FOREIGN KEY ("accountId") REFERENCES "BankTransferAccount"("id")
+  ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "BankTransferCheckoutSubmission"
+  ADD CONSTRAINT "BankTransferCheckoutSubmission_reviewedById_fkey"
+  FOREIGN KEY ("reviewedById") REFERENCES "User"("id")
+  ON DELETE SET NULL ON UPDATE CASCADE;
+\`,
+  ],
+]);
+export const TARGET_MIGRATIONS = [...TARGET_MIGRATION_SQL.keys()].sort();
+export const EXPECTED_PRE_MIGRATION_COUNT = 61;
+export const EXPECTED_POST_MIGRATION_COUNT = 64;
 
 function fail(message) {
   throw new Error(message);
@@ -109,15 +215,19 @@ function readMigrationFiles() {
       if (!stat.isFile()) fail("A Candidate Prisma migration is not a regular file.");
       const bytes = fs.readFileSync(fd);
       result.set(entry.name, crypto.createHash("sha256").update(bytes).digest("hex"));
-      if (entry.name === TARGET_MIGRATION && bytes.toString("utf8") !== TARGET_SQL) {
-        fail("The pinned Candidate migration content differs from the reviewed enum-only SQL.");
+      const expectedSql = TARGET_MIGRATION_SQL.get(entry.name);
+      if (expectedSql !== undefined && bytes.toString("utf8") !== expectedSql) {
+        fail("A pinned Candidate migration differs from its exact reviewed additive SQL snapshot: " + entry.name);
       }
     } finally {
       fs.closeSync(fd);
     }
   }
-  if (result.size !== EXPECTED_POST_MIGRATION_COUNT || !result.has(TARGET_MIGRATION)) {
-    fail("Candidate migration inventory is not the expected 62-migration set.");
+  if (
+    result.size !== EXPECTED_POST_MIGRATION_COUNT ||
+    TARGET_MIGRATIONS.some((name) => !result.has(name))
+  ) {
+    fail("Candidate migration inventory is not the expected 64-migration release set.");
   }
   const lockFile = fs.readFileSync(path.join(directory, "migration_lock.toml"), "utf8");
   if (!/^\s*provider\s*=\s*"postgresql"\s*$/m.test(lockFile)) {
@@ -313,10 +423,11 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
   if (before.identity.databaseName !== EXPECTED_DATABASE || before.identity.roleName !== identityPins.role) {
     fail("The connected PostgreSQL database identity differs from the exact Staging pins.");
   }
+  const expectedPending = [...TARGET_MIGRATIONS].sort();
   if (!before.history.ok || before.history.appliedCount !== EXPECTED_PRE_MIGRATION_COUNT ||
-      before.history.pending.length !== 1 || before.history.pending[0] !== TARGET_MIGRATION ||
+      JSON.stringify(before.history.pending) !== JSON.stringify(expectedPending) ||
       before.enumValuePresent) {
-    fail("Staging migration preflight did not find exactly the one reviewed pending enum migration.");
+    fail("Staging migration preflight did not find exactly the three reviewed pending additive migrations.");
   }
 
   runPrismaMigration(serviceEnvironment.DATABASE_URL);
@@ -335,7 +446,7 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
 
   console.log("STAGING_DATABASE_MIGRATION=PASS; exact reviewed additive Prisma migration applied.");
   console.log("STAGING_DATABASE_IDENTITY=PASS; dedicated Staging database and pinned non-Production role verified.");
-  console.log("STAGING_MIGRATION_HISTORY=PASS; 62/62 Candidate migrations applied with matching checksums.");
+  console.log("STAGING_MIGRATION_HISTORY=PASS; 64/64 Candidate migrations applied with matching checksums (61 existing + 3 reviewed additive).");
   console.log("STAGING_PAYMENT_AUDIT_ENUM=PASS; provider-confirmed-unpaid action is present.");
   console.log("STAGING_API_UNTOUCHED=PASS; active API PID/CWD unchanged.");
   console.log("NO_DB_PUSH=PASS; NO_RESET=PASS; NO_MANUAL_SQL=PASS; NO_NGINX_RELOAD=PASS; PRODUCTION_UNTOUCHED=PASS.");
