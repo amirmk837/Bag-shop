@@ -63,7 +63,7 @@ export const startBankTransferCheckout = async (userId, shippingMethodId, reques
   const idempotencyKey = validatePaymentIdempotencyKey(rawIdempotencyKey);
 
   const attempt = await withSerializableRetry(async (tx) => {
-    const locked = await tx.$queryRaw\`SELECT "id" FROM "User" WHERE "id" = \${uid} FOR UPDATE\`;
+    const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
 
     const existing = await tx.checkoutPaymentAttempt.findUnique({
@@ -255,6 +255,39 @@ export const getBankTransferCheckoutStatus = async (userId, checkoutAttemptId) =
   const uid = positiveId(userId);
   const attemptId = positiveId(checkoutAttemptId);
   if (!uid || !attemptId) throw fail(400, "شناسه تلاش پرداخت معتبر نیست.");
+
+  // Expire an unanswered card-transfer attempt at read time as well as in the
+  // scheduled sweep, so the customer immediately sees its terminal state.
+  const cutoff = new Date(Date.now() - RECEIPT_WINDOW_MS);
+  await withSerializableRetry(async (tx) => {
+    const claimed = await tx.checkoutPaymentAttempt.updateMany({
+      where: {
+        id: attemptId,
+        userId: uid,
+        provider: "BANK_TRANSFER",
+        status: "CREATED",
+        createdAt: { lte: cutoff },
+        bankTransferSubmission: { is: null },
+      },
+      data: { status: "FAILED" },
+    });
+    if (claimed.count !== 1) return;
+    await tx.adminAuditLog.create({
+      data: {
+        action: "BANK_TRANSFER_EXPIRED_UNSUBMITTED",
+        targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+        targetId: attemptId,
+        details: { reason: "NO_RECEIPT_AFTER_15_MINUTES", orderCreated: false, stockReserved: false },
+      },
+    });
+    await enqueueAdminNotification(tx, {
+      eventKey: "BANK_TRANSFER_CHECKOUT_EXPIRED:" + attemptId,
+      type: "PAYMENT_FAILED",
+      title: "تلاش کارت‌به‌کارت منقضی شد",
+      message: "مهلت ارسال رسید تلاش پرداخت شماره " + attemptId + " تمام شد؛ سفارش و موجودی تغییری نکردند.",
+      href: "/admin/bank-transfers",
+    });
+  });
   const attempt = await prisma.checkoutPaymentAttempt.findFirst({
     where: { id: attemptId, userId: uid, provider: "BANK_TRANSFER" },
     select: {
@@ -507,7 +540,7 @@ export const reviewBankTransferCheckout = async (submissionId, decision, reason,
     return withSerializableRetry(async (tx) => {
       const submission = await tx.bankTransferCheckoutSubmission.findUnique({
         where: { id: sid },
-        include: { checkoutAttempt: { include: { payment: { select: { id: true, orderId: true } } } },
+        include: { checkoutAttempt: { include: { payment: { select: { id: true, orderId: true } } } } },
       });
       if (!submission) throw fail(404, "رسید پیدا نشد.");
       const attempt = submission.checkoutAttempt;

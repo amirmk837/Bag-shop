@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getBankTransferCheckoutStatus, submitBankTransferCheckoutReceipt } from "../../services/paymentApi";
 
-const formatPrice = (value) => \`\${Number(value || 0).toLocaleString("fa-IR")} تومان\`;
+const formatPrice = (value) => `${Number(value || 0).toLocaleString("fa-IR")} تومان`;
 
 export default function BankTransferResult() {
   const [params] = useSearchParams();
