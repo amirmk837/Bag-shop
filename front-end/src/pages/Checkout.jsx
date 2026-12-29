@@ -331,16 +331,43 @@ export default function Checkout() {
 
       loadAddress();
       loadShippingMethods();
-      Promise.all([getBankTransferAccounts(), getBankTransferSettings()])
-        .then(([items, hours]) => {
-          if (!cancelled) {
-            setBankAccounts(items);
-            setSelectedBankAccountId(items[0] ? String(items[0].id) : "");
+      // حساب مقصد و متن ساعات بررسی مستقل هستند؛ اختلال متن توضیحات نباید
+      // روش کارت‌به‌کارت را غیرفعال کند.
+      getBankTransferAccounts()
+        .then((items) => {
+          if (cancelled) return;
+          const accounts = Array.isArray(items) ? items : [];
+          setBankAccounts(accounts);
+          setSelectedBankAccountId((currentId) => {
+            const currentIsActive = accounts.some(
+              (account) => String(account.id) === String(currentId),
+            );
+            return currentIsActive
+              ? String(currentId)
+              : accounts[0]
+                ? String(accounts[0].id)
+                : "";
+          });
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setBankAccounts([]);
+          setSelectedBankAccountId("");
+          setError(getErrorMessage(err, "دریافت حساب‌های مقصد کارت‌به‌کارت ناموفق بود."));
+        })
+        .finally(() => {
+          if (!cancelled) setBankAccountsLoading(false);
+        });
+
+      getBankTransferSettings()
+        .then((hours) => {
+          if (!cancelled && typeof hours === "string" && hours.trim()) {
             setReviewHoursText(hours);
           }
         })
-        .catch((err) => { if (!cancelled) setError(getErrorMessage(err, "دریافت تنظیمات کارت‌به‌کارت ناموفق بود.")); })
-        .finally(() => { if (!cancelled) setBankAccountsLoading(false); });
+        .catch(() => {
+          // The configured fallback remains visible; account availability is independent.
+        });
 
       if (!cartInitialized && !cartRequestLoading && refreshCart) {
         refreshCart().catch((err) => {
