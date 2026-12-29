@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+import importlib.util
+import json
+import os
+import stat
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).with_name("switch-staging-web-root.py")
+SPEC = importlib.util.spec_from_file_location("persoona_switch_staging_web", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+class WebReleaseSwitchTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = Path(tempfile.mkdtemp(prefix="persoona-web-switch-test-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.temp, ignore_errors=True))
+        self.releases = self.temp / "releases"
+        self.releases.mkdir()
+        self.web_current = self.temp / "web-current"
+        self.api_current = self.temp / "api-current"
+        self.live_dist = self.temp / "live" / "front-end" / "dist"
+        self.live_dist.mkdir(parents=True)
+        (self.live_dist / "index.html").write_text("<html>old live</html>", encoding="utf-8")
+        self.config = self.temp / "nginx" / "persoona-staging.conf"
+        self.config.parent.mkdir()
+        self.config.write_text(self.fixture(), encoding="utf-8")
+        os.chmod(self.config, 0o644)
+        self.snapshot_root = self.temp / "backups" / "web"
+        self.nginx = Path("/fake/nginx")
+        self.systemctl = Path("/fake/systemctl")
+        self.curl = Path("/fake/curl")
+        self.paths = {
+            "releases_root": self.releases,
+            "web_current": self.web_current,
+            "api_current": self.api_current,
+            "live_dist": self.live_dist,
+            "config": self.config,
+            "snapshot_root": self.snapshot_root,
+            "nginx": self.nginx,
+            "systemctl": self.systemctl,
+            "curl": self.curl,
+        }
+        self.sha_a = "a" * 40
+        self.sha_b = "b" * 40
+        self.release_a = self.make_release(self.sha_a)
+        self.release_b = self.make_release(self.sha_b)
+        self.api_current.symlink_to(self.release_a["backend"], target_is_directory=True)
+        self.reloads = 0
+
+    def fixture(self):
+        return f'''http {{
+  server {{
+    listen 443 ssl;
+    server_name staging.persoona.ir;
+    root {MODULE.LIVE_DIST};
+
+    location / {{
+      try_files $uri $uri/ /index.html;
+    }}
+  }}
+  server {{
+    listen 443 ssl;
+    server_name staging-api.persoona.ir;
+    root /var/www/api-static;
+  }}
+}}
+'''
+
+    def make_release(self, sha):
+        root = self.releases / sha
+        backend = root / "back-end"
+        prisma = backend / "prisma" / "migrations"
+        dist = root / "front-end" / "dist"
+        prisma.mkdir(parents=True)
+        dist.mkdir(parents=True)
+        (backend / "package.json").write_text("{}\n", encoding="utf-8")
+        (backend / "prisma" / "schema.prisma").write_text("datasource db {}\n", encoding="utf-8")
+        (prisma / "migration_lock.toml").write_text('provider = "postgresql"\n', encoding="utf-8")
+        (dist / "index.html").write_text("<html>release " + sha[0] + "</html>", encoding="utf-8")
+        vite_sha = "f" * 40
+        frontend_marker = {
+            "schemaVersion": 1,
+            "environment": "STAGING",
+            "sourceCommit": sha,
+            "viteConfigBlobSha": vite_sha,
+            "siteOrigin": "https://staging.persoona.ir",
+            "apiOrigin": "https://staging-api.persoona.ir/api",
+            "paymentFlowReady": True,
+            "serverLivePaymentsAllowed": False,
+        }
+        (dist / "persoona-staging-build.json").write_text(json.dumps(frontend_marker), encoding="utf-8")
+        marker = {
+            "version": 1,
+            "status": "PREPARED",
+            "immutable": True,
+            "sourceCommit": sha,
+            "releaseRoot": str(root),
+            "databaseName": "persoona_staging",
+            "backendDirectory": "back-end",
+            "frontendBuildDirectory": "front-end/dist",
+            "sourceBundleSha256": "c" * 64,
+            "frontend": {
+                "siteOrigin": "https://staging.persoona.ir",
+                "apiOrigin": "https://staging-api.persoona.ir/api",
+                "paymentFlowReady": True,
+                "serverLivePaymentsAllowed": False,
+                "viteConfigBlobSha": vite_sha,
+            },
+        }
+        (root / ".persoona-release.json").write_text(json.dumps(marker), encoding="utf-8")
+        for directory in [root, backend, backend / "prisma", prisma, root / "front-end", dist]:
+            os.chmod(directory, 0o555)
+        for file in [
+            backend / "package.json", backend / "prisma" / "schema.prisma",
+            prisma / "migration_lock.toml", dist / "index.html",
+            dist / "persoona-staging-build.json", root / ".persoona-release.json",
+        ]:
+            os.chmod(file, 0o444)
+        return {"sha": sha, "root": root, "backend": backend, "dist": dist,
+                "indexSha256": MODULE.hash_file(dist / "index.html")}
+
+    def runner(self, command, args, timeout=30):
+        command = str(command)
+        args = [str(x) for x in args]
+        if command == str(self.nginx) and args == ["-T"]:
+            return "# configuration file " + str(self.config) + ":\n" + self.config.read_text(encoding="utf-8")
+        if command == str(self.nginx) and args == ["-t"]:
+            return "nginx: configuration file syntax is ok"
+        if command == str(self.systemctl) and args == ["reload", "nginx.service"]:
+            self.reloads += 1
+            return ""
+        raise AssertionError("Unexpected host command in test: " + command + " " + str(args))
+
+    def api_verifier(self, sha, releases_root, runner, api_current):
+        self.assertEqual(sha, self.api_current.resolve().parent.name)
+        self.assertEqual(Path(api_current), self.api_current)
+
+    def served_verifier(self, release, runner, curl):
+        if release.get("sha") is None:
+            self.assertEqual(release["indexSha256"], MODULE.hash_file(self.live_dist / "index.html"))
+        else:
+            self.assertIn(release["sha"], [self.sha_a, self.sha_b])
+
+    def switch(self, sha, served_verifier=None):
+        return MODULE.switch_staging_web_release(
+            sha,
+            paths=self.paths,
+            runner=self.runner,
+            api_verifier=self.api_verifier,
+            served_verifier=served_verifier or self.served_verifier,
+        )
+
+    def rollback(self, snapshot_id):
+        return MODULE.rollback_staging_web_release(
+            snapshot_id,
+            paths=self.paths,
+            runner=self.runner,
+            api_verifier=self.api_verifier,
+            served_verifier=self.served_verifier,
+        )
+
+    def test_release_resolver_accepts_exact_sandbox_release_and_rejects_live_flags(self):
+        resolved = MODULE.resolve_release(self.sha_a, self.releases)
+        self.assertEqual(resolved["distRoot"], self.release_a["dist"])
+        marker = json.loads((self.release_a["dist"] / "persoona-staging-build.json").read_text())
+        marker["serverLivePaymentsAllowed"] = True
+        os.chmod(self.release_a["dist"] / "persoona-staging-build.json", 0o644)
+        (self.release_a["dist"] / "persoona-staging-build.json").write_text(json.dumps(marker))
+        os.chmod(self.release_a["dist"] / "persoona-staging-build.json", 0o444)
+        with self.assertRaises(RuntimeError):
+            MODULE.resolve_release(self.sha_a, self.releases)
+
+    def test_web_activation_switches_only_exact_tls_vhost_and_records_snapshot(self):
+        result = self.switch(self.sha_a)
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["releaseSha"], self.sha_a)
+        self.assertEqual(self.web_current.resolve(), self.release_a["dist"])
+        state, _, root = MODULE.inspect_root(self.config.read_text(), self.web_current)
+        self.assertEqual(state, "WEB_CURRENT")
+        self.assertEqual(root, str(self.web_current))
+        updated = self.config.read_text()
+        self.assertIn("root /var/www/letsencrypt;", updated) if "letsencrypt" in updated else None
+        self.assertIn("root /var/www/api-static;", updated)
+        saved = json.loads((self.snapshot_root / result["snapshotId"] / "snapshot.json").read_text())
+        self.assertEqual(saved["previousPointerExisted"], False)
+        self.assertEqual(saved["previousNginxRoot"], str(MODULE.LIVE_DIST))
+        self.assertEqual(self.reloads, 1)
+
+    def test_web_rollback_restores_live_document_root_and_removes_first_pointer(self):
+        result = self.switch(self.sha_a)
+        rolled = self.rollback(result["snapshotId"])
+        self.assertEqual(rolled["status"], "ROLLBACK_PASS")
+        self.assertFalse(self.web_current.is_symlink())
+        state, _, root = MODULE.inspect_root(self.config.read_text(), self.web_current)
+        self.assertEqual(state, "LIVE")
+        self.assertEqual(root, str(MODULE.LIVE_DIST))
+        self.assertEqual(self.reloads, 2)
+
+    def test_second_web_release_can_be_rolled_back_to_prior_immutable_release(self):
+        first = self.switch(self.sha_a)
+        self.api_current.unlink()
+        self.api_current.symlink_to(self.release_b["backend"], target_is_directory=True)
+        second = self.switch(self.sha_b)
+        self.assertEqual(self.web_current.resolve(), self.release_b["dist"])
+        saved = json.loads((self.snapshot_root / second["snapshotId"] / "snapshot.json").read_text())
+        self.assertEqual(saved["previousWebSha"], self.sha_a)
+        rolled = self.rollback(second["snapshotId"])
+        self.assertEqual(rolled["status"], "ROLLBACK_PASS")
+        self.assertEqual(self.web_current.resolve(), self.release_a["dist"])
+        self.assertIsNotNone(first["snapshotId"])
+
+    def test_web_activation_failure_restores_config_and_pointer(self):
+        def fail_new_release(release, runner, curl):
+            if release.get("sha") == self.sha_a:
+                raise RuntimeError("synthetic web health failure")
+            self.assertIsNone(release.get("sha"))
+            self.assertEqual(release["indexSha256"], MODULE.hash_file(self.live_dist / "index.html"))
+        original = self.config.read_text()
+        with self.assertRaisesRegex(RuntimeError, "prior Staging frontend and Nginx config were restored"):
+            self.switch(self.sha_a, served_verifier=fail_new_release)
+        self.assertFalse(self.web_current.is_symlink())
+        self.assertEqual(self.config.read_text(), original)
+        self.assertEqual(self.reloads, 2)
+
+    def test_web_switch_refuses_when_api_is_not_on_same_release(self):
+        def reject_api(sha, releases_root, runner, api_current):
+            raise RuntimeError("API release mismatch")
+        with self.assertRaisesRegex(RuntimeError, "API release mismatch"):
+            MODULE.switch_staging_web_release(
+                self.sha_a, paths=self.paths, runner=self.runner,
+                api_verifier=reject_api, served_verifier=self.served_verifier,
+            )
+        self.assertFalse(self.web_current.is_symlink())
+        self.assertEqual(self.config.read_text(), self.fixture())
+
+    def test_web_rollback_rejects_modified_nginx_snapshot(self):
+        result = self.switch(self.sha_a)
+        snapshot = self.snapshot_root / result["snapshotId"] / "nginx.conf"
+        snapshot.write_text("changed", encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "snapshot checksum failed"):
+            MODULE.load_snapshot(self.paths, result["snapshotId"])
+
+    def test_pointer_rejects_unapproved_symlink_target(self):
+        other = self.temp / "outside"
+        other.mkdir()
+        self.web_current.symlink_to(other, target_is_directory=True)
+        with self.assertRaises(RuntimeError):
+            MODULE.read_pointer(self.web_current, self.releases)
+
+if __name__ == "__main__":
+    unittest.main()
