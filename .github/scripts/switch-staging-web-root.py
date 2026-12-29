@@ -271,8 +271,29 @@ def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run
     pid = show("MainPID")
     user = show("User")
     working = show("WorkingDirectory")
-    if active != "active" or user != "deploy" or working != str(API_CURRENT) or not re.fullmatch(r"[1-9][0-9]*", pid):
+    if active != "active" or user != "deploy" or working != str(api_current) or not re.fullmatch(r"[1-9][0-9]*", pid):
         fail("Staging API service identity is not healthy for this web release.")
+    environ_path = Path("/proc") / pid / "environ"
+    raw_environment = environ_path.read_bytes().split(b"\\0")
+    environment = {}
+    allowed = {
+        "NODE_ENV", "STAGING_ENVIRONMENT", "PORT", "ZARINPAL_SANDBOX",
+        "ZARINPAL_LIVE_PAYMENTS_ALLOWED", "PAYMENT_CALLBACK_URL",
+    }
+    for entry in raw_environment:
+        key, separator, value = entry.partition(b"=")
+        if separator and key.decode("utf-8", "ignore") in allowed:
+            environment[key.decode("utf-8", "ignore")] = value.decode("utf-8", "ignore")
+    expected_environment = {
+        "NODE_ENV": "production",
+        "STAGING_ENVIRONMENT": "true",
+        "PORT": "5001",
+        "ZARINPAL_SANDBOX": "true",
+        "ZARINPAL_LIVE_PAYMENTS_ALLOWED": "false",
+        "PAYMENT_CALLBACK_URL": "https://staging-api.persoona.ir/api/payments/callback",
+    }
+    if any(environment.get(key) != value for key, value in expected_environment.items()):
+        fail("Staging API process environment is not explicitly Sandbox-only.")
     process_cwd = Path("/proc") / pid / "cwd"
     if process_cwd.resolve(strict=True) != expected_backend:
         fail("Staging API process CWD does not match the selected release SHA.")
@@ -366,6 +387,13 @@ def create_snapshot(paths, snapshot):
     return directory
 
 
+def restore_config_snapshot(snapshot, snapshot_dir, config):
+    config_copy = snapshot_dir / "nginx.conf"
+    atomic_write_config(config_copy.read_text(encoding="utf-8"), config)
+    os.chown(config, snapshot["configUid"], snapshot["configGid"])
+    os.chmod(config, snapshot["configMode"])
+
+
 def load_snapshot(paths, snapshot_id):
     if not SNAPSHOT_ID_RE.fullmatch(snapshot_id or ""):
         fail("Staging web rollback snapshot ID is malformed.")
@@ -388,6 +416,10 @@ def load_snapshot(paths, snapshot_id):
         or snapshot.get("webCurrent") != str(paths["web_current"])
         or snapshot.get("activatedReleaseSha") is None
         or not SHA_RE.fullmatch(snapshot["activatedReleaseSha"])
+        or snapshot.get("apiCurrent") != str(paths["api_current"])
+        or snapshot.get("service") != "persoona-staging-api.service"
+        or snapshot.get("previousNginxRoot") not in ("LIVE", "WEB_CURRENT")
+        or not SHA_RE.fullmatch(snapshot.get("previousIndexSha256", ""))
         or not isinstance(snapshot.get("previousPointerExisted"), bool)
     ):
         fail("Staging web rollback snapshot does not match the fixed allowlist.")
@@ -398,9 +430,17 @@ def load_snapshot(paths, snapshot_id):
     if snapshot["previousPointerExisted"]:
         previous_sha = snapshot.get("previousWebSha")
         expected = paths["releases_root"] / previous_sha / "front-end" / "dist"
-        if not SHA_RE.fullmatch(previous_sha or "") or snapshot.get("previousPointerTarget") != str(expected):
+        if (
+            not SHA_RE.fullmatch(previous_sha or "")
+            or snapshot.get("previousPointerTarget") != str(expected)
+            or snapshot.get("previousNginxRoot") != "WEB_CURRENT"
+        ):
             fail("Staging web snapshot contains an unapproved prior pointer target.")
-    elif snapshot.get("previousPointerTarget") is not None or snapshot.get("previousWebSha") is not None:
+    elif (
+        snapshot.get("previousPointerTarget") is not None
+        or snapshot.get("previousWebSha") is not None
+        or snapshot.get("previousNginxRoot") != "LIVE"
+    ):
         fail("Staging web snapshot describes a prior pointer that did not exist.")
     return snapshot, directory
 
@@ -489,8 +529,7 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
     except Exception as original_error:
         try:
             if config_changed:
-                old_content = (snapshot_dir / "nginx.conf").read_text(encoding="utf-8")
-                atomic_write_config(old_content, paths["config"])
+                restore_config_snapshot(snapshot, snapshot_dir, paths["config"])
             if pointer_changed:
                 if pointer["exists"]:
                     atomic_symlink(paths["web_current"], pointer["target"])
@@ -532,8 +571,7 @@ def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
         fail("Web rollback refused because the active Nginx root changed after activation.")
     api_verifier(snapshot["activatedReleaseSha"], paths["releases_root"], runner, paths["api_current"])
 
-    config_copy = snapshot_dir / "nginx.conf"
-    atomic_write_config(config_copy.read_text(encoding="utf-8"), paths["config"])
+    restore_config_snapshot(snapshot, snapshot_dir, paths["config"])
     if snapshot["previousPointerExisted"]:
         atomic_symlink(paths["web_current"], Path(snapshot["previousPointerTarget"]))
     else:
