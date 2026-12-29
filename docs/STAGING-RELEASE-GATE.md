@@ -225,17 +225,20 @@
 
 ### ST-33 — اجرای ابزارهای عملیات فقط از release تغییرناپذیر
 
-- [x] Resolver مشترک فقط release دارای SHA کامل، مسیر دقیق نسخه‌دار و marker معتبر Sandbox را می‌پذیرد و مسیرهای symlink یا SHA ناسازگار را رد می‌کند.
+- [x] Resolver مشترک فقط release دارای SHA کامل، مسیر دقیق نسخه‌دار و marker معتبر Sandbox را می‌پذیرد؛ مسیرهای symlink خارج از Release، فایل/دایرکتوری writable و uploads symlink اشتباه رد می‌شوند.
 - [x] Backup و manifest آن به release SHA و مسیر backend/frontend دقیق متصل‌اند؛ backup فاقد release identity معتبر پذیرفته نمی‌شود.
 - [x] Restore rehearsal و evidence آن release/backend inventory یکسان را الزام می‌کنند؛ evidence مسیر release را ثبت می‌کند.
 - [x] Migration inventory، Prisma CLI و کتابخانهٔ PostgreSQL از همان release بارگذاری می‌شوند و ثابت‌ماندن PID/CWD فرایند API فعال کنترل می‌شود.
+- [x] Helper آماده‌سازی release نسخه‌دار، Prisma generate، Vite Sandbox build، حفظ inode پوشهٔ آپلود و مهروموم read-only را انجام می‌دهد؛ تست‌های واحد/ایستا اضافه شده‌اند.
+- [x] Helper مستقل API pointer switch با systemd snapshot، Sandbox environment validation، API health-check و rollback پیاده‌سازی و در CI تست شده است.
+- [x] Helper مستقل Web pointer switch با Nginx config snapshot، API release parity، `nginx -t`، reload، محتوای سرو‌شده و rollback پیاده‌سازی و در CI تست شده است.
+- [x] Installer root-only ابزارها، wrapperهای محدود API/Web و sudoers fragment را با source SHA/blob pin و `visudo` validation آماده می‌کند؛ installer صرفاً install-only است.
 - [x] Markerهای عملیاتی قدیمی fixed-slot پیش از scp/SSH در workflow تشخیصی متوقف شده‌اند.
-- [x] Helper آماده‌سازی release و تست‌های واحد/ایستای آن در GitHub اضافه شده‌اند؛ release پس از build به‌صورت read-only مهروموم می‌شود.
-- [x] Project Checks run `52587242168` و CodeQL run `52587242095` سبز هستند؛ Outbox run `52586535211` نیز موفق بوده است.
-- [ ] helperهای API-only/Web-only pointer switch همراه snapshot، health-check، Nginx validation و rollback پیاده‌سازی و تست شوند.
-- [ ] workflow release-aware به helperهای جدید متصل شود و markerهای قدیمی غیرقابل‌دسترسی بمانند.
-- [ ] تست integration برای اجرای واقعی release bundle و failure-injection در CI اضافه و سبز شود.
+- [x] Project Checks run `52595711844` و CodeQL run `52595711820` سبز هستند؛ Outbox run `52586535211` نیز برای تغییرات backend موفق بوده است.
+- [ ] Installer روی Staging اجرا شود؛ مالکیت فایل‌ها، مسیر helperها، sudoers و دسترسی محدود deploy بررسی شود. اجرای installer نیازمند تأیید جداگانه است.
+- [ ] workflow release-aware به helperهای نصب‌شده متصل شود؛ هیچ marker قدیمی fixed-slot دوباره فعال نشود.
+- [ ] preflight واقعی host، systemd/Nginx snapshot و failure-injection روی میزبان Staging انجام و مستند شود.
 - [ ] backup تازه، restore rehearsal واقعی روی PostgreSQL محلی ایزوله، و سپس migration دوگانه فقط پس از مجوز صریح Staging اجرا و ثبت شوند.
 - [ ] API و Web در Staging به‌ترتیب جابه‌جا شوند و کل مسیر پرداخت Sandbox و کارت‌به‌کارت از ابتدا تا انتها پذیرش شود.
 
-**یادداشت وضعیت:** تیک‌های [x] فقط به کد/تست‌های GitHub اشاره دارند، نه اجرای زنده. تا تکمیل موارد [ ] و ثبت شواهد عملیاتی، Staging برای فروش واقعی آماده تلقی نمی‌شود و Production باید دست‌نخورده بماند.
+**یادداشت وضعیت:** تیک‌های [x] فقط به کد/تست‌های GitHub اشاره دارند، نه نصب یا اجرای زنده. هیچ Release روی میزبان ساخته نشده و هیچ backup، restore rehearsal، migration، restart یا Nginx reload انجام نشده است. تا تکمیل موارد [ ] و ثبت شواهد عملیاتی، Staging برای فروش واقعی آماده تلقی نمی‌شود و Production باید دست‌نخورده بماند.
