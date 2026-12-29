@@ -104,7 +104,7 @@ def top_level_directives(block):
         raise ValueError("unterminated directive")
     return directives
 
-def inspect_config(content):
+def inspect_config(content, extra_root=None):
     lines = content.splitlines(keepends=True)
     matches = []
     for block in find_server_blocks(lines):
@@ -133,26 +133,33 @@ def inspect_config(content):
         return "LIVE", line_number, root_value
     if root_value == CANDIDATE_ROOT:
         return "CANDIDATE", line_number, root_value
-    raise ValueError("Staging vhost root differs from both approved paths")
+    if extra_root is not None and root_value == extra_root:
+        return "WEB_CURRENT", line_number, root_value
+    raise ValueError("Staging vhost root differs from the approved paths")
 
-def transform_config(content):
-    state, line_number, current_root = inspect_config(content)
-    if state == "CANDIDATE":
+def transform_config(content, target_root=CANDIDATE_ROOT, extra_root=None):
+    allowed_targets = {CANDIDATE_ROOT}
+    if extra_root is not None:
+        allowed_targets.add(extra_root)
+    if target_root not in allowed_targets:
+        raise ValueError("requested Nginx root is outside the helper allowlist")
+    state, line_number, current_root = inspect_config(content, extra_root)
+    if current_root == target_root:
         return content, state
     lines = content.splitlines(keepends=True)
     pattern = re.compile(
         r"^([ \t]*root[ \t]+)" + re.escape(current_root) + r"([ \t]*;[ \t]*(?:#.*)?(?:\r?\n)?)$"
     )
     updated, count = pattern.subn(
-        lambda match: match.group(1) + CANDIDATE_ROOT + match.group(2),
+        lambda match: match.group(1) + target_root + match.group(2),
         lines[line_number], count=1
     )
     if count != 1:
         raise ValueError("could not safely replace the exact Staging root")
     lines[line_number] = updated
     changed = "".join(lines)
-    state_after, _, root_after = inspect_config(changed)
-    if state_after != "CANDIDATE" or root_after != CANDIDATE_ROOT:
+    state_after, _, root_after = inspect_config(changed, extra_root)
+    if root_after != target_root:
         raise ValueError("post-edit Nginx validation failed")
     return changed, state
 
