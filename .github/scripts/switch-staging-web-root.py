@@ -133,7 +133,7 @@ def read_pointer(pointer: Path, releases_root: Path):
         relative = target.relative_to(releases_root)
     except ValueError:
         fail("Staging web current pointer targets a path outside immutable releases.")
-    if len(relative.parts) != 2 or not SHA_RE.fullmatch(relative.parts[0]) or relative.parts[1] != "front-end/dist":
+    if len(relative.parts) != 3 or not SHA_RE.fullmatch(relative.parts[0]) or relative.parts[1:] != ("front-end", "dist"):
         fail("Staging web current pointer does not target a SHA-pinned frontend build.")
     return {"exists": True, "target": target, "sha": relative.parts[0]}
 
