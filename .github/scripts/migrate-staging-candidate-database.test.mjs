@@ -142,22 +142,31 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
     "serviceAfter.pid !== serviceBefore.pid",
     "64/64 Candidate migrations applied with matching checksums",
   ];
-  for (const fragment of required) assert.ok(script.includes(fragment), "Missing pinned Staging migration guard: " + fragment);
-  assert.equal(/prisma\\s+db\\s+push|migrate\\s+reset|DROP DATABASE|DROP TYPE|forceOverride/.test(script), false);
-  assert.equal(script.includes("/var/www/persoona/"), false);
-  assert.equal(script.includes("persoona-api.service"), false);
-  assert.equal(/systemctl\\s+(?:restart|reload)|nginx\\s+-s\\s+reload/.test(script), false);
-});;
+  for (const fragment of required) {
+    assert.ok(script.includes(fragment), "Missing pinned Staging migration guard: " + fragment);
+  }
+  for (const forbidden of [
+    "prisma db push", "migrate reset", "DROP DATABASE", "DROP TYPE",
+    "forceOverride", "/var/www/persoona/", "persoona-api.service",
+    "systemctl restart", "systemctl reload", "nginx -s reload",
+  ]) {
+    assert.equal(script.includes(forbidden), false, "Forbidden Staging migration behavior present: " + forbidden);
+  }
+});
 
 test("exact migration marker refreshes the inactive Candidate first, backs up, migrates, then re-inspects", () => {
-  assert.match(workflow, /STAGING_MIGRATION_TRIGGER:/);
-  assert.match(workflow, /RUN-STAGING-CANDIDATE-MIGRATION/);
-  assert.match(workflow, /migrate-staging-candidate-database\\.mjs/);
-  assert.match(workflow, /backup-staging-data\\.mjs/);
-  assert.match(workflow, /verify-staging-backup\\.mjs/);
-  assert.match(workflow, /STAGING_BACKUP_SOURCE_SHA="\\$expected_commit"/);
-  assert.match(workflow, /Exact Staging migration marker confirmed/);
-  assert.match(workflow, /CANDIDATE_BACKEND_REFRESH_TRIGGER/);
+  for (const required of [
+    "STAGING_MIGRATION_TRIGGER:",
+    "RUN-STAGING-CANDIDATE-MIGRATION",
+    "migrate-staging-candidate-database.mjs",
+    "backup-staging-data.mjs",
+    "verify-staging-backup.mjs",
+    "STAGING_BACKUP_SOURCE_SHA:",
+    "Exact Staging migration marker confirmed",
+    "CANDIDATE_BACKEND_REFRESH_TRIGGER",
+  ]) {
+    assert.ok(workflow.includes(required), "Missing guarded migration workflow element: " + required);
+  }
   assert.ok(
     workflow.indexOf("refresh-staging-candidate-backend.sh") <
     workflow.indexOf('node "$tmp/migrate-staging-candidate-database.mjs"'),
