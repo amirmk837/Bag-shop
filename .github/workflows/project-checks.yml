@@ -188,6 +188,7 @@ jobs:
           bash -n .github/scripts/refresh-staging-candidate-backend.sh
           node --check .github/scripts/migrate-staging-candidate-database.mjs
           node --check .github/scripts/staging-release-context.mjs
+          node --check .github/scripts/prepare-staging-release.mjs
           bash -n .github/scripts/persoona-staging-cutover-root.sh
           python3 .github/scripts/nginx-staging-root.test.py
           python3 .github/scripts/staging-frontend-swap-root.test.py
@@ -202,6 +203,7 @@ jobs:
           node --test .github/scripts/backup-staging-data.test.mjs
           node --test .github/scripts/verify-staging-backup.test.mjs
           node --test .github/scripts/staging-release-context.test.mjs
+          node --test .github/scripts/prepare-staging-release.test.mjs
           node --check .github/scripts/restore-test-staging-database.mjs
           node --check .github/scripts/private-file-io.mjs
           node --test .github/scripts/private-file-io.test.mjs
