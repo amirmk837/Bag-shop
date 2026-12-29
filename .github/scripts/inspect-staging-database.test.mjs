@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import {
   parseStagingDatabaseUrl,
   reconcileMigrationHistory,
-  summarizePaymentSandboxSettings
+  summarizePaymentSandboxSettings,
+  summarizeBankTransferAccounts
 } from "./inspect-staging-database.mjs";
 
 const scriptPath = fileURLToPath(new URL("./inspect-staging-database.mjs", import.meta.url));
@@ -220,4 +221,20 @@ test("reports complete Staging migration parity only when every Candidate migrat
   const result = reconcileMigrationHistory(candidate, database);
   assert.equal(result.ok, true);
   assert.deepEqual(result.pendingNames, []);
+});
+
+
+test("bank-transfer readiness reports active account counts without exposing account details", () => {
+  const ready = summarizeBankTransferAccounts({ total_count: 2, active_count: 1 });
+  assert.equal(ready.ready, true);
+  assert.equal(ready.totalCount, 2);
+  assert.equal(ready.activeCount, 1);
+
+  const noneActive = summarizeBankTransferAccounts({ total_count: 3, active_count: 0 });
+  assert.equal(noneActive.ready, false);
+  assert.equal(noneActive.totalCount, 3);
+
+  const missing = summarizeBankTransferAccounts(null);
+  assert.equal(missing.ready, false);
+  assert.equal(missing.valid, false);
 });
