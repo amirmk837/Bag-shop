@@ -4,8 +4,8 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { assertPrivateDirectory, readPrivateRegularFile } from "./private-file-io.mjs";
-import { execFileSync } from "node:child_process";
 import { readMigrationFiles, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
+import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
 const REQUIRED_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -42,17 +42,15 @@ async function main() {
     expectedMode: 0o700
   });
   const evidencePath = path.join(realBackup, "database-restore-rehearsal.json");
-  const candidateMigrations = readMigrationFiles();
-  if (candidateMigrations.size !== REQUIRED_MIGRATIONS) {
-    throw new Error("Current Candidate migration inventory does not match the reviewed release set.");
+  const release = resolveStagingReleaseContext({
+    releaseRoot: process.env.PERSOONA_STAGING_RELEASE_ROOT,
+    releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
+  });
+  const releaseMigrations = readMigrationFiles(release.backendRoot);
+  if (releaseMigrations.size !== REQUIRED_MIGRATIONS) {
+    throw new Error("Immutable release migration inventory does not match the reviewed release set.");
   }
-  const candidateHead = execFileSync("git", [
-    "-C", "/var/www/persoona-staging-candidate", "rev-parse", "HEAD"
-  ], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    timeout: 5000
-  }).trim();
+  const candidateHead = release.releaseSha;
 
   const evidence = JSON.parse(readPrivateRegularFile(evidencePath, {
     expectedUid: process.getuid(),
@@ -60,6 +58,7 @@ async function main() {
     maxBytes: 64 * 1024
   }).toString("utf8"));
   if (evidence.sourceCommit !== candidateHead ||
+      evidence.sourceReleaseRoot !== process.env.PERSOONA_STAGING_RELEASE_ROOT ||
       !validateRestoreEvidence(evidence, path.basename(realBackup))) {
     throw new Error("Restore evidence content rejected.");
   }
