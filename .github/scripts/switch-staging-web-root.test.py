@@ -206,7 +206,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.assertFalse(self.web_current.is_symlink())
         state, _, root = MODULE.inspect_root(self.config.read_text(), self.web_current, self.live_dist)
         self.assertEqual(state, "LIVE")
-        self.assertEqual(root, str(MODULE.LIVE_DIST))
+        self.assertEqual(root, str(self.live_dist))
         self.assertEqual(self.reloads, 2)
 
     def test_second_web_release_can_be_rolled_back_to_prior_immutable_release(self):
