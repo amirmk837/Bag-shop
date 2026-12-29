@@ -46,3 +46,21 @@ test("release preflight deliberately excludes SEO, Sitemap, prerender and canoni
   assert.match(workflow, /No payment requests were sent/);
   assert.match(workflow, /No deployment was performed/);
 });
+
+
+test("Staging preflight verifies the served Sandbox build flag and keeps live payments disabled", () => {
+  const build = step("Verify Staging frontend payment build");
+  assert.ok(build.includes("/persoona-staging-build.json"));
+  assert.match(build, /paymentFlowReady: true/);
+  assert.match(build, /serverLivePaymentsAllowed: false/);
+  assert.match(build, /sourceCommit/);
+});
+
+test("Staging preflight requires at least one active bank-transfer destination without printing account data", () => {
+  const bank = step("Check Staging payment availability");
+  assert.ok(bank.includes("/api/bank-transfers/accounts"));
+  assert.match(bank, /Array\.isArray\(response\.items\)/);
+  assert.match(bank, /activeCount === 0/);
+  assert.match(bank, /Active bank-transfer destination accounts/);
+  assert.doesNotMatch(bank, /console\.log\([^\n]*(?:cardNumber|accountHolder|bankName)/i);
+});
