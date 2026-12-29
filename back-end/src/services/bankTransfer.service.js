@@ -11,6 +11,7 @@ import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, 
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
 import { validatePaymentIdempotencyKey, createPaymentRequestFingerprint } from "../utils/paymentIdempotency.js";
 import { isCheckoutReplayCompatible } from "../utils/checkoutReplayIntegrity.js";
+import { expireUnsubmittedBankTransferCheckouts } from "./bankTransferCheckout.service.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const withSerializableRetry = (operation, maxAttempts = 5) =>
@@ -422,7 +423,8 @@ export const expireUnsubmittedBankTransfers = async () => {
       expiredCount += 1;
     }
   }
-  return { expiredCount };
+  const checkoutExpiry = await expireUnsubmittedBankTransferCheckouts();
+  return { expiredCount: expiredCount + checkoutExpiry.expiredCount };
 };
 export const getCustomerBankTransferStatus = async (userId, paymentId) => {
   const uid = positiveId(userId), pid = positiveId(paymentId);
