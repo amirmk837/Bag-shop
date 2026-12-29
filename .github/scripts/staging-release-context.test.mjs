@@ -16,17 +16,40 @@ function makeRelease(root, sha) {
   const frontendDist = path.join(releaseRoot, "front-end", "dist");
   fs.mkdirSync(migrations, { recursive: true });
   fs.mkdirSync(frontendDist, { recursive: true });
-  fs.writeFileSync(path.join(backend, "package.json"), "{}\n");
-  fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\n");
-  fs.writeFileSync(path.join(migrations, "migration_lock.toml"), 'provider = "postgresql"\n');
+  fs.writeFileSync(path.join(backend, "package.json"), "{}\\n");
+  fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\\n");
+  fs.writeFileSync(path.join(migrations, "migration_lock.toml"), 'provider = "postgresql"\\n');
+
+  const viteConfigBlobSha = "f".repeat(40);
+  const buildMarker = {
+    schemaVersion: 1,
+    environment: "STAGING",
+    sourceCommit: sha,
+    viteConfigBlobSha,
+    siteOrigin: "https://staging.persoona.ir",
+    apiOrigin: "https://staging-api.persoona.ir/api",
+    paymentFlowReady: true,
+    serverLivePaymentsAllowed: false,
+  };
+  fs.writeFileSync(path.join(frontendDist, "persoona-staging-build.json"), JSON.stringify(buildMarker) + "\\n");
   fs.writeFileSync(path.join(releaseRoot, ".persoona-release.json"), JSON.stringify({
     version: 1,
     status: "PREPARED",
     immutable: true,
     sourceCommit: sha,
+    releaseRoot,
+    databaseName: "persoona_staging",
     backendDirectory: "back-end",
     frontendBuildDirectory: "front-end/dist",
-  }) + "\n");
+    sourceBundleSha256: "a".repeat(64),
+    frontend: {
+      siteOrigin: "https://staging.persoona.ir",
+      apiOrigin: "https://staging-api.persoona.ir/api",
+      paymentFlowReady: true,
+      serverLivePaymentsAllowed: false,
+      viteConfigBlobSha,
+    },
+  }) + "\\n");
   return releaseRoot;
 }
 
