@@ -182,14 +182,14 @@ def read_pointer(pointer: Path, releases_root: Path):
     return {"exists": True, "target": target, "sha": relative.parts[0]}
 
 
-def inspect_root(content: str, web_current: Path):
+def inspect_root(content: str, web_current: Path, live_dist: Path = LIVE_DIST):
     parser = load_nginx_parser()
-    return parser.inspect_config(content, str(web_current))
+    return parser.inspect_config(content, str(web_current), str(live_dist))
 
 
-def transform_root(content: str, web_current: Path):
+def transform_root(content: str, web_current: Path, live_dist: Path = LIVE_DIST):
     parser = load_nginx_parser()
-    return parser.transform_config(content, str(web_current), str(web_current))
+    return parser.transform_config(content, str(web_current), str(web_current), str(live_dist))
 
 
 def atomic_symlink(pointer: Path, target: Path):
@@ -474,7 +474,7 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
     ):
         fail("Pinned Staging Nginx configuration is missing, symbolic, or not protected from unprivileged writes.")
     content = paths["config"].read_text(encoding="utf-8")
-    state, _, current_root = inspect_root(content, paths["web_current"])
+    state, _, current_root = inspect_root(content, paths["web_current"], paths["live_dist"])
     if state not in ("LIVE", "WEB_CURRENT"):
         fail("Staging TLS vhost is not on the approved Live root or fixed Web current pointer.")
     pointer = read_pointer(paths["web_current"], paths["releases_root"])
@@ -516,7 +516,7 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
         atomic_symlink(paths["web_current"], release["distRoot"])
         pointer_changed = True
         updated, previous_state = load_nginx_parser().transform_config(
-            content, str(paths["web_current"]), str(paths["web_current"])
+            content, str(paths["web_current"]), str(paths["web_current"]), str(paths["live_dist"])
         )
         if updated != content:
             atomic_write_config(updated, paths["config"])
@@ -571,7 +571,7 @@ def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
     current = read_pointer(paths["web_current"], paths["releases_root"])
     if not current["exists"] or current["sha"] != snapshot["activatedReleaseSha"]:
         fail("Web rollback refused because the active pointer no longer matches this snapshot.")
-    state, _, root_value = inspect_root(paths["config"].read_text(encoding="utf-8"), paths["web_current"])
+    state, _, root_value = inspect_root(paths["config"].read_text(encoding="utf-8"), paths["web_current"], paths["live_dist"])
     if state != "WEB_CURRENT" or root_value != str(paths["web_current"]):
         fail("Web rollback refused because the active Nginx root changed after activation.")
     api_verifier(snapshot["activatedReleaseSha"], paths["releases_root"], runner, paths["api_current"])
