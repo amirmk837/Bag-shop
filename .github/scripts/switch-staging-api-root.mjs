@@ -12,6 +12,7 @@ import {
 
 export const API_SWITCH_PATHS = Object.freeze({
   releasesRoot: "/var/www/persoona-staging-releases",
+  liveUploadRoot: "/var/www/persoona-staging/back-end/public/uploads",
   apiCurrentLink: "/var/www/persoona-staging-api-current",
   liveBackend: "/var/www/persoona-staging/back-end",
   candidateBackend: "/var/www/persoona-staging-candidate/back-end",
@@ -45,6 +46,17 @@ export function validateApiServiceSnapshot(state, paths = API_SWITCH_PATHS, fsIm
       typeof state.workingDirectory !== "string" ||
       typeof state.processCwd !== "string") {
     fail("Current Staging API service identity is incomplete or inactive.");
+  }
+  const requiredEnvironment = {
+    NODE_ENV: "production",
+    STAGING_ENVIRONMENT: "true",
+    PORT: "5001",
+    ZARINPAL_SANDBOX: "true",
+    ZARINPAL_LIVE_PAYMENTS_ALLOWED: "false",
+    PAYMENT_CALLBACK_URL: "https://staging-api.persoona.ir/api/payments/callback",
+  };
+  if (!state.environment || Object.entries(requiredEnvironment).some(([key, value]) => state.environment[key] !== value)) {
+    fail("Current Staging API environment is not explicitly pinned to the Sandbox-only configuration.");
   }
   return validateActiveStagingApiLocation({
     workingDirectory: state.workingDirectory,
@@ -168,7 +180,21 @@ function defaultInspectState(paths = API_SWITCH_PATHS) {
   const processCwd = /^[1-9][0-9]*$/.test(pid)
     ? fs.realpathSync("/proc/" + pid + "/cwd")
     : "";
-  return { activeState, pid, user, workingDirectory, processCwd };
+  const environment = {};
+  if (processCwd && fs.existsSync("/proc/" + pid + "/environ")) {
+    const raw = fs.readFileSync("/proc/" + pid + "/environ").toString("utf8");
+    const allowed = new Set([
+      "NODE_ENV", "STAGING_ENVIRONMENT", "PORT", "ZARINPAL_SANDBOX",
+      "ZARINPAL_LIVE_PAYMENTS_ALLOWED", "PAYMENT_CALLBACK_URL",
+    ]);
+    for (const entry of raw.split("\\0")) {
+      const splitAt = entry.indexOf("=");
+      if (splitAt <= 0) continue;
+      const key = entry.slice(0, splitAt);
+      if (allowed.has(key)) environment[key] = entry.slice(splitAt + 1);
+    }
+  }
+  return { activeState, pid, user, workingDirectory, processCwd, environment };
 }
 
 function defaultRestart(paths = API_SWITCH_PATHS) {
@@ -252,7 +278,7 @@ export async function activateStagingApiRelease({
   const marker = resolveStagingReleaseContext({
     releaseRoot: release.releaseRoot,
     releaseSha,
-  }, { releasesRoot: paths.releasesRoot });
+  }, { releasesRoot: paths.releasesRoot, liveUploadRoot: paths.liveUploadRoot });
   if (marker.backendRoot !== release.backendRoot) fail("API release backend root differs from its pinned release.");
   ensureRealDirectory(paths.dropInDirectory, "Staging API systemd drop-in directory", fsImpl);
   let priorReleaseDropInExisted = false;
