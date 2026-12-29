@@ -440,7 +440,7 @@ export const expireUnsentCheckoutPaymentAttempt = async (checkoutAttemptId, admi
     await tx.$queryRaw`SELECT "id" FROM "CheckoutPaymentAttempt" WHERE "id" = ${id} FOR UPDATE`;
     const attempt = await tx.checkoutPaymentAttempt.findUnique({
       where: { id },
-      select: { id: true, provider: true, status: true, authority: true, createdAt: true },
+      select: { id: true, provider: true, status: true, authority: true, createdAt: true, updatedAt: true },
     });
     if (!attempt) throw createOrderError(404, "تلاش پرداخت پیدا نشد.");
     if (attempt.provider !== "ZARINPAL" || attempt.status !== "CREATED" || attempt.authority) {
