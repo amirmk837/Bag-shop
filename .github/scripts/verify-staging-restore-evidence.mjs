@@ -4,14 +4,17 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { assertPrivateDirectory, readPrivateRegularFile } from "./private-file-io.mjs";
+import { execFileSync } from "node:child_process";
+import { readMigrationFiles, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
 
-const REQUIRED_MIGRATIONS = 62;
+const REQUIRED_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function validateRestoreEvidence(evidence, backupName, now = Date.now()) {
   if (!evidence || evidence.version !== 1 || evidence.status !== "PASS") return false;
   if (evidence.environment !== "STAGING_ONLY") return false;
   if (evidence.sourceBackupDirectory !== backupName) return false;
+  if (!/^[0-9a-f]{40}$/.test(evidence.sourceCommit || "")) return false;
   if (evidence.stagingDatabase !== "persoona_staging") return false;
   if (evidence.stagingDatabaseAccess !== "READ_ONLY") return false;
   if (evidence.isolatedRestoreTarget !== "local-postgresql-unix-socket") return false;
@@ -39,12 +42,25 @@ async function main() {
     expectedMode: 0o700
   });
   const evidencePath = path.join(realBackup, "database-restore-rehearsal.json");
+  const candidateMigrations = readMigrationFiles();
+  if (candidateMigrations.size !== REQUIRED_MIGRATIONS) {
+    throw new Error("Current Candidate migration inventory does not match the reviewed release set.");
+  }
+  const candidateHead = execFileSync("git", [
+    "-C", "/var/www/persoona-staging-candidate", "rev-parse", "HEAD"
+  ], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 5000
+  }).trim();
+
   const evidence = JSON.parse(readPrivateRegularFile(evidencePath, {
     expectedUid: process.getuid(),
     expectedMode: 0o600,
     maxBytes: 64 * 1024
   }).toString("utf8"));
-  if (!validateRestoreEvidence(evidence, path.basename(realBackup))) {
+  if (evidence.sourceCommit !== candidateHead ||
+      !validateRestoreEvidence(evidence, path.basename(realBackup))) {
     throw new Error("Restore evidence content rejected.");
   }
   console.log("DATABASE_RESTORE_EVIDENCE=PASS");
