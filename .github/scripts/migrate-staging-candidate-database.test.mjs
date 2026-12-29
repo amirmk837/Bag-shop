@@ -157,6 +157,7 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
     "EXPECTED_PRE_MIGRATION_COUNT = 62",
     "EXPECTED_PRE_APPLIED_MIGRATIONS",
     "EXPECTED_NEW_PENDING_MIGRATIONS",
+    "before.enumValuePresent !== true",
     "EXPECTED_POST_MIGRATION_COUNT = 64",
     "parseStagingDatabaseUrl",
     "host: identityPins.host",
