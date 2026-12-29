@@ -16,9 +16,9 @@ function makeRelease(root, sha) {
   const frontendDist = path.join(releaseRoot, "front-end", "dist");
   fs.mkdirSync(migrations, { recursive: true });
   fs.mkdirSync(frontendDist, { recursive: true });
-  fs.writeFileSync(path.join(backend, "package.json"), "{}\\n");
-  fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\\n");
-  fs.writeFileSync(path.join(migrations, "migration_lock.toml"), 'provider = "postgresql"\\n');
+  fs.writeFileSync(path.join(backend, "package.json"), "{}\n");
+  fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\n");
+  fs.writeFileSync(path.join(migrations, "migration_lock.toml"), 'provider = "postgresql"\n');
 
   const viteConfigBlobSha = "f".repeat(40);
   const buildMarker = {
@@ -31,7 +31,7 @@ function makeRelease(root, sha) {
     paymentFlowReady: true,
     serverLivePaymentsAllowed: false,
   };
-  fs.writeFileSync(path.join(frontendDist, "persoona-staging-build.json"), JSON.stringify(buildMarker) + "\\n");
+  fs.writeFileSync(path.join(frontendDist, "persoona-staging-build.json"), JSON.stringify(buildMarker) + "\n");
   fs.writeFileSync(path.join(releaseRoot, ".persoona-release.json"), JSON.stringify({
     version: 1,
     status: "PREPARED",
@@ -49,7 +49,7 @@ function makeRelease(root, sha) {
       serverLivePaymentsAllowed: false,
       viteConfigBlobSha,
     },
-  }) + "\\n");
+  }) + "\n");
   return releaseRoot;
 }
 
