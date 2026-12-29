@@ -97,6 +97,20 @@ test("release resolver rejects absent, malformed, mismatched, or non-immutable r
   }, { releasesRoot: temp }), /does not prove/);
 });
 
+test("release resolver rejects a frontend build marker with a different source or live-payment flag", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-build-mismatch-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sha = "c".repeat(40);
+  const releaseRoot = makeRelease(temp, sha);
+  const buildPath = path.join(releaseRoot, "front-end", "dist", "persoona-staging-build.json");
+  const marker = JSON.parse(fs.readFileSync(buildPath, "utf8"));
+  marker.serverLivePaymentsAllowed = true;
+  fs.writeFileSync(buildPath, JSON.stringify(marker));
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: sha, releaseRoot,
+  }, { releasesRoot: temp }), /frontend build marker/);
+});
+
 test("release resolver rejects symlinked release directories", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-symlink-"));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
