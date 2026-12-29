@@ -203,10 +203,13 @@ test("API rollback refuses a snapshot identifier/path mismatch and changed drop-
   }), /drop-in changed/);
 });
 
-test("atomic API pointer replacement never follows or overwrites a directory", (t) => {
+test("atomic API pointer replacement replaces only symlinks and refuses directories", (t) => {
   const f = makeFixture(t);
   const target = f.releaseA.backend;
   atomicReplaceSymlink(f.paths.apiCurrentLink, target);
   assert.equal(fs.realpathSync(f.paths.apiCurrentLink), target);
+  fs.unlinkSync(f.paths.apiCurrentLink);
+  fs.mkdirSync(f.paths.apiCurrentLink);
   assert.throws(() => atomicReplaceSymlink(f.paths.apiCurrentLink, target));
+  assert.equal(fs.lstatSync(f.paths.apiCurrentLink).isDirectory(), true);
 });
