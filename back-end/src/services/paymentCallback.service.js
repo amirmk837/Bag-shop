@@ -122,7 +122,7 @@ const finalizeProviderConfirmedUnpaidSandboxPayment = async ({
 });
 
 
-const handleCheckoutPaymentAttemptCallback = async ({ attempt, authority, verifyPayment }) => {
+const handleCheckoutPaymentAttemptCallback = async ({ attempt, authority, verifyPayment, auditAdminId = null }) => {
   if (attempt.status === "PAID") {
     return { status: "success", checkoutAttemptId: attempt.id, orderId: attempt.payment?.orderId ?? null, referenceId: attempt.refId };
   }
@@ -167,6 +167,17 @@ const handleCheckoutPaymentAttemptCallback = async ({ attempt, authority, verify
         if (current.status === "FAILED") return { status: "failed", checkoutAttemptId: current.id };
         if (current.status !== "REQUESTED" || current.authority !== authority) throw fail(409, "وضعیت تلاش پرداخت تغییر کرده است.");
         await tx.checkoutPaymentAttempt.update({ where: { id: current.id }, data: { status: "FAILED" } });
+        if (auditAdminId !== null) {
+          await tx.adminAuditLog.create({
+            data: {
+              adminId: Number(auditAdminId),
+              action: "PAYMENT_RECONCILIATION",
+              targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+              targetId: current.id,
+              details: { result: "failed", providerCode: failedCode },
+            },
+          });
+        }
         await enqueueAdminNotification(tx, {
           eventKey: "CHECKOUT_PAYMENT_FAILED:" + current.id,
           type: "PAYMENT_FAILED",
@@ -251,6 +262,18 @@ const handleCheckoutPaymentAttemptCallback = async ({ attempt, authority, verify
           },
         },
       });
+      if (auditAdminId !== null) {
+        await tx.adminAuditLog.create({
+          data: {
+            adminId: Number(auditAdminId),
+            action: "PAYMENT_RECONCILIATION",
+            targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+            targetId: current.id,
+            orderId: order.id,
+            details: { result: "success", referenceId },
+          },
+        });
+      }
       await enqueueAdminNotification(tx, {
         eventKey: "PAYMENT_PAID:" + payment.id,
         type: "PAYMENT_SUCCESS",
@@ -281,6 +304,17 @@ const handleCheckoutPaymentAttemptCallback = async ({ attempt, authority, verify
           where: { id: current.id },
           data: { status: "NEEDS_REVIEW", refId: error?.code === "PAYMENT_REFERENCE_COLLISION" ? null : referenceId, verifiedAt: new Date() },
         });
+        if (auditAdminId !== null) {
+          await tx.adminAuditLog.create({
+            data: {
+              adminId: Number(auditAdminId),
+              action: "PAYMENT_RECONCILIATION",
+              targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+              targetId: current.id,
+              details: { result: "provider_verified_order_requires_review", errorCode: error?.code || null },
+            },
+          });
+        }
         await enqueueAdminNotification(tx, {
           eventKey: "CHECKOUT_PAYMENT_STOCK_REVIEW:" + current.id,
           type: "PAYMENT_ATTENTION",
@@ -317,7 +351,7 @@ export const handleZarinpalCallback = async ({ authority, auditAdminId = null, v
     include: { payment: { select: { orderId: true, refId: true } } },
   });
   if (checkoutAttempt) {
-    return handleCheckoutPaymentAttemptCallback({ attempt: checkoutAttempt, authority: normalizedAuthority, verifyPayment });
+    return handleCheckoutPaymentAttemptCallback({ attempt: checkoutAttempt, authority: normalizedAuthority, verifyPayment, auditAdminId });
   }
 
   const payment = await prisma.payment.findUnique({
@@ -620,6 +654,35 @@ export const reconcileRequestedPaymentById = async (paymentId, adminId, { verify
 
   return handleZarinpalCallback({
     authority: payment.authority,
+    auditAdminId: normalizedAdminId,
+    verifyPayment,
+  });
+};
+
+export const reconcileRequestedCheckoutPaymentById = async (
+  checkoutAttemptId,
+  adminId,
+  { verifyPayment = verifyZarinpalPayment } = {},
+) => {
+  const id = Number(checkoutAttemptId);
+  if (!Number.isSafeInteger(id) || id < 1) throw fail(400, "شناسه تلاش پرداخت معتبر نیست.");
+
+  const attempt = await prisma.checkoutPaymentAttempt.findUnique({
+    where: { id },
+    select: { id: true, authority: true, status: true },
+  });
+  if (!attempt) throw fail(404, "تلاش پرداخت پیدا نشد.");
+  if (attempt.status !== "REQUESTED" || !attempt.authority) {
+    throw fail(409, "فقط تلاش پرداخت REQUESTED دارای شناسه درگاه قابل بررسی مجدد است.");
+  }
+
+  const normalizedAdminId = Number(adminId);
+  if (!Number.isSafeInteger(normalizedAdminId) || normalizedAdminId < 1) {
+    throw fail(401, "شناسه مدیر معتبر نیست.");
+  }
+
+  return handleZarinpalCallback({
+    authority: attempt.authority,
     auditAdminId: normalizedAdminId,
     verifyPayment,
   });

@@ -392,7 +392,7 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       requiresManualReview: attempt.status === "NEEDS_REVIEW" || attempt.status === "FAILED" ||
         (attempt.status === "REQUESTING" && ageMinutes >= 2),
       hasAuthority: Boolean(attempt.authority),
-      canVerify: false,
+      canVerify: attempt.status === "REQUESTED" && Boolean(attempt.authority),
       canCancelOrder: false,
       canExpireUnsent: false,
       reconciliationHint: attempt.status === "NEEDS_REVIEW"

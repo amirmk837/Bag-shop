@@ -271,7 +271,7 @@ export const createPaidOrderFromCheckoutSnapshotInTransaction = async (tx, userI
 
   const productsTotal = items.reduce((total, item) => total + item.subtotal, 0n);
   const totalAmount = BigInt(snapshot.totalAmountToman);
-  if (totalAmount !== productsTotal + shippingCost || totalAmount <= 0n || totalAmount > BigInt(MAX_DATABASE_INT / 10)) {
+  if (totalAmount !== productsTotal + shippingCost || totalAmount <= 0n || totalAmount > BigInt(Math.floor(MAX_DATABASE_INT / 10))) {
     throw createOrderError(409, "مبلغ ذخیره‌شده برای پرداخت با اقلام سفارش مطابقت ندارد.");
   }
 

@@ -5,6 +5,7 @@ import {
   expireUnsentReconciliationPayment,
   getPaymentReconciliationQueue,
   verifyReconciliationPayment,
+  verifyCheckoutReconciliationPayment,
 } from "../../services/adminOrderApi";
 
 const money = (value) => Number(value || 0).toLocaleString("fa-IR");
@@ -46,7 +47,9 @@ export default function AdminPaymentReconciliation() {
     setError("");
     setNotice("");
     try {
-      const result = await verifyReconciliationPayment(item.id);
+      const result = item.kind === "CHECKOUT_ATTEMPT"
+        ? await verifyCheckoutReconciliationPayment(item.checkoutAttemptId)
+        : await verifyReconciliationPayment(item.id);
       setNotice(result?.message || "درخواست بررسی به زرین‌پال ارسال شد.");
       setRefreshKey((key) => key + 1);
     } catch (err) {
