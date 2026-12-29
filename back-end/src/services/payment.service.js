@@ -175,7 +175,7 @@ export const startCustomerPayment = async (userId, shippingMethodId, rawIdempote
       return { checkoutAttemptId: attempt.id, orderId: null, status: attempt.status };
     }
     if (attempt.status === "REQUESTED" && attempt.authority) {
-      return { checkoutAttemptId: attempt.id, paymentUrl: startPayUrl(attempt.authority, attempt.providerEnvironment), status: "REQUESTED" };
+      return { checkoutAttemptId: attempt.id, orderId: null, paymentUrl: startPayUrl(attempt.authority, attempt.providerEnvironment), status: "REQUESTED" };
     }
     throw createPaymentError(409, "این درخواست پرداخت قبلاً آغاز شده اما نتیجه آن قطعی نیست؛ وضعیت را بررسی کنید و پرداخت تازه‌ای نسازید.");
   }
