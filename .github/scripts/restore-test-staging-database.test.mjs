@@ -37,8 +37,11 @@ test("restore rehearsal is isolated from live Staging and Production targets", (
   assert.match(script,/persoona_app/);
   assert.match(script,/--exit-on-error/);
   assert.match(script,/database-restore-rehearsal\.json/);
-  assert.match(script,/readMigrationFiles\(\)/);
-  assert.match(script,/manifest\.sourceCommit !== candidateHead/);
+  assert.match(script,/readMigrationFiles\(release\.backendRoot\)/);
+  assert.match(script,/resolveStagingReleaseContext/);
+  assert.match(script,/validateActiveStagingApiLocation/);
+  assert.match(script,/manifest\.release\?\.sourceCommit !== expectedCommit/);
+  assert.match(script,/manifest\.sourceCommit !== expectedCommit/);
   assert.match(script,/temporaryClusterRemoved: true/);
   assert.match(script,/hashPrivateRegularFile\(dumpPath/);
   assert.match(script,/readPrivateRegularFile\(manifestPath/);
