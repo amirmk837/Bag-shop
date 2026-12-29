@@ -73,10 +73,33 @@ export function resolveStagingReleaseContext(input = process.env, options = {}) 
     marker?.status !== "PREPARED" ||
     marker?.immutable !== true ||
     marker?.sourceCommit !== releaseSha ||
+    marker?.releaseRoot !== releaseRoot ||
+    marker?.databaseName !== "persoona_staging" ||
     marker?.backendDirectory !== "back-end" ||
-    marker?.frontendBuildDirectory !== "front-end/dist"
+    marker?.frontendBuildDirectory !== "front-end/dist" ||
+    !/^[0-9a-f]{64}$/.test(marker?.sourceBundleSha256 || "") ||
+    !/^[0-9a-f]{40}$/.test(marker?.frontend?.viteConfigBlobSha || "") ||
+    marker?.frontend?.siteOrigin !== "https://staging.persoona.ir" ||
+    marker?.frontend?.apiOrigin !== "https://staging-api.persoona.ir/api" ||
+    marker?.frontend?.paymentFlowReady !== true ||
+    marker?.frontend?.serverLivePaymentsAllowed !== false
   ) {
-    fail("Staging release preparation marker does not prove the exact immutable release.");
+    fail("Staging release preparation marker does not prove the exact immutable Sandbox release.");
+  }
+
+  const buildMarkerPath = path.join(frontendDistRoot, "persoona-staging-build.json");
+  const buildMarker = JSON.parse(requireRegularFile(buildMarkerPath, "Staging frontend build marker", 64 * 1024));
+  if (
+    buildMarker?.schemaVersion !== 1 ||
+    buildMarker?.environment !== "STAGING" ||
+    buildMarker?.sourceCommit !== releaseSha ||
+    buildMarker?.viteConfigBlobSha !== marker.frontend.viteConfigBlobSha ||
+    buildMarker?.siteOrigin !== marker.frontend.siteOrigin ||
+    buildMarker?.apiOrigin !== marker.frontend.apiOrigin ||
+    buildMarker?.paymentFlowReady !== true ||
+    buildMarker?.serverLivePaymentsAllowed !== false
+  ) {
+    fail("Staging frontend build marker does not match the immutable Sandbox release.");
   }
 
   return Object.freeze({
@@ -87,6 +110,7 @@ export function resolveStagingReleaseContext(input = process.env, options = {}) 
     frontendDistRoot,
     markerPath,
     marker,
+    buildMarker,
   });
 }
 
