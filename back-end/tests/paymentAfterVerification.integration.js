@@ -100,11 +100,13 @@ test("Zarinpal creates no order or stock reservation until successful provider V
     const [beforeOrders, beforeStock, beforeCart, beforeAttempt] = await Promise.all([
       prisma.order.count({ where: { userId: success.userId } }),
       prisma.productColorStock.findUnique({ where: { productId_color: { productId: success.productId, color: "Black" } }, select: { count: true } }),
+      prisma.product.findUnique({ where: { id: success.productId }, select: { count: true } }),
       prisma.cartItem.count({ where: { cartId: success.cartId } }),
       prisma.checkoutPaymentAttempt.findUnique({ where: { id: started.checkoutAttemptId }, select: { status: true, authority: true } }),
     ]);
     assert.equal(beforeOrders, 0, "No order must exist before Verify.");
-    assert.equal(beforeStock.count, 5, "Inventory must not be reserved before Verify.");
+    assert.equal(beforeStock.count, 5, "Color inventory must not be reserved before Verify.");
+    assert.equal(beforeProductStock.count, 5, "Product inventory must not be reserved before Verify.");
     assert.equal(beforeCart, 1, "The customer's cart must remain intact before Verify.");
     assert.equal(beforeAttempt.status, "REQUESTED");
     assert.ok(beforeAttempt.authority);
@@ -128,6 +130,7 @@ test("Zarinpal creates no order or stock reservation until successful provider V
       prisma.order.findMany({ where: { userId: success.userId }, select: { id: true, status: true, totalAmount: true } }),
       prisma.payment.findUnique({ where: { checkoutAttemptId: started.checkoutAttemptId }, select: { id: true, status: true, refId: true, orderId: true } }),
       prisma.productColorStock.findUnique({ where: { productId_color: { productId: success.productId, color: "Black" } }, select: { count: true } }),
+      prisma.product.findUnique({ where: { id: success.productId }, select: { count: true } }),
       prisma.cartItem.count({ where: { cartId: success.cartId } }),
       prisma.checkoutPaymentAttempt.findUnique({ where: { id: started.checkoutAttemptId }, select: { status: true, refId: true, verifiedAt: true } }),
     ]);
@@ -137,7 +140,8 @@ test("Zarinpal creates no order or stock reservation until successful provider V
     paymentIds.push(payment.id);
     assert.equal(payment.orderId, first.orderId);
     assert.equal(payment.refId, "CI-POST-VERIFY-REF-" + suffix);
-    assert.equal(stockAfter.count, 3, "Inventory must be deducted exactly once after Verify.");
+    assert.equal(stockAfter.count, 3, "Color inventory must be deducted exactly once after Verify.");
+    assert.equal(productStockAfter.count, 3, "Product inventory must be deducted exactly once after Verify.");
     assert.equal(cartAfter, 0, "An unchanged cart is cleared only after successful order creation.");
     assert.equal(attemptAfter.status, "PAID");
     assert.ok(attemptAfter.verifiedAt);
@@ -157,6 +161,7 @@ test("Zarinpal creates no order or stock reservation until successful provider V
     assert.equal(failedResult.status, "failed");
     assert.equal(await prisma.order.count({ where: { userId: failed.userId } }), 0);
     assert.equal((await prisma.productColorStock.findUnique({ where: { productId_color: { productId: failed.productId, color: "Black" } }, select: { count: true } })).count, 5);
+    assert.equal((await prisma.product.findUnique({ where: { id: failed.productId }, select: { count: true } })).count, 5);
     assert.equal(await prisma.cartItem.count({ where: { cartId: failed.cartId } }), 1);
 
     // Provider success with insufficient stock is retained for review, not silently lost.
@@ -174,6 +179,7 @@ test("Zarinpal creates no order or stock reservation until successful provider V
     assert.equal(await prisma.order.count({ where: { userId: stockRace.userId } }), 0);
     assert.equal((await prisma.checkoutPaymentAttempt.findUnique({ where: { id: stockStart.checkoutAttemptId }, select: { status: true } })).status, "NEEDS_REVIEW");
     assert.equal((await prisma.productColorStock.findUnique({ where: { productId_color: { productId: stockRace.productId, color: "Black" } }, select: { count: true } })).count, 1);
+    assert.equal((await prisma.product.findUnique({ where: { id: stockRace.productId }, select: { count: true } })).count, 1);
     assert.equal(await prisma.cartItem.count({ where: { cartId: stockRace.cartId } }), 1);
 
     // Admin reconciliation independently runs the same provider Verify path when
