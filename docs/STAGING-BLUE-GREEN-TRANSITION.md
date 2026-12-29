@@ -57,18 +57,22 @@ Separate API and web pointers are intentional. The API can be switched and healt
 
 ## Implementation status — 29 December 2026
 
-The code-preparation pass has now added a shared SHA-pinned release context resolver and host-isolated tests for exact release directories, immutable preparation markers, symlink rejection, and active API slot classification. The backup, backup-verification, restore-rehearsal, restore-evidence, and migration helpers have been refactored to consume the same explicit release root and full commit SHA. Backup manifests and restore evidence are rejected when their release identity does not match.
+**Completed in GitHub/CI:**
 
-The legacy fixed-slot Staging operation markers are now blocked at the beginning of the runtime-diagnostics workflow, before any remote file transfer or SSH command. The new `.github/scripts/prepare-staging-release.mjs` now prepares a new inactive SHA-addressed release from a supplied source bundle, verifies the full commit, installs backend/frontend dependencies, generates Prisma Client, builds the frontend with Staging-only origins and Sandbox checkout flags, validates the persistent uploads directory identity, writes release/build markers, and seals the release tree read-only. Unit/static tests were added for the release target, Sandbox flags, marker contents, required build steps, disk-space guard, and absence of service/Nginx/database mutations. The old refresh, backup, restore, and migration blocks remain in the workflow source only behind the early retirement gate and must not be re-enabled.
+- Added a shared SHA-pinned release context resolver. It validates the exact versioned path, release marker, Staging database identity, frontend build marker, Sandbox-only flags, and rejects symlinked release directories.
+- Added an inactive release preparation helper. It consumes a source bundle and full commit SHA, installs backend/frontend dependencies, generates Prisma Client, builds the Staging frontend, verifies persistent upload-directory identity, writes release metadata, and seals the release tree read-only.
+- Refactored backup, backup verification, restore rehearsal/evidence, and migration helpers to consume the same release SHA. The migration runner uses the release's Prisma CLI and migration inventory and requires the active API PID/CWD to remain unchanged.
+- Retired legacy fixed-slot operation markers before any remote SCP/SSH work.
+- Added release-context/preparation tests and updated CI triggers so the stacked payment PR receives checks.
 
-Still required before any live Staging operation:
+**Latest code validation:** Project Checks run `52587242168` passed (backend, frontend, browser smoke, Staging host-isolation). CodeQL run `52587242095` passed. Admin notification outbox checks run `52586535211` passed for the backend changes covered by that workflow. The latest PR head at this validation was `fe34315a38254a11a5c2a55c98700184fad1cc28`.
 
-- Implement separately guarded API and Web pointer-switch helpers, including previous-pointer snapshots, service health checks, bounded rollback, Nginx validation/reload and post-switch verification.
-- Refactor the Staging workflow around the new preparation and pointer-switch helpers; the legacy marker paths must remain unreachable.
-- Add CI/host-isolated tests for real release materialization, upload symlink preservation, API-only and web-only rollback, systemd/Nginx configuration snapshots, exact operation ordering and failure injection.
-- Refactor the Staging workflow around the new helpers; the legacy marker paths must remain unreachable.
-- Add CI/host-isolated tests for release materialization, upload symlink preservation, API-only and web-only rollback, systemd/Nginx configuration snapshots, exact operation ordering and failure injection.
-- Run the new workflow tests in CI and review their logs. Only after that, obtain a distinct approval for the specific Staging backup/restore/migration/cutover operation.
+**Still required before any live Staging operation:**
 
-No release has been prepared on the host. No backup, restore rehearsal, migration, pointer change, service restart, Nginx reload, or Production operation has been run. The Staging API/Web topology and the prior decision to keep Production untouched remain unchanged.
+- Implement separately guarded API-only and Web-only pointer-switch helpers, with snapshots, health verification, bounded rollback, Nginx validation/reload and post-switch verification.
+- Integrate the release-preparation and switch helpers into a dedicated release-aware workflow. The old fixed-slot operation markers must remain unreachable.
+- Add integration/failure-injection tests for actual bundle materialization, upload symlink preservation, API/Web rollback and systemd/Nginx snapshots. Current release-preparation coverage is unit/static; the helper has not yet been executed against the host or a real release bundle.
+- Obtain a fresh Staging backup, verify it, perform an isolated PostgreSQL 16 restore rehearsal, then apply only the two reviewed additive migrations after separate explicit authorization.
+- Switch API and Web in sequence, run complete Sandbox Zarinpal and admin-approved card-transfer acceptance, and validate customer/admin flows.
 
+No release has been prepared on the host. No backup, restore rehearsal, migration, pointer change, service restart, Nginx reload, or Production operation has been run. The active Staging mixed topology remains unchanged; Production remains untouched.
