@@ -104,15 +104,26 @@ test("PostgreSQL card-transfer checkout creates no order or stock reservation un
   };
 
   const createAttemptAndReceipt = async (fixture, label) => {
+    const idempotencyKey = crypto.randomUUID();
     const started = await startBankTransferCheckout(
       fixture.userId,
       shippingMethodId,
       accountId,
-      crypto.randomUUID(),
+      idempotencyKey,
     );
+    const replay = await startBankTransferCheckout(
+      fixture.userId,
+      shippingMethodId,
+      accountId,
+      idempotencyKey,
+    );
+    assert.equal(replay.checkoutAttemptId, started.checkoutAttemptId);
+    assert.equal(replay.orderId, null);
+    assert.equal(replay.status, "CREATED");
     attemptIds.push(started.checkoutAttemptId);
     assert.equal(started.orderId, null);
     assert.equal(started.status, "CREATED");
+    assert.equal(await prisma.checkoutPaymentAttempt.count({ where: { userId: fixture.userId } }), 1);
     const file = await makeReceipt(label);
     const submitted = await submitBankTransferCheckoutReceipt(
       fixture.userId,
