@@ -104,7 +104,7 @@ def top_level_directives(block):
         raise ValueError("unterminated directive")
     return directives
 
-def inspect_config(content, extra_root=None):
+def inspect_config(content, extra_root=None, live_root=LIVE_ROOT):
     lines = content.splitlines(keepends=True)
     matches = []
     for block in find_server_blocks(lines):
@@ -129,7 +129,7 @@ def inspect_config(content, extra_root=None):
     if len(matches) != 1:
         raise ValueError("exactly one TLS vhost must declare staging.persoona.ir")
     root_value, line_number = matches[0]
-    if root_value == LIVE_ROOT:
+    if root_value == live_root:
         return "LIVE", line_number, root_value
     if root_value == CANDIDATE_ROOT:
         return "CANDIDATE", line_number, root_value
@@ -137,13 +137,13 @@ def inspect_config(content, extra_root=None):
         return "WEB_CURRENT", line_number, root_value
     raise ValueError("Staging vhost root differs from the approved paths")
 
-def transform_config(content, target_root=CANDIDATE_ROOT, extra_root=None):
+def transform_config(content, target_root=CANDIDATE_ROOT, extra_root=None, live_root=LIVE_ROOT):
     allowed_targets = {CANDIDATE_ROOT}
     if extra_root is not None:
         allowed_targets.add(extra_root)
     if target_root not in allowed_targets:
         raise ValueError("requested Nginx root is outside the helper allowlist")
-    state, line_number, current_root = inspect_config(content, extra_root)
+    state, line_number, current_root = inspect_config(content, extra_root, live_root)
     if current_root == target_root:
         return content, state
     lines = content.splitlines(keepends=True)
@@ -158,7 +158,7 @@ def transform_config(content, target_root=CANDIDATE_ROOT, extra_root=None):
         raise ValueError("could not safely replace the exact Staging root")
     lines[line_number] = updated
     changed = "".join(lines)
-    state_after, _, root_after = inspect_config(changed, extra_root)
+    state_after, _, root_after = inspect_config(changed, extra_root, live_root)
     if root_after != target_root:
         raise ValueError("post-edit Nginx validation failed")
     return changed, state
