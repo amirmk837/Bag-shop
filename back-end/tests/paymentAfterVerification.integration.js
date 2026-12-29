@@ -14,7 +14,7 @@ test("Zarinpal creates no order or stock reservation until successful provider V
   assert.equal(databaseUrl.pathname, "/persoona_test", "Restricted to disposable persoona_test.");
 
   process.env.PAYMENT_SETTINGS_ENCRYPTION_KEY = Buffer.alloc(32, 29).toString("base64");
-  const [{ default: prisma }, { startCustomerPayment }, { handleZarinpalCallback }, { encryptPaymentSecret }] = await Promise.all([
+  const [{ default: prisma }, { startCustomerPayment }, { handleZarinpalCallback, reconcileRequestedCheckoutPaymentById }, { encryptPaymentSecret }] = await Promise.all([
     import("../src/config/prisma.js"),
     import("../src/services/payment.service.js"),
     import("../src/services/paymentCallback.service.js"),
@@ -32,6 +32,7 @@ test("Zarinpal creates no order or stock reservation until successful provider V
   const orderIds = [];
   const eventKeys = [];
   const paymentIds = [];
+  let adminId = null;
 
   const makeCheckout = async (label, { stock = 5, quantity = 2 } = {}) => {
     const user = await prisma.user.create({
@@ -174,6 +175,53 @@ test("Zarinpal creates no order or stock reservation until successful provider V
     assert.equal((await prisma.checkoutPaymentAttempt.findUnique({ where: { id: stockStart.checkoutAttemptId }, select: { status: true } })).status, "NEEDS_REVIEW");
     assert.equal((await prisma.productColorStock.findUnique({ where: { productId_color: { productId: stockRace.productId, color: "Black" } }, select: { count: true } })).count, 1);
     assert.equal(await prisma.cartItem.count({ where: { cartId: stockRace.cartId } }), 1);
+
+    // Admin reconciliation independently runs the same provider Verify path when
+    // the customer callback did not reach the application.
+    const admin = await prisma.user.create({
+      data: {
+        username: "ci-post-verify-admin-" + suffix,
+        passwordHash: "ci-only-not-a-real-password",
+        role: "ADMIN",
+      },
+      select: { id: true },
+    });
+    adminId = admin.id;
+
+    const adminCheckout = await makeCheckout("ADMIN-VERIFY");
+    const adminStart = await startCustomerPayment(adminCheckout.userId, adminCheckout.shippingMethodId, crypto.randomUUID());
+    attemptIds.push(adminStart.checkoutAttemptId);
+    const adminAttempt = await prisma.checkoutPaymentAttempt.findUnique({
+      where: { id: adminStart.checkoutAttemptId },
+      select: { authority: true },
+    });
+    const adminResult = await reconcileRequestedCheckoutPaymentById(
+      adminStart.checkoutAttemptId,
+      adminId,
+      {
+        verifyPayment: async ({ merchantId: suppliedMerchant, amountRial, authority }) => {
+          assert.equal(suppliedMerchant, merchantId);
+          assert.equal(amountRial, 2250000);
+          assert.equal(authority, adminAttempt.authority);
+          return { code: 100, refId: "CI-POST-VERIFY-ADMIN-REF-" + suffix };
+        },
+      },
+    );
+    assert.equal(adminResult.status, "success");
+    assert.ok(adminResult.orderId);
+    orderIds.push(adminResult.orderId);
+    assert.equal(
+      await prisma.adminAuditLog.count({
+        where: {
+          adminId,
+          targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+          targetId: adminStart.checkoutAttemptId,
+          action: "PAYMENT_RECONCILIATION",
+        },
+      }),
+      1,
+      "Admin verification must be auditable.",
+    );
   } finally {
     globalThis.fetch = originalFetch;
     if (attemptIds.length) {
@@ -215,6 +263,10 @@ test("Zarinpal creates no order or stock reservation until successful provider V
       await prisma.product.deleteMany({ where: { id: { in: productIds } } });
     }
     if (shippingIds.length) await prisma.shippingMethod.deleteMany({ where: { id: { in: shippingIds } } });
+    if (adminId) {
+      await prisma.adminAuditLog.deleteMany({ where: { adminId } });
+      await prisma.user.deleteMany({ where: { id: adminId } });
+    }
     if (userIds.length) await prisma.user.deleteMany({ where: { id: { in: userIds } } });
     if (originalSettings) {
       await prisma.paymentSettings.upsert({

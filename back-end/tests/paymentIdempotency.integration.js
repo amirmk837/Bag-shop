@@ -296,7 +296,7 @@ test("PostgreSQL Zarinpal checkout idempotently reuses one payment attempt witho
 
     const [orders, payments, attempts, stock, cartItems, requestingEvent, requestedEvent] = await Promise.all([
       prisma.order.count({ where: { userId } }),
-      prisma.payment.count({ where: { provider: "ZARINPAL" } }),
+      prisma.payment.count({ where: { checkoutAttemptId: attemptId } }),
       prisma.checkoutPaymentAttempt.count({ where: { userId, idempotencyKey } }),
       prisma.productColorStock.findUnique({ where: { productId_color: { productId, color: "Black" } }, select: { count: true } }),
       prisma.cartItem.count({ where: { cartId } }),
