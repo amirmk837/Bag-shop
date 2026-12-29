@@ -67,7 +67,7 @@ Separate API and web pointers are intentional. The API can be switched and healt
 - Retired legacy fixed-slot Staging operation markers before any remote SCP/SSH work.
 - Added unit/static host-isolation tests and enabled CI for the stacked payment PR branch.
 
-**Latest code validation:** Project Checks run `52595711844` passed (backend, frontend, browser smoke and Staging host-isolation). CodeQL run `52595711820` passed. Admin notification outbox checks run `52586535211` passed for the backend changes covered by that workflow. The tested PR head was `95ec5abc89305187e92137b8bdcd5b6fe0215a4e`.
+**Latest code validation:** Project Checks run `52596399303` passed (backend, frontend, browser smoke and Staging host-isolation). CodeQL run `52596399379` passed. Admin notification outbox checks run `52586535211` passed for the backend changes covered by that workflow. The tested PR head was `95ec5abc89305187e92137b8bdcd5b6fe0215a4e`.
 
 **Still required before any live Staging operation:**
 
