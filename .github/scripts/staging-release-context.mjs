@@ -99,32 +99,44 @@ export function resolveStagingReleaseContext(input = process.env, options = {}) 
  * the old Live/Candidate slot during preparation and database migration, or
  * run from a SHA-named immutable release after an API pointer switch.
  */
-export function validateActiveStagingApiLocation({ workingDirectory, processCwd }) {
+export function validateActiveStagingApiLocation({ workingDirectory, processCwd }, options = {}) {
   if (typeof workingDirectory !== "string" || typeof processCwd !== "string") {
     fail("Staging API service location metadata is incomplete.");
   }
 
+  const liveBackend = options.liveBackend ?? STAGING_LIVE_BACKEND;
+  const candidateBackend = options.candidateBackend ?? STAGING_CANDIDATE_BACKEND;
+  const apiCurrentLink = options.apiCurrentLink ?? STAGING_API_CURRENT_LINK;
+  const releasesRoot = options.releasesRoot ?? STAGING_RELEASES_ROOT;
   const allowedWorkingDirectories = new Set([
-    STAGING_LIVE_BACKEND,
-    STAGING_CANDIDATE_BACKEND,
-    STAGING_API_CURRENT_LINK,
+    liveBackend,
+    candidateBackend,
+    apiCurrentLink,
   ]);
   if (!allowedWorkingDirectories.has(workingDirectory)) {
     fail("Staging API systemd WorkingDirectory is outside the approved Staging slots.");
   }
 
   const resolvedCwd = path.resolve(processCwd);
-  if (resolvedCwd === STAGING_LIVE_BACKEND || resolvedCwd === STAGING_CANDIDATE_BACKEND) {
+  if (resolvedCwd === liveBackend || resolvedCwd === candidateBackend) {
+    if (path.resolve(workingDirectory) !== resolvedCwd) {
+      fail("Staging API process CWD does not match its configured fixed slot.");
+    }
+    return { slot: resolvedCwd === liveBackend ? "LIVE" : "CANDIDATE", processCwd: resolvedCwd };
+  }
+
+  const escapedRoot = String(releasesRoot).replace(/[.*+?^${}()|[\]\\]/g, "\\  if (resolvedCwd === STAGING_LIVE_BACKEND || resolvedCwd === STAGING_CANDIDATE_BACKEND) {
     if (path.resolve(workingDirectory) !== resolvedCwd) {
       fail("Staging API process CWD does not match its configured fixed slot.");
     }
     return { slot: resolvedCwd === STAGING_LIVE_BACKEND ? "LIVE" : "CANDIDATE", processCwd: resolvedCwd };
   }
 
-  const releaseMatch = resolvedCwd.match(/^\/var\/www\/persoona-staging-releases\/([0-9a-f]{40})\/back-end$/);
+  const releaseMatch = resolvedCwd.match(/^\/var\/www\/persoona-staging-releases\/([0-9a-f]{40})\/back-end$/);");
+  const releaseMatch = resolvedCwd.match(new RegExp("^" + escapedRoot + "/([0-9a-f]{40})/back-end$"));
   if (!releaseMatch) fail("Staging API process is not running from an approved Staging backend.");
-  if (workingDirectory === STAGING_API_CURRENT_LINK) {
-    const pointerTarget = fs.realpathSync(STAGING_API_CURRENT_LINK);
+  if (workingDirectory === apiCurrentLink) {
+    const pointerTarget = fs.realpathSync(apiCurrentLink);
     if (pointerTarget !== resolvedCwd) fail("Staging API current pointer does not match the active process CWD.");
   } else if (path.resolve(workingDirectory) !== resolvedCwd) {
     fail("Staging API process CWD does not match its configured release slot.");
