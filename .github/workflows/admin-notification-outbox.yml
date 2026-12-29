@@ -6,6 +6,7 @@ on:
       - main
       - feature/persoona-completion-pass
       - feature/persoona-payment-outbox-final-rc2
+      - feature/persoona-bank-transfer-post-approval
     paths:
       - "back-end/**"
       - ".github/workflows/admin-notification-outbox.yml"
@@ -14,6 +15,7 @@ on:
     branches:
       - main
       - feature/persoona-completion-pass
+      - feature/persoona-post-payment-order
     paths:
       - "back-end/**"
       - ".github/workflows/admin-notification-outbox.yml"
