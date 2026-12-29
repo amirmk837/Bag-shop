@@ -440,7 +440,9 @@ export const getCustomerBankTransferStatus = async (userId, paymentId) => {
 export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {}) => {
   const p = Math.min(Math.max(Number(page) || 1, 1), 100000);
   const size = Math.min(Math.max(Number(pageSize) || 20, 1), 1000);
-  const where = { provider: "BANK_TRANSFER" };
+  // New post-approval checkout payments are represented by their
+  // BankTransferCheckoutSubmission, so keep them out of the legacy queue.
+  const where = { provider: "BANK_TRANSFER", checkoutAttemptId: null };
   const [total, payments] = await prisma.$transaction([
     prisma.payment.count({ where }),
     prisma.payment.findMany({

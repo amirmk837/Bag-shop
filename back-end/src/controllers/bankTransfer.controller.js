@@ -102,8 +102,8 @@ export const updateBankTransferAccountController = async (req, res) => {
 
 export const getBankTransferReviewQueueController = async (req, res) => {
   try {
-    const page = Math.min(Math.max(Number(req.query?.page) || 1, 1), 50);
     const pageSize = Math.min(Math.max(Number(req.query?.pageSize) || 20, 1), 100);
+    const page = Math.min(Math.max(Number(req.query?.page) || 1, 1), Math.max(1, Math.floor(1000 / pageSize)));
     const take = page * pageSize;
     const [legacy, checkout] = await Promise.all([
       getBankTransferReviewQueue({ page: 1, pageSize: take }),
