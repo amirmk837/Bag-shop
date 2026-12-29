@@ -209,6 +209,7 @@ jobs:
           node --test .github/scripts/verify-staging-backup.test.mjs
           node --test .github/scripts/staging-release-context.test.mjs
           node --test .github/scripts/prepare-staging-release.test.mjs
+          node --test .github/scripts/staging-release-prepare-workflow.test.mjs
           node --test .github/scripts/switch-staging-api-root.test.mjs
           node --check .github/scripts/restore-test-staging-database.mjs
           node --check .github/scripts/private-file-io.mjs
