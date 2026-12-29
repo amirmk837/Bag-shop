@@ -297,7 +297,7 @@ export const getBankTransferCheckoutStatus = async (userId, checkoutAttemptId) =
 };
 
 export const getBankTransferCheckoutReviewQueue = async ({ limit = 100 } = {}) => {
-  const take = Math.min(Math.max(Number(limit) || 100, 1), 500);
+  const take = Math.min(Math.max(Number(limit) || 100, 1), 1000);
   const [total, submissions] = await prisma.$transaction([
     prisma.bankTransferCheckoutSubmission.count(),
     prisma.bankTransferCheckoutSubmission.findMany({

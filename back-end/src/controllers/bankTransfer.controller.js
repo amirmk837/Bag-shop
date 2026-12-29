@@ -2,8 +2,12 @@ import fs from "node:fs";
 import {
   createBankTransferAccount, getBankTransferReviewQueue, getBankTransferSettings, getCustomerBankTransferStatus,
   getCustomerPrivateReceiptPath, getPrivateReceiptPath, listActiveBankTransferAccounts, listBankTransferAccounts,
-  deleteBankTransferRequest, reviewBankTransfer, startBankTransferOrder, submitBankTransferReceipt, updateBankTransferAccount, updateBankTransferSettings,
+  deleteBankTransferRequest, reviewBankTransfer, submitBankTransferReceipt, updateBankTransferAccount, updateBankTransferSettings,
 } from "../services/bankTransfer.service.js";
+import {
+  startBankTransferCheckout, submitBankTransferCheckoutReceipt, getBankTransferCheckoutStatus,
+  getBankTransferCheckoutReviewQueue, getBankTransferCheckoutReceiptPath, reviewBankTransferCheckout,
+} from "../services/bankTransferCheckout.service.js";
 
 const sendError = (res, error, fallback) => {
   const status = Number.isInteger(error?.status)
@@ -39,8 +43,27 @@ export const getActiveBankTransferAccounts = async (_req, res) => {
 };
 
 export const startBankTransferOrderController = async (req, res) => {
-  try { return res.status(201).json({ success: true, data: await startBankTransferOrder(req.user.id, req.body?.shippingMethodId, req.body?.accountId, req.get("Idempotency-Key")) }); }
-  catch (error) { return sendError(res, error, "ایجاد سفارش کارت‌به‌کارت ناموفق بود."); }
+  try {
+    const data = await startBankTransferCheckout(req.user.id, req.body?.shippingMethodId, req.body?.accountId, req.get("Idempotency-Key"));
+    return res.status(201).json({ success: true, data });
+  } catch (error) { return sendError(res, error, "شروع پرداخت کارت‌به‌کارت ناموفق بود."); }
+};
+
+export const submitBankTransferCheckoutReceiptController = async (req, res) => {
+  try {
+    const data = await submitBankTransferCheckoutReceipt(req.user.id, req.params.checkoutAttemptId, req.privateReceiptFile, req.body?.note);
+    return res.status(201).json({ success: true, message: "رسید برای بررسی ثبت شد.", data });
+  } catch (error) {
+    if (req.privateReceiptFile?.path) await import("node:fs/promises").then(({ unlink }) => unlink(req.privateReceiptFile.path).catch(() => {}));
+    return sendError(res, error, "ثبت رسید پرداخت ناموفق بود.");
+  }
+};
+
+export const getBankTransferCheckoutStatusController = async (req, res) => {
+  try {
+    const data = await getBankTransferCheckoutStatus(req.user.id, req.params.checkoutAttemptId);
+    return res.json({ success: true, data });
+  } catch (error) { return sendError(res, error, "دریافت وضعیت پرداخت ناموفق بود."); }
 };
 
 export const submitBankTransferReceiptController = async (req, res) => {
@@ -78,8 +101,52 @@ export const updateBankTransferAccountController = async (req, res) => {
 };
 
 export const getBankTransferReviewQueueController = async (req, res) => {
-  try { return res.json({ success: true, ...(await getBankTransferReviewQueue(req.query)) }); }
-  catch (error) { return sendError(res, error, "دریافت صف بررسی رسیدها ناموفق بود."); }
+  try {
+    const page = Math.min(Math.max(Number(req.query?.page) || 1, 1), 50);
+    const pageSize = Math.min(Math.max(Number(req.query?.pageSize) || 20, 1), 100);
+    const take = page * pageSize;
+    const [legacy, checkout] = await Promise.all([
+      getBankTransferReviewQueue({ page: 1, pageSize: take }),
+      getBankTransferCheckoutReviewQueue({ limit: take }),
+    ]);
+    const items = [...legacy.items, ...checkout.items].sort((a, b) => {
+      const aTime = new Date(a.createdAt || a.payment?.order?.createdAt || 0).getTime();
+      const bTime = new Date(b.createdAt || b.payment?.order?.createdAt || 0).getTime();
+      return bTime - aTime || Number(b.id) - Number(a.id);
+    });
+    const total = legacy.pagination.total + checkout.total;
+    const offset = (page - 1) * pageSize;
+    return res.json({
+      success: true,
+      items: items.slice(offset, offset + pageSize),
+      pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    });
+  } catch (error) { return sendError(res, error, "دریافت صف بررسی رسیدها ناموفق بود."); }
+};
+
+export const getBankTransferCheckoutReceiptController = async (req, res) => {
+  try {
+    const receipt = await getBankTransferCheckoutReceiptPath(req.params.submissionId);
+    res.setHeader("Cache-Control", "no-store, private");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.type(receipt.mimeType);
+    return fs.createReadStream(receipt.path).on("error", () => {
+      if (!res.headersSent) res.status(404).json({ success: false, message: "فایل رسید پیدا نشد." });
+      else res.destroy();
+    }).pipe(res);
+  } catch (error) { return sendError(res, error, "دریافت امن رسید ناموفق بود."); }
+};
+
+export const reviewBankTransferCheckoutController = async (req, res) => {
+  try {
+    const data = await reviewBankTransferCheckout(req.params.submissionId, req.body?.decision, req.body?.reason, req.user.id);
+    const message = data.paymentStatus === "NEEDS_REVIEW"
+      ? "واریز تأیید شد، اما سفارش ساخته نشد و تعیین‌تکلیف دستی وجه لازم است."
+      : data.paymentStatus === "PAID"
+        ? "پرداخت تأیید شد و سفارش پس از بررسی رسید ایجاد شد."
+        : "رسید رد شد؛ مشتری می‌تواند رسید اصلاح‌شده ارسال کند.";
+    return res.json({ success: true, message, data });
+  } catch (error) { return sendError(res, error, "بررسی رسید ناموفق بود."); }
 };
 
 export const reviewBankTransferController = async (req, res) => {
