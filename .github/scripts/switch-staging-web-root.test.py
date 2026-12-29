@@ -196,7 +196,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         saved = json.loads((self.snapshot_root / result["snapshotId"] / "snapshot.json").read_text())
         self.assertEqual(saved["previousPointerExisted"], False)
         self.assertEqual(saved["previousNginxRoot"], "LIVE")
-        self.assertEqual(saved["previousNginxRootPath"], str(MODULE.LIVE_DIST))
+        self.assertEqual(saved["previousNginxRootPath"], str(self.live_dist))
         self.assertEqual(self.reloads, 1)
 
     def test_web_rollback_restores_live_document_root_and_removes_first_pointer(self):
