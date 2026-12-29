@@ -145,11 +145,14 @@ test("preflight rejects a fourth pending migration, unknown migration, checksum 
 
 test("Staging migration runner is pinned to Staging, the deploy role, a fresh backup and additive Prisma deploy", () => {
   const required = [
-    'const CANDIDATE_ROOT = "/var/www/persoona-staging-candidate"',
-    'const LIVE_BACKEND = "/var/www/persoona-staging/back-end"',
     'SERVICE = "persoona-staging-api.service"',
     'EXPECTED_DATABASE = "persoona_staging"',
     'PRODUCTION_ROLE = "persoona_app"',
+    "resolveStagingReleaseContext",
+    "validateActiveStagingApiLocation",
+    "PERSOONA_STAGING_RELEASE_ROOT",
+    "release.releaseSha !== expectedCommit",
+    "readMigrationFiles(release.backendRoot)",
     "TARGET_MIGRATION_SQL = new Map",
     "20261228180500_add_provider_confirmed_unpaid_audit_action",
     "20261229100000_add_checkout_payment_attempt",
@@ -165,9 +168,9 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
     "verifyRecentBackup(backupPath, expectedCommit)",
     '["migrate", "deploy", "--schema", "prisma/schema.prisma"]',
     "transaction_read_only",
-    "processCwd !== LIVE_BACKEND",
     "serviceAfter.pid !== serviceBefore.pid",
-    "64/64 Candidate migrations applied with matching checksums",
+    "serviceAfter.processCwd !== serviceBefore.processCwd",
+    "64/64 immutable-release migrations applied with matching checksums",
   ];
   for (const fragment of required) {
     assert.ok(script.includes(fragment), "Missing pinned Staging migration guard: " + fragment);
