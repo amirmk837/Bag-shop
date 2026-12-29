@@ -20,6 +20,7 @@ RELEASES_ROOT = Path("/var/www/persoona-staging-releases")
 WEB_CURRENT = Path("/var/www/persoona-staging-web-current")
 API_CURRENT = Path("/var/www/persoona-staging-api-current")
 LIVE_DIST = Path("/var/www/persoona-staging/front-end/dist")
+LIVE_UPLOADS = Path("/var/www/persoona-staging/back-end/public/uploads")
 CONFIG = Path("/etc/nginx/conf.d/persoona-staging.conf")
 NGINX = Path("/usr/sbin/nginx")
 SYSTEMCTL = Path("/usr/bin/systemctl")
@@ -45,7 +46,47 @@ def load_nginx_parser():
     return module
 
 
-def resolve_release(sha: str, releases_root: Path = RELEASES_ROOT):
+def assert_read_only_tree(release_root: Path, live_upload_root: Path):
+    visited = 0
+
+    def visit(current: Path, relative: Path):
+        nonlocal visited
+        visited += 1
+        if visited > 300000:
+            fail("Staging release tree exceeds the approved entry-count limit.")
+        info = current.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            if relative == Path("back-end/public/uploads"):
+                if current.resolve(strict=True) != live_upload_root.resolve(strict=True):
+                    fail("Release uploads symlink does not target the exact persistent Staging storage.")
+                return
+            target = current.resolve(strict=True)
+            try:
+                target.relative_to(release_root.resolve(strict=True))
+            except ValueError:
+                fail("Immutable release contains a symbolic link that escapes its versioned directory.")
+            return
+        if stat.S_ISDIR(info.st_mode):
+            if stat.S_IMODE(info.st_mode) & 0o222:
+                fail("Immutable Staging release contains a writable directory.")
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    visit(current / entry.name, relative / entry.name)
+            return
+        if stat.S_ISREG(info.st_mode):
+            if stat.S_IMODE(info.st_mode) & 0o222:
+                fail("Immutable Staging release contains a writable regular file.")
+            return
+        fail("Immutable Staging release contains an unsupported filesystem object.")
+
+    visit(release_root, Path("."))
+    uploads_link = release_root / "back-end" / "public" / "uploads"
+    if not uploads_link.is_symlink():
+        fail("Immutable release is missing the persistent Staging uploads symlink.")
+    return visited
+
+
+def resolve_release(sha: str, releases_root: Path = RELEASES_ROOT, live_upload_root: Path = LIVE_UPLOADS):
     if not SHA_RE.fullmatch(sha or ""):
         fail("Web release switch requires a full 40-character commit SHA.")
     release_root = releases_root / sha
@@ -76,6 +117,7 @@ def resolve_release(sha: str, releases_root: Path = RELEASES_ROOT):
             fail(label + " is missing or unsafe.")
         if st.st_mode & 0o222:
             fail(label + " is not read-only.")
+    assert_read_only_tree(release_root, live_upload_root)
     marker = json.loads(marker_path.read_text(encoding="utf-8"))
     build = json.loads(build_path.read_text(encoding="utf-8"))
     if (
@@ -87,6 +129,7 @@ def resolve_release(sha: str, releases_root: Path = RELEASES_ROOT):
         or marker.get("databaseName") != "persoona_staging"
         or marker.get("frontend", {}).get("paymentFlowReady") is not True
         or marker.get("frontend", {}).get("serverLivePaymentsAllowed") is not False
+        or not re.fullmatch(r"[0-9a-f]{64}", marker.get("sourceBundleSha256", ""))
         or build.get("schemaVersion") != 1
         or build.get("environment") != "STAGING"
         or build.get("sourceCommit") != sha
@@ -94,6 +137,7 @@ def resolve_release(sha: str, releases_root: Path = RELEASES_ROOT):
         or build.get("apiOrigin") != "https://staging-api.persoona.ir/api"
         or build.get("paymentFlowReady") is not True
         or build.get("serverLivePaymentsAllowed") is not False
+        or build.get("viteConfigBlobSha") != marker.get("frontend", {}).get("viteConfigBlobSha")
     ):
         fail("Release/build metadata is not the exact immutable Staging Sandbox release.")
     index_path = dist_root / "index.html"
@@ -214,6 +258,9 @@ def verify_effective_nginx(config: Path, nginx: Path = NGINX, runner=run_command
 
 def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run_command, api_current: Path = API_CURRENT):
     expected_backend = releases_root / sha / "back-end"
+    api_pointer_stat = api_current.lstat()
+    if not stat.S_ISLNK(api_pointer_stat.st_mode):
+        fail("API current path is not a symbolic link to the active immutable release.")
     api_pointer_target = api_current.resolve(strict=True)
     if api_pointer_target != expected_backend:
         fail("Web release switch refused because the API pointer is not on the same release SHA.")
@@ -365,6 +412,7 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
         "web_current": WEB_CURRENT,
         "api_current": API_CURRENT,
         "live_dist": LIVE_DIST,
+        "live_upload_root": LIVE_UPLOADS,
         "config": CONFIG,
         "snapshot_root": SNAPSHOT_ROOT,
         "nginx": NGINX,
@@ -372,7 +420,7 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
         "curl": CURL,
     }
     paths = {key: Path(value) for key, value in paths.items()}
-    release = resolve_release(release_sha, paths["releases_root"])
+    release = resolve_release(release_sha, paths["releases_root"], paths["live_upload_root"])
     api_verifier(release_sha, paths["releases_root"], runner, paths["api_current"])
     config_stat = paths["config"].lstat()
     if (
@@ -467,6 +515,7 @@ def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
         "web_current": WEB_CURRENT,
         "api_current": API_CURRENT,
         "live_dist": LIVE_DIST,
+        "live_upload_root": LIVE_UPLOADS,
         "config": CONFIG,
         "snapshot_root": SNAPSHOT_ROOT,
         "nginx": NGINX,
@@ -495,7 +544,7 @@ def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
     if snapshot["previousPointerExisted"]:
         old_target = Path(snapshot["previousPointerTarget"])
         previous_sha = snapshot["previousWebSha"]
-        previous_release = resolve_release(previous_sha, paths["releases_root"])
+        previous_release = resolve_release(previous_sha, paths["releases_root"], paths["live_upload_root"])
         if previous_release["distRoot"] != old_target:
             fail("Prior immutable web release no longer matches the rollback snapshot.")
         served_verifier(previous_release, runner, paths["curl"])
