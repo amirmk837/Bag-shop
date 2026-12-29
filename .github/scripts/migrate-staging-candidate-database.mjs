@@ -197,7 +197,7 @@ function readDatabaseIdentityFile(tempDirectory) {
   return { host: host.trim(), role: role.trim() };
 }
 
-function readMigrationFiles() {
+export function readMigrationFiles() {
   const directory = path.join(CANDIDATE_BACKEND, "prisma", "migrations");
   const result = new Map();
   for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
