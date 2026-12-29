@@ -97,7 +97,7 @@ test("Zarinpal creates no order or stock reservation until successful provider V
     const success = await makeCheckout("SUCCESS");
     const started = await startCustomerPayment(success.userId, success.shippingMethodId, crypto.randomUUID());
     attemptIds.push(started.checkoutAttemptId);
-    const [beforeOrders, beforeStock, beforeCart, beforeAttempt] = await Promise.all([
+    const [beforeOrders, beforeStock, beforeProductStock, beforeCart, beforeAttempt] = await Promise.all([
       prisma.order.count({ where: { userId: success.userId } }),
       prisma.productColorStock.findUnique({ where: { productId_color: { productId: success.productId, color: "Black" } }, select: { count: true } }),
       prisma.product.findUnique({ where: { id: success.productId }, select: { count: true } }),
@@ -126,7 +126,7 @@ test("Zarinpal creates no order or stock reservation until successful provider V
     assert.equal(first.orderId, duplicate.orderId);
     orderIds.push(first.orderId);
 
-    const [ordersAfter, payment, stockAfter, cartAfter, attemptAfter] = await Promise.all([
+    const [ordersAfter, payment, stockAfter, productStockAfter, cartAfter, attemptAfter] = await Promise.all([
       prisma.order.findMany({ where: { userId: success.userId }, select: { id: true, status: true, totalAmount: true } }),
       prisma.payment.findUnique({ where: { checkoutAttemptId: started.checkoutAttemptId }, select: { id: true, status: true, refId: true, orderId: true } }),
       prisma.productColorStock.findUnique({ where: { productId_color: { productId: success.productId, color: "Black" } }, select: { count: true } }),
