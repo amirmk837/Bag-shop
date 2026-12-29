@@ -63,6 +63,7 @@ const buildCheckoutSnapshot = async (tx, userId, shippingMethodId) => {
     };
   });
 
+  items.sort((a, b) => a.productId - b.productId || a.color.localeCompare(b.color));
   const shippingCost = BigInt(shippingMethod.price);
   if (shippingCost < 0n) throw createPaymentError(400, "هزینه ارسال معتبر نیست.");
   const totalAmount = productsTotal + shippingCost;
