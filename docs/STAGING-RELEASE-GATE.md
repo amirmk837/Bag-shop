@@ -96,7 +96,7 @@
 - [x] انتظار پیش از اجرا: دقیقاً ۶۱ migration اعمال‌شده و دقیقاً سه migration مشخص pending؛ انتظار پس از اجرا: ۶۴/۶۴ با checksum یکسان.
 - [ ] تأیید read-only روی Staging که history واقعی دقیقاً با همین پیش‌شرط‌ها مطابقت دارد.
 - [ ] backup تازه، ساختاری و checksum-verified پیش از اجرای migration.
-- [ ] اجرای restore rehearsal دیتابیس در یک مقصد آزمایشی جداگانه؛ تا وقتی مجوز/مسیر scratch restore فراهم نشده، این مورد BLOCKED است. برای رفع این مورد مجوز CREATEDB به role برنامه Staging اضافه نشود؛ مسیر restore مستقل لازم است.
+- [ ] اجرای restore rehearsal با helper محلی PostgreSQL پس از backup تازه و تأییدشده؛ helper یک cluster موقت با Unix socket خصوصی و بدون network listener ایجاد می‌کند و از role برنامه Staging برای CREATEDB استفاده نمی‌کند. پیش‌نیاز اجرا: ابزارهای PostgreSQL نسخهٔ ۱۶ و فضای دیسک کافی روی میزبان Staging. آزمون واقعی هنوز انجام نشده است.
 - [ ] پس از migration، Prisma migrate status، history/checksum و سلامت API به‌صورت read-only تأیید و مستند شود.
 
 ## وضعیت فعلی
