@@ -1,0 +1,134 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  resolveStagingReleaseContext,
+  validateActiveStagingApiLocation,
+  validateReleaseSha,
+} from "./staging-release-context.mjs";
+
+function makeRelease(root, sha) {
+  const releaseRoot = path.join(root, sha);
+  const backend = path.join(releaseRoot, "back-end");
+  const migrations = path.join(backend, "prisma", "migrations");
+  const frontendDist = path.join(releaseRoot, "front-end", "dist");
+  fs.mkdirSync(migrations, { recursive: true });
+  fs.mkdirSync(frontendDist, { recursive: true });
+  fs.writeFileSync(path.join(backend, "package.json"), "{}\n");
+  fs.writeFileSync(path.join(backend, "prisma", "schema.prisma"), "datasource db {}\n");
+  fs.writeFileSync(path.join(migrations, "migration_lock.toml"), 'provider = "postgresql"\n');
+  fs.writeFileSync(path.join(releaseRoot, ".persoona-release.json"), JSON.stringify({
+    version: 1,
+    status: "PREPARED",
+    immutable: true,
+    sourceCommit: sha,
+    backendDirectory: "back-end",
+    frontendBuildDirectory: "front-end/dist",
+  }) + "\n");
+  return releaseRoot;
+}
+
+test("release resolver accepts only an exact, prepared SHA directory", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-context-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sha = "a".repeat(40);
+  const releaseRoot = makeRelease(temp, sha);
+
+  const resolved = resolveStagingReleaseContext({
+    releaseSha: sha,
+    releaseRoot,
+  }, { releasesRoot: temp });
+
+  assert.equal(resolved.releaseSha, sha);
+  assert.equal(resolved.releaseRoot, releaseRoot);
+  assert.equal(resolved.backendRoot, path.join(releaseRoot, "back-end"));
+  assert.equal(resolved.frontendDistRoot, path.join(releaseRoot, "front-end", "dist"));
+  assert.equal(resolved.marker.immutable, true);
+});
+
+test("release resolver rejects absent, malformed, mismatched, or non-immutable release metadata", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-invalid-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sha = "b".repeat(40);
+  const releaseRoot = makeRelease(temp, sha);
+
+  assert.equal(validateReleaseSha("b".repeat(39)), false);
+  assert.throws(() => resolveStagingReleaseContext({}, { releasesRoot: temp }), /exact 40-character/);
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: "c".repeat(40),
+    releaseRoot,
+  }, { releasesRoot: temp }), /SHA-pinned/);
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: sha,
+    releaseRoot: path.join(temp, "elsewhere", sha),
+  }, { releasesRoot: temp }), /SHA-pinned/);
+
+  fs.writeFileSync(path.join(releaseRoot, ".persoona-release.json"), JSON.stringify({
+    version: 1, status: "PREPARED", immutable: false, sourceCommit: sha,
+    backendDirectory: "back-end", frontendBuildDirectory: "front-end/dist",
+  }));
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: sha, releaseRoot,
+  }, { releasesRoot: temp }), /does not prove/);
+});
+
+test("release resolver rejects symlinked release directories", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-release-symlink-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sha = "d".repeat(40);
+  const actualRoot = makeRelease(path.join(temp, "actual"), sha);
+  const releasesRoot = path.join(temp, "releases");
+  fs.mkdirSync(releasesRoot);
+  fs.symlinkSync(actualRoot, path.join(releasesRoot, sha), "dir");
+  assert.throws(() => resolveStagingReleaseContext({
+    releaseSha: sha,
+    releaseRoot: path.join(releasesRoot, sha),
+  }, { releasesRoot }), /real directory/);
+});
+
+test("active API location recognises the existing Live and Candidate slots", () => {
+  const live = "/var/www/persoona-staging/back-end";
+  const candidate = "/var/www/persoona-staging-candidate/back-end";
+  assert.equal(validateActiveStagingApiLocation({
+    workingDirectory: live, processCwd: live,
+  }).slot, "LIVE");
+  assert.equal(validateActiveStagingApiLocation({
+    workingDirectory: candidate, processCwd: candidate,
+  }).slot, "CANDIDATE");
+  assert.throws(() => validateActiveStagingApiLocation({
+    workingDirectory: live, processCwd: "/var/www/persoona/back-end",
+  }), /not running from an approved/);
+});
+
+test("active API location verifies the API current symlink and exact release SHA", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-api-slot-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sha = "e".repeat(40);
+  const backend = path.join(temp, sha, "back-end");
+  fs.mkdirSync(backend, { recursive: true });
+  const pointer = path.join(temp, "api-current");
+  fs.symlinkSync(backend, pointer, "dir");
+
+  const result = validateActiveStagingApiLocation({
+    workingDirectory: pointer,
+    processCwd: backend,
+  }, {
+    releasesRoot: temp,
+    apiCurrentLink: pointer,
+    liveBackend: path.join(temp, "live", "back-end"),
+    candidateBackend: path.join(temp, "candidate", "back-end"),
+  });
+  assert.equal(result.slot, "RELEASE");
+  assert.equal(result.releaseSha, sha);
+  assert.throws(() => validateActiveStagingApiLocation({
+    workingDirectory: pointer,
+    processCwd: path.join(temp, "f".repeat(40), "back-end"),
+  }, {
+    releasesRoot: temp,
+    apiCurrentLink: pointer,
+    liveBackend: path.join(temp, "live", "back-end"),
+    candidateBackend: path.join(temp, "candidate", "back-end"),
+  }), /pointer does not match/);
+});
