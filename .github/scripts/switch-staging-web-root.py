@@ -408,25 +408,26 @@ def load_snapshot(paths, snapshot_id):
     if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or st.st_size > 64 * 1024:
         fail("Staging web snapshot metadata is missing or unsafe.")
     snapshot = json.loads(meta.read_text(encoding="utf-8"))
-    if (
-        snapshot.get("version") != 1
-        or snapshot.get("environment") != "STAGING_ONLY"
-        or snapshot.get("snapshotId") != snapshot_id
-        or snapshot.get("configPath") != str(paths["config"])
-        or snapshot.get("webCurrent") != str(paths["web_current"])
-        or snapshot.get("activatedReleaseSha") is None
-        or not SHA_RE.fullmatch(snapshot["activatedReleaseSha"])
-        or snapshot.get("apiCurrent") != str(paths["api_current"])
-        or snapshot.get("service") != "persoona-staging-api.service"
-        or snapshot.get("previousNginxRoot") not in ("LIVE", "WEB_CURRENT")
-        or snapshot.get("previousNginxRootPath") != (
-            str(paths["live_dist"]) if snapshot.get("previousNginxRoot") == "LIVE"
-            else str(paths["web_current"])
-        )
-        or not SHA_RE.fullmatch(snapshot.get("previousIndexSha256", ""))
-        or not isinstance(snapshot.get("previousPointerExisted"), bool)
-    ):
-        fail("Staging web rollback snapshot does not match the fixed allowlist.")
+    if snapshot.get("version") != 1 or snapshot.get("environment") != "STAGING_ONLY":
+        fail("Staging web snapshot version/environment identity is invalid.")
+    if snapshot.get("snapshotId") != snapshot_id:
+        fail("Staging web snapshot ID does not match its directory.")
+    if snapshot.get("configPath") != str(paths["config"]) or snapshot.get("webCurrent") != str(paths["web_current"]):
+        fail("Staging web snapshot paths differ from the fixed Nginx/Web allowlist.")
+    if snapshot.get("apiCurrent") != str(paths["api_current"]) or snapshot.get("service") != "persoona-staging-api.service":
+        fail("Staging web snapshot API identity differs from the fixed Staging service allowlist.")
+    if not SHA_RE.fullmatch(snapshot.get("activatedReleaseSha", "")):
+        fail("Staging web snapshot activated release SHA is invalid.")
+    previous_state = snapshot.get("previousNginxRoot")
+    if previous_state not in ("LIVE", "WEB_CURRENT"):
+        fail("Staging web snapshot prior Nginx root state is invalid.")
+    expected_previous_root = str(paths["live_dist"]) if previous_state == "LIVE" else str(paths["web_current"])
+    if snapshot.get("previousNginxRootPath") != expected_previous_root:
+        fail("Staging web snapshot prior Nginx root path differs from the approved path.")
+    if not SHA_RE.fullmatch(snapshot.get("previousIndexSha256", "")):
+        fail("Staging web snapshot prior index digest is invalid.")
+    if not isinstance(snapshot.get("previousPointerExisted"), bool):
+        fail("Staging web snapshot prior pointer state is invalid.")
     config_copy = directory / "nginx.conf"
     st = config_copy.lstat()
     if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode) or hash_file(config_copy) != snapshot.get("configSnapshotSha256"):
