@@ -7,6 +7,7 @@ import os from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
+import { assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile } from "./private-file-io.mjs";
 
 const SERVICE = "persoona-staging-api.service";
 const LIVE_BACKEND = "/var/www/persoona-staging/back-end";
@@ -80,11 +81,17 @@ function readServiceEnvironment(pid) {
 
 function readDatabaseIdentityFile(tempDirectory) {
   const file = path.join(tempDirectory, "staging-database-identity");
-  const stat = fs.lstatSync(file);
-  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o777) !== 0o600 || stat.size > 1024) {
+  let content;
+  try {
+    content = readPrivateRegularFile(file, {
+      expectedUid: process.getuid(),
+      expectedMode: 0o600,
+      maxBytes: 1024,
+    }).toString("utf8");
+  } catch {
     fail("Independent Staging database identity file is missing or unsafe.");
   }
-  const [host, role, ...extra] = fs.readFileSync(file, "utf8").split(/\r?\n/);
+  const [host, role, ...extra] = content.split(/\r?\n/);
   if (!host?.trim() || !role?.trim() || extra.some((value) => value.trim())) {
     fail("Independent Staging database identity pins are incomplete.");
   }
@@ -219,22 +226,37 @@ async function inspectDatabase(connectionString, candidateMigrations) {
 }
 
 function verifyRecentBackup(backupPath, expectedCommit) {
+  const uid = process.getuid?.();
+  if (!Number.isInteger(uid) || uid < 0) fail("Staging backup ownership cannot be verified.");
   const root = path.join(os.homedir(), "persoona-staging-backups");
+  try {
+    assertPrivateDirectory(root, { expectedUid: uid, expectedMode: 0o700 });
+    assertPrivateDirectory(backupPath, { expectedUid: uid, expectedMode: 0o700 });
+  } catch {
+    fail("Fresh Staging backup directory is missing or unsafe.");
+  }
   const resolvedRoot = fs.realpathSync(root);
   const resolved = fs.realpathSync(backupPath);
-  if (path.dirname(resolved) !== resolvedRoot || !path.basename(resolved).startsWith("persoona-staging-backup-")) {
+  if (
+    resolvedRoot !== path.resolve(root) ||
+    path.dirname(resolved) !== resolvedRoot ||
+    !path.basename(resolved).startsWith("persoona-staging-backup-")
+  ) {
     fail("Backup path is outside the private Staging backup directory.");
   }
-  const directoryStat = fs.lstatSync(resolved);
-  if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink() || (directoryStat.mode & 0o777) !== 0o700) {
-    fail("Fresh Staging backup directory permissions are invalid.");
-  }
+
   const manifestPath = path.join(resolved, "manifest.json");
-  const manifestStat = fs.lstatSync(manifestPath);
-  if (!manifestStat.isFile() || manifestStat.isSymbolicLink() || (manifestStat.mode & 0o777) !== 0o600) {
+  let manifest;
+  try {
+    manifest = JSON.parse(readPrivateRegularFile(manifestPath, {
+      expectedUid: uid,
+      expectedMode: 0o600,
+      maxBytes: 1024 * 1024,
+    }).toString("utf8"));
+  } catch {
     fail("Fresh Staging backup manifest is missing or unsafe.");
   }
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+
   const createdAt = Date.parse(manifest.createdAt);
   if (
     manifest.environment !== "STAGING_ONLY" ||
@@ -248,8 +270,24 @@ function verifyRecentBackup(backupPath, expectedCommit) {
   ) {
     fail("Fresh Staging backup manifest does not match the approved migration target.");
   }
-  if (!fs.statSync(path.join(resolved, "staging-database.dump")).isFile()) {
-    fail("Fresh Staging database dump is missing.");
+
+  const dumpEntry = manifest.files?.["staging-database.dump"];
+  if (!Number.isSafeInteger(dumpEntry?.bytes) || dumpEntry.bytes <= 0 ||
+      !/^[a-f0-9]{64}$/.test(dumpEntry?.sha256 || "")) {
+    fail("Fresh Staging database dump manifest entry is invalid.");
+  }
+  let dumpSha256;
+  try {
+    dumpSha256 = hashPrivateRegularFile(path.join(resolved, "staging-database.dump"), {
+      expectedUid: uid,
+      expectedMode: 0o600,
+      expectedSize: dumpEntry.bytes,
+    });
+  } catch {
+    fail("Fresh Staging database dump is missing or unsafe.");
+  }
+  if (dumpSha256 !== dumpEntry.sha256) {
+    fail("Fresh Staging database dump checksum does not match the protected manifest.");
   }
 }
 
