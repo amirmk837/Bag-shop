@@ -108,7 +108,7 @@ Workflow `.github/workflows/staging-preflight.yml` (قابل اجرای دستی
 
 همچنین تمام markerهای عملیاتی قدیمیِ fixed-slot در ابتدای workflow تشخیصی Staging متوقف می‌شوند؛ این توقف قبل از هر scp یا SSH انجام می‌شود. در نتیجه markerهای قدیمی refresh، backup، restore، migration و upload-link تا زمانی که workflow جدید release-aware ساخته و تست نشده، قابل استفاده نیستند.
 
-هنوز helper آماده‌سازی release و helperهای جابه‌جایی مستقل API/Web پیاده‌سازی نشده‌اند. بنابراین وضعیت فعلی همچنان **عدم آمادگی برای اجرای عملیات Staging** است. تغییرات حاضر فقط در GitHub و CI قرار دارند؛ هیچ backup یا restore واقعی، migration، deploy، تغییر symlink، restart یا reload روی میزبان انجام نشده است. Production نیز دست‌نخورده باقی مانده است.
+helper آماده‌سازی release در GitHub پیاده‌سازی شده است: commit دقیق را از bundle می‌گیرد، وابستگی‌ها را نصب می‌کند، Prisma Client را می‌سازد، فرانت‌اند Sandbox را build می‌کند، mapping پوشهٔ آپلود پایدار را کنترل می‌کند و release را read-only مهروموم می‌کند. تست‌های واحد/ایستا نیز اضافه شده‌اند؛ نتیجهٔ CI نهایی این commit هنوز باید سبز شود. helperهای جابه‌جایی مستقل API/Web و rollback و workflow جدید هنوز پیاده‌سازی نشده‌اند. بنابراین وضعیت فعلی همچنان **عدم آمادگی برای اجرای عملیات Staging** است. تغییرات حاضر فقط در GitHub قرار دارند؛ هیچ release روی میزبان ساخته نشده و هیچ backup یا restore واقعی، migration، deploy، تغییر symlink فعال، restart یا reload روی میزبان انجام نشده است. Production نیز دست‌نخورده باقی مانده است.
 
-گام‌های فنی بعدی: ساخت release immutable از commit دقیق، نصب وابستگی‌ها و build بدون دست‌کاری مسیر فعال یا uploads، تست rollback مستقل API و Web، سپس اجرای CI و بازبینی کامل لاگ‌ها. پس از آن عملیات واقعی Staging نیازمند تأیید جداگانه است.
+گام‌های فنی بعدی: تکمیل API-only و Web-only pointer switch همراه rollback، یکپارچه‌سازی workflow جدید و تست failure-injection، سپس CI کامل. بعد از آن، backup تازه و restore rehearsal واقعی و migration Staging فقط با تأیید جداگانه انجام می‌شوند.
 
