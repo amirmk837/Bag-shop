@@ -1,0 +1,370 @@
+#!/usr/bin/env node
+import crypto from "node:crypto";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  resolveStagingReleaseContext,
+  validateActiveStagingApiLocation,
+  validateReleaseSha,
+} from "./staging-release-context.mjs";
+
+export const API_SWITCH_PATHS = Object.freeze({
+  releasesRoot: "/var/www/persoona-staging-releases",
+  apiCurrentLink: "/var/www/persoona-staging-api-current",
+  liveBackend: "/var/www/persoona-staging/back-end",
+  candidateBackend: "/var/www/persoona-staging-candidate/back-end",
+  service: "persoona-staging-api.service",
+  dropInDirectory: "/etc/systemd/system/persoona-staging-api.service.d",
+  releaseDropIn: "/etc/systemd/system/persoona-staging-api.service.d/zz-persoona-staging-release.conf",
+  snapshotRoot: "/var/backups/persoona-staging-release-switch/api",
+  apiHost: "staging-api.persoona.ir",
+  apiUrl: "https://staging-api.persoona.ir/",
+  productsUrl: "https://staging-api.persoona.ir/api/products",
+});
+
+const SNAPSHOT_ID = /^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$/;
+
+function fail(message) {
+  throw new Error(message);
+}
+
+export function resolveApiReleaseTarget(sha, paths = API_SWITCH_PATHS) {
+  if (!validateReleaseSha(sha)) fail("API release switch requires a full 40-character commit SHA.");
+  return {
+    sha,
+    releaseRoot: path.join(paths.releasesRoot, sha),
+    backendRoot: path.join(paths.releasesRoot, sha, "back-end"),
+  };
+}
+
+export function validateApiServiceSnapshot(state, paths = API_SWITCH_PATHS, fsImpl = fs) {
+  if (!state || state.activeState !== "active" || state.user !== "deploy" ||
+      !/^[1-9][0-9]*$/.test(String(state.pid)) ||
+      typeof state.workingDirectory !== "string" ||
+      typeof state.processCwd !== "string") {
+    fail("Current Staging API service identity is incomplete or inactive.");
+  }
+  return validateActiveStagingApiLocation({
+    workingDirectory: state.workingDirectory,
+    processCwd: state.processCwd,
+  }, {
+    liveBackend: paths.liveBackend,
+    candidateBackend: paths.candidateBackend,
+    apiCurrentLink: paths.apiCurrentLink,
+    releasesRoot: paths.releasesRoot,
+  });
+}
+
+export function buildApiReleaseDropIn(paths = API_SWITCH_PATHS) {
+  return [
+    "[Service]",
+    "WorkingDirectory=" + paths.apiCurrentLink,
+    "",
+  ].join("\n");
+}
+
+export function validateApiSwitchSnapshot(snapshot, snapshotId, paths = API_SWITCH_PATHS) {
+  if (!SNAPSHOT_ID.test(snapshotId || "") ||
+      snapshot?.version !== 1 ||
+      snapshot?.environment !== "STAGING_ONLY" ||
+      snapshot?.snapshotId !== snapshotId ||
+      !validateReleaseSha(snapshot?.activatedReleaseSha) ||
+      !validateReleaseSha(snapshot?.previousReleaseSha) && snapshot?.previousReleaseSha !== null ||
+      typeof snapshot?.previousPointerExisted !== "boolean" ||
+      typeof snapshot?.previousWorkingDirectory !== "string" ||
+      typeof snapshot?.previousProcessCwd !== "string" ||
+      snapshot?.apiCurrentLink !== paths.apiCurrentLink ||
+      snapshot?.releaseDropIn !== paths.releaseDropIn ||
+      snapshot?.service !== paths.service) {
+    fail("API release rollback snapshot is invalid or does not match the fixed Staging allowlist.");
+  }
+  if (snapshot.previousPointerExisted) {
+    const expected = path.join(paths.releasesRoot, snapshot.previousReleaseSha, "back-end");
+    if (snapshot.previousPointerTarget !== expected) {
+      fail("API rollback snapshot contains an unapproved prior pointer target.");
+    }
+  } else if (snapshot.previousPointerTarget !== null || snapshot.previousReleaseSha !== null) {
+    fail("API rollback snapshot incorrectly describes a prior pointer.");
+  }
+  return snapshot;
+}
+
+export function atomicReplaceSymlink(linkPath, targetPath, fsImpl = fs) {
+  const parent = path.dirname(linkPath);
+  const temporary = path.join(parent, ".persoona-api-current-" + crypto.randomBytes(8).toString("hex"));
+  try {
+    fsImpl.symlinkSync(targetPath, temporary, "dir");
+    fsImpl.renameSync(temporary, linkPath);
+  } finally {
+    try { fsImpl.unlinkSync(temporary); } catch {}
+  }
+}
+
+function ensureRealDirectory(directory, label, fsImpl = fs) {
+  const stat = fsImpl.lstatSync(directory);
+  if (!stat.isDirectory() || stat.isSymbolicLink() ||
+      fsImpl.realpathSync(directory) !== path.resolve(directory)) {
+    fail(label + " must be a real, non-symbolic directory.");
+  }
+  return stat;
+}
+
+function readPointer(linkPath, paths, fsImpl = fs) {
+  try {
+    const stat = fsImpl.lstatSync(linkPath);
+    if (!stat.isSymbolicLink()) fail("API current pointer exists but is not a symbolic link.");
+    const raw = fsImpl.readlinkSync(linkPath);
+    const resolved = path.resolve(path.dirname(linkPath), raw);
+    if (resolved !== path.join(paths.releasesRoot, path.basename(path.dirname(resolved)), "back-end")) {
+      fail("API current pointer does not target a versioned Staging release backend.");
+    }
+    const sha = path.basename(path.dirname(resolved));
+    if (!validateReleaseSha(sha) || fsImpl.realpathSync(linkPath) !== resolved) {
+      fail("API current pointer target is not an approved immutable release.");
+    }
+    return { existed: true, target: resolved, sha };
+  } catch (error) {
+    if (error?.code === "ENOENT") return { existed: false, target: null, sha: null };
+    throw error;
+  }
+}
+
+function atomicWriteFile(filePath, content, mode = 0o644, fsImpl = fs) {
+  const parent = path.dirname(filePath);
+  const temporary = path.join(parent, ".persoona-release-dropin-" + crypto.randomBytes(8).toString("hex"));
+  try {
+    fsImpl.writeFileSync(temporary, content, { mode, flag: "wx" });
+    fsImpl.chmodSync(temporary, mode);
+    fsImpl.renameSync(temporary, filePath);
+  } finally {
+    try { fsImpl.unlinkSync(temporary); } catch {}
+  }
+}
+
+function defaultRun(command, args) {
+  return execFileSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: 30000,
+    maxBuffer: 1024 * 1024,
+  }).trim();
+}
+
+function defaultInspectState(paths = API_SWITCH_PATHS) {
+  const get = (property) => defaultRun("/usr/bin/systemctl", [
+    "show", paths.service, "--property=" + property, "--value",
+  ]);
+  const activeState = get("ActiveState");
+  const pid = get("MainPID");
+  const user = get("User");
+  const workingDirectory = get("WorkingDirectory");
+  const processCwd = /^[1-9][0-9]*$/.test(pid)
+    ? fs.realpathSync("/proc/" + pid + "/cwd")
+    : "";
+  return { activeState, pid, user, workingDirectory, processCwd };
+}
+
+function defaultRestart(paths = API_SWITCH_PATHS) {
+  defaultRun("/usr/bin/systemctl", ["daemon-reload"]);
+  defaultRun("/usr/bin/systemctl", ["restart", paths.service]);
+}
+
+function defaultHealthCheck(paths = API_SWITCH_PATHS) {
+  const curl = (url, output, json = false) => {
+    const status = defaultRun("/usr/bin/curl", [
+      "--silent", "--show-error", "--fail", "--connect-timeout", "3", "--max-time", "10",
+      "--resolve", paths.apiHost + ":443:127.0.0.1",
+      "-o", output, "-w", "%{http_code}", url,
+    ]);
+    if (status !== "200") fail("Staging API health endpoint did not return HTTP 200.");
+    if (json) JSON.parse(fs.readFileSync(output, "utf8"));
+  };
+  const temp = fs.mkdtempSync("/tmp/persoona-api-health.");
+  try {
+    curl(paths.apiUrl, path.join(temp, "root.txt"));
+    if (fs.readFileSync(path.join(temp, "root.txt"), "utf8") !== "Backend is working!") {
+      fail("Staging API root response did not match the expected health body.");
+    }
+    curl(paths.productsUrl, path.join(temp, "products.json"), true);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function createSnapshot({ snapshotRoot, snapshot, fsImpl = fs }) {
+  ensureRealDirectory(path.dirname(snapshotRoot), "API switch snapshot parent", fsImpl);
+  if (!fsImpl.existsSync(snapshotRoot)) fsImpl.mkdirSync(snapshotRoot, { recursive: false, mode: 0o700 });
+  ensureRealDirectory(snapshotRoot, "API switch snapshot root", fsImpl);
+  const snapshotDirectory = path.join(snapshotRoot, snapshot.snapshotId);
+  fsImpl.mkdirSync(snapshotDirectory, { mode: 0o700 });
+  fsImpl.writeFileSync(
+    path.join(snapshotDirectory, "snapshot.json"),
+    JSON.stringify(snapshot, null, 2) + "\n",
+    { mode: 0o600, flag: "wx" },
+  );
+  fsImpl.chmodSync(path.join(snapshotDirectory, "snapshot.json"), 0o600);
+  return snapshotDirectory;
+}
+
+function readSnapshot(snapshotRoot, snapshotId, paths = API_SWITCH_PATHS, fsImpl = fs) {
+  if (!SNAPSHOT_ID.test(snapshotId || "")) fail("API rollback snapshot identifier is malformed.");
+  const root = path.resolve(snapshotRoot);
+  ensureRealDirectory(root, "API switch snapshot root", fsImpl);
+  const directory = path.join(root, snapshotId);
+  ensureRealDirectory(directory, "API switch snapshot directory", fsImpl);
+  const file = path.join(directory, "snapshot.json");
+  const stat = fsImpl.lstatSync(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024) {
+    fail("API rollback snapshot metadata is missing or unsafe.");
+  }
+  const snapshot = JSON.parse(fsImpl.readFileSync(file, "utf8"));
+  return validateApiSwitchSnapshot(snapshot, snapshotId, paths);
+}
+
+export async function activateStagingApiRelease({
+  releaseSha,
+  paths = API_SWITCH_PATHS,
+  fsImpl = fs,
+  inspectState = () => defaultInspectState(paths),
+  restart = () => defaultRestart(paths),
+  healthCheck = () => defaultHealthCheck(paths),
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now = () => new Date(),
+  attempts = 30,
+} = {}) {
+  const release = resolveApiReleaseTarget(releaseSha, paths);
+  ensureRealDirectory(paths.releasesRoot, "Staging releases root", fsImpl);
+  const marker = resolveStagingReleaseContext({
+    releaseRoot: release.releaseRoot,
+    releaseSha,
+  }, { releasesRoot: paths.releasesRoot });
+  if (marker.backendRoot !== release.backendRoot) fail("API release backend root differs from its pinned release.");
+  ensureRealDirectory(paths.dropInDirectory, "Staging API systemd drop-in directory", fsImpl);
+  const dropInStat = fsImpl.lstatSync(paths.releaseDropIn);
+  if (dropInStat) fail("A release-specific API systemd drop-in already exists; manual review is required.");
+  const targetStat = ensureRealDirectory(release.backendRoot, "Target Staging API backend", fsImpl);
+  if ((targetStat.mode & 0o222) !== 0) fail("Target Staging API backend is not sealed read-only.");
+
+  const previous = inspectState();
+  const previousSlot = validateApiServiceSnapshot(previous, paths, fsImpl);
+  if (fsImpl.existsSync(paths.apiCurrentLink)) fail("API current pointer already exists; use the explicit rollback or review path.");
+  healthCheck();
+
+  const snapshotId = now().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z") +
+    "-" + crypto.randomBytes(6).toString("hex");
+  const snapshot = {
+    version: 1,
+    environment: "STAGING_ONLY",
+    snapshotId,
+    createdAt: now().toISOString(),
+    service: paths.service,
+    apiCurrentLink: paths.apiCurrentLink,
+    releaseDropIn: paths.releaseDropIn,
+    activatedReleaseSha: releaseSha,
+    previousReleaseSha: null,
+    previousPointerExisted: false,
+    previousPointerTarget: null,
+    previousWorkingDirectory: previous.workingDirectory,
+    previousProcessCwd: previous.processCwd,
+    previousProcessId: Number(previous.pid),
+    previousApiSlot: previousSlot.slot,
+  };
+  const snapshotDirectory = createSnapshot({ snapshotRoot: paths.snapshotRoot, snapshot, fsImpl });
+
+  let pointerChanged = false;
+  let dropInChanged = false;
+  try {
+    atomicReplaceSymlink(paths.apiCurrentLink, release.backendRoot, fsImpl);
+    pointerChanged = true;
+    atomicWriteFile(paths.releaseDropIn, buildApiReleaseDropIn(paths), 0o644, fsImpl);
+    dropInChanged = true;
+    restart();
+
+    let active = false;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const current = inspectState();
+      if (current.activeState === "active" &&
+          current.user === "deploy" &&
+          current.workingDirectory === paths.apiCurrentLink &&
+          current.processCwd === release.backendRoot) {
+        active = true;
+        break;
+      }
+      await wait(1000);
+    }
+    if (!active) fail("New Staging API process did not start from the exact immutable release.");
+    healthCheck();
+    return { status: "PASS", snapshotId, releaseSha, apiSlot: "RELEASE", processCwd: release.backendRoot };
+  } catch (error) {
+    try {
+      if (dropInChanged && fsImpl.existsSync(paths.releaseDropIn)) fsImpl.unlinkSync(paths.releaseDropIn);
+      if (pointerChanged && fsImpl.existsSync(paths.apiCurrentLink)) fsImpl.unlinkSync(paths.apiCurrentLink);
+      restart();
+      const restored = inspectState();
+      if (restored.activeState !== "active" ||
+          restored.processCwd !== previous.processCwd ||
+          restored.workingDirectory !== previous.workingDirectory) {
+        fail("Previous Staging API process identity was not restored.");
+      }
+      healthCheck();
+    } catch {
+      fail("API release switch failed and automatic rollback could not be verified; retain snapshot " + snapshotId + ".");
+    }
+    fail("API release switch failed; previous Staging API process was restored. Snapshot: " + snapshotId + ". " + (error?.message || "Unknown error"));
+  }
+}
+
+export async function rollbackStagingApiRelease({
+  snapshotId,
+  paths = API_SWITCH_PATHS,
+  fsImpl = fs,
+  inspectState = () => defaultInspectState(paths),
+  restart = () => defaultRestart(paths),
+  healthCheck = () => defaultHealthCheck(paths),
+} = {}) {
+  const snapshot = readSnapshot(paths.snapshotRoot, snapshotId, paths, fsImpl);
+  const current = inspectState();
+  if (current.workingDirectory !== paths.apiCurrentLink ||
+      current.processCwd !== path.join(paths.releasesRoot, snapshot.activatedReleaseSha, "back-end")) {
+    fail("API rollback refused because the active process is not the release recorded by this snapshot.");
+  }
+
+  if (fsImpl.existsSync(paths.releaseDropIn)) fsImpl.unlinkSync(paths.releaseDropIn);
+  if (fsImpl.existsSync(paths.apiCurrentLink)) fsImpl.unlinkSync(paths.apiCurrentLink);
+  restart();
+
+  const restored = inspectState();
+  if (restored.activeState !== "active" ||
+      restored.workingDirectory !== snapshot.previousWorkingDirectory ||
+      restored.processCwd !== snapshot.previousProcessCwd) {
+    fail("Previous Staging API systemd identity did not return after rollback.");
+  }
+  healthCheck();
+  return { status: "ROLLBACK_PASS", snapshotId, restoredWorkingDirectory: restored.workingDirectory, restoredProcessCwd: restored.processCwd };
+}
+
+const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";
+if (invokedPath === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.getuid?.() !== 0 || process.env.SUDO_USER !== "deploy") {
+      fail("Invoke only as root through the restricted Staging deploy sudo rule.");
+    }
+    const [action, value] = process.argv.slice(2);
+    let result;
+    if (action === "activate" && process.argv.length === 4) {
+      result = await activateStagingApiRelease({ releaseSha: value });
+    } else if (action === "rollback" && process.argv.length === 4) {
+      result = await rollbackStagingApiRelease({ snapshotId: value });
+    } else {
+      fail("Expected exactly: activate <full-release-sha> OR rollback <snapshot-id>.");
+    }
+    console.log("STAGING_API_RELEASE_SWITCH=" + result.status);
+    console.log("STAGING_API_RELEASE_SNAPSHOT=" + result.snapshotId);
+    console.log("STAGING_API_RELEASE_SHA=" + (result.releaseSha || "restored"));
+  } catch (error) {
+    console.error("STAGING_API_RELEASE_SWITCH=FAILED; " + (error?.message || "Operation failed."));
+    process.exitCode = 1;
+  }
+}
