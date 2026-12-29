@@ -116,6 +116,16 @@ test("Staging migration runner is pinned to one approved target, role, backup an
   assert.doesNotMatch(script, /systemctl[" ]+restart|nginx[" ]+-s[" ]+reload/);
 });
 
+test("Staging migration evidence is read through no-follow private file descriptors", () => {
+  assert.match(script, /assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile/);
+  assert.match(script, /readPrivateRegularFile\(file/);
+  assert.match(script, /readPrivateRegularFile\(manifestPath/);
+  assert.match(script, /hashPrivateRegularFile\(path\.join\(resolved, "staging-database\.dump"\)/);
+  assert.match(script, /expectedSize: dumpEntry\.bytes/);
+  assert.doesNotMatch(script, /fs\.lstatSync\(manifestPath\)/);
+  assert.doesNotMatch(script, /fs\.readFileSync\(manifestPath/);
+});
+
 test("exact migration marker refreshes the inactive Candidate first, backs up, migrates, then re-inspects", () => {
   assert.match(workflow, /STAGING_MIGRATION_TRIGGER:/);
   assert.match(workflow, /RUN-STAGING-CANDIDATE-MIGRATION/);
