@@ -346,12 +346,14 @@ export async function activateStagingApiRelease({
     let active = false;
     for (let attempt = 0; attempt < attempts; attempt++) {
       const current = inspectState();
-      if (current.activeState === "active" &&
-          current.user === "deploy" &&
-          current.workingDirectory === paths.apiCurrentLink &&
-          current.processCwd === release.backendRoot) {
-        active = true;
-        break;
+      if (current.activeState === "active") {
+        validateApiServiceSnapshot(current, paths, fsImpl);
+        if (String(current.pid) !== String(previous.pid) &&
+            current.workingDirectory === paths.apiCurrentLink &&
+            current.processCwd === release.backendRoot) {
+          active = true;
+          break;
+        }
       }
       await wait(1000);
     }
