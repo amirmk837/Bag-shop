@@ -360,6 +360,8 @@ test("operational capability audit is read-only and reports Staging backup/cutov
   assert.match(audit, /createdb/);
   assert.match(audit, /FILESYSTEM_OPERATION_RULE/);
   assert.match(audit, /\/var\/backups\/persoona-staging/);
+  assert.match(audit, /\/var\/www\/persoona-staging-releases/);
+  assert.match(audit, /for path in \/var\/www \/var\/www\/persoona-staging-releases/);
   assert.match(audit, /stat -Lc/);
   assert.match(audit, /df -Pk/);
   assert.match(runtimeInspector, /inspect-staging-operations-access\.sh/);
