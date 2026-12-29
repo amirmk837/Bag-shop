@@ -74,6 +74,88 @@ jobs:
 
           echo "PASS: Staging frontend returned HTTP 200."
 
+
+      - name: Verify Staging frontend payment build
+        env:
+          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          build_body="$(mktemp)"
+          trap 'rm -f "$build_body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' \
+            --output "$build_body" --write-out '%{http_code}' \
+            "$FRONTEND_URL/persoona-staging-build.json")"
+
+          if [ "$status" != "200" ]; then
+            echo "Staging frontend build metadata returned HTTP $status"
+            exit 1
+          fi
+
+          node --input-type=module - "$build_body" "$FRONTEND_URL" "$BACKEND_URL" <<'NODE'
+          import fs from "node:fs";
+
+          const [file, siteOrigin, backendOrigin] = process.argv.slice(2);
+          const build = JSON.parse(fs.readFileSync(file, "utf8"));
+          const expected = {
+            environment: "STAGING",
+            siteOrigin,
+            apiOrigin: `${backendOrigin}/api`,
+            paymentFlowReady: true,
+            serverLivePaymentsAllowed: false,
+          };
+
+          for (const [key, value] of Object.entries(expected)) {
+            if (build?.[key] !== value) {
+              throw new Error(`Staging frontend build metadata mismatch: ${key}`);
+            }
+          }
+          if (typeof build.sourceCommit !== "string" || !/^[0-9a-f]{40}$/.test(build.sourceCommit)) {
+            throw new Error("Staging frontend source commit metadata is missing or invalid.");
+          }
+
+          console.log("PASS: Staging frontend build enables Sandbox checkout only; live payments remain disabled.");
+          console.log(`Staging frontend source commit: ${build.sourceCommit}`);
+          NODE
+
+      - name: Check Staging payment availability
+        env:
+          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+        run: |
+          set -euo pipefail
+
+          accounts_body="$(mktemp)"
+          trap 'rm -f "$accounts_body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            --output "$accounts_body" --write-out '%{http_code}' \
+            "$BACKEND_URL/api/bank-transfers/accounts")"
+
+          if [ "$status" != "200" ]; then
+            echo "Bank-transfer accounts endpoint returned HTTP $status"
+            exit 1
+          fi
+
+          node --input-type=module - "$accounts_body" <<'NODE'
+          import fs from "node:fs";
+
+          const response = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          if (response?.success !== true || !Array.isArray(response.items)) {
+            throw new Error("Bank-transfer accounts response has an invalid shape.");
+          }
+
+          const activeCount = response.items.filter((item) =>
+            Number.isSafeInteger(Number(item?.id)) && Number(item.id) > 0
+          ).length;
+
+          console.log(`Active bank-transfer destination accounts: ${activeCount}`);
+          if (activeCount === 0) {
+            throw new Error("No active bank-transfer destination account is configured in Staging.");
+          }
+          console.log("PASS: Card-to-card checkout has at least one active destination account.");
+          NODE
+
       - name: Check backend and products API
         env:
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
@@ -128,6 +210,8 @@ jobs:
           console.log("PASS: Backend and products API.");
           NODE
 
+
+      - name: Check Staging payment availability
       - name: Report validation scope
         if: always()
         run: |
