@@ -7,6 +7,8 @@ import {
   reconcileMigrationHistory,
   TARGET_MIGRATION_SQL,
   TARGET_MIGRATIONS,
+  EXPECTED_PRE_APPLIED_MIGRATIONS,
+  EXPECTED_NEW_PENDING_MIGRATIONS,
   EXPECTED_PRE_MIGRATION_COUNT,
   EXPECTED_POST_MIGRATION_COUNT,
 } from "./migrate-staging-candidate-database.mjs";
@@ -22,7 +24,7 @@ const workflow = fs.readFileSync(
 );
 
 const migrations = new Map(
-  Array.from({ length: EXPECTED_PRE_MIGRATION_COUNT }, (_, index) => {
+  Array.from({ length: EXPECTED_PRE_MIGRATION_COUNT - EXPECTED_PRE_APPLIED_MIGRATIONS.length }, (_, index) => {
     const name = "20260101000000_migration_" + String(index + 1).padStart(3, "0");
     return [name, (index + 1).toString(16).padStart(64, "0")];
   }),
@@ -40,13 +42,20 @@ const rowsFor = (map, excluded = []) => [...map.entries()]
     rolled_back_at: null,
   }));
 
-test("Staging migration runner pins the exact three reviewed pending additive migrations", () => {
+test("Staging migration runner pins three SQL snapshots: one already applied and two new pending additive migrations", () => {
   assert.deepEqual(TARGET_MIGRATIONS, [
     "20261228180500_add_provider_confirmed_unpaid_audit_action",
     "20261229100000_add_checkout_payment_attempt",
     "20261229130000_add_bank_transfer_checkout_after_review",
   ]);
-  assert.equal(EXPECTED_PRE_MIGRATION_COUNT, 61);
+  assert.deepEqual(EXPECTED_PRE_APPLIED_MIGRATIONS, [
+    "20261228180500_add_provider_confirmed_unpaid_audit_action",
+  ]);
+  assert.deepEqual(EXPECTED_NEW_PENDING_MIGRATIONS, [
+    "20261229100000_add_checkout_payment_attempt",
+    "20261229130000_add_bank_transfer_checkout_after_review",
+  ]);
+  assert.equal(EXPECTED_PRE_MIGRATION_COUNT, 62);
   assert.equal(EXPECTED_POST_MIGRATION_COUNT, 64);
   assert.equal(migrations.size, 64);
 
@@ -57,18 +66,33 @@ test("Staging migration runner pins the exact three reviewed pending additive mi
   }
 });
 
-test("Staging preflight accepts exactly the three reviewed pending migrations and no others", () => {
+test("Staging preflight accepts 62 matching applied migrations and exactly the two new migrations pending", () => {
   const result = reconcileMigrationHistory(
     migrations,
-    rowsFor(migrations, TARGET_MIGRATIONS),
+    rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS),
   );
   assert.equal(result.ok, true);
   assert.equal(result.appliedCount, EXPECTED_PRE_MIGRATION_COUNT);
-  assert.deepEqual(result.pending, TARGET_MIGRATIONS);
+  assert.deepEqual(result.pending, EXPECTED_NEW_PENDING_MIGRATIONS);
+  assert.ok(EXPECTED_PRE_APPLIED_MIGRATIONS.every((name) => !result.pending.includes(name)));
   assert.deepEqual(result.failed, []);
   assert.deepEqual(result.duplicate, []);
   assert.deepEqual(result.databaseOnly, []);
   assert.deepEqual(result.mismatched, []);
+});
+
+test("Staging preflight rejects a missing previously applied audit-enum migration", () => {
+  const result = reconcileMigrationHistory(
+    migrations,
+    rowsFor(migrations, [...EXPECTED_PRE_APPLIED_MIGRATIONS, ...EXPECTED_NEW_PENDING_MIGRATIONS]),
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.appliedCount, EXPECTED_PRE_MIGRATION_COUNT - 1);
+  assert.deepEqual(result.pending, [
+    ...EXPECTED_PRE_APPLIED_MIGRATIONS,
+    ...EXPECTED_NEW_PENDING_MIGRATIONS,
+  ].sort());
+  assert.notDeepEqual(result.pending, EXPECTED_NEW_PENDING_MIGRATIONS);
 });
 
 test("post-deploy Staging history must be complete and checksum-identical", () => {
@@ -84,16 +108,16 @@ test("preflight rejects a fourth pending migration, unknown migration, checksum 
   withFourth.set(fourthName, "f".repeat(64));
   let result = reconcileMigrationHistory(
     withFourth,
-    rowsFor(withFourth, [...TARGET_MIGRATIONS, fourthName]),
+    rowsFor(withFourth, [...EXPECTED_NEW_PENDING_MIGRATIONS, fourthName]),
   );
-  assert.deepEqual(result.pending, [...TARGET_MIGRATIONS, fourthName].sort());
+  assert.deepEqual(result.pending, [...EXPECTED_NEW_PENDING_MIGRATIONS, fourthName].sort());
 
-  const mismatchRows = rowsFor(migrations, TARGET_MIGRATIONS);
+  const mismatchRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
   mismatchRows[0] = { ...mismatchRows[0], checksum: "0".repeat(64) };
   result = reconcileMigrationHistory(migrations, mismatchRows);
   assert.ok(result.mismatched.length);
 
-  const unknownRows = rowsFor(migrations, TARGET_MIGRATIONS);
+  const unknownRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
   unknownRows.push({
     migration_name: "20261228000000_unknown_database_migration",
     checksum: "a".repeat(64),
@@ -103,7 +127,7 @@ test("preflight rejects a fourth pending migration, unknown migration, checksum 
   result = reconcileMigrationHistory(migrations, unknownRows);
   assert.deepEqual(result.databaseOnly, ["20261228000000_unknown_database_migration"]);
 
-  const unfinishedRows = rowsFor(migrations, TARGET_MIGRATIONS);
+  const unfinishedRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
   unfinishedRows.push({
     migration_name: "20261228000001_unfinished_migration",
     checksum: "b".repeat(64),
@@ -113,7 +137,7 @@ test("preflight rejects a fourth pending migration, unknown migration, checksum 
   result = reconcileMigrationHistory(migrations, unfinishedRows);
   assert.deepEqual(result.failed, ["20261228000001_unfinished_migration"]);
 
-  const duplicateRows = rowsFor(migrations, TARGET_MIGRATIONS);
+  const duplicateRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
   duplicateRows.push({ ...duplicateRows[0] });
   result = reconcileMigrationHistory(migrations, duplicateRows);
   assert.ok(result.duplicate.length);
@@ -130,7 +154,9 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
     "20261228180500_add_provider_confirmed_unpaid_audit_action",
     "20261229100000_add_checkout_payment_attempt",
     "20261229130000_add_bank_transfer_checkout_after_review",
-    "EXPECTED_PRE_MIGRATION_COUNT = 61",
+    "EXPECTED_PRE_MIGRATION_COUNT = 62",
+    "EXPECTED_PRE_APPLIED_MIGRATIONS",
+    "EXPECTED_NEW_PENDING_MIGRATIONS",
     "EXPECTED_POST_MIGRATION_COUNT = 64",
     "parseStagingDatabaseUrl",
     "host: identityPins.host",
