@@ -274,6 +274,32 @@ test("API activation rolls back if the restarted process does not retain Sandbox
   assert.equal(fs.existsSync(f.paths.releaseDropIn), false);
 });
 
+test("API rollback refuses symlinked snapshot metadata", async (t) => {
+  const f = makeFixture(t);
+  const active = await activateStagingApiRelease({
+    releaseSha: f.shaA, paths: f.paths,
+    inspectState: f.inspectState, restart: f.restart, healthCheck: () => {},
+    now: () => new Date("2026-12-29T18:04:55.000Z"),
+  });
+  const directory = path.join(f.paths.snapshotRoot, active.snapshotId);
+  const file = path.join(directory, "snapshot.json");
+  const copy = path.join(directory, "snapshot-copy.json");
+  const original = fs.readFileSync(file, "utf8");
+
+  fs.writeFileSync(copy, original, { mode: 0o600, flag: "wx" });
+  fs.chmodSync(copy, 0o600);
+  fs.chmodSync(directory, 0o755);
+  fs.unlinkSync(file);
+  fs.symlinkSync(copy, file, "file");
+  fs.chmodSync(directory, 0o700);
+
+  await assert.rejects(() => rollbackStagingApiRelease({
+    snapshotId: active.snapshotId, paths: f.paths,
+    inspectState: f.inspectState, restart: f.restart, healthCheck: () => {},
+  }), /API rollback snapshot metadata is missing or unsafe/);
+  assert.equal(fs.realpathSync(f.paths.apiCurrentLink), f.releaseA.backend);
+});
+
 test("API rollback refuses a snapshot identifier/path mismatch and changed drop-in", async (t) => {
   const f = makeFixture(t);
   const active = await activateStagingApiRelease({
