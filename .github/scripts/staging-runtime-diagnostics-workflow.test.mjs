@@ -316,6 +316,29 @@ test("Staging migration marker expands SSH options and captures the remote exit 
   assert.equal(migrationStep.includes('\\${'), false, "Shell variables must not be escaped as literal text.");
 });
 
+test("legacy Staging operation markers are blocked before any remote mutation can be attempted", () => {
+  const block = 'BLOCKED: legacy fixed-slot Staging operation marker retired.';
+  const gate = workflow.indexOf(block);
+  const firstRemoteCopy = workflow.indexOf('scp -P "$STAGING_SSH_PORT"');
+  const firstRemoteConnect = workflow.indexOf('ssh -p "$STAGING_SSH_PORT"');
+  assert.notEqual(gate, -1, "The legacy marker retirement gate must exist.");
+  assert.ok(gate < firstRemoteCopy, "The retirement gate must run before any remote file transfer.");
+  assert.ok(gate < firstRemoteConnect, "The retirement gate must run before any remote SSH command.");
+  for (const oldMarker of [
+    "RUN-STAGING-CANDIDATE-BACKEND-REFRESH",
+    "RUN-STAGING-CANDIDATE-FRONTEND-REFRESH",
+    "RUN-STAGING-CANDIDATE-MIGRATION",
+    "RUN-STAGING-DATA-BACKUP",
+    "RUN-STAGING-DB-RESTORE-REHEARSAL",
+    "RUN-STAGING-CANDIDATE-UPLOAD-LINK"
+  ]) {
+    assert.ok(workflow.includes(oldMarker), "The retired marker must be explicitly identified: " + oldMarker);
+  }
+  assert.ok(workflow.includes("staging-release-context.mjs"), "Release context guards must be transferred for reviewed release operations.");
+  assert.ok(workflow.includes('export PERSOONA_STAGING_RELEASE_ROOT="/var/www/persoona-staging-releases/$expected_commit"'));
+  assert.ok(workflow.includes('export PERSOONA_STAGING_RELEASE_SHA="$expected_commit"'));
+});
+
 test("remote temporary cleanup is restricted to its generated diagnostic directory", () => {
   assert.match(workflow, /mktemp -d \/tmp\/persoona-staging-diagnostics\.XXXXXX/);
   assert.match(workflow, /case "\$remote_tmp" in[\s\S]*?\/tmp\/persoona-staging-diagnostics\.\*\)/);
