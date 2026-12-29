@@ -19,7 +19,7 @@ const validateShippingMethodId = (value) => {
   return id;
 };
 
-const buildCheckoutSnapshot = async (tx, userId, shippingMethodId) => {
+export const buildCheckoutSnapshot = async (tx, userId, shippingMethodId) => {
   const [address, shippingMethod, cart] = await Promise.all([
     tx.userAddress.findUnique({ where: { userId } }),
     tx.shippingMethod.findFirst({ where: { id: shippingMethodId, isActive: true } }),
@@ -123,17 +123,33 @@ const createCheckoutAttempt = async ({ userId, shippingMethodId, merchantId, env
       const activeAttempt = await tx.checkoutPaymentAttempt.findFirst({
         where: {
           userId,
-          provider: "ZARINPAL",
-          status: { in: ["CREATED", "REQUESTING", "REQUESTED", "NEEDS_REVIEW"] },
+          OR: [
+            { status: { in: ["CREATED", "REQUESTING", "REQUESTED", "NEEDS_REVIEW"] } },
+            { provider: "BANK_TRANSFER", status: "FAILED", bankTransferSubmission: { is: { status: "REJECTED" } } },
+          ],
         },
         orderBy: { createdAt: "desc" },
-        select: { id: true, status: true },
+        select: { id: true, status: true, provider: true },
       });
       if (activeAttempt?.status === "NEEDS_REVIEW") {
-        throw createPaymentError(409, "پرداخت قبلی توسط زرین‌پال تأیید شده اما ثبت سفارش نیازمند بررسی مدیریت است؛ تا تعیین‌تکلیف وجه، پرداخت تازه‌ای آغاز نکنید.");
+        throw createPaymentError(409, "پرداخت قبلی تأیید شده اما ثبت سفارش نیازمند بررسی مدیریت است؛ تا تعیین‌تکلیف وجه، پرداخت تازه‌ای آغاز نکنید.");
+      }
+      if (activeAttempt?.status === "FAILED") {
+        throw createPaymentError(409, "رسید کارت‌به‌کارت قبلی رد شده است؛ همان تلاش را اصلاح و دوباره ارسال کنید.");
       }
       if (activeAttempt) {
-        throw createPaymentError(409, "یک پرداخت قبلی هنوز تعیین‌تکلیف نشده است؛ ابتدا وضعیت آن را بررسی کنید.");
+        throw createPaymentError(409, "یک تلاش پرداخت قبلی هنوز تعیین‌تکلیف نشده است؛ ابتدا وضعیت آن را بررسی کنید.");
+      }
+      const legacyPayment = await tx.payment.findFirst({
+        where: {
+          provider: { in: ["ZARINPAL", "BANK_TRANSFER"] },
+          status: { in: ["CREATED", "REQUESTING", "REQUESTED", "UNDER_REVIEW", "REJECTED"] },
+          order: { userId, status: "PENDING", archivedAt: null, deletedAt: null },
+        },
+        select: { id: true },
+      });
+      if (legacyPayment) {
+        throw createPaymentError(409, "برای این حساب یک پرداخت قدیمیِ تعیین‌تکلیف‌نشده وجود دارد؛ ابتدا آن را بررسی کنید.");
       }
 
       const attempt = await tx.checkoutPaymentAttempt.create({
