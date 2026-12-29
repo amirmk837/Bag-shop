@@ -234,7 +234,7 @@
 - [x] Helper مستقل Web pointer switch با Nginx config snapshot، API release parity، `nginx -t`، reload، محتوای سرو‌شده و rollback پیاده‌سازی و در CI تست شده است.
 - [x] Installer root-only ابزارها، wrapperهای محدود API/Web و sudoers fragment را با source SHA/blob pin و `visudo` validation آماده می‌کند؛ installer صرفاً install-only است.
 - [x] Markerهای عملیاتی قدیمی fixed-slot پیش از scp/SSH در workflow تشخیصی متوقف شده‌اند.
-- [x] Project Checks run `52595711844` و CodeQL run `52595711820` سبز هستند؛ Outbox run `52586535211` نیز برای تغییرات backend موفق بوده است.
+- [x] Project Checks run `52596399303` و CodeQL run `52596399379` سبز هستند؛ Outbox run `52586535211` نیز برای تغییرات backend موفق بوده است.
 - [ ] Installer روی Staging اجرا شود؛ مالکیت فایل‌ها، مسیر helperها، sudoers و دسترسی محدود deploy بررسی شود. اجرای installer نیازمند تأیید جداگانه است.
 - [ ] workflow release-aware به helperهای نصب‌شده متصل شود؛ هیچ marker قدیمی fixed-slot دوباره فعال نشود.
 - [ ] preflight واقعی host، systemd/Nginx snapshot و failure-injection روی میزبان Staging انجام و مستند شود.
