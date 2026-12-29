@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
+PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+export PATH
 
 readonly EXPECTED_CALLER="deploy"
+readonly RELEASES_PARENT="/var/www"
+readonly RELEASES_ROOT="/var/www/persoona-staging-releases"
 readonly INSTALL_ROOT="/usr/local/libexec/persoona-staging-release"
 readonly SUDOERS_FILE="/etc/sudoers.d/persoona-staging-release-switch"
 readonly API_WRAPPER="/usr/local/sbin/persoona-staging-api-release-switch"
@@ -72,6 +76,27 @@ done
 [[ ! -e "$API_WRAPPER" && ! -L "$API_WRAPPER" ]] || fail "API switch wrapper already exists."
 [[ ! -e "$WEB_WRAPPER" && ! -L "$WEB_WRAPPER" ]] || fail "Web switch wrapper already exists."
 [[ ! -e "$SUDOERS_FILE" && ! -L "$SUDOERS_FILE" ]] || fail "release switch sudoers file already exists."
+for protected_directory in /var/www /usr/local/libexec /usr/local/sbin /etc/sudoers.d; do
+  [[ -d "$protected_directory" && ! -L "$protected_directory" ]] ||
+    fail "a fixed system install directory is missing or symbolic."
+  [[ "$(readlink -f -- "$protected_directory")" == "$protected_directory" ]] ||
+    fail "a fixed system install directory resolves outside its approved path."
+  [[ "$(stat -c '%u' -- "$protected_directory")" == "0" ]] ||
+    fail "a fixed system install directory is not root-owned."
+  mode="$(stat -c '%a' -- "$protected_directory")"
+  [[ "$mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 0022) == 0 )) ||
+    fail "a fixed system install directory is writable by non-root users."
+done
+if [[ -e "$RELEASES_ROOT" || -L "$RELEASES_ROOT" ]]; then
+  [[ -d "$RELEASES_ROOT" && ! -L "$RELEASES_ROOT" ]] ||
+    fail "Staging releases root exists but is not a real directory."
+  [[ "$(stat -c '%u:%g:%a' "$RELEASES_ROOT")" == "$deploy_uid:$(id -g "$EXPECTED_CALLER"):755" ]] ||
+    fail "existing Staging releases root is not owned by deploy with mode 755."
+else
+  /usr/bin/install -d -o "$EXPECTED_CALLER" -g "$EXPECTED_CALLER" -m 755 "$RELEASES_ROOT"
+  [[ "$(stat -c '%u:%g:%a' "$RELEASES_ROOT")" == "$deploy_uid:$(id -g "$EXPECTED_CALLER"):755" ]] ||
+    fail "Staging releases root ownership/mode creation check failed."
+fi
 [[ -d /etc/sudoers.d && ! -L /etc/sudoers.d ]] || fail "sudoers include directory is missing or symbolic."
 
 temporary_root="$(mktemp -d /usr/local/libexec/.persoona-staging-release-install.XXXXXX)"
