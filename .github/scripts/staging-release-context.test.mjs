@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+const root = process.cwd();
 import {
   resolveStagingReleaseContext,
   validateActiveStagingApiLocation,
@@ -126,9 +128,9 @@ test("release resolver refuses an in-tree symlink for a regular release marker",
   const markerContent = fs.readFileSync(markerPath, "utf8");
   const alternate = path.join(releaseRoot, "alternate-marker.json");
 
+  fs.chmodSync(releaseRoot, 0o755);
   fs.writeFileSync(alternate, markerContent);
   fs.chmodSync(alternate, 0o444);
-  fs.chmodSync(releaseRoot, 0o755);
   fs.unlinkSync(markerPath);
   fs.symlinkSync(alternate, markerPath, "file");
   fs.chmodSync(releaseRoot, 0o555);
