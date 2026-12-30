@@ -5,6 +5,7 @@ import path from "node:path";
 
 import {
   reconcileMigrationHistory,
+  planStagingMigration,
   TARGET_MIGRATION_SQL,
   TARGET_MIGRATIONS,
   EXPECTED_PRE_APPLIED_MIGRATIONS,
@@ -153,6 +154,44 @@ test("preflight rejects a fourth pending migration, unknown migration, checksum 
   assert.ok(result.duplicate.length);
 });
 
+
+test("migration planner supports exact 62-plus-two baseline and exact already-applied 64-of-64 state", () => {
+  const pendingHistory = reconcileMigrationHistory(
+    migrations,
+    rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS),
+  );
+  assert.equal(planStagingMigration(pendingHistory, true), "APPLY_TWO_REVIEWED_MIGRATIONS");
+
+  const appliedHistory = reconcileMigrationHistory(migrations, rowsFor(migrations));
+  assert.equal(appliedHistory.appliedCount, EXPECTED_POST_MIGRATION_COUNT);
+  assert.deepEqual(appliedHistory.pending, []);
+  assert.equal(planStagingMigration(appliedHistory, true), "VERIFY_ALREADY_MIGRATED");
+});
+
+test("migration planner rejects partial, unknown, mismatched, failed or enum-incomplete histories", () => {
+  const partialRows = rowsFor(migrations, [EXPECTED_NEW_PENDING_MIGRATIONS[1]]);
+  const partial = reconcileMigrationHistory(migrations, partialRows);
+  assert.throws(() => planStagingMigration(partial, true), /neither the exact 62-migration baseline nor the exact checksum-matched 64-migration release state/);
+
+  const unknownRows = rowsFor(migrations);
+  unknownRows.push({
+    migration_name: "20261230150000_unknown_database_migration",
+    checksum: "a".repeat(64),
+    finished_at: new Date(),
+    rolled_back_at: null,
+  });
+  const unknown = reconcileMigrationHistory(migrations, unknownRows);
+  assert.throws(() => planStagingMigration(unknown, true), /checksum-clean history/);
+
+  const mismatchRows = rowsFor(migrations);
+  mismatchRows[0] = { ...mismatchRows[0], checksum: "0".repeat(64) };
+  const mismatch = reconcileMigrationHistory(migrations, mismatchRows);
+  assert.throws(() => planStagingMigration(mismatch, true), /checksum-clean history/);
+
+  const clean = reconcileMigrationHistory(migrations, rowsFor(migrations));
+  assert.throws(() => planStagingMigration(clean, false), /checksum-clean history/);
+});
+
 test("Staging migration runner is pinned to Staging, the deploy role, a fresh backup and additive Prisma deploy", () => {
   const required = [
     'SERVICE = "persoona-staging-api.service"',
@@ -172,6 +211,9 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
     "EXPECTED_NEW_PENDING_MIGRATIONS",
     "before.enumValuePresent !== true",
     "EXPECTED_POST_MIGRATION_COUNT = 64",
+    "planStagingMigration(before.history, before.enumValuePresent)",
+    "VERIFY_ALREADY_MIGRATED",
+    "STAGING_MIGRATION_ACTION=SKIP; exact 64/64 release migration history is already applied.",
     "parseStagingDatabaseUrl",
     "host: identityPins.host",
     "roleName: identityPins.role",
@@ -185,6 +227,11 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
   for (const fragment of required) {
     assert.ok(script.includes(fragment), "Missing pinned Staging migration guard: " + fragment);
   }
+  assert.ok(
+    script.indexOf('if (migrationPlan === "APPLY_TWO_REVIEWED_MIGRATIONS")') <
+    script.indexOf("runPrismaMigration(serviceEnvironment.DATABASE_URL, release.backendRoot)"),
+    "Prisma deploy must execute only in the exact 62-plus-two pending state."
+  );
   for (const forbidden of [
     "prisma db push", "migrate reset", "DROP DATABASE", "DROP TYPE",
     "forceOverride", "/var/www/persoona/", "persoona-api.service",
