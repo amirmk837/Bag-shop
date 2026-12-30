@@ -10,6 +10,8 @@ import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
 import { validateBackupManifest } from "./verify-staging-backup.mjs";
 import {
   readMigrationFiles,
+  reconcileMigrationHistory,
+  planStagingMigration,
   EXPECTED_PRE_MIGRATION_COUNT,
   EXPECTED_POST_MIGRATION_COUNT,
 } from "./migrate-staging-candidate-database.mjs";
@@ -24,6 +26,10 @@ const BACKUP_ROOT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DATABASE = "persoona_staging";
 export const EXPECTED_RELEASE_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
 export const EXPECTED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
+export const SUPPORTED_RESTORE_MIGRATION_COUNTS = Object.freeze([
+  EXPECTED_PRE_MIGRATION_COUNT,
+  EXPECTED_POST_MIGRATION_COUNT,
+]);
 
 export function parsePostgresMajor(versionText) {
   const match = String(versionText || "").match(/PostgreSQL\)?\s+(\d+)\./i);
@@ -38,10 +44,23 @@ export function parseRestoreSummary(output) {
   }
   const tableCount = Number(parts[0]);
   const migrationCount = Number(parts[1]);
-  if (tableCount < 1 || migrationCount !== EXPECTED_MIGRATIONS) {
+  if (tableCount < 1 || !SUPPORTED_RESTORE_MIGRATION_COUNTS.includes(migrationCount)) {
     throw new Error("Restored database schema or migration history is incomplete.");
   }
   return { tableCount, migrationCount };
+}
+
+export function parseRestoreMigrationHistory(output, candidateMigrations, enumValuePresent) {
+  let rows;
+  try {
+    rows = JSON.parse(String(output || ""));
+  } catch {
+    throw new Error("Restored migration history is not valid JSON.");
+  }
+  if (!Array.isArray(rows)) throw new Error("Restored migration history must be an array.");
+  const history = reconcileMigrationHistory(candidateMigrations, rows);
+  const action = planStagingMigration(history, enumValuePresent);
+  return { appliedCount: history.appliedCount, action };
 }
 
 function run(command, args, options = {}) {
@@ -329,6 +348,39 @@ async function main() {
       "--command", query
     ], { env: localEnv, timeout: 30000 });
     restoreSummary = parseRestoreSummary(summaryOutput);
+
+    const historyQuery =
+      "SELECT COALESCE(json_agg(json_build_object(" +
+      "'migration_name', migration_name, 'checksum', checksum, " +
+      "'finished_at', finished_at IS NOT NULL, 'rolled_back_at', rolled_back_at IS NOT NULL" +
+      ") ORDER BY started_at), '[]'::json)::text " +
+      'FROM public."_prisma_migrations"';
+    const historyOutput = run("psql", [
+      "--no-psqlrc", "--no-align", "--tuples-only", "--quiet",
+      "--set", "ON_ERROR_STOP=1",
+      "--host", socketDirectory, "--port", String(port),
+      "--username", "deploy", "--dbname", databaseName,
+      "--command", historyQuery
+    ], { env: localEnv, timeout: 30000 });
+
+    const enumOutput = run("psql", [
+      "--no-psqlrc", "--no-align", "--tuples-only", "--quiet",
+      "--set", "ON_ERROR_STOP=1",
+      "--host", socketDirectory, "--port", String(port),
+      "--username", "deploy", "--dbname", databaseName,
+      "--command",
+      "SELECT EXISTS (SELECT 1 FROM pg_type t JOIN pg_enum e ON e.enumtypid=t.oid " +
+      "WHERE t.typname='AdminAuditAction' AND e.enumlabel='PAYMENT_PROVIDER_CONFIRMED_UNPAID')"
+    ], { env: localEnv, timeout: 30000 });
+    const restoreHistory = parseRestoreMigrationHistory(
+      historyOutput,
+      releaseMigrations,
+      enumOutput.trim() === "t"
+    );
+    if (restoreHistory.appliedCount !== restoreSummary.migrationCount) {
+      throw new Error("Restored migration count differs from the checksum-verified migration history.");
+    }
+    restoreSummary = { ...restoreSummary, migrationPlan: restoreHistory.action };
   } finally {
     const pidFile = path.join(dataDirectory, "postmaster.pid");
     if (started || fs.existsSync(pidFile)) {
@@ -378,6 +430,8 @@ async function main() {
     postgresMajorVersion: liveDatabase.majorVersion,
     restoredPublicTables: restoreSummary.tableCount,
     restoredAppliedMigrations: restoreSummary.migrationCount,
+    restoredMigrationHistoryVerified: true,
+    restoreMigrationAction: restoreSummary.migrationPlan,
     temporaryClusterStopped: true,
     temporaryClusterRemoved: true
   };
@@ -391,6 +445,7 @@ async function main() {
   console.log("RESTORE_TARGET=isolated-local-postgresql; major=" + liveDatabase.majorVersion);
   console.log("RESTORED_PUBLIC_TABLES=" + restoreSummary.tableCount);
   console.log("RESTORED_APPLIED_MIGRATIONS=" + restoreSummary.migrationCount);
+  console.log("RESTORED_MIGRATION_HISTORY=PASS; checksums match immutable release; action=" + restoreSummary.migrationPlan);
   console.log("DATABASE_RESTORE_EVIDENCE=RECORDED; private mode=0600");
   console.log("STAGING_ACTIVE_API_SLOT=" + liveEnvironment.activeSlot.slot + "; active API was not restarted.");
   console.log("STAGING_DATABASE_ACCESS=READ_ONLY; no writes were sent to the Staging database.");
