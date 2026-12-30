@@ -69,7 +69,10 @@ function backupEvidence() {
     if(e.status!=="PASS"||e.environment!=="STAGING_ONLY"||e.sourceBackupDirectory!==d.name||
        e.stagingDatabase!=="persoona_staging"||e.stagingDatabaseAccess!=="READ_ONLY"||
        e.isolatedRestoreTarget!=="local-postgresql-unix-socket"||e.networkListener!=="disabled"||
-       e.postgresMajorVersion!==16||e.restoredAppliedMigrations!==61||
+       e.postgresMajorVersion!==16||![62,64].includes(e.restoredAppliedMigrations)||
+       e.restoredMigrationHistoryVerified!==true||
+       e.restoreMigrationAction!==(e.restoredAppliedMigrations===62?"APPLY_TWO_REVIEWED_MIGRATIONS":"VERIFY_ALREADY_MIGRATED")||
+       e.sourceCommit!==m.sourceCommit||
        e.temporaryClusterStopped!==true||e.temporaryClusterRemoved!==true) throw new Error("Database restore evidence invalid.");
     return m;
   } catch {}
