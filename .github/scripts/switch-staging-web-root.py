@@ -301,6 +301,16 @@ def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run
     if active != "active" or user != "deploy" or working != str(api_current) or not re.fullmatch(r"[1-9][0-9]*", pid):
         fail("Staging API service identity is not healthy for this web release.")
     environment = read_allowed_process_environment(pid)
+    expected_environment = {
+        "NODE_ENV": "production",
+        "STAGING_ENVIRONMENT": "true",
+        "PORT": "5001",
+        "ZARINPAL_SANDBOX": "true",
+        "ZARINPAL_LIVE_PAYMENTS_ALLOWED": "false",
+        "PAYMENT_CALLBACK_URL": "https://staging-api.persoona.ir/api/payments/callback",
+    }
+    if any(environment.get(key) != value for key, value in expected_environment.items()):
+        fail("Staging API process environment is not explicitly Sandbox-only.")
     process_cwd = Path("/proc") / pid / "cwd"
     if process_cwd.resolve(strict=True) != expected_backend:
         fail("Staging API process CWD does not match the selected release SHA.")
