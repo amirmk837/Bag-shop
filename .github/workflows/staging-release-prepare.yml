@@ -195,12 +195,15 @@ jobs:
           [[ "$remote_tmp" =~ ^/tmp/persoona-staging-release\.[A-Za-z0-9]+$ ]] || exit 2
           echo "$remote_tmp" > "$RUNNER_TEMP/staging-release-remote-path"
 
+          # The remote preparation script requires the canonical basename source.bundle.
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$RUNNER_TEMP/persoona-staging-source.bundle" \
+            "$target:$remote_tmp/source.bundle"
+          scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             .github/scripts/prepare-staging-release.mjs \
             .github/scripts/staging-release-context.mjs \
             "$target:$remote_tmp/"
-          echo "Transferred exact source bundle and SHA-reviewed release preparation helpers."
+          echo "Transferred source.bundle under its required remote name and SHA-reviewed release preparation helpers."
 
       - name: Build and seal inactive Staging release
         shell: bash
