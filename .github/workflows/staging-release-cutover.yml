@@ -59,9 +59,19 @@ jobs:
       confirmation: APPLY-STAGING-ADDITIVE-MIGRATIONS
     secrets: inherit
 
+  update_web_helper:
+    name: Update the root-owned Staging Web verification helper
+    needs: [validate, migrate]
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: update-web-helper
+      release_sha: ${{ needs.validate.outputs.release_sha }}
+      confirmation: UPDATE-STAGING-WEB-HELPER
+    secrets: inherit
+
   activate_api:
     name: Activate and health-check immutable Staging API
-    needs: [validate, migrate]
+    needs: [validate, migrate, update_web_helper]
     uses: ./.github/workflows/staging-release-operations.yml
     with:
       operation: activate-api
@@ -72,7 +82,7 @@ jobs:
 
   activate_web:
     name: Activate Web only after API health passes
-    needs: [validate, migrate, activate_api]
+    needs: [validate, migrate, update_web_helper, activate_api]
     uses: ./.github/workflows/staging-release-operations.yml
     with:
       operation: activate-web
@@ -95,8 +105,8 @@ jobs:
 
   complete:
     name: Confirm complete Staging release
-    needs: [migrate, activate_api, activate_web]
-    if: ${{ needs.migrate.result == 'success' && needs.activate_api.result == 'success' && needs.activate_web.result == 'success' }}
+    needs: [migrate, update_web_helper, activate_api, activate_web]
+    if: ${{ needs.migrate.result == 'success' && needs.update_web_helper.result == 'success' && needs.activate_api.result == 'success' && needs.activate_web.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Report retained rollback evidence
