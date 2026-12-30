@@ -32,6 +32,12 @@ test("pre-migration backup restore must reproduce the 62-migration Staging basel
   assert.throws(() => parseRestoreSummary("87|not-a-number"));
 });
 
+test("reads the Staging API environment using the NUL delimiter from /proc", () => {
+  const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/restore-test-staging-database.mjs"), "utf8");
+  assert.ok(script.includes(String.raw\`raw.toString("utf8").split("\0")\`));
+  assert.ok(!script.includes(String.raw\`raw.toString("utf8").split("\\0")\`));
+});
+
 test("restore rehearsal is isolated from live Staging and Production targets", () => {
   const script=fs.readFileSync(path.resolve(process.cwd(),".github/scripts/restore-test-staging-database.mjs"),"utf8");
   const privateIo=fs.readFileSync(path.resolve(process.cwd(),".github/scripts/private-file-io.mjs"),"utf8");
