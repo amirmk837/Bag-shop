@@ -13,6 +13,10 @@ const backupRestoreWorkflow = fs.readFileSync(
 );
 
 const workflow = fs.readFileSync(workflowPath, "utf8");
+const helperInstaller = fs.readFileSync(
+  path.resolve(process.cwd(), ".github/scripts/install-staging-release-tools-root.sh"),
+  "utf8",
+);
 const migrationRunner = fs.readFileSync(
   path.resolve(process.cwd(), ".github/scripts/migrate-staging-candidate-database.mjs"),
   "utf8",
@@ -87,8 +91,8 @@ test("Web helper update is pinned to the exact immutable release and changes onl
   assert.ok(workflow.includes("update-web-helper:UPDATE-STAGING-WEB-HELPER"));
   assert.ok(workflow.includes("install-staging-release-tools-root.sh"));
   assert.ok(workflow.includes('sudo -n bash "$helper_installer" "$release_root" "$release_sha" update-web-helper'));
-  assert.ok(workflow.includes("WEB_HELPER_ONLY"));
-  assert.ok(workflow.includes("WEB_HELPER_FILE_ONLY"));
+  assert.ok(helperInstaller.includes("WEB_HELPER_ONLY"));
+  assert.ok(helperInstaller.includes("WEB_HELPER_FILE_ONLY"));
   assert.doesNotMatch(workflow, /systemctl\s+restart|nginx\s+-s\s+reload/);
 });
 
