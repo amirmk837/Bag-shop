@@ -157,13 +157,29 @@ jobs:
             printf 'API_HEALTH_%s_HTTP=%s\n' "$( [[ "$endpoint" == "/" ]] && echo ROOT || echo PRODUCTS )" "${status:-000}"
           done
 
-          echo "--- historical systemd manager events around failed activation (UTC) ---"
+          echo "--- effective systemd unit (safe directives only) ---"
+          systemctl cat "$SERVICE" --no-pager 2>&1 |
+            grep -E '^(# /|\\[Unit\\]|\\[Service\\]|\\[Install\\]|WorkingDirectory=|ExecStart=|ExecStartPre=|ExecStartPost=|EnvironmentFile=)' |
+            sed -E 's#((password|token|secret|api[_-]?key|merchant[_-]?id|database_url)[^=]*=).*#\\1<redacted>#Ig' || true
+          echo "--- Candidate drop-in metadata and safe directives ---"
+          candidate_conf="/etc/systemd/system/persoona-staging-api.service.d/99-persoona-staging-candidate.conf"
+          if [[ -f "$candidate_conf" && ! -L "$candidate_conf" ]]; then
+            stat -c 'CANDIDATE_DROPIN=%U:%G:%a %F size=%s mtime=%y' "$candidate_conf"
+            grep -E '^(\\[Service\\]|WorkingDirectory=|ExecStart=|ExecStartPre=|ExecStartPost=|EnvironmentFile=)' "$candidate_conf" || true
+          else
+            echo "CANDIDATE_DROPIN=ABSENT_OR_UNSAFE"
+          fi
+
+          echo "--- Journal retention ---"
           if command -v journalctl >/dev/null 2>&1; then
-            journalctl --no-pager --utc --since "2026-12-30 16:34:15" --until "2026-12-30 16:34:45" _PID=1 2>&1 |
-              grep -F "$SERVICE" | tail -n 80 || true
-            echo "--- historical API process error/start lines (filtered, UTC) ---"
-            journalctl --no-pager --utc --since "2026-12-30 16:34:15" --until "2026-12-30 16:34:45" -u "$SERVICE" -o cat 2>&1 |
-              grep -Ei 'error|failed|exception|EACCES|ENOENT|MODULE_NOT_FOUND|Cannot find|Prisma|database|listening|started|stopped|exited|signal' |
+            journalctl --disk-usage 2>&1 || true
+            journalctl --list-boots --no-pager 2>&1 | tail -n 20 || true
+            echo "--- all API unit journal messages near activation (UTC, sanitized) ---"
+            journalctl --no-pager --utc --since "2026-12-30 16:33:30" --until "2026-12-30 16:35:30" -u "$SERVICE" -o short-iso-precise 2>&1 |
+              sed -E 's#(postgres(ql)?://[^[:space:]]+)#<redacted-db-url>#Ig; s#((password|token|secret|api[_-]?key|merchant[_-]?id)[=:])[^[:space:]]+#\\1<redacted>#Ig' |
+              tail -n 120 || true
+            echo "--- latest API unit journal messages (sanitized) ---"
+            journalctl --no-pager --utc -u "$SERVICE" -n 80 -o short-iso-precise 2>&1 |
               sed -E 's#(postgres(ql)?://[^[:space:]]+)#<redacted-db-url>#Ig; s#((password|token|secret|api[_-]?key|merchant[_-]?id)[=:])[^[:space:]]+#\\1<redacted>#Ig' |
               tail -n 80 || true
           else
