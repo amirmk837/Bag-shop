@@ -143,6 +143,32 @@ class WebReleaseSwitchTests(unittest.TestCase):
             return "200"
         raise AssertionError("Unexpected host command in test: " + command + " " + str(args))
 
+    def test_process_environment_parser_reads_nul_delimited_linux_environ(self):
+        proc_root = self.temp / "proc"
+        environ_path = proc_root / "4321" / "environ"
+        environ_path.parent.mkdir(parents=True)
+        environ_path.write_bytes(
+            b"NODE_ENV=production\0"
+            b"STAGING_ENVIRONMENT=true\0"
+            b"PORT=5001\0"
+            b"ZARINPAL_SANDBOX=true\0"
+            b"ZARINPAL_LIVE_PAYMENTS_ALLOWED=false\0"
+            b"PAYMENT_CALLBACK_URL=https://staging-api.persoona.ir/api/payments/callback\0"
+            b"DATABASE_URL=must-not-be-returned\0"
+        )
+
+        environment = MODULE.read_allowed_process_environment("4321", proc_root)
+
+        self.assertEqual(environment, {
+            "NODE_ENV": "production",
+            "STAGING_ENVIRONMENT": "true",
+            "PORT": "5001",
+            "ZARINPAL_SANDBOX": "true",
+            "ZARINPAL_LIVE_PAYMENTS_ALLOWED": "false",
+            "PAYMENT_CALLBACK_URL": "https://staging-api.persoona.ir/api/payments/callback",
+        })
+        self.assertNotIn("DATABASE_URL", environment)
+
     def api_verifier(self, sha, releases_root, runner, api_current):
         self.assertEqual(sha, self.api_current.resolve().parent.name)
         self.assertEqual(Path(api_current), self.api_current)
