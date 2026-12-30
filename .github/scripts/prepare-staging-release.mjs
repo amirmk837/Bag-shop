@@ -166,8 +166,25 @@ export function mapReleaseUploads({ backendRoot, liveUploadRoot, expectedUid = p
   const publicRoot = path.join(backendRoot, "public");
   requireRealDirectory(publicRoot, "Release public directory", expectedUid);
 
+  const liveStat = requireRealDirectory(liveUploadRoot, "Persistent Staging uploads", expectedUid);
+  fs.accessSync(liveUploadRoot, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+
   const uploadPath = path.join(publicRoot, "uploads");
   const uploadStat = requireRealDirectory(uploadPath, "Release source uploads", expectedUid);
+  function validatePreservedTree(current) {
+    const stat = fs.lstatSync(current);
+    if (stat.isSymbolicLink() || stat.uid !== expectedUid) {
+      fail("Release source uploads contain an unsafe or foreign-owned filesystem entry.");
+    }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        validatePreservedTree(path.join(current, entry.name));
+      }
+      return;
+    }
+    if (!stat.isFile()) fail("Release source uploads contain an unsupported filesystem entry.");
+  }
+  validatePreservedTree(uploadPath);
   const preservedRoot = path.join(publicRoot, "uploads-preserved");
   const preservedUploadPath = path.join(preservedRoot, "source-snapshot");
 
@@ -186,9 +203,8 @@ export function mapReleaseUploads({ backendRoot, liveUploadRoot, expectedUid = p
     if (fs.realpathSync(uploadPath) !== fs.realpathSync(liveUploadRoot)) {
       fail("Release uploads symlink does not resolve to the validated persistent Staging directory.");
     }
-    const liveStat = fs.statSync(uploadPath);
-    if (liveStat.ino !== fs.statSync(liveUploadRoot).ino ||
-        liveStat.dev !== fs.statSync(liveUploadRoot).dev) {
+    const mappedStat = fs.statSync(uploadPath);
+    if (mappedStat.ino !== liveStat.ino || mappedStat.dev !== liveStat.dev) {
       fail("Release uploads symlink does not preserve the exact Staging upload directory identity.");
     }
     if (!fs.lstatSync(preservedUploadPath).isDirectory() ||
