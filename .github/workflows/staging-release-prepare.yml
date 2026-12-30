@@ -197,6 +197,8 @@ jobs:
 
           scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             "$RUNNER_TEMP/persoona-staging-source.bundle" \
+            "$target:$remote_tmp/source.bundle"
+          scp -P "$STAGING_SSH_PORT" "${ssh_options[@]}" \
             .github/scripts/prepare-staging-release.mjs \
             .github/scripts/staging-release-context.mjs \
             "$target:$remote_tmp/"
