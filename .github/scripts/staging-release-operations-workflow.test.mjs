@@ -13,6 +13,10 @@ const backupRestoreWorkflow = fs.readFileSync(
 );
 
 const workflow = fs.readFileSync(workflowPath, "utf8");
+const migrationRunner = fs.readFileSync(
+  path.resolve(process.cwd(), ".github/scripts/migrate-staging-candidate-database.mjs"),
+  "utf8",
+);
 
 test("Staging release operations are manual, owner-only, main-only and read-only from GitHub", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -70,8 +74,8 @@ test("migration operation takes a fresh protected backup and accepts only exact 
   const marker = block.indexOf("staging-migration-applied.json");
   assert.ok(backup >= 0 && verify > backup && restore > verify && evidence > restore && migrate > evidence && marker > migrate);
   assert.match(block, /checksum-verified migration state is exactly 62 or 64/);
-  assert.match(block, /VERIFY_ALREADY_MIGRATED/);
-  assert.match(block, /planStagingMigration/);
+  assert.match(migrationRunner, /VERIFY_ALREADY_MIGRATED/);
+  assert.match(migrationRunner, /planStagingMigration\(before\.history, before\.enumValuePresent\)/);
   assert.match(block, /20261229100000_add_checkout_payment_attempt/);
   assert.match(block, /20261229130000_add_bank_transfer_checkout_after_review/);
   assert.match(block, /appliedMigrationCount: 64/);
