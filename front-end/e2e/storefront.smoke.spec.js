@@ -239,6 +239,8 @@ test("customer can start a bank-transfer checkout and submit a receipt without c
   await expect(page.getByRole("heading", { name: "تکمیل سفارش" })).toBeVisible();
   await expect(page.getByText("مشتری آزمایشی")).toBeVisible();
   await expect(page.getByText(/۱۵۰٬۰۰۰ تومان/).first()).toBeVisible();
+  await expect(page.locator('input[name="paymentMethod"][value="ZARINPAL"]')).toBeDisabled();
+  await expect(page.locator('input[name="paymentMethod"][value="BANK_TRANSFER"]')).toBeChecked();
 
   const submitOrder = page.getByRole("button", { name: "ادامه و پرداخت" });
   await expect(submitOrder).toBeEnabled();

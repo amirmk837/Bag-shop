@@ -81,6 +81,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build production frontend for browser verification
         working-directory: front-end
+        env:
+          VITE_PAYMENT_FLOW_READY: "true"
         run: npm run build
       - name: Run browser smoke tests against production preview
         working-directory: front-end
