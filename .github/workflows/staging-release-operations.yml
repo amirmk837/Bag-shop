@@ -19,11 +19,11 @@ on:
         required: true
         type: string
       confirmation:
-        description: Exact operation-specific confirmation phrase.
+        description: Match the selected operation exactly (PREPARE-STAGING-BACKUP-RESTORE, APPLY-STAGING-ADDITIVE-MIGRATIONS, ACTIVATE-STAGING-API, ACTIVATE-STAGING-WEB, ROLLBACK-STAGING-API or ROLLBACK-STAGING-WEB).
         required: true
         type: string
       backup_directory:
-        description: Exact backup directory returned by backup-restore; required for migration and activation.
+        description: Exact backup directory returned by migrate; required for API and Web activation (the migrate phase makes a fresh backup and restore rehearsal).
         required: false
         type: string
       snapshot_id:
