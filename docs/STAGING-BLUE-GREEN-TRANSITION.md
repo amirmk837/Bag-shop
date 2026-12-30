@@ -79,3 +79,29 @@ Separate API and web pointers are intentional. The API can be switched and healt
 - Only after Staging acceptance and a separate explicit decision should live-payment enablement and Production operations be considered.
 
 No release has been prepared on the host. No installer, backup, restore rehearsal, migration, pointer change, service restart, Nginx reload, or Production operation has been run. The observed mixed Staging API/Web topology remains unchanged; Production remains untouched.
+
+
+
+## Automated Staging operation workflow — 30 December 2026
+
+**Implemented in GitHub/CI; not yet executed on the Staging host.**
+
+The owner-only, manual workflow `.github/workflows/staging-release-operations.yml` now connects the release-aware helpers into one guarded operation per run. It is restricted to the repository owner on `main`, uses the pinned `deploy` SSH identity and independent Staging database host/role pins, and has no Production target.
+
+The operation order is:
+
+1. **Prepare the release.** Run `Prepare immutable Staging release` from Actions on `main`, entering `PREPARE-STAGING-RELEASE`. Record the exact `STAGING_RELEASE_SHA` reported by the successful run. This only builds and seals the inactive release.
+2. **Install the root switch wrappers once.** A server administrator must run the installer as root from that exact release:
+   ```bash
+   bash /var/www/persoona-staging-releases/<RELEASE_SHA>/.github/scripts/install-staging-release-tools-root.sh /var/www/persoona-staging-releases/<RELEASE_SHA> <RELEASE_SHA>
+   ```
+   The installer is install-only. It validates the reviewed helper Git blobs and `visudo`, and does not switch pointers, restart services, reload Nginx or change the database. The non-root `deploy` account cannot perform this step by itself.
+3. **Optional initial backup/restore rehearsal.** Select `backup-restore` with confirmation `PREPARE-STAGING-BACKUP-RESTORE`. It creates a private Staging-only backup, verifies archive hashes and upload archives, restores the database into an isolated PostgreSQL 16 cluster using a private Unix socket, and verifies the restore evidence. It does not write to the live Staging database.
+4. **Apply the two additive migrations.** Select `migrate` with confirmation `APPLY-STAGING-ADDITIVE-MIGRATIONS`. This operation deliberately creates a **new fresh backup and restore rehearsal in the same run**, then checks the exact 62-applied baseline and only the two approved pending migrations before running `prisma migrate deploy`. The release inventory is 64 migrations; the live database is expected to move from 62 to 64. The active API PID/CWD must remain unchanged during migration. The run returns the backup directory name for the following operations.
+5. **Activate API.** Select `activate-api` with confirmation `ACTIVATE-STAGING-API`, the same release SHA, and the backup directory returned by `migrate`. The workflow requires private restore evidence plus a recent successful 64/64 migration marker, then invokes only the installed Staging API wrapper. Record the API snapshot ID returned by the run.
+6. **Activate Web.** Only after API activation passes, select `activate-web` with confirmation `ACTIVATE-STAGING-WEB`, the same release SHA and backup directory. The Web helper independently verifies that API is already on that exact SHA before it changes the Web pointer or reloads Nginx. Record its Web snapshot ID.
+7. **Rollback if required.** Select `rollback-api` or `rollback-web` with the matching confirmation phrase and the exact snapshot ID returned by that component's activation. API and Web rollback remain separate.
+
+The confirmation phrases are operation-specific: `PREPARE-STAGING-BACKUP-RESTORE`, `APPLY-STAGING-ADDITIVE-MIGRATIONS`, `ACTIVATE-STAGING-API`, `ACTIVATE-STAGING-WEB`, `ROLLBACK-STAGING-API` and `ROLLBACK-STAGING-WEB`. Do not reuse a backup from another release SHA. The migration phase takes its own fresh backup because the migration helper rejects stale backups older than 20 minutes.
+
+**Safety and current state:** CI verifies the workflow's owner/main gate, SSH host fingerprint, exact operation confirmations, 62-migration restore baseline, 64-migration release inventory, operation ordering, Staging-only paths and separate API/Web rollback commands. These are static/CI checks only. The Workflow has not been dispatched; the immutable release has not been prepared on the host; the root installer has not run; and no real backup, restore rehearsal, migration, pointer switch, systemd restart, Nginx reload, Sandbox payment or Production action has occurred. The current Staging frontend still reports source SHA `a024a9283808f09a8b2f58b1c09dc51d437cafb6`, not the current `main` commit, so the exact-source Staging preflight correctly remains blocked until the new release is prepared and activated.
