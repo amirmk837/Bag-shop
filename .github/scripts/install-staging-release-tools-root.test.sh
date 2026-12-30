@@ -18,6 +18,17 @@ for required in   'EXPECTED_CALLER="deploy"'   '[[ "$EUID" -eq 0 ]]'   'SUDO_USE
   }
 done
 
+# /var/www is shared with the deploy account; never require root ownership
+# or recursively chown it. Only the dedicated system install directories are
+# required to be root-owned.
+grep -Fq 'for protected_directory in /usr/local/libexec /usr/local/sbin /etc/sudoers.d; do' "$INSTALLER"
+grep -Fq 'shared deployment root must remain owned by the Staging deploy account' "$INSTALLER"
+grep -Fq 'shared deployment root is writable by group or other users' "$INSTALLER"
+if grep -Fq 'for protected_directory in /var/www /usr/local/libexec' "$INSTALLER"; then
+  echo "FAIL: /var/www must not be required to be root-owned." >&2
+  exit 1
+fi
+
 if grep -Eq 'systemctl[[:space:]]+(restart|reload|start|stop)|nginx[[:space:]]+(-s[[:space:]]+reload|-t)|prisma[[:space:]]+(migrate|db[[:space:]]+push)|pg_(dump|restore)|dropdb|createdb' "$INSTALLER"; then
   echo "FAIL: installation helper must not restart services, reload Nginx or touch databases." >&2
   exit 1
