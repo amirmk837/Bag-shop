@@ -170,8 +170,12 @@ WRAPPER
 cat > "$temporary_sudoers" <<'SUDOERS'
 # Staging-only release pointer switches. The wrappers validate exact actions,
 # full commit SHA/snapshot ID, fixed paths and deploy caller before any mutation.
+# The only additional direct command is a read-only effective Nginx config dump;
+# no syntax-check, reload, restart, or arbitrary shell access is granted.
 Defaults!/usr/local/sbin/persoona-staging-api-release-switch env_reset
 Defaults!/usr/local/sbin/persoona-staging-web-release-switch env_reset
+Defaults!/usr/sbin/nginx env_reset
+deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -T
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-api-release-switch activate *, /usr/local/sbin/persoona-staging-api-release-switch rollback *
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-web-release-switch activate *, /usr/local/sbin/persoona-staging-web-release-switch rollback *
 SUDOERS

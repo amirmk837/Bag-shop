@@ -67,6 +67,7 @@ test("backup helper is restricted to Staging paths and private non-root backups"
   assert.doesNotMatch(script, /STAGING_BACKUP_SOURCE_SHA \?\? "manual"/);
   assert.match(script, /staging-api-systemd-unit\.txt/);
   assert.match(script, /nginx-effective-config\.txt/);
+  assert.match(script, /safeCommand\("sudo", \["-n", "\/usr\/sbin\/nginx", "-T"\], true\)/);
   assert.doesNotMatch(script, /systemctl["\s,]+(?:restart|stop|start|reload)/i);
   assert.doesNotMatch(script, /prisma\s+migrate|prisma\s+db\s+push|CREATE DATABASE|DROP DATABASE|INSERT INTO|UPDATE\s+\w+\s+SET|DELETE FROM/i);
   assert.doesNotMatch(script, /console\.(?:log|error)\([^)]*(?:DATABASE_URL|PGPASSWORD|connectionString|password)/i);
