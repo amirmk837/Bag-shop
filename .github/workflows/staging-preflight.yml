@@ -2,9 +2,8 @@
 name: Staging preflight
 
 on:
-  # This is a post-deployment acceptance check. A push to main does not
-  # deploy Staging, so comparing the live marker with github.sha on push
-  # creates an expected false failure. Run it manually after activation.
+  # This is a post-deployment acceptance check for the immutable release
+  # that was migrated and prepared for Staging. Run it manually after activation.
   workflow_dispatch:
 
 permissions:
@@ -104,7 +103,7 @@ jobs:
             }
           }
           if (!/^[0-9a-f]{40}$/.test(expectedSourceCommit || "")) {
-            throw new Error("Expected source commit from the triggering GitHub revision is invalid.");
+            throw new Error("Pinned expected Staging release commit is invalid.");
           }
           if (build.sourceCommit !== expectedSourceCommit) {
             throw new Error(
@@ -112,7 +111,7 @@ jobs:
             );
           }
 
-          console.log("PASS: Staging frontend source exactly matches the tested commit; Sandbox checkout only and live payments remain disabled.");
+          console.log("PASS: Staging frontend source exactly matches the migrated immutable release; Sandbox checkout only and live payments remain disabled.");
           console.log(`Staging frontend source commit: ${build.sourceCommit}`);
           NODE
 
