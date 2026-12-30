@@ -96,3 +96,11 @@ test("operation helpers and cleanup are restricted to Staging paths and never mu
   assert.doesNotMatch(workflow, /prisma\s+db\s+push|migrate\s+reset|DROP\s+DATABASE/i);
   assert.doesNotMatch(workflow, /RUN-STAGING-CANDIDATE-(?:BACKEND|FRONTEND)-REFRESH|RUN-STAGING-CANDIDATE-MIGRATION/);
 });
+
+
+test("SSH temporary path validation uses a literal-dot-safe pattern and reports SSH setup failures", () => {
+  assert.match(workflow, /persoona-staging-diagnostics\[\.\]/);
+  assert.doesNotMatch(workflow, /persoona-staging-diagnostics\\\\\./);
+  assert.match(workflow, /could not create the Staging operation directory over SSH/);
+  assert.match(workflow, /remote_tmp_suffix=/);
+});
