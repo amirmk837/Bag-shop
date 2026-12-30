@@ -25,7 +25,7 @@ write_web_helper_update_wrapper() {
   cat > "$target" <<'WRAPPER'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-[[ "$EUID" -eq 0 && "\${SUDO_USER:-}" == "deploy" ]] || {
+[[ "$EUID" -eq 0 && "${SUDO_USER:-}" == "deploy" ]] || {
   echo "STAGING_WEB_HELPER_UPDATE=FAILED; restricted deploy invocation required." >&2
   exit 2
 }
@@ -135,7 +135,7 @@ for relative in "${SOURCE_FILES[@]}"; do
 done
 
 if [[ "$mode" == "bootstrap-web-helper-updater" ]]; then
-  [[ "\${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "Web helper updater bootstrap must be requested by the Staging deploy account."
+  [[ "${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "Web helper updater bootstrap must be requested by the Staging deploy account."
   for protected_directory in /usr/local/libexec /usr/local/sbin /etc/sudoers.d; do
     [[ -d "$protected_directory" && ! -L "$protected_directory" ]] || fail "a fixed system install directory is missing or symbolic."
     [[ "$(readlink -f -- "$protected_directory")" == "$protected_directory" ]] || fail "a fixed system install directory is redirected."
@@ -415,7 +415,7 @@ cat > "$temporary_sudoers" <<'SUDOERS'
 # no syntax-check, reload, restart, or arbitrary shell access is granted.
 Defaults!/usr/local/sbin/persoona-staging-api-release-switch env_reset
 Defaults!/usr/local/sbin/persoona-staging-web-release-switch env_reset
-Defaults!$WEB_UPDATE_WRAPPER env_reset
+Defaults!/usr/local/sbin/persoona-staging-web-helper-update env_reset
 Defaults!/usr/sbin/nginx env_reset
 deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -T
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-api-release-switch activate *, /usr/local/sbin/persoona-staging-api-release-switch rollback *
