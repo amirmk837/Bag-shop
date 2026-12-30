@@ -9,6 +9,7 @@ const workflowPath = path.resolve(
 );
 const workflow = fs.readFileSync(workflowPath, "utf8");
 const apiWorkflow = fs.readFileSync(path.resolve(process.cwd(), ".github/workflows/staging-activate-api.yml"), "utf8");
+const webWorkflow = fs.readFileSync(path.resolve(process.cwd(), ".github/workflows/staging-activate-web.yml"), "utf8");
 
 function step(name) {
   const marker = "      - name: " + name + "\n";
@@ -94,4 +95,17 @@ test("Staging API activation is input-free and pinned to the migrated release an
   assert.match(apiWorkflow, /confirmation: ACTIVATE-STAGING-API/);
   assert.match(apiWorkflow, /backup_directory: persoona-staging-backup-20261230T162122Z-366f33028a5b-b5c997/);
   assert.match(apiWorkflow, /STAGING_SSH_PRIVATE_KEY: \$\{\{ secrets\.STAGING_SSH_PRIVATE_KEY \}\}/);
+});
+
+
+test("Staging Web activation is input-free and pinned to the same migrated release and backup", () => {
+  assert.match(webWorkflow, /workflow_dispatch:/);
+  assert.doesNotMatch(webWorkflow, /inputs:/);
+  assert.match(webWorkflow, /if: github.actor == github.repository_owner && github.ref == 'refs\/heads\/main'/);
+  assert.match(webWorkflow, /uses: \.\/\.github\/workflows\/staging-release-operations\.yml/);
+  assert.match(webWorkflow, /operation: activate-web/);
+  assert.match(webWorkflow, /release_sha: 366f33028a5ba4e466db238a30d831b2c7041774/);
+  assert.match(webWorkflow, /confirmation: ACTIVATE-STAGING-WEB/);
+  assert.match(webWorkflow, /backup_directory: persoona-staging-backup-20261230T162122Z-366f33028a5b-b5c997/);
+  assert.match(webWorkflow, /STAGING_SSH_PRIVATE_KEY: \$\{\{ secrets\.STAGING_SSH_PRIVATE_KEY \}\}/);
 });
