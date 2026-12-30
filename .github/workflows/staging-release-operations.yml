@@ -415,9 +415,12 @@ jobs:
       - name: Remove temporary local SSH credentials
         if: always()
         shell: bash
-        env:
-          SSH_KEY_FILE: ${{ env.STAGING_OPS_KEY_FILE }}
-          SSH_KNOWN_HOSTS_FILE: ${{ env.STAGING_OPS_KNOWN_HOSTS_FILE }}
         run: |
-          rm -f -- "$SSH_KEY_FILE" "$SSH_KNOWN_HOSTS_FILE" \
-            "$RUNNER_TEMP/staging_database_identity" "$RUNNER_TEMP/staging-operation-output.txt"
+          set +e
+          rm -f -- \
+            "$RUNNER_TEMP/staging_operations_key" \
+            "$RUNNER_TEMP/staging_operations_known_hosts" \
+            "$RUNNER_TEMP/staging_operations_public_key" \
+            "$RUNNER_TEMP/staging_operations_keygen_error" \
+            "$RUNNER_TEMP/staging_database_identity" \
+            "$RUNNER_TEMP/staging-operation-output.txt"
