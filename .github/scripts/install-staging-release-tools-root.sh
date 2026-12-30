@@ -10,6 +10,7 @@ readonly INSTALL_ROOT="/usr/local/libexec/persoona-staging-release"
 readonly SUDOERS_FILE="/etc/sudoers.d/persoona-staging-release-switch"
 readonly API_WRAPPER="/usr/local/sbin/persoona-staging-api-release-switch"
 readonly WEB_WRAPPER="/usr/local/sbin/persoona-staging-web-release-switch"
+readonly WEB_UPDATE_WRAPPER="/usr/local/sbin/persoona-staging-web-helper-update"
 readonly NODE_BIN="/usr/bin/node"
 readonly PYTHON_BIN="/usr/bin/python3"
 readonly VISUDO_BIN="/usr/sbin/visudo"
@@ -19,14 +20,73 @@ fail() {
   exit 1
 }
 
+write_web_helper_update_wrapper() {
+  local target="$1"
+  cat > "$target" <<'WRAPPER'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "$EUID" -eq 0 && "${SUDO_USER:-}" == "deploy" ]] || {
+  echo "STAGING_WEB_HELPER_UPDATE=FAILED; restricted deploy invocation required." >&2
+  exit 2
+}
+[[ "$#" -eq 1 && "$1" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "STAGING_WEB_HELPER_UPDATE=FAILED; one full Staging release SHA is required." >&2
+  exit 2
+}
+readonly release_sha="$1"
+readonly release_root="/var/www/persoona-staging-releases/$release_sha"
+readonly installer_relative=".github/scripts/install-staging-release-tools-root.sh"
+readonly web_helper_relative=".github/scripts/switch-staging-web-root.py"
+[[ -d "$release_root" && ! -L "$release_root" ]] || {
+  echo "STAGING_WEB_HELPER_UPDATE=FAILED; exact immutable Staging release is missing." >&2
+  exit 2
+}
+[[ "$(/usr/bin/readlink -f -- "$release_root")" == "$release_root" ]] || {
+  echo "STAGING_WEB_HELPER_UPDATE=FAILED; Staging release path was redirected." >&2
+  exit 2
+}
+readonly deploy_uid="$(/usr/bin/id -u deploy)"
+[[ "$(/usr/bin/stat -c '%u' -- "$release_root")" == "$deploy_uid" ]] || {
+  echo "STAGING_WEB_HELPER_UPDATE=FAILED; Staging release owner is invalid." >&2
+  exit 2
+}
+[[ "$(/usr/bin/git -C "$release_root" rev-parse HEAD 2>/dev/null)" == "$release_sha" ]] || {
+  echo "STAGING_WEB_HELPER_UPDATE=FAILED; Staging release Git identity does not match." >&2
+  exit 2
+}
+for relative in "$installer_relative" "$web_helper_relative"; do
+  source_file="$release_root/$relative"
+  [[ -f "$source_file" && ! -L "$source_file" ]] || {
+    echo "STAGING_WEB_HELPER_UPDATE=FAILED; required pinned helper source is missing." >&2
+    exit 2
+  }
+  [[ "$(/usr/bin/readlink -f -- "$source_file")" == "$source_file" ]] || {
+    echo "STAGING_WEB_HELPER_UPDATE=FAILED; helper source path was redirected." >&2
+    exit 2
+  }
+  [[ "$(/usr/bin/stat -c '%u' -- "$source_file")" == "$deploy_uid" ]] || {
+    echo "STAGING_WEB_HELPER_UPDATE=FAILED; helper source owner is invalid." >&2
+    exit 2
+  }
+  expected_blob="$(/usr/bin/git -C "$release_root" rev-parse "$release_sha:$relative" 2>/dev/null)"
+  actual_blob="$(/usr/bin/git -C "$release_root" hash-object -- "$relative")"
+  [[ "$expected_blob" =~ ^[0-9a-f]{40}$ && "$actual_blob" == "$expected_blob" ]] || {
+    echo "STAGING_WEB_HELPER_UPDATE=FAILED; helper source differs from the pinned Git commit." >&2
+    exit 2
+  }
+done
+exec /usr/bin/bash "$release_root/$installer_relative" "$release_root" "$release_sha" update-web-helper
+WRAPPER
+}
+
 [[ "$EUID" -eq 0 ]] || fail "installer must run as root."
 [[ -z "${SUDO_USER:-}" || "${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "installer may only be requested by the Staging deploy account or a direct root administrator."
-[[ "$#" -eq 2 || "$#" -eq 3 ]] || fail "expected: <source-directory> <full-source-commit-sha> [update-api-helper|update-web-helper]."
+[[ "$#" -eq 2 || "$#" -eq 3 ]] || fail "expected: <source-directory> <full-source-commit-sha> [update-api-helper|update-web-helper|bootstrap-web-helper-updater]."
 
 source_input="$1"
 expected_sha="$2"
 mode="${3:-install}"
-[[ "$mode" == "install" || "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]] || fail "unsupported installer mode."
+[[ "$mode" == "install" || "$mode" == "update-api-helper" || "$mode" == "update-web-helper" || "$mode" == "bootstrap-web-helper-updater" ]] || fail "unsupported installer mode."
 [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || fail "source commit must be a full 40-character SHA."
 [[ "$source_input" == /* && "$source_input" != *$'\n'* ]] || fail "source directory must be an absolute path."
 [[ -d "$source_input" && ! -L "$source_input" ]] || fail "source directory is missing or symbolic."
@@ -60,6 +120,7 @@ readonly SOURCE_FILES=(
   ".github/scripts/staging-release-context.mjs"
   ".github/scripts/switch-staging-web-root.py"
   ".github/scripts/nginx-staging-root.py"
+  ".github/scripts/install-staging-release-tools-root.sh"
 )
 
 for relative in "${SOURCE_FILES[@]}"; do
@@ -73,6 +134,84 @@ for relative in "${SOURCE_FILES[@]}"; do
     fail "helper source file differs from the exact reviewed Git commit: $relative"
 done
 
+if [[ "$mode" == "bootstrap-web-helper-updater" ]]; then
+  [[ "${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "Web helper updater bootstrap must be requested by the Staging deploy account."
+  for protected_directory in /usr/local/libexec /usr/local/sbin /etc/sudoers.d; do
+    [[ -d "$protected_directory" && ! -L "$protected_directory" ]] || fail "a fixed system install directory is missing or symbolic."
+    [[ "$(readlink -f -- "$protected_directory")" == "$protected_directory" ]] || fail "a fixed system install directory is redirected."
+    [[ "$(stat -c '%u' -- "$protected_directory")" == "0" ]] || fail "a fixed system install directory is not root-owned."
+    protected_mode="$(stat -c '%a' -- "$protected_directory")"
+    [[ "$protected_mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$protected_mode & 0022) == 0 )) || fail "a fixed system install directory is writable by non-root users."
+  done
+  [[ -d "$INSTALL_ROOT" && ! -L "$INSTALL_ROOT" && "$(stat -c '%u:%g:%a' "$INSTALL_ROOT")" == "0:0:755" ]] || fail "installed Staging helper root is missing or unsafe."
+  for existing_file in "$API_WRAPPER" "$WEB_WRAPPER" "$INSTALL_ROOT/switch-staging-api-root.mjs" "$INSTALL_ROOT/switch-staging-web-root.py" "$INSTALL_ROOT/nginx-staging-root.py"; do
+    [[ -f "$existing_file" && ! -L "$existing_file" ]] || fail "an existing root-owned Staging release helper is missing or unsafe."
+    [[ "$(stat -c '%u:%g' "$existing_file")" == "0:0" ]] || fail "an existing Staging release helper is not root-owned."
+  done
+  [[ "$(stat -c '%u:%g:%a' "$API_WRAPPER")" == "0:0:755" && "$(stat -c '%u:%g:%a' "$WEB_WRAPPER")" == "0:0:755" ]] || fail "existing Staging switch wrappers have unsafe modes."
+  [[ -f "$SUDOERS_FILE" && ! -L "$SUDOERS_FILE" && "$(stat -c '%u:%g:%a' "$SUDOERS_FILE")" == "0:0:440" ]] || fail "existing Staging release sudoers file is missing or unsafe."
+  "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "existing Staging release sudoers file failed validation."
+  for required_rule in \
+    "Defaults!/usr/local/sbin/persoona-staging-api-release-switch env_reset" \
+    "Defaults!/usr/local/sbin/persoona-staging-web-release-switch env_reset" \
+    "Defaults!/usr/sbin/nginx env_reset" \
+    "deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -T" \
+    "deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-api-release-switch activate *, /usr/local/sbin/persoona-staging-api-release-switch rollback *" \
+    "deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-web-release-switch activate *, /usr/local/sbin/persoona-staging-web-release-switch rollback *"; do
+    [[ "$(grep -Fxc -- "$required_rule" "$SUDOERS_FILE" || true)" == "1" ]] || fail "existing Staging sudoers allowlist differs from the reviewed baseline."
+  done
+
+  bootstrap_dir="$(mktemp -d /usr/local/sbin/.persoona-staging-web-updater-bootstrap.XXXXXX)"
+  temporary_sudoers="$(mktemp /etc/sudoers.d/.persoona-staging-web-updater.XXXXXX)"
+  chmod 700 "$bootstrap_dir"
+  chown root:root "$bootstrap_dir"
+  cleanup_web_updater_bootstrap() {
+    bootstrap_status=$?
+    rm -f -- "$temporary_sudoers"
+    rm -rf -- "$bootstrap_dir"
+    exit "$bootstrap_status"
+  }
+  trap cleanup_web_updater_bootstrap EXIT
+  candidate_wrapper="$bootstrap_dir/persoona-staging-web-helper-update"
+  write_web_helper_update_wrapper "$candidate_wrapper"
+  /usr/bin/bash -n "$candidate_wrapper" || fail "generated Web updater wrapper failed Bash syntax validation."
+  chown root:root "$candidate_wrapper"
+  chmod 755 "$candidate_wrapper"
+
+  if [[ -e "$WEB_UPDATE_WRAPPER" || -L "$WEB_UPDATE_WRAPPER" ]]; then
+    [[ -f "$WEB_UPDATE_WRAPPER" && ! -L "$WEB_UPDATE_WRAPPER" ]] || fail "existing Web updater wrapper is symbolic or not a regular file."
+    [[ "$(stat -c '%u:%g:%a:%h' "$WEB_UPDATE_WRAPPER")" == "0:0:755:1" ]] || fail "existing Web updater wrapper has unsafe ownership, mode or link count."
+    cmp -s "$candidate_wrapper" "$WEB_UPDATE_WRAPPER" || fail "existing Web updater wrapper differs from the reviewed fixed implementation."
+  fi
+
+  install -o root -g root -m 440 "$SUDOERS_FILE" "$temporary_sudoers"
+  env_rule="Defaults!$WEB_UPDATE_WRAPPER env_reset"
+  command_rule="deploy ALL=(root) NOPASSWD: $WEB_UPDATE_WRAPPER *"
+  env_count="$(grep -Fxc -- "$env_rule" "$temporary_sudoers" || true)"
+  command_count="$(grep -Fxc -- "$command_rule" "$temporary_sudoers" || true)"
+  [[ "$env_count" == "0" || "$env_count" == "1" ]] || fail "Web updater sudoers environment rule is duplicated."
+  [[ "$command_count" == "0" || "$command_count" == "1" ]] || fail "Web updater sudoers command rule is duplicated."
+  if [[ "$env_count" == "0" ]]; then printf '%s\n' "$env_rule" >> "$temporary_sudoers"; fi
+  if [[ "$command_count" == "0" ]]; then printf '%s\n' "$command_rule" >> "$temporary_sudoers"; fi
+  chown root:root "$temporary_sudoers"
+  chmod 440 "$temporary_sudoers"
+  "$VISUDO_BIN" -cf "$temporary_sudoers" >/dev/null || fail "new Web updater sudoers rules failed visudo validation."
+
+  if [[ ! -e "$WEB_UPDATE_WRAPPER" ]]; then mv -- "$candidate_wrapper" "$WEB_UPDATE_WRAPPER"; fi
+  mv -- "$temporary_sudoers" "$SUDOERS_FILE"
+  temporary_sudoers=""
+  "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "installed Web updater sudoers failed final validation."
+  [[ "$(stat -c '%u:%g:%a:%h' "$WEB_UPDATE_WRAPPER")" == "0:0:755:1" ]] || fail "installed Web updater wrapper ownership/mode check failed."
+  [[ "$(stat -c '%u:%g:%a' "$SUDOERS_FILE")" == "0:0:440" ]] || fail "installed Web updater sudoers ownership/mode check failed."
+
+  echo "STAGING_RELEASE_TOOLS_BOOTSTRAP=PASS"
+  echo "STAGING_RELEASE_TOOLS_SOURCE_SHA=$expected_sha"
+  echo "STAGING_RELEASE_WEB_HELPER_UPDATE_WRAPPER=$WEB_UPDATE_WRAPPER"
+  echo "STAGING_RELEASE_WEB_HELPER_UPDATE_SUDOERS=PASS"
+  echo "STAGING_RELEASE_HOST_MUTATION=ROOT_WRAPPER_AND_ONE_EXACT_SUDOERS_RULE_ONLY; no service restart, Nginx reload, pointer change, database operation or payment request."
+  exit 0
+fi
+
 if [[ "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]]; then
   # Root-only, single-file atomic updates. Each mode changes only its named helper.
   [[ -d /usr/local/libexec && ! -L /usr/local/libexec ]] || fail "system libexec parent is missing or symbolic."
@@ -84,8 +223,11 @@ if [[ "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]]; then
   [[ "$(stat -c '%u:%g:%a' "$INSTALL_ROOT")" == "0:0:755" ]] || fail "installed release helper root ownership/mode is invalid."
   [[ -f "$API_WRAPPER" && ! -L "$API_WRAPPER" && "$(stat -c '%u:%g:%a' "$API_WRAPPER")" == "0:0:755" ]] || fail "installed API wrapper is missing or unsafe."
   [[ -f "$WEB_WRAPPER" && ! -L "$WEB_WRAPPER" && "$(stat -c '%u:%g:%a' "$WEB_WRAPPER")" == "0:0:755" ]] || fail "installed Web wrapper is missing or unsafe."
+  [[ -f "$WEB_UPDATE_WRAPPER" && ! -L "$WEB_UPDATE_WRAPPER" && "$(stat -c '%u:%g:%a:%h' "$WEB_UPDATE_WRAPPER")" == "0:0:755:1" ]] || fail "installed Web helper updater wrapper is missing or unsafe."
   [[ -f "$SUDOERS_FILE" && ! -L "$SUDOERS_FILE" && "$(stat -c '%u:%g:%a' "$SUDOERS_FILE")" == "0:0:440" ]] || fail "installed release sudoers file is missing or unsafe."
   "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "installed Staging release sudoers fragment failed validation."
+  [[ "$(grep -Fxc -- "Defaults!$WEB_UPDATE_WRAPPER env_reset" "$SUDOERS_FILE" || true)" == "1" ]] || fail "Web helper updater environment sudoers rule is missing."
+  [[ "$(grep -Fxc -- "deploy ALL=(root) NOPASSWD: $WEB_UPDATE_WRAPPER *" "$SUDOERS_FILE" || true)" == "1" ]] || fail "Web helper updater sudoers command rule is missing."
 
   if [[ "$mode" == "update-api-helper" ]]; then
     target_helper="$INSTALL_ROOT/switch-staging-api-root.mjs"
@@ -193,10 +335,12 @@ fi
 temporary_root=""
 temporary_api_wrapper=""
 temporary_web_wrapper=""
+temporary_web_update_wrapper=""
 temporary_sudoers=""
 installed_root=false
 installed_api=false
 installed_web=false
+installed_web_update_wrapper=false
 installed_sudoers=false
 created_releases_root=false
 
@@ -204,6 +348,7 @@ cleanup() {
   status=$?
   if [[ "$status" -ne 0 ]]; then
     [[ "$installed_sudoers" != "true" ]] || rm -f -- "$SUDOERS_FILE"
+    [[ "$installed_web_update_wrapper" != "true" ]] || rm -f -- "$WEB_UPDATE_WRAPPER"
     [[ "$installed_web" != "true" ]] || rm -f -- "$WEB_WRAPPER"
     [[ "$installed_api" != "true" ]] || rm -f -- "$API_WRAPPER"
     [[ "$installed_root" != "true" ]] || rm -rf -- "$INSTALL_ROOT"
@@ -211,7 +356,7 @@ cleanup() {
       rmdir -- "$RELEASES_ROOT" 2>/dev/null || true
     fi
   fi
-  for temporary in "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_sudoers"; do
+  for temporary in "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_web_update_wrapper" "$temporary_sudoers"; do
     [[ -z "$temporary" ]] || rm -f -- "$temporary"
   done
   [[ -z "$temporary_root" || ! -d "$temporary_root" ]] || rm -rf -- "$temporary_root"
@@ -222,6 +367,7 @@ trap cleanup EXIT
 temporary_root="$(mktemp -d /usr/local/libexec/.persoona-staging-release-install.XXXXXX)"
 temporary_api_wrapper="$(mktemp /usr/local/sbin/.persoona-staging-api-switch.XXXXXX)"
 temporary_web_wrapper="$(mktemp /usr/local/sbin/.persoona-staging-web-switch.XXXXXX)"
+temporary_web_update_wrapper="$(mktemp /usr/local/sbin/.persoona-staging-web-updater.XXXXXX)"
 temporary_sudoers="$(mktemp /etc/sudoers.d/.persoona-staging-release-switch.XXXXXX)"
 
 if [[ "$create_releases_root" == "true" ]]; then
@@ -256,9 +402,11 @@ set -Eeuo pipefail
 }
 exec /usr/bin/python3 /usr/local/libexec/persoona-staging-release/switch-staging-web-root.py "$@"
 WRAPPER
+write_web_helper_update_wrapper "$temporary_web_update_wrapper"
+/usr/bin/bash -n "$temporary_web_update_wrapper" || fail "generated Web updater wrapper failed Bash syntax validation."
 
-/usr/bin/chown root:root "$temporary_api_wrapper" "$temporary_web_wrapper"
-/usr/bin/chmod 755 "$temporary_api_wrapper" "$temporary_web_wrapper"
+/usr/bin/chown root:root "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_web_update_wrapper"
+/usr/bin/chmod 755 "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_web_update_wrapper"
 
 cat > "$temporary_sudoers" <<'SUDOERS'
 # Staging-only release pointer switches. The wrappers validate exact actions,
@@ -267,10 +415,12 @@ cat > "$temporary_sudoers" <<'SUDOERS'
 # no syntax-check, reload, restart, or arbitrary shell access is granted.
 Defaults!/usr/local/sbin/persoona-staging-api-release-switch env_reset
 Defaults!/usr/local/sbin/persoona-staging-web-release-switch env_reset
+Defaults!/usr/local/sbin/persoona-staging-web-helper-update env_reset
 Defaults!/usr/sbin/nginx env_reset
 deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -T
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-api-release-switch activate *, /usr/local/sbin/persoona-staging-api-release-switch rollback *
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-web-release-switch activate *, /usr/local/sbin/persoona-staging-web-release-switch rollback *
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-web-helper-update *
 SUDOERS
 
 /usr/bin/chown root:root "$temporary_sudoers"
@@ -283,6 +433,8 @@ mv -- "$temporary_api_wrapper" "$API_WRAPPER"
 installed_api=true
 mv -- "$temporary_web_wrapper" "$WEB_WRAPPER"
 installed_web=true
+mv -- "$temporary_web_update_wrapper" "$WEB_UPDATE_WRAPPER"
+installed_web_update_wrapper=true
 mv -- "$temporary_sudoers" "$SUDOERS_FILE"
 installed_sudoers=true
 
@@ -290,6 +442,7 @@ installed_sudoers=true
 [[ "$(stat -c '%u:%g:%a' "$INSTALL_ROOT")" == "0:0:755" ]] || fail "installed helper root ownership/mode verification failed."
 [[ "$(stat -c '%u:%g:%a' "$API_WRAPPER")" == "0:0:755" ]] || fail "installed API wrapper ownership/mode verification failed."
 [[ "$(stat -c '%u:%g:%a' "$WEB_WRAPPER")" == "0:0:755" ]] || fail "installed Web wrapper ownership/mode verification failed."
+[[ "$(stat -c '%u:%g:%a:%h' "$WEB_UPDATE_WRAPPER")" == "0:0:755:1" ]] || fail "installed Web updater wrapper ownership/mode verification failed."
 [[ "$(stat -c '%u:%g:%a' "$SUDOERS_FILE")" == "0:0:440" ]] || fail "installed sudoers ownership/mode verification failed."
 
 echo "STAGING_RELEASE_TOOLS_INSTALL=PASS"
@@ -297,6 +450,7 @@ echo "STAGING_RELEASE_TOOLS_SOURCE_SHA=$expected_sha"
 echo "STAGING_RELEASE_TOOLS_ROOT=$INSTALL_ROOT"
 echo "STAGING_RELEASE_API_WRAPPER=$API_WRAPPER"
 echo "STAGING_RELEASE_WEB_WRAPPER=$WEB_WRAPPER"
+echo "STAGING_RELEASE_WEB_HELPER_UPDATE_WRAPPER=$WEB_UPDATE_WRAPPER"
 echo "STAGING_RELEASE_SUDOERS=PASS"
 echo "STAGING_RELEASE_HOST_MUTATION=INSTALL_ONLY; no service restart, Nginx reload, pointer change or database operation was performed."
 trap - EXIT
