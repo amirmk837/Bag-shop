@@ -11,7 +11,7 @@ readonly INSTALLER="$SCRIPT_DIR/install-staging-release-tools-root.sh"
 
 bash -n "$INSTALLER"
 
-for required in   'EXPECTED_CALLER="deploy"'   '[[ "$EUID" -eq 0 ]]'   'SUDO_USER'   '/var/www/persoona-staging-releases/$expected_sha'   '/var/www/persoona-staging-releases'   'VISUDO_BIN="/usr/sbin/visudo"'   '-cf "$temporary_sudoers"'   'rev-parse HEAD'   'hash-object -- "$relative"'   'switch-staging-api-root.mjs'   'staging-release-context.mjs'   'switch-staging-web-root.py'   'nginx-staging-root.py'   '/usr/local/libexec/persoona-staging-release'   '/usr/local/sbin/persoona-staging-api-release-switch'   '/usr/local/sbin/persoona-staging-web-release-switch'   '/etc/sudoers.d/persoona-staging-release-switch'   'deploy ALL=(root) NOPASSWD:'   'nginx -T'   'Defaults!/usr/sbin/nginx env_reset'   'activate *'   'rollback *'   'STAGING_RELEASE_TOOLS_INSTALL=PASS'; do
+for required in   'EXPECTED_CALLER="deploy"'   '[[ "$EUID" -eq 0 ]]'   'SUDO_USER'   '/var/www/persoona-staging-releases/$expected_sha'   '/var/www/persoona-staging-releases'   'VISUDO_BIN="/usr/sbin/visudo"'   '-cf "$temporary_sudoers"'   'rev-parse HEAD'   'hash-object -- "$relative"'   'switch-staging-api-root.mjs'   'staging-release-context.mjs'   'switch-staging-web-root.py'   'nginx-staging-root.py'   '/usr/local/libexec/persoona-staging-release'   '/usr/local/sbin/persoona-staging-api-release-switch'   '/usr/local/sbin/persoona-staging-web-release-switch'   '/etc/sudoers.d/persoona-staging-release-switch'   'deploy ALL=(root) NOPASSWD:'   'nginx -T'   'Defaults!/usr/sbin/nginx env_reset'   'activate *'   'rollback *'   'STAGING_RELEASE_TOOLS_INSTALL=PASS' 'update-api-helper' 'STAGING_RELEASE_TOOLS_UPDATE=PASS' 'API_HELPER="$INSTALL_ROOT/switch-staging-api-root.mjs"' 'cmp -s "$source_root/.github/scripts/switch-staging-api-root.mjs" "$API_HELPER"'; do
   grep -Fq -- "$required" "$INSTALLER" || {
     echo "FAIL: missing installer guard: $required" >&2
     exit 1
@@ -39,4 +39,4 @@ if grep -Eq '(^|[[:space:]])(/var/www/persoona/|/etc/persoona/|persoona-api\.ser
   exit 1
 fi
 
-echo "PASS: Staging release installer is root-only, exact-commit pinned, installs two switch wrappers plus read-only Nginx config inspection, visudo-checked, and install-only."
+echo "PASS: Staging release installer is root-only and exact-commit pinned; initial install and narrowly scoped atomic API-helper update are guarded, visudo-checked, and never restart services, reload Nginx or touch the database."
