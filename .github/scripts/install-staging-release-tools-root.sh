@@ -74,8 +74,8 @@ for relative in "${SOURCE_FILES[@]}"; do
 done
 
 if [[ "$mode" == "update-api-helper" ]]; then
-  # A narrowly scoped, root-only update path for the API switch implementation.
-  # It preserves the installed wrappers, sudoers rules and Web helper unchanged.
+  # A narrowly scoped, root-only atomic update of the installed API switch helper.
+  # The shared release context, wrappers, sudoers and Web helper remain unchanged.
   [[ -d "$INSTALL_ROOT" && ! -L "$INSTALL_ROOT" ]] || fail "installed release helper root is missing or symbolic."
   [[ "$(readlink -f -- "$INSTALL_ROOT")" == "$INSTALL_ROOT" ]] || fail "installed release helper root is redirected."
   [[ "$(stat -c '%u:%g:%a' "$INSTALL_ROOT")" == "0:0:755" ]] || fail "installed release helper root ownership/mode is invalid."
@@ -85,26 +85,17 @@ if [[ "$mode" == "update-api-helper" ]]; then
   "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "installed Staging release sudoers fragment failed validation."
 
   readonly API_HELPER="$INSTALL_ROOT/switch-staging-api-root.mjs"
-  readonly CONTEXT_HELPER="$INSTALL_ROOT/staging-release-context.mjs"
-  for target_file in "$API_HELPER" "$CONTEXT_HELPER"; do
-    [[ -f "$target_file" && ! -L "$target_file" ]] || fail "an installed API helper is missing or symbolic."
-    [[ "$(stat -c '%u:%g:%a:%h' "$target_file")" == "0:0:644:1" ]] || fail "an installed API helper has unsafe ownership, mode or link count."
-  done
+  [[ -f "$API_HELPER" && ! -L "$API_HELPER" ]] || fail "installed API helper is missing or symbolic."
+  [[ "$(stat -c '%u:%g:%a:%h' "$API_HELPER")" == "0:0:644:1" ]] || fail "installed API helper has unsafe ownership, mode or link count."
 
   update_tmp="$(mktemp -d /usr/local/libexec/.persoona-staging-api-helper-update.XXXXXX)"
   chmod 700 "$update_tmp"
   chown root:root "$update_tmp"
   api_updated=false
-  context_updated=false
   cleanup_api_update() {
     update_status=$?
-    if [[ "$update_status" -ne 0 ]]; then
-      if [[ "$api_updated" == "true" && -f "$update_tmp/api.original" ]]; then
-        install -o root -g root -m 644 "$update_tmp/api.original" "$API_HELPER"
-      fi
-      if [[ "$context_updated" == "true" && -f "$update_tmp/context.original" ]]; then
-        install -o root -g root -m 644 "$update_tmp/context.original" "$CONTEXT_HELPER"
-      fi
+    if [[ "$update_status" -ne 0 && "$api_updated" == "true" && -f "$update_tmp/api.original" ]]; then
+      install -o root -g root -m 644 "$update_tmp/api.original" "$API_HELPER"
     fi
     rm -rf -- "$update_tmp"
     exit "$update_status"
@@ -112,27 +103,20 @@ if [[ "$mode" == "update-api-helper" ]]; then
   trap cleanup_api_update EXIT
 
   install -o root -g root -m 644 "$source_root/.github/scripts/switch-staging-api-root.mjs" "$update_tmp/api.new"
-  install -o root -g root -m 644 "$source_root/.github/scripts/staging-release-context.mjs" "$update_tmp/context.new"
   "$NODE_BIN" --check "$update_tmp/api.new" || fail "updated API helper failed Node syntax validation."
-  "$NODE_BIN" --check "$update_tmp/context.new" || fail "updated Staging release context failed Node syntax validation."
   install -o root -g root -m 644 "$API_HELPER" "$update_tmp/api.original"
-  install -o root -g root -m 644 "$CONTEXT_HELPER" "$update_tmp/context.original"
 
   mv -- "$update_tmp/api.new" "$API_HELPER"
   api_updated=true
-  mv -- "$update_tmp/context.new" "$CONTEXT_HELPER"
-  context_updated=true
   cmp -s "$source_root/.github/scripts/switch-staging-api-root.mjs" "$API_HELPER" || fail "updated API helper readback mismatch."
-  cmp -s "$source_root/.github/scripts/staging-release-context.mjs" "$CONTEXT_HELPER" || fail "updated release context readback mismatch."
   [[ "$(stat -c '%u:%g:%a:%h' "$API_HELPER")" == "0:0:644:1" ]] || fail "updated API helper ownership/mode verification failed."
-  [[ "$(stat -c '%u:%g:%a:%h' "$CONTEXT_HELPER")" == "0:0:644:1" ]] || fail "updated API context ownership/mode verification failed."
 
   trap - EXIT
   rm -rf -- "$update_tmp"
   echo "STAGING_RELEASE_TOOLS_UPDATE=PASS"
   echo "STAGING_RELEASE_TOOLS_SOURCE_SHA=$expected_sha"
-  echo "STAGING_RELEASE_TOOLS_UPDATED=API_HELPER_AND_CONTEXT_ONLY"
-  echo "STAGING_RELEASE_TOOLS_HOST_MUTATION=HELPER_FILES_ONLY; no service restart, Nginx reload, pointer change, database operation or payment request."
+  echo "STAGING_RELEASE_TOOLS_UPDATED=API_HELPER_ONLY"
+  echo "STAGING_RELEASE_TOOLS_HOST_MUTATION=API_HELPER_FILE_ONLY; no service restart, Nginx reload, pointer change, database operation or payment request."
   exit 0
 fi
 
