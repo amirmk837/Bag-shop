@@ -16,7 +16,7 @@ jobs:
     uses: ./.github/workflows/staging-release-operations.yml
     with:
       operation: migrate
-      release_sha: ${{ github.sha }}
+      release_sha: 366f33028a5ba4e466db238a30d831b2c7041774
       confirmation: APPLY-STAGING-ADDITIVE-MIGRATIONS
       backup_directory: ""
       snapshot_id: ""
