@@ -30,15 +30,15 @@ jobs:
 
       - name: Validate target URLs and reject Production
         env:
-          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+          FRONTEND_URL: https://staging.persoona.ir
+          BACKEND_URL: https://staging-api.persoona.ir
         run: |
           set -euo pipefail
           node .github/scripts/staging-preflight.mjs
 
       - name: Check frontend availability
         env:
-          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
+          FRONTEND_URL: https://staging.persoona.ir
         run: |
           set -euo pipefail
 
@@ -67,8 +67,8 @@ jobs:
 
       - name: Verify Staging frontend payment build
         env:
-          FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+          FRONTEND_URL: https://staging.persoona.ir
+          BACKEND_URL: https://staging-api.persoona.ir
           EXPECTED_SOURCE_COMMIT: 366f33028a5ba4e466db238a30d831b2c7041774
         run: |
           set -euo pipefail
@@ -118,7 +118,7 @@ jobs:
 
       - name: Check Staging payment availability
         env:
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+          BACKEND_URL: https://staging-api.persoona.ir
         run: |
           set -euo pipefail
 
@@ -155,7 +155,7 @@ jobs:
 
       - name: Check Zarinpal Sandbox availability
         env:
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+          BACKEND_URL: https://staging-api.persoona.ir
         run: |
           set -euo pipefail
 
@@ -186,7 +186,7 @@ jobs:
 
       - name: Check bank-transfer settings endpoint
         env:
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+          BACKEND_URL: https://staging-api.persoona.ir
         run: |
           set -euo pipefail
 
@@ -214,7 +214,7 @@ jobs:
 
       - name: Check backend and products API
         env:
-          BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
+          BACKEND_URL: https://staging-api.persoona.ir
         run: |
           set -euo pipefail
 
