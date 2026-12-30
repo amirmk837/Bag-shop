@@ -150,7 +150,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           bundle="$RUNNER_TEMP/persoona-staging-source.bundle"
-          bundle_ref="refs/heads/persoona-staging-release-$GITHUB_RUN_ID"
+          bundle_ref="refs/heads/staging-release-source"
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
           git update-ref "$bundle_ref" "$SOURCE_SHA"
           if ! git bundle create "$bundle" "$bundle_ref"; then
