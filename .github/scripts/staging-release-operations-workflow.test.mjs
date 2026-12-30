@@ -7,6 +7,11 @@ const workflowPath = path.resolve(
   process.cwd(),
   ".github/workflows/staging-release-operations.yml",
 );
+const backupRestoreWorkflow = fs.readFileSync(
+  path.resolve(process.cwd(), ".github/workflows/staging-backup-restore.yml"),
+  "utf8",
+);
+
 const workflow = fs.readFileSync(workflowPath, "utf8");
 
 test("Staging release operations are manual, owner-only, main-only and read-only from GitHub", () => {
@@ -82,6 +87,14 @@ test("API and Web activation are separate exact Staging wrappers with independen
   assert.match(workflow, /verify-staging-restore-evidence\.mjs/);
   assert.match(workflow, /no root-installed API switch wrapper is missing|root-installed API switch wrapper is missing/);
   assert.match(workflow, /root-installed Web switch wrapper is missing/);
+});
+
+test("backup and restore rehearsal always targets the exact commit dispatched from main", () => {
+  assert.match(backupRestoreWorkflow, /^on:\\n  workflow_dispatch:/m);
+  assert.match(backupRestoreWorkflow, /release_sha:\\s*\\$\\{\\{\\s*github\\.sha\\s*\\}\\}/);
+  assert.match(backupRestoreWorkflow, /uses: \.\/\.github\/workflows\/staging-release-operations\\.yml/);
+  assert.match(backupRestoreWorkflow, /confirmation: PREPARE-STAGING-BACKUP-RESTORE/);
+  assert.doesNotMatch(backupRestoreWorkflow, /release_sha:\\s*[0-9a-f]{40}/);
 });
 
 test("operation helpers and cleanup are restricted to Staging paths and never mutate Production", () => {
