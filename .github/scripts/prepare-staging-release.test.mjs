@@ -73,6 +73,8 @@ test("release preparation is inactive-slot-only and builds Prisma plus Staging f
     "STAGING_RELEASES_ROOT",
     'from "./staging-release-context.mjs"',
     "source.bundle",
+    '["init", release.releaseRoot]',
+    '["fetch", "--no-tags", bundlePath, "refs/heads/staging-release-source"]',
     '["checkout", "--detach", expectedSha]',
     '["rev-parse", "HEAD"]',
     '["ci", "--include=dev", "--no-audit", "--no-fund"]',
