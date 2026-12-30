@@ -21,12 +21,12 @@ fail() {
 
 [[ "$EUID" -eq 0 ]] || fail "installer must run as root."
 [[ -z "${SUDO_USER:-}" || "${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "installer may only be requested by the Staging deploy account or a direct root administrator."
-[[ "$#" -eq 2 || "$#" -eq 3 ]] || fail "expected: <source-directory> <full-source-commit-sha> [update-api-helper]."
+[[ "$#" -eq 2 || "$#" -eq 3 ]] || fail "expected: <source-directory> <full-source-commit-sha> [update-api-helper|update-web-helper]."
 
 source_input="$1"
 expected_sha="$2"
 mode="${3:-install}"
-[[ "$mode" == "install" || "$mode" == "update-api-helper" ]] || fail "unsupported installer mode."
+[[ "$mode" == "install" || "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]] || fail "unsupported installer mode."
 [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || fail "source commit must be a full 40-character SHA."
 [[ "$source_input" == /* && "$source_input" != *$'\n'* ]] || fail "source directory must be an absolute path."
 [[ -d "$source_input" && ! -L "$source_input" ]] || fail "source directory is missing or symbolic."
@@ -73,9 +73,8 @@ for relative in "${SOURCE_FILES[@]}"; do
     fail "helper source file differs from the exact reviewed Git commit: $relative"
 done
 
-if [[ "$mode" == "update-api-helper" ]]; then
-  # A narrowly scoped, root-only atomic update of the installed API switch helper.
-  # The shared release context, wrappers, sudoers and Web helper remain unchanged.
+if [[ "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]]; then
+  # Root-only, single-file atomic updates. Each mode changes only its named helper.
   [[ -d /usr/local/libexec && ! -L /usr/local/libexec ]] || fail "system libexec parent is missing or symbolic."
   [[ "$(stat -c '%u' /usr/local/libexec)" == "0" ]] || fail "system libexec parent is not root-owned."
   parent_mode="$(stat -c '%a' /usr/local/libexec)"
@@ -88,39 +87,66 @@ if [[ "$mode" == "update-api-helper" ]]; then
   [[ -f "$SUDOERS_FILE" && ! -L "$SUDOERS_FILE" && "$(stat -c '%u:%g:%a' "$SUDOERS_FILE")" == "0:0:440" ]] || fail "installed release sudoers file is missing or unsafe."
   "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "installed Staging release sudoers fragment failed validation."
 
-  readonly API_HELPER="$INSTALL_ROOT/switch-staging-api-root.mjs"
-  [[ -f "$API_HELPER" && ! -L "$API_HELPER" ]] || fail "installed API helper is missing or symbolic."
-  [[ "$(stat -c '%u:%g:%a:%h' "$API_HELPER")" == "0:0:644:1" ]] || fail "installed API helper has unsafe ownership, mode or link count."
+  if [[ "$mode" == "update-api-helper" ]]; then
+    target_helper="$INSTALL_ROOT/switch-staging-api-root.mjs"
+    source_helper="$source_root/.github/scripts/switch-staging-api-root.mjs"
+    update_prefix="/usr/local/libexec/.persoona-staging-api-helper-update.XXXXXX"
+    new_name="api.new.mjs"
+    original_name="api.original"
+    update_label="API_HELPER_ONLY"
+    mutation_label="API_HELPER_FILE_ONLY"
+    [[ -f "$target_helper" && ! -L "$target_helper" ]] || fail "installed API helper is missing or symbolic."
+  else
+    target_helper="$INSTALL_ROOT/switch-staging-web-root.py"
+    source_helper="$source_root/.github/scripts/switch-staging-web-root.py"
+    update_prefix="/usr/local/libexec/.persoona-staging-web-helper-update.XXXXXX"
+    new_name="web.new.py"
+    original_name="web.original"
+    update_label="WEB_HELPER_ONLY"
+    mutation_label="WEB_HELPER_FILE_ONLY"
+    [[ -f "$target_helper" && ! -L "$target_helper" ]] || fail "installed Web helper is missing or symbolic."
+    nginx_parser="$INSTALL_ROOT/nginx-staging-root.py"
+    [[ -f "$nginx_parser" && ! -L "$nginx_parser" ]] || fail "installed Web helper's Nginx parser is missing or symbolic."
+    [[ "$(stat -c '%u:%g:%a:%h' "$nginx_parser")" == "0:0:644:1" ]] || fail "installed Web helper's Nginx parser has unsafe ownership, mode or link count."
+  fi
+  [[ "$(stat -c '%u:%g:%a:%h' "$target_helper")" == "0:0:644:1" ]] || fail "installed helper has unsafe ownership, mode or link count."
 
-  update_tmp="$(mktemp -d /usr/local/libexec/.persoona-staging-api-helper-update.XXXXXX)"
+  update_tmp="$(mktemp -d "$update_prefix")"
   chmod 700 "$update_tmp"
   chown root:root "$update_tmp"
-  api_updated=false
-  cleanup_api_update() {
+  new_helper="$update_tmp/$new_name"
+  original_helper="$update_tmp/$original_name"
+  helper_updated=false
+  cleanup_helper_update() {
     update_status=$?
-    if [[ "$update_status" -ne 0 && "$api_updated" == "true" && -f "$update_tmp/api.original" ]]; then
-      mv -- "$update_tmp/api.original" "$API_HELPER"
+    if [[ "$update_status" -ne 0 && "$helper_updated" == "true" && -f "$original_helper" ]]; then
+      mv -- "$original_helper" "$target_helper"
     fi
     rm -rf -- "$update_tmp"
     exit "$update_status"
   }
-  trap cleanup_api_update EXIT
+  trap cleanup_helper_update EXIT
 
-  install -o root -g root -m 644 "$source_root/.github/scripts/switch-staging-api-root.mjs" "$update_tmp/api.new.mjs"
-  "$NODE_BIN" --check "$update_tmp/api.new.mjs" || fail "updated API helper failed Node syntax validation."
-  install -o root -g root -m 644 "$API_HELPER" "$update_tmp/api.original"
+  install -o root -g root -m 644 "$source_helper" "$new_helper"
+  if [[ "$mode" == "update-api-helper" ]]; then
+    "$NODE_BIN" --check "$new_helper" || fail "updated API helper failed Node syntax validation."
+  else
+    "$PYTHON_BIN" -c 'import pathlib,sys; compile(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"), sys.argv[1], "exec")' "$new_helper" ||
+      fail "updated Web helper failed Python syntax validation."
+  fi
+  install -o root -g root -m 644 "$target_helper" "$original_helper"
 
-  api_updated=true
-  mv -- "$update_tmp/api.new.mjs" "$API_HELPER"
-  cmp -s "$source_root/.github/scripts/switch-staging-api-root.mjs" "$API_HELPER" || fail "updated API helper readback mismatch."
-  [[ "$(stat -c '%u:%g:%a:%h' "$API_HELPER")" == "0:0:644:1" ]] || fail "updated API helper ownership/mode verification failed."
+  helper_updated=true
+  mv -- "$new_helper" "$target_helper"
+  cmp -s "$source_helper" "$target_helper" || fail "updated helper readback mismatch."
+  [[ "$(stat -c '%u:%g:%a:%h' "$target_helper")" == "0:0:644:1" ]] || fail "updated helper ownership/mode verification failed."
 
   trap - EXIT
   rm -rf -- "$update_tmp"
   echo "STAGING_RELEASE_TOOLS_UPDATE=PASS"
   echo "STAGING_RELEASE_TOOLS_SOURCE_SHA=$expected_sha"
-  echo "STAGING_RELEASE_TOOLS_UPDATED=API_HELPER_ONLY"
-  echo "STAGING_RELEASE_TOOLS_HOST_MUTATION=API_HELPER_FILE_ONLY; no service restart, Nginx reload, pointer change, database operation or payment request."
+  echo "STAGING_RELEASE_TOOLS_UPDATED=$update_label"
+  echo "STAGING_RELEASE_TOOLS_HOST_MUTATION=$mutation_label; no service restart, Nginx reload, pointer change, database operation or payment request."
   exit 0
 fi
 

@@ -257,6 +257,32 @@ def verify_effective_nginx(config: Path, nginx: Path = NGINX, runner=run_command
     runner(nginx, ["-t"], timeout=30)
 
 
+PROCESS_ENVIRONMENT_KEYS = frozenset({
+    "NODE_ENV",
+    "STAGING_ENVIRONMENT",
+    "PORT",
+    "ZARINPAL_SANDBOX",
+    "ZARINPAL_LIVE_PAYMENTS_ALLOWED",
+    "PAYMENT_CALLBACK_URL",
+})
+
+
+def read_allowed_process_environment(pid: str, proc_root: Path = Path("/proc")) -> dict[str, str]:
+    """Read the allowlisted values from Linux's NUL-delimited process environment."""
+    if not re.fullmatch(r"[1-9][0-9]*", str(pid or "")):
+        fail("Staging API process ID is invalid.")
+    raw_environment = (Path(proc_root) / str(pid) / "environ").read_bytes()
+    environment = {}
+    for entry in raw_environment.split(b"\0"):
+        key, separator, value = entry.partition(b"=")
+        if not separator:
+            continue
+        name = key.decode("utf-8", "ignore")
+        if name in PROCESS_ENVIRONMENT_KEYS:
+            environment[name] = value.decode("utf-8", "ignore")
+    return environment
+
+
 def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run_command, api_current: Path = API_CURRENT):
     expected_backend = releases_root / sha / "back-end"
     api_pointer_stat = api_current.lstat()
@@ -274,17 +300,7 @@ def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run
     working = show("WorkingDirectory")
     if active != "active" or user != "deploy" or working != str(api_current) or not re.fullmatch(r"[1-9][0-9]*", pid):
         fail("Staging API service identity is not healthy for this web release.")
-    environ_path = Path("/proc") / pid / "environ"
-    raw_environment = environ_path.read_bytes().split(b"\\0")
-    environment = {}
-    allowed = {
-        "NODE_ENV", "STAGING_ENVIRONMENT", "PORT", "ZARINPAL_SANDBOX",
-        "ZARINPAL_LIVE_PAYMENTS_ALLOWED", "PAYMENT_CALLBACK_URL",
-    }
-    for entry in raw_environment:
-        key, separator, value = entry.partition(b"=")
-        if separator and key.decode("utf-8", "ignore") in allowed:
-            environment[key.decode("utf-8", "ignore")] = value.decode("utf-8", "ignore")
+    environment = read_allowed_process_environment(pid)
     expected_environment = {
         "NODE_ENV": "production",
         "STAGING_ENVIRONMENT": "true",

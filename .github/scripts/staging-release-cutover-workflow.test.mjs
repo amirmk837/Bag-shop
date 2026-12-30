@@ -24,18 +24,22 @@ test("full Staging cutover is manual, owner-only, main-only and explicitly confi
   assert.match(workflow, /secrets: inherit/);
 });
 
-test("cutover executes fresh backup and migration before API, and API before Web", () => {
+test("cutover installs the Web verifier after migration, then activates API before Web", () => {
   assert.match(workflow, /operation: migrate/);
   assert.match(workflow, /confirmation: APPLY-STAGING-ADDITIVE-MIGRATIONS/);
+  assert.match(workflow, /operation: update-web-helper/);
+  assert.match(workflow, /confirmation: UPDATE-STAGING-WEB-HELPER/);
   assert.match(workflow, /operation: activate-api/);
   assert.match(workflow, /confirmation: ACTIVATE-STAGING-API/);
   assert.match(workflow, /operation: activate-web/);
   assert.match(workflow, /confirmation: ACTIVATE-STAGING-WEB/);
   assert.match(workflow, /needs: validate/);
   assert.match(workflow, /needs: \[validate, migrate\]/);
-  assert.match(workflow, /needs: \[validate, migrate, activate_api\]/);
+  assert.match(workflow, /needs: \[validate, migrate, update_web_helper\]/);
+  assert.match(workflow, /needs: \[validate, migrate, update_web_helper, activate_api\]/);
   assert.ok(
-    workflow.indexOf("  migrate:") < workflow.indexOf("  activate_api:") &&
+    workflow.indexOf("  migrate:") < workflow.indexOf("  update_web_helper:") &&
+    workflow.indexOf("  update_web_helper:") < workflow.indexOf("  activate_api:") &&
     workflow.indexOf("  activate_api:") < workflow.indexOf("  activate_web:"),
   );
 });
@@ -58,9 +62,9 @@ test("Web failure triggers an exact API rollback using its own activation snapsh
   assert.match(workflow, /snapshot_id: \$\{\{ needs\.activate_api\.outputs\.snapshot_id \}\}/);
 });
 
-test("success is reported only after all three operations pass and snapshots are retained", () => {
-  assert.match(workflow, /needs: \[migrate, activate_api, activate_web\]/);
-  assert.match(workflow, /needs\.migrate\.result == 'success' && needs\.activate_api\.result == 'success' && needs\.activate_web\.result == 'success'/);
+test("success is reported only after all Staging operations pass and snapshots are retained", () => {
+  assert.match(workflow, /needs: \[migrate, update_web_helper, activate_api, activate_web\]/);
+  assert.match(workflow, /needs\.migrate\.result == 'success' && needs\.update_web_helper\.result == 'success' && needs\.activate_api\.result == 'success' && needs\.activate_web\.result == 'success'/);
   assert.match(workflow, /STAGING_FULL_RELEASE=PASS/);
   assert.match(workflow, /STAGING_MIGRATION_BACKUP=/);
   assert.match(workflow, /STAGING_API_SNAPSHOT=/);
