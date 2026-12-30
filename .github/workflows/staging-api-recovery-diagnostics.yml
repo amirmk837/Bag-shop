@@ -1,0 +1,168 @@
+name: Staging API recovery diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: persoona-staging-api-recovery-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Read-only inspection of the failed Staging API switch
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Prepare pinned Staging SSH identity
+        shell: bash
+        env:
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT || '22' }}
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          STAGING_SSH_PRIVATE_KEY_PASSPHRASE: ${{ secrets.STAGING_SSH_PRIVATE_KEY_PASSPHRASE }}
+          STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          [[ "$STAGING_SSH_USER" == "deploy" ]] || { echo "ERROR: Staging SSH user is not the pinned deploy identity."; exit 2; }
+          case "$STAGING_SSH_HOST" in ""|*[!A-Za-z0-9._-]*) exit 2 ;; esac
+          [[ "$STAGING_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || exit 2
+          (( STAGING_SSH_PORT >= 1 && STAGING_SSH_PORT <= 65535 )) || exit 2
+          [[ -n "$STAGING_SSH_PRIVATE_KEY" && -n "$STAGING_SSH_KNOWN_HOSTS" ]] || exit 2
+
+          key_file="$RUNNER_TEMP/staging_api_diagnostics_key"
+          known_hosts_file="$RUNNER_TEMP/staging_api_diagnostics_known_hosts"
+          public_key_file="$RUNNER_TEMP/staging_api_diagnostics_public_key"
+          keygen_error="$RUNNER_TEMP/staging_api_diagnostics_keygen_error"
+          cleanup() { rm -f -- "$key_file" "$known_hosts_file" "$public_key_file" "$keygen_error"; }
+          trap cleanup EXIT
+
+          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
+          chmod 600 "$key_file" "$known_hosts_file"
+          key_header="$(head -n 1 "$key_file" | tr -d '\r')"
+          case "$key_header" in
+            ssh-*|ecdsa-sha2-*|sk-*) exit 2 ;;
+            "-----BEGIN OPENSSH PRIVATE KEY-----"|"-----BEGIN RSA PRIVATE KEY-----"|"-----BEGIN EC PRIVATE KEY-----"|"-----BEGIN DSA PRIVATE KEY-----"|"-----BEGIN PRIVATE KEY-----"|"-----BEGIN ENCRYPTED PRIVATE KEY-----") ;;
+            *) echo "ERROR: unrecognized private-key format."; exit 2 ;;
+          esac
+
+          if ! ssh-keygen -y -P "" -f "$key_file" > "$public_key_file" 2> "$keygen_error"; then
+            [[ -n "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" ]] || { echo "ERROR: SSH key requires its optional passphrase secret."; exit 2; }
+            ssh-keygen -y -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -f "$key_file" > "$public_key_file" 2> "$keygen_error" || { echo "ERROR: SSH passphrase rejected."; exit 2; }
+            ssh-keygen -p -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -N "" -f "$key_file" >/dev/null 2>&1 || exit 2
+          fi
+          fingerprint="$(ssh-keygen -lf "$public_key_file" 2>/dev/null | awk 'NR == 1 {print $2}')"
+          [[ "$fingerprint" == "SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc" ]] || { echo "ERROR: SSH key does not match the pinned Staging deploy key."; exit 2; }
+
+          host_key_name="$STAGING_SSH_HOST"
+          if [[ "$STAGING_SSH_PORT" != "22" ]]; then host_key_name="[$STAGING_SSH_HOST]:$STAGING_SSH_PORT"; fi
+          ssh-keygen -F "$host_key_name" -f "$known_hosts_file" >/dev/null 2>&1 || { echo "ERROR: pinned Staging host key is missing."; exit 2; }
+
+          echo "STAGING_DIAG_KEY_FILE=$key_file" >> "$GITHUB_ENV"
+          echo "STAGING_DIAG_KNOWN_HOSTS=$known_hosts_file" >> "$GITHUB_ENV"
+          echo "STAGING_DIAG_HOST=$STAGING_SSH_HOST" >> "$GITHUB_ENV"
+          echo "STAGING_DIAG_PORT=$STAGING_SSH_PORT" >> "$GITHUB_ENV"
+          echo "STAGING_DIAG_USER=$STAGING_SSH_USER" >> "$GITHUB_ENV"
+          trap - EXIT
+          rm -f -- "$public_key_file" "$keygen_error"
+          echo "Pinned Staging SSH identity verified."
+
+      - name: Inspect Staging API process, pointer and local TLS health without mutation
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          ssh -i "$STAGING_DIAG_KEY_FILE" -p "$STAGING_DIAG_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$STAGING_DIAG_KNOWN_HOSTS" -o ConnectTimeout=15 \
+            "$STAGING_DIAG_USER@$STAGING_DIAG_HOST" 'bash -s' <<'REMOTE'
+          set -Eeuo pipefail
+          set +x
+          readonly SERVICE="persoona-staging-api.service"
+          readonly API_LINK="/var/www/persoona-staging-api-current"
+          readonly RELEASE_CONF="/etc/systemd/system/persoona-staging-api.service.d/zz-persoona-staging-release.conf"
+          readonly SNAPSHOT_ID="20261230T163422Z-81398591853e"
+          readonly SNAPSHOT_DIR="/var/backups/persoona-staging-release-switch/api/$SNAPSHOT_ID"
+
+          echo "DIAGNOSTIC_SCOPE=READ_ONLY; Staging API only."
+          echo "DIAGNOSTIC_SNAPSHOT_ID=$SNAPSHOT_ID"
+
+          echo "--- systemd state ---"
+          for property in ActiveState SubState Result ExecMainCode ExecMainStatus MainPID User WorkingDirectory FragmentPath DropInPaths ExecStart NRestarts; do
+            value="$(systemctl show "$SERVICE" --property="$property" --value 2>/dev/null || true)"
+            printf '%s=%s\n' "$property" "$value"
+          done
+
+          echo "--- process identity ---"
+          pid="$(systemctl show "$SERVICE" --property=MainPID --value 2>/dev/null || true)"
+          if [[ "$pid" =~ ^[1-9][0-9]*$ && -d "/proc/$pid" ]]; then
+            printf 'PROCESS_OWNER='
+            stat -c '%U:%G' "/proc/$pid" 2>/dev/null || true
+            printf 'PROCESS_CWD='
+            readlink -f "/proc/$pid/cwd" 2>/dev/null || true
+            printf 'PROCESS_ARGV='
+            tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true
+            printf '\nPROCESS_ENV_ALLOWLIST:\n'
+            tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null |
+              grep -E '^(NODE_ENV|STAGING_ENVIRONMENT|PORT|ZARINPAL_SANDBOX|ZARINPAL_LIVE_PAYMENTS_ALLOWED|PAYMENT_CALLBACK_URL)=' || true
+          else
+            echo "PROCESS_IDENTITY=NO_RUNNING_MAIN_PID"
+          fi
+
+          echo "--- API pointer and release drop-in ---"
+          if [[ -L "$API_LINK" ]]; then
+            echo "API_POINTER_TYPE=SYMLINK"
+            printf 'API_POINTER_TARGET='
+            readlink "$API_LINK"
+            printf 'API_POINTER_RESOLVED='
+            readlink -f "$API_LINK" || true
+          elif [[ -e "$API_LINK" ]]; then
+            echo "API_POINTER_TYPE=NON_SYMLINK"
+            stat -c '%U:%G:%a %F' "$API_LINK" || true
+          else
+            echo "API_POINTER_TYPE=ABSENT"
+          fi
+          if [[ -f "$RELEASE_CONF" && ! -L "$RELEASE_CONF" ]]; then
+            stat -c 'RELEASE_DROPIN=%U:%G:%a %F' "$RELEASE_CONF"
+            sed -n '1,20p' "$RELEASE_CONF"
+          else
+            echo "RELEASE_DROPIN=ABSENT_OR_UNSAFE"
+          fi
+
+          echo "--- rollback snapshot visibility (no reads outside deploy permissions) ---"
+          if [[ -d "$SNAPSHOT_DIR" && ! -L "$SNAPSHOT_DIR" ]]; then
+            echo "SNAPSHOT_DIRECTORY=EXISTS"
+            if [[ -r "$SNAPSHOT_DIR/snapshot.json" ]]; then
+              echo "SNAPSHOT_METADATA=READABLE_BY_DEPLOY"
+              stat -c 'SNAPSHOT_METADATA_MODE=%a %F' "$SNAPSHOT_DIR/snapshot.json"
+            else
+              echo "SNAPSHOT_METADATA=ROOT_ONLY_OR_UNREADABLE; preserved and not modified"
+            fi
+          else
+            echo "SNAPSHOT_DIRECTORY=NOT_VISIBLE_TO_DEPLOY_OR_ABSENT; no change attempted"
+          fi
+
+          echo "--- local Staging TLS health via loopback ---"
+          for endpoint in "/" "/api/products"; do
+            status="$(/usr/bin/curl --silent --show-error --connect-timeout 3 --max-time 10 \
+              --resolve "staging-api.persoona.ir:443:127.0.0.1" \
+              -o /dev/null -w '%{http_code}' "https://staging-api.persoona.ir$endpoint" 2>/dev/null || true)"
+            printf 'API_HEALTH_%s_HTTP=%s\n' "$( [[ "$endpoint" == "/" ]] && echo ROOT || echo PRODUCTS )" "${status:-000}"
+          done
+
+          echo "DIAGNOSTIC_COMPLETE=READ_ONLY; no service restart, pointer write, rollback, Nginx change, database operation or payment request."
+          REMOTE
+
+      - name: Remove temporary local SSH credentials
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          rm -f -- "$RUNNER_TEMP/staging_api_diagnostics_key" "$RUNNER_TEMP/staging_api_diagnostics_known_hosts" "$RUNNER_TEMP/staging_api_diagnostics_public_key" "$RUNNER_TEMP/staging_api_diagnostics_keygen_error"
