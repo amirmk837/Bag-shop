@@ -133,11 +133,11 @@ test("remote shell payloads use real newline escapes for identity files and outp
 
 
 test("reusable Staging operations expose exact backup and snapshot outputs and serialize mutations", () => {
-  assert.match(workflow, /workflow_call:[\\s\\S]*?outputs:/);
-  assert.match(workflow, /value: \\$\\{\\{ jobs\\.operate\\.outputs\\.backup_directory \\}\\}/);
-  assert.match(workflow, /value: \\$\\{\\{ jobs\\.operate\\.outputs\\.snapshot_id \\}\\}/);
-  assert.match(workflow, /backup_directory: \\$\\{\\{ steps\\.remote_operation\\.outputs\\.backup_directory \\}\\}/);
-  assert.match(workflow, /snapshot_id: \\$\\{\\{ steps\\.remote_operation\\.outputs\\.snapshot_id \\}\\}/);
+  assert.match(workflow, /workflow_call:[\s\S]*?outputs:/);
+  assert.match(workflow, /value: \$\{\{ jobs\.operate\.outputs\.backup_directory \}\}/);
+  assert.match(workflow, /value: \$\{\{ jobs\.operate\.outputs\.snapshot_id \}\}/);
+  assert.match(workflow, /backup_directory: \$\{\{ steps\.remote_operation\.outputs\.backup_directory \}\}/);
+  assert.match(workflow, /snapshot_id: \$\{\{ steps\.remote_operation\.outputs\.snapshot_id \}\}/);
   assert.match(workflow, /group: persoona-staging-release-operations/);
   assert.match(workflow, /cancel-in-progress: false/);
 });
