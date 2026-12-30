@@ -16,7 +16,7 @@ jobs:
     uses: ./.github/workflows/staging-release-operations.yml
     with:
       operation: backup-restore
-      release_sha: 896e1a77b3ecf6a3b144a2772e65015272face4d
+      release_sha: ${{ github.sha }}
       confirmation: PREPARE-STAGING-BACKUP-RESTORE
       backup_directory: ""
       snapshot_id: ""
