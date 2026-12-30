@@ -162,6 +162,57 @@ function restoreWritableForCleanup(root) {
   walk(root);
 }
 
+export function mapReleaseUploads({ backendRoot, liveUploadRoot, expectedUid = process.getuid() }) {
+  const publicRoot = path.join(backendRoot, "public");
+  requireRealDirectory(publicRoot, "Release public directory", expectedUid);
+
+  const uploadPath = path.join(publicRoot, "uploads");
+  const uploadStat = requireRealDirectory(uploadPath, "Release source uploads", expectedUid);
+  const preservedRoot = path.join(publicRoot, "uploads-preserved");
+  const preservedUploadPath = path.join(preservedRoot, "source-snapshot");
+
+  if (fs.existsSync(preservedRoot) || fs.existsSync(preservedUploadPath)) {
+    fail("Release uploads preservation destination already exists; refusing to overwrite source files.");
+  }
+
+  // The Git source tree contains legacy upload files. Preserve that complete
+  // tree inside this immutable release before mapping the runtime path to the
+  // separately validated persistent Staging upload store.
+  fs.mkdirSync(preservedRoot, { mode: 0o755 });
+  fs.renameSync(uploadPath, preservedUploadPath);
+
+  try {
+    fs.symlinkSync(liveUploadRoot, uploadPath, "dir");
+    if (fs.realpathSync(uploadPath) !== fs.realpathSync(liveUploadRoot)) {
+      fail("Release uploads symlink does not resolve to the validated persistent Staging directory.");
+    }
+    const liveStat = fs.statSync(uploadPath);
+    if (liveStat.ino !== fs.statSync(liveUploadRoot).ino ||
+        liveStat.dev !== fs.statSync(liveUploadRoot).dev) {
+      fail("Release uploads symlink does not preserve the exact Staging upload directory identity.");
+    }
+    if (!fs.lstatSync(preservedUploadPath).isDirectory() ||
+        fs.lstatSync(preservedUploadPath).isSymbolicLink() ||
+        fs.statSync(preservedUploadPath).ino !== uploadStat.ino) {
+      fail("Original release uploads were not preserved intact before persistent mapping.");
+    }
+    return { preservedUploadPath };
+  } catch (error) {
+    // Restore the original checkout tree if mapping fails; never remove its
+    // contents and never mutate the live persistent upload directory.
+    try {
+      if (fs.existsSync(uploadPath) && fs.lstatSync(uploadPath).isSymbolicLink()) fs.unlinkSync(uploadPath);
+      if (!fs.existsSync(uploadPath) && fs.existsSync(preservedUploadPath)) {
+        fs.renameSync(preservedUploadPath, uploadPath);
+      }
+      if (fs.existsSync(preservedRoot) && fs.readdirSync(preservedRoot).length === 0) fs.rmdirSync(preservedRoot);
+    } catch {
+      fail("Persistent uploads mapping failed and the original release upload tree could not be restored safely.");
+    }
+    throw error;
+  }
+}
+
 function validateBuildTree(frontendDistRoot, releaseSha) {
   const indexPath = path.join(frontendDistRoot, "index.html");
   const markerPath = path.join(frontendDistRoot, "persoona-staging-build.json");
@@ -255,19 +306,16 @@ export async function prepareStagingRelease({
     requireRegularFile(path.join(release.backendRoot, "prisma", "schema.prisma"), "Prisma schema", process.getuid());
     requireRegularFile(path.join(release.frontendRoot, "vite.config.js"), "Vite configuration", process.getuid());
 
-    const uploadPath = path.join(release.backendRoot, "public", "uploads");
-    const uploadEntry = fs.lstatSync(uploadPath);
-    if (!uploadEntry.isDirectory() || uploadEntry.isSymbolicLink() || fs.readdirSync(uploadPath).length !== 0) {
-      fail("Fresh release uploads placeholder must be an empty real directory before persistent mapping.");
+    const uploadMapping = mapReleaseUploads({
+      backendRoot: release.backendRoot,
+      liveUploadRoot,
+      expectedUid: process.getuid(),
+    });
+    if (uploadsStat.ino !== fs.statSync(path.join(release.backendRoot, "public", "uploads")).ino ||
+        uploadsStat.dev !== fs.statSync(path.join(release.backendRoot, "public", "uploads")).dev) {
+      fail("Release uploads mapping does not preserve the exact Staging upload directory identity.");
     }
-    fs.rmdirSync(uploadPath);
-    fs.symlinkSync(liveUploadRoot, uploadPath, "dir");
-    if (fs.realpathSync(uploadPath) !== fs.realpathSync(liveUploadRoot)) {
-      fail("Release uploads symlink does not resolve to the validated persistent Staging directory.");
-    }
-    if (uploadsStat.ino !== fs.statSync(uploadPath).ino || uploadsStat.dev !== fs.statSync(uploadPath).dev) {
-      fail("Release uploads symlink does not preserve the exact Staging upload directory identity.");
-    }
+    console.log("STAGING_RELEASE_UPLOADS_PRESERVED=" + path.relative(release.releaseRoot, uploadMapping.preservedUploadPath));
 
     const commandEnv = {
       PATH: process.env.PATH ?? "/usr/bin:/bin",
