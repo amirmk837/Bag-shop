@@ -68,9 +68,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: persoona-staging-release-operations
-  cancel-in-progress: false
 
 jobs:
   operate:
