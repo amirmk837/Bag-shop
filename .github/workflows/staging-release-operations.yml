@@ -177,8 +177,16 @@ jobs:
           set -Eeuo pipefail
           set +x
           target="$STAGING_SSH_USER@$STAGING_SSH_HOST"
-          remote_tmp="$(ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 "$target" 'umask 077; mktemp -d /tmp/persoona-staging-diagnostics.XXXXXX')"
-          [[ "$remote_tmp" =~ ^/tmp/persoona-staging-diagnostics\\.[A-Za-z0-9]+$ ]] || exit 2
+          if ! remote_tmp="$(ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 "$target" 'umask 077; mktemp -d /tmp/persoona-staging-diagnostics.XXXXXX')"; then
+            echo "ERROR: could not create the Staging operation directory over SSH."
+            exit 1
+          fi
+          case "$remote_tmp" in
+            /tmp/persoona-staging-diagnostics.*) ;;
+            *) echo "ERROR: SSH returned an unexpected temporary path."; exit 2 ;;
+          esac
+          remote_tmp_suffix="${remote_tmp##*.}"
+          [[ "$remote_tmp_suffix" =~ ^[A-Za-z0-9]+$ ]] || { echo "ERROR: SSH temporary directory suffix is invalid."; exit 2; }
           echo "remote_tmp=$remote_tmp" >> "$GITHUB_OUTPUT"
           if [[ "$OPERATION" == "backup-restore" || "$OPERATION" == "migrate" ]]; then
             case "$STAGING_DATABASE_HOST" in ""|*[!A-Za-z0-9._:-]*) exit 2 ;; esac
@@ -197,7 +205,7 @@ jobs:
           backup_name="$4"
           snapshot_id="$5"
           case "$tmp" in /tmp/persoona-staging-diagnostics.*) ;; *) exit 2 ;; esac
-          [[ "$tmp" =~ ^/tmp/persoona-staging-diagnostics\\.[A-Za-z0-9]+$ ]] || exit 2
+          [[ "$tmp" =~ ^/tmp/persoona-staging-diagnostics[.][A-Za-z0-9]+$ ]] || exit 2
           [[ -d "$tmp" && ! -L "$tmp" ]] || exit 2
           [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
           [[ "$(id -un)" == "deploy" && "$(id -u)" != "0" ]] || exit 2
@@ -353,7 +361,7 @@ jobs:
           REMOTE_TMP: ${{ steps.remote_operation.outputs.remote_tmp }}
         run: |
           set +x
-          if [[ ! "$REMOTE_TMP" =~ ^/tmp/persoona-staging-diagnostics\\.[A-Za-z0-9]+$ ]]; then
+          if [[ ! "$REMOTE_TMP" =~ ^/tmp/persoona-staging-diagnostics[.][A-Za-z0-9]+$ ]]; then
             echo "WARNING: temporary path failed cleanup allowlist; no removal attempted."
             exit 0
           fi
