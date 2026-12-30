@@ -239,8 +239,11 @@ export async function prepareStagingRelease({
     fs.mkdirSync(release.releaseRoot, { mode: 0o755 });
     created = true;
 
-    run("git", ["bundle", "verify", bundlePath], { cwd: tempReal });
+    // `git bundle verify` needs a repository context to check prerequisites.
+    // Initialize the isolated, empty release repository first, then verify the
+    // complete bundle against that repository before fetching any objects.
     run("git", ["init", release.releaseRoot]);
+    run("git", ["bundle", "verify", bundlePath], { cwd: release.releaseRoot });
     run("git", ["fetch", "--no-tags", bundlePath, "refs/heads/staging-release-source"], { cwd: release.releaseRoot });
     run("git", ["checkout", "--detach", expectedSha], { cwd: release.releaseRoot });
     const checkedOutSha = run("git", ["rev-parse", "HEAD"], { cwd: release.releaseRoot });
