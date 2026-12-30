@@ -1,6 +1,40 @@
 name: Staging immutable release operations
 
 on:
+  workflow_call:
+    inputs:
+      operation:
+        required: true
+        type: string
+      release_sha:
+        required: true
+        type: string
+      confirmation:
+        required: true
+        type: string
+      backup_directory:
+        required: false
+        type: string
+      snapshot_id:
+        required: false
+        type: string
+    secrets:
+      STAGING_SSH_HOST:
+        required: true
+      STAGING_SSH_USER:
+        required: true
+      STAGING_SSH_PORT:
+        required: false
+      STAGING_SSH_PRIVATE_KEY:
+        required: true
+      STAGING_SSH_PRIVATE_KEY_PASSPHRASE:
+        required: false
+      STAGING_SSH_KNOWN_HOSTS:
+        required: true
+      STAGING_DATABASE_HOST:
+        required: true
+      STAGING_DATABASE_ROLE:
+        required: true
   workflow_dispatch:
     inputs:
       operation:
