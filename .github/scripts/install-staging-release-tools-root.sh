@@ -76,6 +76,10 @@ done
 if [[ "$mode" == "update-api-helper" ]]; then
   # A narrowly scoped, root-only atomic update of the installed API switch helper.
   # The shared release context, wrappers, sudoers and Web helper remain unchanged.
+  [[ -d /usr/local/libexec && ! -L /usr/local/libexec ]] || fail "system libexec parent is missing or symbolic."
+  [[ "$(stat -c '%u' /usr/local/libexec)" == "0" ]] || fail "system libexec parent is not root-owned."
+  parent_mode="$(stat -c '%a' /usr/local/libexec)"
+  [[ "$parent_mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$parent_mode & 0022) == 0 )) || fail "system libexec parent is writable by group or other users."
   [[ -d "$INSTALL_ROOT" && ! -L "$INSTALL_ROOT" ]] || fail "installed release helper root is missing or symbolic."
   [[ "$(readlink -f -- "$INSTALL_ROOT")" == "$INSTALL_ROOT" ]] || fail "installed release helper root is redirected."
   [[ "$(stat -c '%u:%g:%a' "$INSTALL_ROOT")" == "0:0:755" ]] || fail "installed release helper root ownership/mode is invalid."
@@ -106,8 +110,8 @@ if [[ "$mode" == "update-api-helper" ]]; then
   "$NODE_BIN" --check "$update_tmp/api.new" || fail "updated API helper failed Node syntax validation."
   install -o root -g root -m 644 "$API_HELPER" "$update_tmp/api.original"
 
-  mv -- "$update_tmp/api.new" "$API_HELPER"
   api_updated=true
+  mv -- "$update_tmp/api.new" "$API_HELPER"
   cmp -s "$source_root/.github/scripts/switch-staging-api-root.mjs" "$API_HELPER" || fail "updated API helper readback mismatch."
   [[ "$(stat -c '%u:%g:%a:%h' "$API_HELPER")" == "0:0:644:1" ]] || fail "updated API helper ownership/mode verification failed."
 
