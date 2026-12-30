@@ -296,9 +296,8 @@ jobs:
               echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62 or 64; isolated PostgreSQL 16 socket only."
               ;;
             update-web-helper)
-              helper_installer="$release_root/.github/scripts/install-staging-release-tools-root.sh"
-              [[ -f "$helper_installer" && ! -L "$helper_installer" ]] || { echo "ERROR: exact-release Staging helper installer is missing or unsafe."; exit 2; }
-              sudo -n bash "$helper_installer" "$release_root" "$release_sha" update-web-helper
+              [[ -x /usr/local/sbin/persoona-staging-web-helper-update ]] || { echo "ERROR: root-installed Staging Web helper updater wrapper is missing; one-time sudo bootstrap is required."; exit 2; }
+              sudo -n /usr/local/sbin/persoona-staging-web-helper-update "$release_sha"
               ;;
             activate-api|activate-web)
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
