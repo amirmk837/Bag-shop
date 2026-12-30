@@ -114,8 +114,14 @@ function run(command, args, options = {}) {
       maxBuffer: 16 * 1024 * 1024,
     }).trim();
   } catch (error) {
-    fail("Inactive Staging release preparation command failed: " + command +
-      " (" + (error?.name || "Error") + "). Command output and environment values were withheld.");
+    const safeCommand = command === "git" && Array.isArray(args)
+      ? "git " + args.slice(0, 2).join(" ")
+      : command;
+    const exitStatus = Number.isInteger(error?.status) ? "; exit=" + error.status : "";
+    const signal = typeof error?.signal === "string" ? "; signal=" + error.signal : "";
+    fail("Inactive Staging release preparation command failed: " + safeCommand +
+      " (" + (error?.name || "Error") + exitStatus + signal +
+      "). Command output and environment values were withheld.");
   }
 }
 
