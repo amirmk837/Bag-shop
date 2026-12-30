@@ -1,0 +1,23 @@
+name: Staging backup and restore rehearsal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: persoona-staging-release-operations
+  cancel-in-progress: false
+
+jobs:
+  backup-restore:
+    name: Run verified Staging backup and restore rehearsal
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: backup-restore
+      release_sha: fc6547f89a3628a4b35146f88cdbdb551b03e90b
+      confirmation: PREPARE-STAGING-BACKUP-RESTORE
+      backup_directory: ""
+      snapshot_id: ""
+    secrets: inherit
