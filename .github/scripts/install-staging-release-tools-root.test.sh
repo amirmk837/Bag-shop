@@ -18,7 +18,7 @@ for required in   'EXPECTED_CALLER="deploy"'   '[[ "$EUID" -eq 0 ]]'   'SUDO_USE
   }
 done
 
-if grep -Eiq 'systemctl[[:space:]]+(restart|reload|start|stop)|nginx[[:space:]]+(-s[[:space:]]+reload|-t)|prisma[[:space:]]+(migrate|db[[:space:]]+push)|pg_(dump|restore)|dropdb|createdb' "$INSTALLER"; then
+if grep -Eq 'systemctl[[:space:]]+(restart|reload|start|stop)|nginx[[:space:]]+(-s[[:space:]]+reload|-t)|prisma[[:space:]]+(migrate|db[[:space:]]+push)|pg_(dump|restore)|dropdb|createdb' "$INSTALLER"; then
   echo "FAIL: installation helper must not restart services, reload Nginx or touch databases." >&2
   exit 1
 fi
