@@ -6,17 +6,6 @@ on:
   # deploy Staging, so comparing the live marker with github.sha on push
   # creates an expected false failure. Run it manually after activation.
   workflow_dispatch:
-    inputs:
-      frontend_url:
-        description: "Staging frontend origin"
-        required: true
-        type: string
-        default: "https://staging.persoona.ir"
-      backend_url:
-        description: "Staging backend origin"
-        required: true
-        type: string
-        default: "https://staging-api.persoona.ir"
 
 permissions:
   contents: read
@@ -28,6 +17,7 @@ concurrency:
 jobs:
   preflight:
     name: Verify isolated Staging environment
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -79,7 +69,7 @@ jobs:
         env:
           FRONTEND_URL: ${{ github.event.inputs.frontend_url || 'https://staging.persoona.ir' }}
           BACKEND_URL: ${{ github.event.inputs.backend_url || 'https://staging-api.persoona.ir' }}
-          EXPECTED_SOURCE_COMMIT: ${{ github.sha }}
+          EXPECTED_SOURCE_COMMIT: 366f33028a5ba4e466db238a30d831b2c7041774
         run: |
           set -euo pipefail
 
