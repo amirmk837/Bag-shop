@@ -53,6 +53,7 @@ on:
           - migrate
           - activate-api
           - activate-web
+          - update-web-helper
           - rollback-api
           - rollback-web
       release_sha:
@@ -101,7 +102,7 @@ jobs:
           set +x
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
           case "$OPERATION:$CONFIRMATION" in
-            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB") ;;
+            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"update-web-helper:UPDATE-STAGING-WEB-HELPER"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB") ;;
             *) echo "ERROR: confirmation does not match the selected Staging operation."; exit 2 ;;
           esac
           case "$OPERATION" in
@@ -111,6 +112,9 @@ jobs:
             activate-api|activate-web)
               [[ "$BACKUP_DIRECTORY" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               [[ -z "$SNAPSHOT_ID" ]] || exit 2
+              ;;
+            update-web-helper)
+              [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
               ;;
             rollback-api|rollback-web)
               [[ "$SNAPSHOT_ID" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
@@ -290,6 +294,11 @@ jobs:
           NODE
               echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
               echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62 or 64; isolated PostgreSQL 16 socket only."
+              ;;
+            update-web-helper)
+              helper_installer="$release_root/.github/scripts/install-staging-release-tools-root.sh"
+              [[ -f "$helper_installer" && ! -L "$helper_installer" ]] || { echo "ERROR: exact-release Staging helper installer is missing or unsafe."; exit 2; }
+              sudo -n bash "$helper_installer" "$release_root" "$release_sha" update-web-helper
               ;;
             activate-api|activate-web)
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
