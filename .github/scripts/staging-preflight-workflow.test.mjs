@@ -93,5 +93,5 @@ test("Staging API activation is input-free and pinned to the migrated release an
   assert.match(apiWorkflow, /release_sha: 366f33028a5ba4e466db238a30d831b2c7041774/);
   assert.match(apiWorkflow, /confirmation: ACTIVATE-STAGING-API/);
   assert.match(apiWorkflow, /backup_directory: persoona-staging-backup-20261230T162122Z-366f33028a5b-b5c997/);
-  assert.match(apiWorkflow, /STAGING_SSH_PRIVATE_KEY: \\$\\{\\{ secrets\\.STAGING_SSH_PRIVATE_KEY \\}\\}/);
+  assert.match(apiWorkflow, /STAGING_SSH_PRIVATE_KEY: \$\{\{ secrets\.STAGING_SSH_PRIVATE_KEY \}\}/);
 });
