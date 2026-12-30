@@ -157,6 +157,19 @@ jobs:
             printf 'API_HEALTH_%s_HTTP=%s\n' "$( [[ "$endpoint" == "/" ]] && echo ROOT || echo PRODUCTS )" "${status:-000}"
           done
 
+          echo "--- historical systemd manager events around failed activation (UTC) ---"
+          if command -v journalctl >/dev/null 2>&1; then
+            journalctl --no-pager --utc --since "2026-12-30 16:34:15" --until "2026-12-30 16:34:45" _PID=1 2>&1 |
+              grep -F "$SERVICE" | tail -n 80 || true
+            echo "--- historical API process error/start lines (filtered, UTC) ---"
+            journalctl --no-pager --utc --since "2026-12-30 16:34:15" --until "2026-12-30 16:34:45" -u "$SERVICE" -o cat 2>&1 |
+              grep -Ei 'error|failed|exception|EACCES|ENOENT|MODULE_NOT_FOUND|Cannot find|Prisma|database|listening|started|stopped|exited|signal' |
+              sed -E 's#(postgres(ql)?://[^[:space:]]+)#<redacted-db-url>#Ig; s#((password|token|secret|api[_-]?key|merchant[_-]?id)[=:])[^[:space:]]+#\\1<redacted>#Ig' |
+              tail -n 80 || true
+          else
+            echo "JOURNALCTL=UNAVAILABLE"
+          fi
+
           echo "DIAGNOSTIC_COMPLETE=READ_ONLY; no service restart, pointer write, rollback, Nginx change, database operation or payment request."
           REMOTE
 
