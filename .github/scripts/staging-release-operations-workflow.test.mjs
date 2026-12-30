@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const workflowPath = path.resolve(
+  process.cwd(),
+  ".github/workflows/staging-release-operations.yml",
+);
+const workflow = fs.readFileSync(workflowPath, "utf8");
+
+test("Staging release operations are manual, owner-only, main-only and read-only from GitHub", () => {
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.match(workflow, /github\.actor == github\.repository_owner/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /permissions:\s*\n\s+contents:\s*read/);
+  assert.doesNotMatch(workflow, /^\s*push\s*:/m);
+  assert.doesNotMatch(workflow, /^\s*pull_request\s*:/m);
+});
+
+test("each operation has its own exact confirmation phrase and constrained inputs", () => {
+  for (const [operation, confirmation] of [
+    ["backup-restore", "PREPARE-STAGING-BACKUP-RESTORE"],
+    ["migrate", "APPLY-STAGING-ADDITIVE-MIGRATIONS"],
+    ["activate-api", "ACTIVATE-STAGING-API"],
+    ["activate-web", "ACTIVATE-STAGING-WEB"],
+    ["rollback-api", "ROLLBACK-STAGING-API"],
+    ["rollback-web", "ROLLBACK-STAGING-WEB"],
+  ]) {
+    assert.ok(workflow.includes(operation), "Missing operation: " + operation);
+    assert.ok(workflow.includes(confirmation), "Missing confirmation: " + confirmation);
+  }
+  assert.match(workflow, /release_sha/);
+  assert.match(workflow, /backup_directory/);
+  assert.match(workflow, /snapshot_id/);
+  assert.match(workflow, /\^\[0-9a-f\]\{40\}\$/);
+  assert.match(workflow, /persoona-staging-backup-/);
+  assert.match(workflow, /rollback-api\|rollback-web/);
+});
+
+test("remote connection is pinned to the dedicated deploy identity and exact SSH host fingerprint", () => {
+  assert.match(workflow, /STAGING_SSH_USER.*deploy/);
+  assert.match(workflow, /SHA256:uT8sYGwU2zk\/Fxy6Ej5jLfs5UwQ\+fvXUYcDuodMmRVc/);
+  assert.match(workflow, /StrictHostKeyChecking=yes/);
+  assert.match(workflow, /UserKnownHostsFile=/);
+  assert.match(workflow, /ssh-keygen -F/);
+  assert.doesNotMatch(workflow, /ssh-keyscan/);
+  assert.doesNotMatch(workflow, /StrictHostKeyChecking=no|accept-new/);
+  assert.match(workflow, /STAGING_EXPECTED_DATABASE_HOST/);
+  assert.match(workflow, /STAGING_EXPECTED_DATABASE_ROLE/);
+  assert.match(workflow, /chmod 600/);
+  assert.doesNotMatch(workflow, /echo\s+["']?\$STAGING_DATABASE_(HOST|ROLE)/);
+});
+
+test("migration operation takes a fresh protected backup, restores the exact 62-migration baseline, then applies only the two additive migrations", () => {
+  const start = workflow.indexOf('STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION');
+  const end = workflow.indexOf('activate-api|activate-web)', start);
+  assert.ok(start >= 0 && end > start, "Fresh backup/migration operation block must exist.");
+  const block = workflow.slice(start, end);
+  const backup = block.indexOf("backup-staging-data.mjs");
+  const verify = block.indexOf("verify-staging-backup.mjs");
+  const restore = block.indexOf("restore-test-staging-database.mjs");
+  const evidence = block.indexOf("verify-staging-restore-evidence.mjs");
+  const migrate = block.indexOf("migrate-staging-candidate-database.mjs");
+  const marker = block.indexOf("staging-migration-applied.json");
+  assert.ok(backup >= 0 && verify > backup && restore > verify && evidence > restore && migrate > evidence && marker > migrate);
+  assert.match(block, /pre-migration baseline=62/);
+  assert.match(block, /20261229100000_add_checkout_payment_attempt/);
+  assert.match(block, /20261229130000_add_bank_transfer_checkout_after_review/);
+  assert.match(block, /appliedMigrationCount: 64/);
+  assert.doesNotMatch(block, /prisma\s+db\s+push|migrate\s+reset|DROP\s+DATABASE|DROP\s+TYPE/i);
+});
+
+test("API and Web activation are separate exact Staging wrappers with independently recorded rollback snapshots", () => {
+  assert.match(workflow, /persoona-staging-api-release-switch activate/);
+  assert.match(workflow, /persoona-staging-web-release-switch activate/);
+  assert.match(workflow, /persoona-staging-api-release-switch rollback/);
+  assert.match(workflow, /persoona-staging-web-release-switch rollback/);
+  assert.match(workflow, /STAGING_API_RELEASE_SNAPSHOT/);
+  assert.match(workflow, /STAGING_WEB_RELEASE_SNAPSHOT/);
+  assert.match(workflow, /STAGING_MIGRATION_EVIDENCE=PASS/);
+  assert.match(workflow, /verify-staging-restore-evidence\.mjs/);
+  assert.match(workflow, /no root-installed API switch wrapper is missing|root-installed API switch wrapper is missing/);
+  assert.match(workflow, /root-installed Web switch wrapper is missing/);
+  assert.match(workflow, /apiCurrent/);
+});
+
+test("operation helpers and cleanup are restricted to Staging paths and never mutate Production", () => {
+  assert.match(workflow, /\/var\/www\/persoona-staging-releases/);
+  assert.match(workflow, /persoona-staging-api-release-switch/);
+  assert.match(workflow, /persoona-staging-web-release-switch/);
+  assert.match(workflow, /\/tmp\/persoona-staging-diagnostics/);
+  assert.match(workflow, /rm -rf -- '\$REMOTE_TMP'/);
+  assert.doesNotMatch(workflow, /\/var\/www\/persoona\//);
+  assert.doesNotMatch(workflow, /persoona-api\.service|persoona_app/);
+  assert.doesNotMatch(workflow, /nginx\s+-s\s+reload|systemctl\s+restart\s+persoona-api/i);
+  assert.doesNotMatch(workflow, /prisma\s+db\s+push|migrate\s+reset|DROP\s+DATABASE/i);
+  assert.doesNotMatch(workflow, /RUN-STAGING-CANDIDATE-(?:BACKEND|FRONTEND)-REFRESH|RUN-STAGING-CANDIDATE-MIGRATION/);
+});
