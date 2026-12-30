@@ -291,6 +291,25 @@ export function reconcileMigrationHistory(candidateMigrations, rows) {
   };
 }
 
+export function planStagingMigration(history, enumValuePresent) {
+  if (!history || history.ok !== true || enumValuePresent !== true) {
+    fail("Staging migration plan requires checksum-clean history and the approved audit enum.");
+  }
+
+  const expectedPending = [...EXPECTED_NEW_PENDING_MIGRATIONS].sort();
+  if (history.appliedCount === EXPECTED_PRE_MIGRATION_COUNT &&
+      JSON.stringify(history.pending) === JSON.stringify(expectedPending)) {
+    return "APPLY_TWO_REVIEWED_MIGRATIONS";
+  }
+
+  if (history.appliedCount === EXPECTED_POST_MIGRATION_COUNT &&
+      Array.isArray(history.pending) && history.pending.length === 0) {
+    return "VERIFY_ALREADY_MIGRATED";
+  }
+
+  fail("Staging database is neither the exact 62-migration baseline nor the exact checksum-matched 64-migration release state.");
+}
+
 function createReadOnlyClient(connectionString, backendRoot) {
   const releaseRequire = createRequire(path.join(backendRoot, "package.json"));
   const { Client } = releaseRequire("pg");
@@ -472,15 +491,17 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
   if (before.identity.databaseName !== EXPECTED_DATABASE || before.identity.roleName !== identityPins.role) {
     fail("The connected PostgreSQL database identity differs from the exact Staging pins.");
   }
-  const expectedPending = [...EXPECTED_NEW_PENDING_MIGRATIONS].sort();
-  if (!before.history.ok || before.history.appliedCount !== EXPECTED_PRE_MIGRATION_COUNT ||
-      JSON.stringify(before.history.pending) !== JSON.stringify(expectedPending) ||
-      EXPECTED_PRE_APPLIED_MIGRATIONS.some((name) => before.history.pending.includes(name)) ||
-      before.enumValuePresent !== true) {
-    fail("Staging migration preflight did not find exactly 62 applied migrations, the prior audit enum migration, and the two reviewed new migrations pending.");
+  const migrationPlan = planStagingMigration(before.history, before.enumValuePresent);
+  if (migrationPlan === "APPLY_TWO_REVIEWED_MIGRATIONS") {
+    if (EXPECTED_PRE_APPLIED_MIGRATIONS.some((name) => before.history.pending.includes(name))) {
+      fail("The previously applied audit-enum migration unexpectedly appears pending.");
+    }
+    runPrismaMigration(serviceEnvironment.DATABASE_URL, release.backendRoot);
+  } else if (migrationPlan === "VERIFY_ALREADY_MIGRATED") {
+    console.log("STAGING_MIGRATION_ACTION=SKIP; exact 64/64 release migration history is already applied.");
+  } else {
+    fail("Staging migration planner returned an unsupported action.");
   }
-
-  runPrismaMigration(serviceEnvironment.DATABASE_URL, release.backendRoot);
 
   const after = await inspectDatabase(target.connectionString, migrations, release.backendRoot);
   if (!after.history.ok || after.history.appliedCount !== EXPECTED_POST_MIGRATION_COUNT ||
@@ -494,7 +515,9 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
     fail("Staging API process identity changed during database migration.");
   }
 
-  console.log("STAGING_DATABASE_MIGRATION=PASS; exact reviewed immutable-release additive Prisma migration applied.");
+  console.log(migrationPlan === "APPLY_TWO_REVIEWED_MIGRATIONS"
+    ? "STAGING_DATABASE_MIGRATION=PASS; exact reviewed immutable-release additive Prisma migrations applied."
+    : "STAGING_DATABASE_MIGRATION=PASS; exact immutable-release migration history revalidated without rerunning Prisma.");
   console.log("STAGING_DATABASE_IDENTITY=PASS; dedicated Staging database and pinned non-Production role verified.");
   console.log("STAGING_MIGRATION_HISTORY=PASS; 64/64 immutable-release migrations applied with matching checksums (62 existing + 2 reviewed additive).");
   console.log("STAGING_ACTIVE_API_SLOT=" + serviceBefore.activeSlot.slot + "; active API PID/CWD remained unchanged.");
