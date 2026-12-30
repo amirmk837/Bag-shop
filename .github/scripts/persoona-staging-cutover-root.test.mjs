@@ -99,6 +99,8 @@ test("restore evidence requires isolated read-only Postgres 16 and all Candidate
   assert.match(evidence, /local-postgresql-unix-socket/);
   assert.match(evidence, /networkListener !== "disabled"/);
   assert.match(evidence, /postgresMajorVersion !== 16/);
-  assert.match(evidence, /restoredAppliedMigrations !== REQUIRED_MIGRATIONS/);
+  assert.match(evidence, /REQUIRED_MIGRATION_COUNTS\.includes\(evidence\.restoredAppliedMigrations\)/);
+  assert.match(evidence, /restoredMigrationHistoryVerified !== true/);
+  assert.match(evidence, /VERIFY_ALREADY_MIGRATED/);
   assert.match(evidence, /temporaryClusterRemoved !== true/);
 });
