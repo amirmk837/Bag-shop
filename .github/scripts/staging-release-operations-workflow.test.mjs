@@ -107,7 +107,7 @@ test("SSH temporary path validation uses a literal-dot-safe pattern and reports 
 
 
 test("remote shell payloads use real newline escapes for identity files and output parsing", () => {
-  assert.match(workflow, /printf '%s\n%s\n'/);
-  assert.match(workflow, /printf '%s\n' "\$backup_output"/);
+  assert.match(workflow, /printf '%s\\n%s\\n'/);
+  assert.match(workflow, /printf '%s\\n' "\$backup_output"/);
   assert.doesNotMatch(workflow, /\\\\[nr]/);
 });
