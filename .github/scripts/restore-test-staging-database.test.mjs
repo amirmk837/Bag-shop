@@ -29,8 +29,8 @@ test("restore rehearsal accepts only the exact 62-migration baseline or 64-migra
   assert.equal(EXPECTED_MIGRATIONS, 62);
   assert.equal(EXPECTED_RELEASE_MIGRATIONS, 64);
   assert.deepEqual(SUPPORTED_RESTORE_MIGRATION_COUNTS, [62, 64]);
-  assert.deepEqual(parseRestoreSummary("87|62\\n"), { tableCount:87, migrationCount:62 });
-  assert.deepEqual(parseRestoreSummary("87|64\\n"), { tableCount:87, migrationCount:64 });
+  assert.deepEqual(parseRestoreSummary("87|62\n"), { tableCount:87, migrationCount:62 });
+  assert.deepEqual(parseRestoreSummary("87|64\n"), { tableCount:87, migrationCount:64 });
   assert.throws(() => parseRestoreSummary("0|62"));
   assert.throws(() => parseRestoreSummary("87|61"));
   assert.throws(() => parseRestoreSummary("87|63"));
