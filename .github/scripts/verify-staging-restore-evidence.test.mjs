@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateRestoreEvidence } from "./verify-staging-restore-evidence.mjs";
+import { validateRestoreEvidence, REQUIRED_MIGRATIONS, REQUIRED_RELEASE_MIGRATIONS } from "./verify-staging-restore-evidence.mjs";
+
+test("release inventory uses 64 migrations while restored database evidence uses the 62-migration baseline", () => {
+  assert.equal(REQUIRED_RELEASE_MIGRATIONS, 64);
+  assert.equal(REQUIRED_MIGRATIONS, 62);
+  assert.notEqual(REQUIRED_RELEASE_MIGRATIONS, REQUIRED_MIGRATIONS);
+});
 
 const valid = {
   version: 1,
