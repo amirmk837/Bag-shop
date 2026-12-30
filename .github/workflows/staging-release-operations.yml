@@ -276,7 +276,7 @@ jobs:
           console.log("STAGING_MIGRATION_EVIDENCE=RECORDED; 64/64; private mode=0600");
           NODE
               echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
-              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; pre-migration baseline=62; isolated PostgreSQL 16 socket only."
+              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62 or 64; isolated PostgreSQL 16 socket only."
               ;;
             activate-api|activate-web)
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
