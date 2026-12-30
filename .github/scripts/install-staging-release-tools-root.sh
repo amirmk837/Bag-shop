@@ -99,7 +99,7 @@ if [[ "$mode" == "update-api-helper" ]]; then
   cleanup_api_update() {
     update_status=$?
     if [[ "$update_status" -ne 0 && "$api_updated" == "true" && -f "$update_tmp/api.original" ]]; then
-      install -o root -g root -m 644 "$update_tmp/api.original" "$API_HELPER"
+      mv -- "$update_tmp/api.original" "$API_HELPER"
     fi
     rm -rf -- "$update_tmp"
     exit "$update_status"
