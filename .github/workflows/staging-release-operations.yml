@@ -53,11 +53,11 @@ on:
         required: true
         type: string
       confirmation:
-        description: Match the selected operation exactly (PREPARE-STAGING-BACKUP-RESTORE, APPLY-STAGING-ADDITIVE-MIGRATIONS, ACTIVATE-STAGING-API, ACTIVATE-STAGING-WEB, ROLLBACK-STAGING-API or ROLLBACK-STAGING-WEB).
+        description: Match the selected operation exactly.
         required: true
         type: string
       backup_directory:
-        description: Exact backup directory returned by migrate; required for API and Web activation (the migrate phase makes a fresh backup and restore rehearsal).
+        description: Exact backup directory returned by migrate; required for API and Web activation.
         required: false
         type: string
       snapshot_id:
@@ -67,7 +67,6 @@ on:
 
 permissions:
   contents: read
-
 
 jobs:
   operate:
@@ -89,19 +88,11 @@ jobs:
           set +x
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
           case "$OPERATION:$CONFIRMATION" in
-            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|
-            "migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|
-            "activate-api:ACTIVATE-STAGING-API"|
-            "activate-web:ACTIVATE-STAGING-WEB"|
-            "rollback-api:ROLLBACK-STAGING-API"|
-            "rollback-web:ROLLBACK-STAGING-WEB") ;;
+            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB") ;;
             *) echo "ERROR: confirmation does not match the selected Staging operation."; exit 2 ;;
           esac
           case "$OPERATION" in
-            backup-restore)
-              [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
-              ;;
-            migrate)
+            backup-restore|migrate)
               [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
               ;;
             activate-api|activate-web)
@@ -112,6 +103,7 @@ jobs:
               [[ "$SNAPSHOT_ID" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
               [[ -z "$BACKUP_DIRECTORY" ]] || exit 2
               ;;
+            *) echo "ERROR: unsupported Staging operation."; exit 2 ;;
           esac
           echo "Confirmed one Staging-only operation for immutable release $RELEASE_SHA."
           echo "Production is not in scope."
@@ -133,22 +125,19 @@ jobs:
           [[ "$STAGING_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || exit 2
           (( STAGING_SSH_PORT >= 1 && STAGING_SSH_PORT <= 65535 )) || exit 2
           [[ -n "$STAGING_SSH_PRIVATE_KEY" && -n "$STAGING_SSH_KNOWN_HOSTS" ]] || exit 2
-
           key_file="$RUNNER_TEMP/staging_operations_key"
           known_hosts_file="$RUNNER_TEMP/staging_operations_known_hosts"
           public_key_file="$RUNNER_TEMP/staging_operations_public_key"
           keygen_error="$RUNNER_TEMP/staging_operations_keygen_error"
-          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
-          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
+          printf '%s\\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
+          printf '%s\\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
           chmod 600 "$key_file" "$known_hosts_file"
-
-          key_header="$(head -n 1 "$key_file" | tr -d '\r')"
+          key_header="$(head -n 1 "$key_file" | tr -d '\\r')"
           case "$key_header" in
             ssh-*|ecdsa-sha2-*|sk-*) exit 2 ;;
             "-----BEGIN OPENSSH PRIVATE KEY-----"|"-----BEGIN RSA PRIVATE KEY-----"|"-----BEGIN EC PRIVATE KEY-----"|"-----BEGIN DSA PRIVATE KEY-----"|"-----BEGIN PRIVATE KEY-----"|"-----BEGIN ENCRYPTED PRIVATE KEY-----") ;;
             *) exit 2 ;;
           esac
-
           if ! ssh-keygen -y -P "" -f "$key_file" > "$public_key_file" 2> "$keygen_error"; then
             [[ -n "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" ]] || exit 2
             ssh-keygen -y -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -f "$key_file" > "$public_key_file" 2> "$keygen_error" || exit 2
@@ -188,30 +177,18 @@ jobs:
           set -Eeuo pipefail
           set +x
           target="$STAGING_SSH_USER@$STAGING_SSH_HOST"
-          remote_tmp="$(ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" \
-            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 \
-            "$target" 'umask 077; mktemp -d /tmp/persoona-staging-diagnostics.XXXXXX')"
-          [[ "$remote_tmp" =~ ^/tmp/persoona-staging-diagnostics\.[A-Za-z0-9]+$ ]] || exit 2
+          remote_tmp="$(ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 "$target" 'umask 077; mktemp -d /tmp/persoona-staging-diagnostics.XXXXXX')"
+          [[ "$remote_tmp" =~ ^/tmp/persoona-staging-diagnostics\\.[A-Za-z0-9]+$ ]] || exit 2
           echo "remote_tmp=$remote_tmp" >> "$GITHUB_OUTPUT"
-
           if [[ "$OPERATION" == "backup-restore" || "$OPERATION" == "migrate" ]]; then
             case "$STAGING_DATABASE_HOST" in ""|*[!A-Za-z0-9._:-]*) exit 2 ;; esac
             case "$STAGING_DATABASE_ROLE" in ""|*[!A-Za-z0-9._-]*) exit 2 ;; esac
-            printf '%s\n%s\n' "$STAGING_DATABASE_HOST" "$STAGING_DATABASE_ROLE" > "$RUNNER_TEMP/staging_database_identity"
+            printf '%s\\n%s\\n' "$STAGING_DATABASE_HOST" "$STAGING_DATABASE_ROLE" > "$RUNNER_TEMP/staging_database_identity"
             chmod 600 "$RUNNER_TEMP/staging_database_identity"
-            scp -i "$SSH_KEY_FILE" -P "$STAGING_SSH_PORT" \
-              -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-              -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" \
-              "$RUNNER_TEMP/staging_database_identity" "$target:$remote_tmp/staging-database-identity"
+            scp -i "$SSH_KEY_FILE" -P "$STAGING_SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" "$RUNNER_TEMP/staging_database_identity" "$target:$remote_tmp/staging-database-identity"
           fi
-
           log_file="$RUNNER_TEMP/staging-operation-output.txt"
-          if ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" \
-            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 \
-            "$target" "bash -s -- '$remote_tmp' '$RELEASE_SHA' '$OPERATION' '$BACKUP_DIRECTORY' '$SNAPSHOT_ID'" \
-            <<'REMOTE_STAGING_OPERATION' | tee "$log_file"
+          if ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 "$target" "bash -s -- '$remote_tmp' '$RELEASE_SHA' '$OPERATION' '$BACKUP_DIRECTORY' '$SNAPSHOT_ID'" <<'REMOTE_STAGING_OPERATION' | tee "$log_file"
           set -Eeuo pipefail
           set +x
           tmp="$1"
@@ -219,23 +196,17 @@ jobs:
           operation="$3"
           backup_name="$4"
           snapshot_id="$5"
-
           case "$tmp" in /tmp/persoona-staging-diagnostics.*) ;; *) exit 2 ;; esac
-          [[ "$tmp" =~ ^/tmp/persoona-staging-diagnostics\.[A-Za-z0-9]+$ ]] || exit 2
+          [[ "$tmp" =~ ^/tmp/persoona-staging-diagnostics\\.[A-Za-z0-9]+$ ]] || exit 2
           [[ -d "$tmp" && ! -L "$tmp" ]] || exit 2
           [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
           [[ "$(id -un)" == "deploy" && "$(id -u)" != "0" ]] || exit 2
-
           release_root="/var/www/persoona-staging-releases/$release_sha"
-          [[ -d "$release_root" && ! -L "$release_root" ]] || {
-            echo "ERROR: immutable Staging release does not exist."
-            exit 2
-          }
+          [[ -d "$release_root" && ! -L "$release_root" ]] || { echo "ERROR: immutable Staging release does not exist."; exit 2; }
           [[ "$(readlink -f -- "$release_root")" == "$release_root" ]] || exit 2
           [[ -f "$release_root/.persoona-release.json" && ! -L "$release_root/.persoona-release.json" ]] || exit 2
           export PERSOONA_STAGING_RELEASE_ROOT="$release_root"
           export PERSOONA_STAGING_RELEASE_SHA="$release_sha"
-
           case "$operation" in
             backup-restore|migrate)
               [[ -f "$tmp/staging-database-identity" && ! -L "$tmp/staging-database-identity" ]] || exit 2
@@ -248,7 +219,6 @@ jobs:
               [[ "$identity_role" =~ ^[A-Za-z0-9._-]+$ ]] || exit 2
               export STAGING_EXPECTED_DATABASE_HOST="$identity_host"
               export STAGING_EXPECTED_DATABASE_ROLE="$identity_role"
-
               pg_config_bin="$(command -v pg_config 2>/dev/null || true)"
               if [[ -z "$pg_config_bin" && -x /usr/pgsql-16/bin/pg_config ]]; then pg_config_bin="/usr/pgsql-16/bin/pg_config"; fi
               if [[ -n "$pg_config_bin" ]]; then
@@ -257,14 +227,13 @@ jobs:
               fi
               ;;
           esac
-
           backup_path=""
           case "$operation" in
             backup-restore)
               echo "STAGING_OPERATION=BACKUP_AND_RESTORE; release=$release_sha"
               backup_output="$(node "$release_root/.github/scripts/backup-staging-data.mjs")"
-              printf '%s\n' "$backup_output"
-              backup_name="$(printf '%s\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
+              printf '%s\\n' "$backup_output"
+              backup_name="$(printf '%s\\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
               node "$release_root/.github/scripts/verify-staging-backup.mjs"
@@ -276,45 +245,26 @@ jobs:
             migrate)
               echo "STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION; release=$release_sha"
               backup_output="$(node "$release_root/.github/scripts/backup-staging-data.mjs")"
-              printf '%s\n' "$backup_output"
-              backup_name="$(printf '%s\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
+              printf '%s\\n' "$backup_output"
+              backup_name="$(printf '%s\\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
               node "$release_root/.github/scripts/verify-staging-backup.mjs"
               node "$release_root/.github/scripts/restore-test-staging-database.mjs"
               node "$release_root/.github/scripts/verify-staging-restore-evidence.mjs" "$backup_path"
               node "$release_root/.github/scripts/migrate-staging-candidate-database.mjs" "$tmp" "$release_sha" "$backup_path"
-
               node --input-type=module - "$backup_path" "$release_sha" <<'NODE'
           import fs from "node:fs";
           import path from "node:path";
           const backupPath = process.argv[2];
           const releaseSha = process.argv[3];
           const root = path.join(process.env.HOME, "persoona-staging-backups");
-          if (!/^[0-9a-f]{40}$/.test(releaseSha || "") ||
-              path.dirname(path.resolve(backupPath)) !== root ||
-              fs.realpathSync(backupPath) !== path.resolve(backupPath)) {
-            throw new Error("Migration evidence path or release identity was rejected.");
-          }
+          if (!/^[0-9a-f]{40}$/.test(releaseSha || "") || path.dirname(path.resolve(backupPath)) !== root || fs.realpathSync(backupPath) !== path.resolve(backupPath)) throw new Error("Migration evidence path or release identity was rejected.");
           const stat = fs.lstatSync(backupPath);
-          if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() ||
-              (stat.mode & 0o777) !== 0o700) {
-            throw new Error("Migration evidence backup directory is not private.");
-          }
+          if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) throw new Error("Migration evidence backup directory is not private.");
           const markerPath = path.join(backupPath, "staging-migration-applied.json");
-          const marker = {
-            version: 1,
-            environment: "STAGING_ONLY",
-            releaseSha,
-            backupDirectory: path.basename(backupPath),
-            appliedMigrationCount: 64,
-            migrations: [
-              "20261229100000_add_checkout_payment_attempt",
-              "20261229130000_add_bank_transfer_checkout_after_review"
-            ],
-            appliedAt: new Date().toISOString()
-          };
-          fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+          const marker = { version: 1, environment: "STAGING_ONLY", releaseSha, backupDirectory: path.basename(backupPath), appliedMigrationCount: 64, migrations: ["20261229100000_add_checkout_payment_attempt", "20261229130000_add_bank_transfer_checkout_after_review"], appliedAt: new Date().toISOString() };
+          fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2) + "\\n", { mode: 0o600, flag: "wx" });
           console.log("STAGING_MIGRATION_EVIDENCE=RECORDED; 64/64; private mode=0600");
           NODE
               echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
@@ -324,51 +274,26 @@ jobs:
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
               node "$release_root/.github/scripts/verify-staging-restore-evidence.mjs" "$backup_path"
-
               node --input-type=module - "$backup_path" "$release_sha" <<'NODE'
           import fs from "node:fs";
           import path from "node:path";
           const backupPath = process.argv[2];
           const releaseSha = process.argv[3];
           const root = path.join(process.env.HOME, "persoona-staging-backups");
-          if (path.dirname(path.resolve(backupPath)) !== root ||
-              fs.realpathSync(backupPath) !== path.resolve(backupPath) ||
-              !/^[0-9a-f]{40}$/.test(releaseSha || "")) {
-            throw new Error("Migration evidence path or release identity was rejected.");
-          }
+          if (path.dirname(path.resolve(backupPath)) !== root || fs.realpathSync(backupPath) !== path.resolve(backupPath) || !/^[0-9a-f]{40}$/.test(releaseSha || "")) throw new Error("Migration evidence path or release identity was rejected.");
           const markerPath = path.join(backupPath, "staging-migration-applied.json");
           const stat = fs.lstatSync(markerPath);
-          if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid() ||
-              (stat.mode & 0o777) !== 0o600) {
-            throw new Error("Successful Migration evidence is missing or unsafe.");
-          }
+          if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o600) throw new Error("Successful Migration evidence is missing or unsafe.");
           const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
           const appliedAt = Date.parse(marker.appliedAt);
-          if (marker.version !== 1 || marker.environment !== "STAGING_ONLY" ||
-              marker.releaseSha !== releaseSha || marker.backupDirectory !== path.basename(backupPath) ||
-              marker.appliedMigrationCount !== 64 ||
-              JSON.stringify(marker.migrations) !== JSON.stringify([
-                "20261229100000_add_checkout_payment_attempt",
-                "20261229130000_add_bank_transfer_checkout_after_review"
-              ]) ||
-              !Number.isFinite(appliedAt) || Date.now() - appliedAt > 24 * 60 * 60 * 1000 ||
-              appliedAt > Date.now() + 5 * 60 * 1000) {
-            throw new Error("Successful Migration evidence does not match this recent immutable release.");
-          }
+          if (marker.version !== 1 || marker.environment !== "STAGING_ONLY" || marker.releaseSha !== releaseSha || marker.backupDirectory !== path.basename(backupPath) || marker.appliedMigrationCount !== 64 || JSON.stringify(marker.migrations) !== JSON.stringify(["20261229100000_add_checkout_payment_attempt", "20261229130000_add_bank_transfer_checkout_after_review"]) || !Number.isFinite(appliedAt) || Date.now() - appliedAt > 24 * 60 * 60 * 1000 || appliedAt > Date.now() + 5 * 60 * 1000) throw new Error("Successful Migration evidence does not match this recent immutable release.");
           console.log("STAGING_MIGRATION_EVIDENCE=PASS; 64/64; release matches.");
           NODE
-
               if [[ "$operation" == "activate-api" ]]; then
-                [[ -x /usr/local/sbin/persoona-staging-api-release-switch ]] || {
-                  echo "ERROR: root-installed API switch wrapper is missing."
-                  exit 2
-                }
+                [[ -x /usr/local/sbin/persoona-staging-api-release-switch ]] || { echo "ERROR: root-installed API switch wrapper is missing."; exit 2; }
                 sudo -n /usr/local/sbin/persoona-staging-api-release-switch activate "$release_sha"
               else
-                [[ -x /usr/local/sbin/persoona-staging-web-release-switch ]] || {
-                  echo "ERROR: root-installed Web switch wrapper is missing."
-                  exit 2
-                }
+                [[ -x /usr/local/sbin/persoona-staging-web-release-switch ]] || { echo "ERROR: root-installed Web switch wrapper is missing."; exit 2; }
                 sudo -n /usr/local/sbin/persoona-staging-web-release-switch activate "$release_sha"
               fi
               ;;
@@ -382,10 +307,7 @@ jobs:
               [[ -x /usr/local/sbin/persoona-staging-web-release-switch ]] || exit 2
               sudo -n /usr/local/sbin/persoona-staging-web-release-switch rollback "$snapshot_id"
               ;;
-            *)
-              echo "ERROR: unsupported Staging operation."
-              exit 2
-              ;;
+            *) echo "ERROR: unsupported Staging operation."; exit 2 ;;
           esac
           REMOTE_STAGING_OPERATION
           then
@@ -397,7 +319,6 @@ jobs:
             echo "ERROR: selected Staging operation failed; backup and rollback material were not removed."
             exit "$remote_status"
           fi
-
           if [[ "$OPERATION" == "backup-restore" ]]; then
             backup_name="$(awk -F= '/^STAGING_BACKUP_DIRECTORY=/ {print $2}' "$log_file" | tail -n 1)"
             [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
@@ -432,26 +353,15 @@ jobs:
           REMOTE_TMP: ${{ steps.remote_operation.outputs.remote_tmp }}
         run: |
           set +x
-          if [[ ! "$REMOTE_TMP" =~ ^/tmp/persoona-staging-diagnostics\.[A-Za-z0-9]+$ ]]; then
+          if [[ ! "$REMOTE_TMP" =~ ^/tmp/persoona-staging-diagnostics\\.[A-Za-z0-9]+$ ]]; then
             echo "WARNING: temporary path failed cleanup allowlist; no removal attempted."
             exit 0
           fi
-          ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" \
-            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=10 \
-            "$STAGING_SSH_USER@$STAGING_SSH_HOST" \
-            "case '$REMOTE_TMP' in /tmp/persoona-staging-diagnostics.*) rm -rf -- '$REMOTE_TMP' ;; *) exit 2 ;; esac" \
-            >/dev/null 2>&1 || echo "WARNING: temporary directory cleanup could not be confirmed."
+          ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=10 "$STAGING_SSH_USER@$STAGING_SSH_HOST" "case '$REMOTE_TMP' in /tmp/persoona-staging-diagnostics.*) rm -rf -- '$REMOTE_TMP' ;; *) exit 2 ;; esac" >/dev/null 2>&1 || echo "WARNING: temporary directory cleanup could not be confirmed."
 
       - name: Remove temporary local SSH credentials
         if: always()
         shell: bash
         run: |
           set +e
-          rm -f -- \
-            "$RUNNER_TEMP/staging_operations_key" \
-            "$RUNNER_TEMP/staging_operations_known_hosts" \
-            "$RUNNER_TEMP/staging_operations_public_key" \
-            "$RUNNER_TEMP/staging_operations_keygen_error" \
-            "$RUNNER_TEMP/staging_database_identity" \
-            "$RUNNER_TEMP/staging-operation-output.txt"
+          rm -f -- "$RUNNER_TEMP/staging_operations_key" "$RUNNER_TEMP/staging_operations_known_hosts" "$RUNNER_TEMP/staging_operations_public_key" "$RUNNER_TEMP/staging_operations_keygen_error" "$RUNNER_TEMP/staging_database_identity" "$RUNNER_TEMP/staging-operation-output.txt"
