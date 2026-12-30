@@ -6,6 +6,7 @@ import {
   resolveReleaseTarget,
   validateReleaseBuildEnvironment,
   buildReleaseMarker,
+  mapReleaseUploads,
 } from "./prepare-staging-release.mjs";
 
 const sha = "a".repeat(40);
@@ -108,5 +109,31 @@ test("release preparation is inactive-slot-only and builds Prisma plus Staging f
     "zarinpal_sandbox=false",
   ]) {
     assert.equal(script.includes(forbidden), false, "Release preparation must not perform active operations: " + forbidden);
+  }
+});
+
+
+test("release upload mapping preserves the Git-seeded upload tree and links only the persistent Staging store", () => {
+  const root = fs.mkdtempSync(path.join(process.env.TMPDIR || "/tmp", "persoona-upload-map-"));
+  const backendRoot = path.join(root, "backend");
+  const publicRoot = path.join(backendRoot, "public");
+  const uploadPath = path.join(publicRoot, "uploads");
+  const liveUploadRoot = path.join(root, "live-uploads");
+  try {
+    fs.mkdirSync(uploadPath, { recursive: true });
+    fs.mkdirSync(liveUploadRoot);
+    fs.writeFileSync(path.join(uploadPath, "legacy.webp"), "legacy-source");
+    fs.writeFileSync(path.join(liveUploadRoot, "current.webp"), "live-source");
+    const liveBefore = fs.statSync(liveUploadRoot);
+
+    const result = mapReleaseUploads({ backendRoot, liveUploadRoot, expectedUid: process.getuid() });
+
+    assert.equal(fs.readFileSync(path.join(result.preservedUploadPath, "legacy.webp"), "utf8"), "legacy-source");
+    assert.equal(fs.realpathSync(uploadPath), fs.realpathSync(liveUploadRoot));
+    assert.equal(fs.statSync(uploadPath).ino, liveBefore.ino);
+    assert.equal(fs.readFileSync(path.join(uploadPath, "current.webp"), "utf8"), "live-source");
+    assert.equal(fs.existsSync(path.join(uploadPath, "legacy.webp")), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
