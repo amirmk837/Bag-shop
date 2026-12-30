@@ -90,11 +90,11 @@ test("API and Web activation are separate exact Staging wrappers with independen
 });
 
 test("backup and restore rehearsal always targets the exact commit dispatched from main", () => {
-  assert.match(backupRestoreWorkflow, /^on:\\n  workflow_dispatch:/m);
-  assert.match(backupRestoreWorkflow, /release_sha:\\s*\\$\\{\\{\\s*github\\.sha\\s*\\}\\}/);
-  assert.match(backupRestoreWorkflow, /uses: \.\/\.github\/workflows\/staging-release-operations\\.yml/);
+  assert.match(backupRestoreWorkflow, /^on:\n  workflow_dispatch:/m);
+  assert.match(backupRestoreWorkflow, /release_sha:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  assert.match(backupRestoreWorkflow, /uses: \.\/\.github\/workflows\/staging-release-operations\.yml/);
   assert.match(backupRestoreWorkflow, /confirmation: PREPARE-STAGING-BACKUP-RESTORE/);
-  assert.doesNotMatch(backupRestoreWorkflow, /release_sha:\\s*[0-9a-f]{40}/);
+  assert.doesNotMatch(backupRestoreWorkflow, /release_sha:\s*[0-9a-f]{40}/);
 });
 
 test("operation helpers and cleanup are restricted to Staging paths and never mutate Production", () => {
