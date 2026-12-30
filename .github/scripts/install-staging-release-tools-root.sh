@@ -75,7 +75,7 @@ done
 [[ ! -e "$API_WRAPPER" && ! -L "$API_WRAPPER" ]] || fail "API switch wrapper already exists."
 [[ ! -e "$WEB_WRAPPER" && ! -L "$WEB_WRAPPER" ]] || fail "Web switch wrapper already exists."
 [[ ! -e "$SUDOERS_FILE" && ! -L "$SUDOERS_FILE" ]] || fail "release switch sudoers file already exists."
-for protected_directory in /var/www /usr/local/libexec /usr/local/sbin /etc/sudoers.d; do
+for protected_directory in /usr/local/libexec /usr/local/sbin /etc/sudoers.d; do
   [[ -d "$protected_directory" && ! -L "$protected_directory" ]] ||
     fail "a fixed system install directory is missing or symbolic."
   [[ "$(readlink -f -- "$protected_directory")" == "$protected_directory" ]] ||
@@ -86,6 +86,20 @@ for protected_directory in /var/www /usr/local/libexec /usr/local/sbin /etc/sudo
   [[ "$mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 0022) == 0 )) ||
     fail "a fixed system install directory is writable by non-root users."
 done
+
+# /var/www is the shared deployment tree: deploy must retain ownership so it
+# can publish immutable Staging releases. It must remain a real, non-writable
+# by group/other directory; Production paths are never modified here.
+protected_directory="/var/www"
+[[ -d "$protected_directory" && ! -L "$protected_directory" ]] ||
+  fail "the shared deployment root is missing or symbolic."
+[[ "$(readlink -f -- "$protected_directory")" == "$protected_directory" ]] ||
+  fail "the shared deployment root resolves outside its approved path."
+[[ "$(stat -c '%u' -- "$protected_directory")" == "$deploy_uid" ]] ||
+  fail "the shared deployment root must remain owned by the Staging deploy account."
+mode="$(stat -c '%a' -- "$protected_directory")"
+[[ "$mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$mode & 0022) == 0 )) ||
+  fail "the shared deployment root is writable by group or other users."
 create_releases_root=false
 if [[ -e "$RELEASES_ROOT" || -L "$RELEASES_ROOT" ]]; then
   [[ -d "$RELEASES_ROOT" && ! -L "$RELEASES_ROOT" ]] ||
