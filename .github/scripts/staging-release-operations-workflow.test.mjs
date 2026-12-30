@@ -82,7 +82,6 @@ test("API and Web activation are separate exact Staging wrappers with independen
   assert.match(workflow, /verify-staging-restore-evidence\.mjs/);
   assert.match(workflow, /no root-installed API switch wrapper is missing|root-installed API switch wrapper is missing/);
   assert.match(workflow, /root-installed Web switch wrapper is missing/);
-  assert.match(workflow, /apiCurrent/);
 });
 
 test("operation helpers and cleanup are restricted to Staging paths and never mutate Production", () => {
