@@ -4,10 +4,11 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { assertPrivateDirectory, readPrivateRegularFile } from "./private-file-io.mjs";
-import { readMigrationFiles, EXPECTED_PRE_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
+import { readMigrationFiles, EXPECTED_PRE_MIGRATION_COUNT, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
 import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
-const REQUIRED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
+export const REQUIRED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
+export const REQUIRED_RELEASE_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function validateRestoreEvidence(evidence, backupName, now = Date.now()) {
@@ -48,7 +49,7 @@ async function main() {
     releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
   });
   const releaseMigrations = readMigrationFiles(release.backendRoot);
-  if (releaseMigrations.size !== REQUIRED_MIGRATIONS) {
+  if (releaseMigrations.size !== REQUIRED_RELEASE_MIGRATIONS) {
     throw new Error("Immutable release migration inventory does not match the reviewed release set.");
   }
   const candidateHead = release.releaseSha;
