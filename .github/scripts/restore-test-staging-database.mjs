@@ -8,7 +8,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseStagingDatabaseUrl } from "./inspect-staging-database.mjs";
 import { validateBackupManifest } from "./verify-staging-backup.mjs";
-import { readMigrationFiles, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
+import {
+  readMigrationFiles,
+  EXPECTED_PRE_MIGRATION_COUNT,
+  EXPECTED_POST_MIGRATION_COUNT,
+} from "./migrate-staging-candidate-database.mjs";
 import { assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile, writeNewPrivateFile } from "./private-file-io.mjs";
 import {
   resolveStagingReleaseContext,
@@ -18,7 +22,8 @@ import {
 const SERVICE = "persoona-staging-api.service";
 const BACKUP_ROOT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DATABASE = "persoona_staging";
-export const EXPECTED_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
+export const EXPECTED_RELEASE_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
+export const EXPECTED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
 
 export function parsePostgresMajor(versionText) {
   const match = String(versionText || "").match(/PostgreSQL\)?\s+(\d+)\./i);
@@ -212,7 +217,7 @@ async function main() {
     releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
   });
   const releaseMigrations = readMigrationFiles(release.backendRoot);
-  if (releaseMigrations.size !== EXPECTED_MIGRATIONS) {
+  if (releaseMigrations.size !== EXPECTED_RELEASE_MIGRATIONS) {
     throw new Error("Immutable release migration inventory is not the exact reviewed 64-migration set.");
   }
 

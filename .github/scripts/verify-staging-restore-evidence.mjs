@@ -4,10 +4,10 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { assertPrivateDirectory, readPrivateRegularFile } from "./private-file-io.mjs";
-import { readMigrationFiles, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
+import { readMigrationFiles, EXPECTED_PRE_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
 import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
-const REQUIRED_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
+const REQUIRED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function validateRestoreEvidence(evidence, backupName, now = Date.now()) {

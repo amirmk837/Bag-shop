@@ -2,7 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { parsePostgresMajor, parseRestoreSummary, EXPECTED_MIGRATIONS } from "./restore-test-staging-database.mjs";
+import {
+  parsePostgresMajor,
+  parseRestoreSummary,
+  EXPECTED_MIGRATIONS,
+  EXPECTED_RELEASE_MIGRATIONS,
+} from "./restore-test-staging-database.mjs";
 
 test("restore helper imports crypto before generating its isolated port", () => {
   const script = fs.readFileSync(path.resolve(process.cwd(), ".github/scripts/restore-test-staging-database.mjs"), "utf8");
@@ -17,11 +22,13 @@ test("restore rehearsal requires matching PostgreSQL major versions", () => {
   assert.throws(() => parsePostgresMajor("not a PostgreSQL version"));
 });
 
-test("restored database must contain public tables and all applied Staging migrations", () => {
-  assert.equal(EXPECTED_MIGRATIONS, 64);
-  assert.deepEqual(parseRestoreSummary("87|64\n"), { tableCount:87, migrationCount:64 });
-  assert.throws(() => parseRestoreSummary("0|64"));
-  assert.throws(() => parseRestoreSummary("87|63"));
+test("pre-migration backup restore must reproduce the 62-migration Staging baseline", () => {
+  assert.equal(EXPECTED_MIGRATIONS, 62);
+  assert.equal(EXPECTED_RELEASE_MIGRATIONS, 64);
+  assert.deepEqual(parseRestoreSummary("87|62\n"), { tableCount:87, migrationCount:62 });
+  assert.throws(() => parseRestoreSummary("0|62"));
+  assert.throws(() => parseRestoreSummary("87|61"));
+  assert.throws(() => parseRestoreSummary("87|64"));
   assert.throws(() => parseRestoreSummary("87|not-a-number"));
 });
 
