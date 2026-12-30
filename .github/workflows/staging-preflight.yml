@@ -2,10 +2,9 @@
 name: Staging preflight
 
 on:
-  push:
-    branches:
-      - main
-      - feature/persoona-completion-pass
+  # This is a post-deployment acceptance check. A push to main does not
+  # deploy Staging, so comparing the live marker with github.sha on push
+  # creates an expected false failure. Run it manually after activation.
   workflow_dispatch:
     inputs:
       frontend_url:
