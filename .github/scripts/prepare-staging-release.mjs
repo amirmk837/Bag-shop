@@ -234,7 +234,8 @@ export async function prepareStagingRelease({
     created = true;
 
     run("git", ["bundle", "verify", bundlePath], { cwd: tempReal });
-    run("git", ["clone", "--no-hardlinks", "--no-checkout", bundlePath, release.releaseRoot]);
+    run("git", ["init", release.releaseRoot]);
+    run("git", ["fetch", "--no-tags", bundlePath, "refs/heads/staging-release-source"], { cwd: release.releaseRoot });
     run("git", ["checkout", "--detach", expectedSha], { cwd: release.releaseRoot });
     const checkedOutSha = run("git", ["rev-parse", "HEAD"], { cwd: release.releaseRoot });
     if (checkedOutSha !== expectedSha) fail("Prepared Git worktree does not match the requested full commit SHA.");
