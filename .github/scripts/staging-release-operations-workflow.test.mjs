@@ -89,8 +89,9 @@ test("migration operation takes a fresh protected backup and accepts only exact 
 
 test("Web helper update is pinned to the exact immutable release and changes only the root-owned helper file", () => {
   assert.ok(workflow.includes("update-web-helper:UPDATE-STAGING-WEB-HELPER"));
-  assert.ok(workflow.includes("install-staging-release-tools-root.sh"));
-  assert.ok(workflow.includes('sudo -n bash "$helper_installer" "$release_root" "$release_sha" update-web-helper'));
+  assert.ok(workflow.includes("persoona-staging-web-helper-update"));
+  assert.ok(workflow.includes('sudo -n /usr/local/sbin/persoona-staging-web-helper-update "$release_sha"'));
+  assert.doesNotMatch(workflow, /sudo -n bash "\$helper_installer"/);
   assert.ok(helperInstaller.includes("WEB_HELPER_ONLY"));
   assert.ok(helperInstaller.includes("WEB_HELPER_FILE_ONLY"));
   assert.doesNotMatch(workflow, /systemctl\s+restart|nginx\s+-s\s+reload/);
