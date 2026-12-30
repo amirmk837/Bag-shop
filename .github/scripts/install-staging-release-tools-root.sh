@@ -174,6 +174,7 @@ if [[ "$mode" == "bootstrap-web-helper-updater" ]]; then
   trap cleanup_web_updater_bootstrap EXIT
   candidate_wrapper="$bootstrap_dir/persoona-staging-web-helper-update"
   write_web_helper_update_wrapper "$candidate_wrapper"
+  /usr/bin/bash -n "$candidate_wrapper" || fail "generated Web updater wrapper failed Bash syntax validation."
   chown root:root "$candidate_wrapper"
   chmod 755 "$candidate_wrapper"
 
@@ -402,6 +403,7 @@ set -Eeuo pipefail
 exec /usr/bin/python3 /usr/local/libexec/persoona-staging-release/switch-staging-web-root.py "$@"
 WRAPPER
 write_web_helper_update_wrapper "$temporary_web_update_wrapper"
+/usr/bin/bash -n "$temporary_web_update_wrapper" || fail "generated Web updater wrapper failed Bash syntax validation."
 
 /usr/bin/chown root:root "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_web_update_wrapper"
 /usr/bin/chmod 755 "$temporary_api_wrapper" "$temporary_web_wrapper" "$temporary_web_update_wrapper"
