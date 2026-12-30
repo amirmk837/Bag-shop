@@ -33,6 +33,7 @@ test("each operation has its own exact confirmation phrase and constrained input
     ["migrate", "APPLY-STAGING-ADDITIVE-MIGRATIONS"],
     ["activate-api", "ACTIVATE-STAGING-API"],
     ["activate-web", "ACTIVATE-STAGING-WEB"],
+    ["update-web-helper", "UPDATE-STAGING-WEB-HELPER"],
     ["rollback-api", "ROLLBACK-STAGING-API"],
     ["rollback-web", "ROLLBACK-STAGING-WEB"],
   ]) {
@@ -80,6 +81,15 @@ test("migration operation takes a fresh protected backup and accepts only exact 
   assert.match(block, /20261229130000_add_bank_transfer_checkout_after_review/);
   assert.match(block, /appliedMigrationCount: 64/);
   assert.doesNotMatch(block, /prisma\s+db\s+push|migrate\s+reset|DROP\s+DATABASE|DROP\s+TYPE/i);
+});
+
+test("Web helper update is pinned to the exact immutable release and changes only the root-owned helper file", () => {
+  assert.match(workflow, /update-web-helper:UPDATE-STAGING-WEB-HELPER/);
+  assert.match(workflow, /install-staging-release-tools-root\.sh/);
+  assert.match(workflow, /sudo -n bash "\$helper_installer" "\$release_root" "\$release_sha" update-web-helper/);
+  assert.match(workflow, /WEB_HELPER_ONLY/);
+  assert.match(workflow, /WEB_HELPER_FILE_ONLY/);
+  assert.doesNotMatch(workflow, /systemctl\s+restart|nginx\s+-s\s+reload/);
 });
 
 test("API and Web activation are separate exact Staging wrappers with independently recorded rollback snapshots", () => {
