@@ -21,10 +21,12 @@ fail() {
 
 [[ "$EUID" -eq 0 ]] || fail "installer must run as root."
 [[ -z "${SUDO_USER:-}" || "${SUDO_USER:-}" == "$EXPECTED_CALLER" ]] || fail "installer may only be requested by the Staging deploy account or a direct root administrator."
-[[ "$#" -eq 2 ]] || fail "expected exactly: <source-directory> <full-source-commit-sha>."
+[[ "$#" -eq 2 || "$#" -eq 3 ]] || fail "expected: <source-directory> <full-source-commit-sha> [update-api-helper]."
 
 source_input="$1"
 expected_sha="$2"
+mode="${3:-install}"
+[[ "$mode" == "install" || "$mode" == "update-api-helper" ]] || fail "unsupported installer mode."
 [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || fail "source commit must be a full 40-character SHA."
 [[ "$source_input" == /* && "$source_input" != *$'\n'* ]] || fail "source directory must be an absolute path."
 [[ -d "$source_input" && ! -L "$source_input" ]] || fail "source directory is missing or symbolic."
@@ -70,6 +72,69 @@ for relative in "${SOURCE_FILES[@]}"; do
   [[ "$expected_blob" =~ ^[0-9a-f]{40}$ && "$actual_blob" == "$expected_blob" ]] ||
     fail "helper source file differs from the exact reviewed Git commit: $relative"
 done
+
+if [[ "$mode" == "update-api-helper" ]]; then
+  # A narrowly scoped, root-only update path for the API switch implementation.
+  # It preserves the installed wrappers, sudoers rules and Web helper unchanged.
+  [[ -d "$INSTALL_ROOT" && ! -L "$INSTALL_ROOT" ]] || fail "installed release helper root is missing or symbolic."
+  [[ "$(readlink -f -- "$INSTALL_ROOT")" == "$INSTALL_ROOT" ]] || fail "installed release helper root is redirected."
+  [[ "$(stat -c '%u:%g:%a' "$INSTALL_ROOT")" == "0:0:755" ]] || fail "installed release helper root ownership/mode is invalid."
+  [[ -f "$API_WRAPPER" && ! -L "$API_WRAPPER" && "$(stat -c '%u:%g:%a' "$API_WRAPPER")" == "0:0:755" ]] || fail "installed API wrapper is missing or unsafe."
+  [[ -f "$WEB_WRAPPER" && ! -L "$WEB_WRAPPER" && "$(stat -c '%u:%g:%a' "$WEB_WRAPPER")" == "0:0:755" ]] || fail "installed Web wrapper is missing or unsafe."
+  [[ -f "$SUDOERS_FILE" && ! -L "$SUDOERS_FILE" && "$(stat -c '%u:%g:%a' "$SUDOERS_FILE")" == "0:0:440" ]] || fail "installed release sudoers file is missing or unsafe."
+  "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "installed Staging release sudoers fragment failed validation."
+
+  readonly API_HELPER="$INSTALL_ROOT/switch-staging-api-root.mjs"
+  readonly CONTEXT_HELPER="$INSTALL_ROOT/staging-release-context.mjs"
+  for target_file in "$API_HELPER" "$CONTEXT_HELPER"; do
+    [[ -f "$target_file" && ! -L "$target_file" ]] || fail "an installed API helper is missing or symbolic."
+    [[ "$(stat -c '%u:%g:%a:%h' "$target_file")" == "0:0:644:1" ]] || fail "an installed API helper has unsafe ownership, mode or link count."
+  done
+
+  update_tmp="$(mktemp -d /usr/local/libexec/.persoona-staging-api-helper-update.XXXXXX)"
+  chmod 700 "$update_tmp"
+  chown root:root "$update_tmp"
+  api_updated=false
+  context_updated=false
+  cleanup_api_update() {
+    update_status=$?
+    if [[ "$update_status" -ne 0 ]]; then
+      if [[ "$api_updated" == "true" && -f "$update_tmp/api.original" ]]; then
+        install -o root -g root -m 644 "$update_tmp/api.original" "$API_HELPER"
+      fi
+      if [[ "$context_updated" == "true" && -f "$update_tmp/context.original" ]]; then
+        install -o root -g root -m 644 "$update_tmp/context.original" "$CONTEXT_HELPER"
+      fi
+    fi
+    rm -rf -- "$update_tmp"
+    exit "$update_status"
+  }
+  trap cleanup_api_update EXIT
+
+  install -o root -g root -m 644 "$source_root/.github/scripts/switch-staging-api-root.mjs" "$update_tmp/api.new"
+  install -o root -g root -m 644 "$source_root/.github/scripts/staging-release-context.mjs" "$update_tmp/context.new"
+  "$NODE_BIN" --check "$update_tmp/api.new" || fail "updated API helper failed Node syntax validation."
+  "$NODE_BIN" --check "$update_tmp/context.new" || fail "updated Staging release context failed Node syntax validation."
+  install -o root -g root -m 644 "$API_HELPER" "$update_tmp/api.original"
+  install -o root -g root -m 644 "$CONTEXT_HELPER" "$update_tmp/context.original"
+
+  mv -- "$update_tmp/api.new" "$API_HELPER"
+  api_updated=true
+  mv -- "$update_tmp/context.new" "$CONTEXT_HELPER"
+  context_updated=true
+  cmp -s "$source_root/.github/scripts/switch-staging-api-root.mjs" "$API_HELPER" || fail "updated API helper readback mismatch."
+  cmp -s "$source_root/.github/scripts/staging-release-context.mjs" "$CONTEXT_HELPER" || fail "updated release context readback mismatch."
+  [[ "$(stat -c '%u:%g:%a:%h' "$API_HELPER")" == "0:0:644:1" ]] || fail "updated API helper ownership/mode verification failed."
+  [[ "$(stat -c '%u:%g:%a:%h' "$CONTEXT_HELPER")" == "0:0:644:1" ]] || fail "updated API context ownership/mode verification failed."
+
+  trap - EXIT
+  rm -rf -- "$update_tmp"
+  echo "STAGING_RELEASE_TOOLS_UPDATE=PASS"
+  echo "STAGING_RELEASE_TOOLS_SOURCE_SHA=$expected_sha"
+  echo "STAGING_RELEASE_TOOLS_UPDATED=API_HELPER_AND_CONTEXT_ONLY"
+  echo "STAGING_RELEASE_TOOLS_HOST_MUTATION=HELPER_FILES_ONLY; no service restart, Nginx reload, pointer change, database operation or payment request."
+  exit 0
+fi
 
 [[ ! -e "$INSTALL_ROOT" && ! -L "$INSTALL_ROOT" ]] || fail "release helper install root already exists; replacement requires a separately reviewed uninstall/update."
 [[ ! -e "$API_WRAPPER" && ! -L "$API_WRAPPER" ]] || fail "API switch wrapper already exists."
