@@ -106,12 +106,12 @@ if [[ "$mode" == "update-api-helper" ]]; then
   }
   trap cleanup_api_update EXIT
 
-  install -o root -g root -m 644 "$source_root/.github/scripts/switch-staging-api-root.mjs" "$update_tmp/api.new"
-  "$NODE_BIN" --check "$update_tmp/api.new" || fail "updated API helper failed Node syntax validation."
+  install -o root -g root -m 644 "$source_root/.github/scripts/switch-staging-api-root.mjs" "$update_tmp/api.new.mjs"
+  "$NODE_BIN" --check "$update_tmp/api.new.mjs" || fail "updated API helper failed Node syntax validation."
   install -o root -g root -m 644 "$API_HELPER" "$update_tmp/api.original"
 
   api_updated=true
-  mv -- "$update_tmp/api.new" "$API_HELPER"
+  mv -- "$update_tmp/api.new.mjs" "$API_HELPER"
   cmp -s "$source_root/.github/scripts/switch-staging-api-root.mjs" "$API_HELPER" || fail "updated API helper readback mismatch."
   [[ "$(stat -c '%u:%g:%a:%h' "$API_HELPER")" == "0:0:644:1" ]] || fail "updated API helper ownership/mode verification failed."
 
