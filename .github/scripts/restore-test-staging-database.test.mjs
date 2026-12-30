@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import * as migrationInventoryModule from "./migrate-staging-candidate-database.mjs";
 import {
   parsePostgresMajor,
   parseRestoreSummary,
+  parseRestoreMigrationHistory,
   EXPECTED_MIGRATIONS,
   EXPECTED_RELEASE_MIGRATIONS,
+  SUPPORTED_RESTORE_MIGRATION_COUNTS,
 } from "./restore-test-staging-database.mjs";
 
 test("restore helper imports crypto before generating its isolated port", () => {
