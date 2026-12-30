@@ -229,10 +229,38 @@ function defaultRestart(paths = API_SWITCH_PATHS) {
   defaultRun("/usr/bin/systemctl", ["restart", paths.service]);
 }
 
+export async function waitForStagingApiHealth({
+  healthCheck,
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  attempts = 30,
+  intervalMs = 1000,
+} = {}) {
+  if (typeof healthCheck !== "function") fail("Staging API readiness requires a health-check function.");
+  if (!Number.isInteger(attempts) || attempts < 1 || attempts > 120) {
+    fail("Staging API readiness attempts must be between 1 and 120.");
+  }
+  if (!Number.isInteger(intervalMs) || intervalMs < 0 || intervalMs > 10000) {
+    fail("Staging API readiness interval must be between 0 and 10000 milliseconds.");
+  }
+
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      healthCheck();
+      return { attempts: attempt };
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await wait(intervalMs);
+    }
+  }
+  fail("Staging API did not become HTTP-ready after " + attempts + " attempts: " +
+    (lastError?.message || "health check failed"));
+}
+
 function defaultHealthCheck(paths = API_SWITCH_PATHS) {
   const curl = (url, output, json = false) => {
     const status = defaultRun("/usr/bin/curl", [
-      "--silent", "--show-error", "--fail", "--connect-timeout", "3", "--max-time", "10",
+      "--silent", "--show-error", "--fail", "--connect-timeout", "1", "--max-time", "5",
       "--resolve", paths.apiHost + ":443:127.0.0.1",
       "-o", output, "-w", "%{http_code}", url,
     ]);
@@ -338,6 +366,8 @@ export async function activateStagingApiRelease({
   wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = () => new Date(),
   attempts = 30,
+  healthAttempts = 30,
+  healthIntervalMs = 1000,
 } = {}) {
   const release = resolveApiReleaseTarget(releaseSha, paths);
   ensureRealDirectory(paths.releasesRoot, "Staging releases root", fsImpl);
@@ -427,7 +457,7 @@ export async function activateStagingApiRelease({
       await wait(1000);
     }
     if (!active) fail("New Staging API process did not start from the exact immutable release.");
-    healthCheck();
+    await waitForStagingApiHealth({ healthCheck, wait, attempts: healthAttempts, intervalMs: healthIntervalMs });
     return { status: "PASS", snapshotId, releaseSha, apiSlot: "RELEASE", processCwd: release.backendRoot };
   } catch (error) {
     try {
@@ -446,9 +476,11 @@ export async function activateStagingApiRelease({
           restored.workingDirectory !== previous.workingDirectory) {
         fail("Previous Staging API process identity was not restored.");
       }
-      healthCheck();
-    } catch {
-      fail("API release switch failed and automatic rollback could not be verified; retain snapshot " + snapshotId + ".");
+      await waitForStagingApiHealth({ healthCheck, wait, attempts: healthAttempts, intervalMs: healthIntervalMs });
+    } catch (rollbackError) {
+      fail("API release switch failed and automatic rollback could not be verified; retain snapshot " + snapshotId +
+        ". Activation: " + (error?.message || "unknown failure") +
+        ". Rollback: " + (rollbackError?.message || "unknown failure") + ".");
     }
     fail("API release switch failed; previous Staging API process was restored. Snapshot: " + snapshotId + ". " + (error?.message || "Unknown error"));
   }
@@ -461,6 +493,9 @@ export async function rollbackStagingApiRelease({
   inspectState = () => defaultInspectState(paths),
   restart = () => defaultRestart(paths),
   healthCheck = () => defaultHealthCheck(paths),
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  healthAttempts = 30,
+  healthIntervalMs = 1000,
 } = {}) {
   const snapshot = readSnapshot(paths.snapshotRoot, snapshotId, paths, fsImpl);
   const current = inspectState();
@@ -496,7 +531,7 @@ export async function rollbackStagingApiRelease({
       JSON.stringify(restored.processArgv) !== JSON.stringify(snapshot.previousProcessArgv)) {
     fail("Previous Staging API systemd identity did not return after rollback.");
   }
-  healthCheck();
+  await waitForStagingApiHealth({ healthCheck, wait, attempts: healthAttempts, intervalMs: healthIntervalMs });
   return { status: "ROLLBACK_PASS", snapshotId, restoredWorkingDirectory: restored.workingDirectory, restoredProcessCwd: restored.processCwd };
 }
 

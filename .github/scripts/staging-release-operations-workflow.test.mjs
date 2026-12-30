@@ -13,6 +13,10 @@ const backupRestoreWorkflow = fs.readFileSync(
 );
 
 const workflow = fs.readFileSync(workflowPath, "utf8");
+const migrationRunner = fs.readFileSync(
+  path.resolve(process.cwd(), ".github/scripts/migrate-staging-candidate-database.mjs"),
+  "utf8",
+);
 
 test("Staging release operations are manual, owner-only, main-only and read-only from GitHub", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -57,7 +61,7 @@ test("remote connection is pinned to the dedicated deploy identity and exact SSH
   assert.doesNotMatch(workflow, /echo\s+["']?\$STAGING_DATABASE_(HOST|ROLE)/);
 });
 
-test("migration operation takes a fresh protected backup, restores the exact 62-migration baseline, then applies only the two additive migrations", () => {
+test("migration operation takes a fresh protected backup and accepts only exact 62-apply or 64-no-op migration states", () => {
   const start = workflow.indexOf('STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION');
   const end = workflow.indexOf('activate-api|activate-web)', start);
   assert.ok(start >= 0 && end > start, "Fresh backup/migration operation block must exist.");
@@ -69,7 +73,9 @@ test("migration operation takes a fresh protected backup, restores the exact 62-
   const migrate = block.indexOf("migrate-staging-candidate-database.mjs");
   const marker = block.indexOf("staging-migration-applied.json");
   assert.ok(backup >= 0 && verify > backup && restore > verify && evidence > restore && migrate > evidence && marker > migrate);
-  assert.match(block, /pre-migration baseline=62/);
+  assert.match(block, /checksum-verified migration state is exactly 62 or 64/);
+  assert.match(migrationRunner, /VERIFY_ALREADY_MIGRATED/);
+  assert.match(migrationRunner, /planStagingMigration\(before\.history, before\.enumValuePresent\)/);
   assert.match(block, /20261229100000_add_checkout_payment_attempt/);
   assert.match(block, /20261229130000_add_bank_transfer_checkout_after_review/);
   assert.match(block, /appliedMigrationCount: 64/);

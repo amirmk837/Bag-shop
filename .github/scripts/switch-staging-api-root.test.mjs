@@ -9,6 +9,7 @@ import {
   atomicReplaceSymlink,
   buildApiReleaseDropIn,
   validateApiSwitchSnapshot,
+  waitForStagingApiHealth,
 } from "./switch-staging-api-root.mjs";
 
 function makeWritableForCleanup(root) {
@@ -205,21 +206,70 @@ test("a later API release switch snapshots and can restore the previous immutabl
   assert.ok(first.snapshotId);
 });
 
-test("API activation automatically restores the old API when post-restart health fails", async (t) => {
+test("API activation waits for HTTP readiness instead of rolling back a starting Node process", async (t) => {
   const f = makeFixture(t);
   let healthCount = 0;
+  const waits = [];
+  const result = await activateStagingApiRelease({
+    releaseSha: f.shaA, paths: f.paths,
+    inspectState: f.inspectState, restart: f.restart,
+    healthCheck: () => {
+      healthCount += 1;
+      if (healthCount === 2 || healthCount === 3) throw new Error("API listener is not ready yet");
+    },
+    wait: async (ms) => waits.push(ms),
+    now: () => new Date("2026-12-29T18:04:00.000Z"),
+  });
+  assert.equal(result.status, "PASS");
+  assert.equal(healthCount, 4); // one preflight plus three post-start readiness checks
+  assert.deepEqual(waits, [1000, 1000]);
+  assert.equal(f.getState().processCwd, f.releaseA.backend);
+});
+
+test("API activation restores the old API after the new process never becomes HTTP-ready", async (t) => {
+  const f = makeFixture(t);
+  let healthCount = 0;
+  const waits = [];
   await assert.rejects(() => activateStagingApiRelease({
     releaseSha: f.shaA, paths: f.paths,
     inspectState: f.inspectState, restart: f.restart,
     healthCheck: () => {
       healthCount += 1;
-      if (healthCount === 2) throw new Error("synthetic API failure");
+      if (healthCount === 2 || healthCount === 3) throw new Error("synthetic API startup failure");
     },
+    wait: async (ms) => waits.push(ms),
+    healthAttempts: 2,
     now: () => new Date("2026-12-29T18:04:00.000Z"),
   }), /previous Staging API process was restored/);
+  assert.equal(healthCount, 4); // failed release checks, then successful rollback readiness
+  assert.deepEqual(waits, [1000]);
   assert.equal(f.getState().processCwd, f.paths.candidateBackend);
   assert.equal(fs.existsSync(f.paths.apiCurrentLink), false);
   assert.equal(fs.existsSync(f.paths.releaseDropIn), false);
+});
+
+test("manual API rollback waits for the restored process to become HTTP-ready", async (t) => {
+  const f = makeFixture(t);
+  const active = await activateStagingApiRelease({
+    releaseSha: f.shaA, paths: f.paths,
+    inspectState: f.inspectState, restart: f.restart, healthCheck: () => {},
+    now: () => new Date("2026-12-29T18:04:05.000Z"),
+  });
+  let healthCount = 0;
+  const waits = [];
+  const rolled = await rollbackStagingApiRelease({
+    snapshotId: active.snapshotId, paths: f.paths,
+    inspectState: f.inspectState, restart: f.restart,
+    healthCheck: () => {
+      healthCount += 1;
+      if (healthCount < 3) throw new Error("restored API is still starting");
+    },
+    wait: async (ms) => waits.push(ms),
+  });
+  assert.equal(rolled.status, "ROLLBACK_PASS");
+  assert.equal(healthCount, 3);
+  assert.deepEqual(waits, [1000, 1000]);
+  assert.equal(f.getState().processCwd, f.paths.candidateBackend);
 });
 
 test("API activation refuses a non-Sandbox current runtime before changing any pointer", async (t) => {

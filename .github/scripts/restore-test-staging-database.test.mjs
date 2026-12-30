@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import * as migrationInventoryModule from "./migrate-staging-candidate-database.mjs";
 import {
   parsePostgresMajor,
   parseRestoreSummary,
+  parseRestoreMigrationHistory,
   EXPECTED_MIGRATIONS,
   EXPECTED_RELEASE_MIGRATIONS,
+  SUPPORTED_RESTORE_MIGRATION_COUNTS,
 } from "./restore-test-staging-database.mjs";
 
 test("restore helper imports crypto before generating its isolated port", () => {
@@ -22,14 +25,61 @@ test("restore rehearsal requires matching PostgreSQL major versions", () => {
   assert.throws(() => parsePostgresMajor("not a PostgreSQL version"));
 });
 
-test("pre-migration backup restore must reproduce the 62-migration Staging baseline", () => {
+test("restore rehearsal accepts only the exact 62-migration baseline or 64-migration completed state", () => {
   assert.equal(EXPECTED_MIGRATIONS, 62);
   assert.equal(EXPECTED_RELEASE_MIGRATIONS, 64);
+  assert.deepEqual(SUPPORTED_RESTORE_MIGRATION_COUNTS, [62, 64]);
   assert.deepEqual(parseRestoreSummary("87|62\n"), { tableCount:87, migrationCount:62 });
+  assert.deepEqual(parseRestoreSummary("87|64\n"), { tableCount:87, migrationCount:64 });
   assert.throws(() => parseRestoreSummary("0|62"));
   assert.throws(() => parseRestoreSummary("87|61"));
-  assert.throws(() => parseRestoreSummary("87|64"));
+  assert.throws(() => parseRestoreSummary("87|63"));
+  assert.throws(() => parseRestoreSummary("87|65"));
   assert.throws(() => parseRestoreSummary("87|not-a-number"));
+});
+
+test("isolated restore matches migration names and checksums to the exact immutable release", () => {
+  const releaseMigrations = migrationInventoryModule.readMigrationFiles(
+    path.resolve(process.cwd(), "back-end"),
+  );
+  const rows = [...releaseMigrations.entries()].map(([migration_name, checksum]) => ({
+    migration_name,
+    checksum,
+    finished_at: true,
+    rolled_back_at: false,
+  }));
+  const pendingNames = migrationInventoryModule.EXPECTED_NEW_PENDING_MIGRATIONS;
+  const baselineRows = rows.filter(row => !pendingNames.includes(row.migration_name));
+
+  assert.deepEqual(
+    parseRestoreMigrationHistory(JSON.stringify(baselineRows), releaseMigrations, true),
+    { appliedCount:62, action:"APPLY_TWO_REVIEWED_MIGRATIONS" },
+  );
+  assert.deepEqual(
+    parseRestoreMigrationHistory(JSON.stringify(rows), releaseMigrations, true),
+    { appliedCount:64, action:"VERIFY_ALREADY_MIGRATED" },
+  );
+
+  const mismatch = rows.map(row => ({...row}));
+  mismatch[0].checksum = "0".repeat(64);
+  assert.throws(
+    () => parseRestoreMigrationHistory(JSON.stringify(mismatch), releaseMigrations, true),
+    /checksum-clean history/,
+  );
+  assert.throws(
+    () => parseRestoreMigrationHistory(JSON.stringify(rows), releaseMigrations, false),
+    /checksum-clean history/,
+  );
+  const unknown = [...rows, {
+    migration_name:"20261230150000_unknown_migration",
+    checksum:"f".repeat(64),
+    finished_at:true,
+    rolled_back_at:false,
+  }];
+  assert.throws(
+    () => parseRestoreMigrationHistory(JSON.stringify(unknown), releaseMigrations, true),
+    /checksum-clean history/,
+  );
 });
 
 test("reads the Staging API environment using the NUL delimiter from /proc", () => {

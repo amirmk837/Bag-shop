@@ -9,6 +9,10 @@ import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
 export const REQUIRED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
 export const REQUIRED_RELEASE_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
+export const REQUIRED_MIGRATION_COUNTS = Object.freeze([
+  EXPECTED_PRE_MIGRATION_COUNT,
+  EXPECTED_POST_MIGRATION_COUNT,
+]);
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function validateRestoreEvidence(evidence, backupName, now = Date.now()) {
@@ -23,7 +27,12 @@ export function validateRestoreEvidence(evidence, backupName, now = Date.now()) 
   if (evidence.networkListener !== "disabled") return false;
   if (evidence.postgresMajorVersion !== 16) return false;
   if (!Number.isInteger(evidence.restoredPublicTables) || evidence.restoredPublicTables < 1) return false;
-  if (evidence.restoredAppliedMigrations !== REQUIRED_MIGRATIONS) return false;
+  if (!REQUIRED_MIGRATION_COUNTS.includes(evidence.restoredAppliedMigrations)) return false;
+  if (evidence.restoredMigrationHistoryVerified !== true) return false;
+  const expectedMigrationAction = evidence.restoredAppliedMigrations === EXPECTED_PRE_MIGRATION_COUNT
+    ? "APPLY_TWO_REVIEWED_MIGRATIONS"
+    : "VERIFY_ALREADY_MIGRATED";
+  if (evidence.restoreMigrationAction !== expectedMigrationAction) return false;
   if (evidence.temporaryClusterStopped !== true || evidence.temporaryClusterRemoved !== true) return false;
   const testedAt = Date.parse(evidence.testedAt);
   if (!Number.isFinite(testedAt) || testedAt > now + 5 * 60 * 1000 || now - testedAt > MAX_AGE_MS) return false;
