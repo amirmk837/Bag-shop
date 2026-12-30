@@ -8,6 +8,8 @@ const workflowPath = path.resolve(
   ".github/workflows/staging-preflight.yml"
 );
 const workflow = fs.readFileSync(workflowPath, "utf8");
+const apiWorkflow = fs.readFileSync(path.resolve(process.cwd(), ".github/workflows/staging-activate-api.yml"), "utf8");
+const webWorkflow = fs.readFileSync(path.resolve(process.cwd(), ".github/workflows/staging-activate-web.yml"), "utf8");
 
 function step(name) {
   const marker = "      - name: " + name + "\n";
@@ -71,4 +73,39 @@ test("Staging preflight verifies the bank-transfer settings request used by chec
   assert.ok(settings.includes("/api/bank-transfers/settings"));
   assert.match(settings, /response\?\.success !== true/);
   assert.match(settings, /reviewHoursText/);
+});
+
+
+test("Staging preflight compares the served build to the exact migrated immutable release", () => {
+  const build = step("Verify Staging frontend payment build");
+  assert.match(build, /EXPECTED_SOURCE_COMMIT: 366f33028a5ba4e466db238a30d831b2c7041774/);
+  assert.doesNotMatch(build, /EXPECTED_SOURCE_COMMIT: \$\{\{\s*github\.sha/);
+  assert.ok(workflow.includes("if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'"));
+  assert.ok(workflow.includes("workflow_dispatch:\n\npermissions:"));
+});
+
+
+test("Staging API activation is input-free and pinned to the migrated release and backup", () => {
+  assert.match(apiWorkflow, /workflow_dispatch:/);
+  assert.doesNotMatch(apiWorkflow, /inputs:/);
+  assert.match(apiWorkflow, /if: github.actor == github.repository_owner && github.ref == 'refs\/heads\/main'/);
+  assert.match(apiWorkflow, /uses: \.\/\.github\/workflows\/staging-release-operations\.yml/);
+  assert.match(apiWorkflow, /operation: activate-api/);
+  assert.match(apiWorkflow, /release_sha: 366f33028a5ba4e466db238a30d831b2c7041774/);
+  assert.match(apiWorkflow, /confirmation: ACTIVATE-STAGING-API/);
+  assert.match(apiWorkflow, /backup_directory: persoona-staging-backup-20261230T162122Z-366f33028a5b-b5c997/);
+  assert.match(apiWorkflow, /STAGING_SSH_PRIVATE_KEY: \$\{\{ secrets\.STAGING_SSH_PRIVATE_KEY \}\}/);
+});
+
+
+test("Staging Web activation is input-free and pinned to the same migrated release and backup", () => {
+  assert.match(webWorkflow, /workflow_dispatch:/);
+  assert.doesNotMatch(webWorkflow, /inputs:/);
+  assert.match(webWorkflow, /if: github.actor == github.repository_owner && github.ref == 'refs\/heads\/main'/);
+  assert.match(webWorkflow, /uses: \.\/\.github\/workflows\/staging-release-operations\.yml/);
+  assert.match(webWorkflow, /operation: activate-web/);
+  assert.match(webWorkflow, /release_sha: 366f33028a5ba4e466db238a30d831b2c7041774/);
+  assert.match(webWorkflow, /confirmation: ACTIVATE-STAGING-WEB/);
+  assert.match(webWorkflow, /backup_directory: persoona-staging-backup-20261230T162122Z-366f33028a5b-b5c997/);
+  assert.match(webWorkflow, /STAGING_SSH_PRIVATE_KEY: \$\{\{ secrets\.STAGING_SSH_PRIVATE_KEY \}\}/);
 });
