@@ -70,7 +70,10 @@ jobs:
             backup-restore)
               [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
               ;;
-            migrate|activate-api|activate-web)
+            migrate)
+              [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
+              ;;
+            activate-api|activate-web)
               [[ "$BACKUP_DIRECTORY" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               [[ -z "$SNAPSHOT_ID" ]] || exit 2
               ;;
@@ -240,10 +243,14 @@ jobs:
               echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; pre-migration baseline=62; isolated PostgreSQL 16 socket only."
               ;;
             migrate)
+              echo "STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION; release=$release_sha"
+              backup_output="$(node "$release_root/.github/scripts/backup-staging-data.mjs")"
+              printf '%s\\n' "$backup_output"
+              backup_name="$(printf '%s\\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
-              [[ -d "$backup_path" && ! -L "$backup_path" ]] || exit 2
               node "$release_root/.github/scripts/verify-staging-backup.mjs"
+              node "$release_root/.github/scripts/restore-test-staging-database.mjs"
               node "$release_root/.github/scripts/verify-staging-restore-evidence.mjs" "$backup_path"
               node "$release_root/.github/scripts/migrate-staging-candidate-database.mjs" "$tmp" "$release_sha" "$backup_path"
 
@@ -280,6 +287,7 @@ jobs:
           console.log("STAGING_MIGRATION_EVIDENCE=RECORDED; 64/64; private mode=0600");
           NODE
               echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
+              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; pre-migration baseline=62; isolated PostgreSQL 16 socket only."
               ;;
             activate-api|activate-web)
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
@@ -361,6 +369,11 @@ jobs:
 
           if [[ "$OPERATION" == "backup-restore" ]]; then
             backup_name="$(awk -F= '/^STAGING_BACKUP_DIRECTORY=/ {print $2}' "$log_file" | tail -n 1)"
+            [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
+            echo "backup_directory=$backup_name" >> "$GITHUB_OUTPUT"
+          fi
+          if [[ "$OPERATION" == "migrate" ]]; then
+            backup_name="$(awk -F= '/^STAGING_MIGRATION_BACKUP_DIRECTORY=/ {print $2}' "$log_file" | tail -n 1)"
             [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
             echo "backup_directory=$backup_name" >> "$GITHUB_OUTPUT"
           fi
