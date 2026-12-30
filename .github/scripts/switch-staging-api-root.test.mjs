@@ -242,7 +242,7 @@ test("API activation restores the old API after the new process never becomes HT
     now: () => new Date("2026-12-29T18:04:00.000Z"),
   }), /previous Staging API process was restored/);
   assert.equal(healthCount, 4); // failed release checks, then successful rollback readiness
-  assert.equal(waits.length, 2);
+  assert.deepEqual(waits, [1000]);
   assert.equal(f.getState().processCwd, f.paths.candidateBackend);
   assert.equal(fs.existsSync(f.paths.apiCurrentLink), false);
   assert.equal(fs.existsSync(f.paths.releaseDropIn), false);
