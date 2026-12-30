@@ -1,0 +1,28 @@
+name: Activate immutable Staging Web release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  activate-web:
+    name: Activate the migrated immutable Staging frontend only
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: activate-web
+      release_sha: 366f33028a5ba4e466db238a30d831b2c7041774
+      confirmation: ACTIVATE-STAGING-WEB
+      backup_directory: persoona-staging-backup-20261230T162122Z-366f33028a5b-b5c997
+      snapshot_id: ""
+    secrets:
+      STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+      STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+      STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT }}
+      STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      STAGING_SSH_PRIVATE_KEY_PASSPHRASE: ${{ secrets.STAGING_SSH_PRIVATE_KEY_PASSPHRASE }}
+      STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+      STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}
+      STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}
