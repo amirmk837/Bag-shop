@@ -129,10 +129,10 @@ jobs:
           known_hosts_file="$RUNNER_TEMP/staging_operations_known_hosts"
           public_key_file="$RUNNER_TEMP/staging_operations_public_key"
           keygen_error="$RUNNER_TEMP/staging_operations_keygen_error"
-          printf '%s\\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
-          printf '%s\\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
+          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
           chmod 600 "$key_file" "$known_hosts_file"
-          key_header="$(head -n 1 "$key_file" | tr -d '\\r')"
+          key_header="$(head -n 1 "$key_file" | tr -d '\r')"
           case "$key_header" in
             ssh-*|ecdsa-sha2-*|sk-*) exit 2 ;;
             "-----BEGIN OPENSSH PRIVATE KEY-----"|"-----BEGIN RSA PRIVATE KEY-----"|"-----BEGIN EC PRIVATE KEY-----"|"-----BEGIN DSA PRIVATE KEY-----"|"-----BEGIN PRIVATE KEY-----"|"-----BEGIN ENCRYPTED PRIVATE KEY-----") ;;
@@ -191,7 +191,7 @@ jobs:
           if [[ "$OPERATION" == "backup-restore" || "$OPERATION" == "migrate" ]]; then
             case "$STAGING_DATABASE_HOST" in ""|*[!A-Za-z0-9._:-]*) exit 2 ;; esac
             case "$STAGING_DATABASE_ROLE" in ""|*[!A-Za-z0-9._-]*) exit 2 ;; esac
-            printf '%s\\n%s\\n' "$STAGING_DATABASE_HOST" "$STAGING_DATABASE_ROLE" > "$RUNNER_TEMP/staging_database_identity"
+            printf '%s\n%s\n' "$STAGING_DATABASE_HOST" "$STAGING_DATABASE_ROLE" > "$RUNNER_TEMP/staging_database_identity"
             chmod 600 "$RUNNER_TEMP/staging_database_identity"
             scp -i "$SSH_KEY_FILE" -P "$STAGING_SSH_PORT" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" "$RUNNER_TEMP/staging_database_identity" "$target:$remote_tmp/staging-database-identity"
           fi
@@ -240,8 +240,8 @@ jobs:
             backup-restore)
               echo "STAGING_OPERATION=BACKUP_AND_RESTORE; release=$release_sha"
               backup_output="$(node "$release_root/.github/scripts/backup-staging-data.mjs")"
-              printf '%s\\n' "$backup_output"
-              backup_name="$(printf '%s\\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
+              printf '%s\n' "$backup_output"
+              backup_name="$(printf '%s\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
               node "$release_root/.github/scripts/verify-staging-backup.mjs"
@@ -253,8 +253,8 @@ jobs:
             migrate)
               echo "STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION; release=$release_sha"
               backup_output="$(node "$release_root/.github/scripts/backup-staging-data.mjs")"
-              printf '%s\\n' "$backup_output"
-              backup_name="$(printf '%s\\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
+              printf '%s\n' "$backup_output"
+              backup_name="$(printf '%s\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
               node "$release_root/.github/scripts/verify-staging-backup.mjs"
@@ -272,7 +272,7 @@ jobs:
           if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) throw new Error("Migration evidence backup directory is not private.");
           const markerPath = path.join(backupPath, "staging-migration-applied.json");
           const marker = { version: 1, environment: "STAGING_ONLY", releaseSha, backupDirectory: path.basename(backupPath), appliedMigrationCount: 64, migrations: ["20261229100000_add_checkout_payment_attempt", "20261229130000_add_bank_transfer_checkout_after_review"], appliedAt: new Date().toISOString() };
-          fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2) + "\\n", { mode: 0o600, flag: "wx" });
+          fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2) + "\n", { mode: 0o600, flag: "wx" });
           console.log("STAGING_MIGRATION_EVIDENCE=RECORDED; 64/64; private mode=0600");
           NODE
               echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
