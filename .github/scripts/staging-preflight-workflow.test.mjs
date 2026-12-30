@@ -8,6 +8,7 @@ const workflowPath = path.resolve(
   ".github/workflows/staging-preflight.yml"
 );
 const workflow = fs.readFileSync(workflowPath, "utf8");
+const apiWorkflow = fs.readFileSync(path.resolve(process.cwd(), ".github/workflows/staging-activate-api.yml"), "utf8");
 
 function step(name) {
   const marker = "      - name: " + name + "\n";
@@ -80,4 +81,17 @@ test("Staging preflight compares the served build to the exact migrated immutabl
   assert.doesNotMatch(build, /EXPECTED_SOURCE_COMMIT: \$\{\{\s*github\.sha/);
   assert.ok(workflow.includes("if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'"));
   assert.ok(workflow.includes("workflow_dispatch:\n\npermissions:"));
+});
+
+
+test("Staging API activation is input-free and pinned to the migrated release and backup", () => {
+  assert.match(apiWorkflow, /workflow_dispatch:/);
+  assert.doesNotMatch(apiWorkflow, /inputs:/);
+  assert.match(apiWorkflow, /if: github.actor == github.repository_owner && github.ref == 'refs\/heads\/main'/);
+  assert.match(apiWorkflow, /uses: \.\/\.github\/workflows\/staging-release-operations\.yml/);
+  assert.match(apiWorkflow, /operation: activate-api/);
+  assert.match(apiWorkflow, /release_sha: 366f33028a5ba4e466db238a30d831b2c7041774/);
+  assert.match(apiWorkflow, /confirmation: ACTIVATE-STAGING-API/);
+  assert.match(apiWorkflow, /backup_directory: persoona-staging-backup-20261230T162122Z-366f33028a5b-b5c997/);
+  assert.match(apiWorkflow, /STAGING_SSH_PRIVATE_KEY: \\$\\{\\{ secrets\\.STAGING_SSH_PRIVATE_KEY \\}\\}/);
 });
