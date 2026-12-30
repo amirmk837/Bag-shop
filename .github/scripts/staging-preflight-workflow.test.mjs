@@ -77,7 +77,7 @@ test("Staging preflight verifies the bank-transfer settings request used by chec
 test("Staging preflight compares the served build to the exact migrated immutable release", () => {
   const build = step("Verify Staging frontend payment build");
   assert.match(build, /EXPECTED_SOURCE_COMMIT: 366f33028a5ba4e466db238a30d831b2c7041774/);
-  assert.doesNotMatch(build, /EXPECTED_SOURCE_COMMIT: \\$\\{\\{\\s*github\\.sha/);
-  assert.match(workflow, /if: github\\.actor == github\\.repository_owner && github\\.ref == 'refs\\/heads\\/main'/);
-  assert.match(workflow, /workflow_dispatch:\\n\\npermissions:/);
+  assert.doesNotMatch(build, /EXPECTED_SOURCE_COMMIT: \$\{\{\s*github\.sha/);
+  assert.ok(workflow.includes("if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'"));
+  assert.ok(workflow.includes("workflow_dispatch:\n\npermissions:"));
 });
