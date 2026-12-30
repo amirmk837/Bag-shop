@@ -223,6 +223,7 @@ jobs:
           node --test .github/scripts/prepare-staging-candidate-uploads-link.test.mjs
           node --test .github/scripts/staging-runtime-diagnostics-workflow.test.mjs
           node --test .github/scripts/staging-release-operations-workflow.test.mjs
+          node --test .github/scripts/staging-release-cutover-workflow.test.mjs
           node --test .github/scripts/refresh-staging-candidate-backend.test.mjs
           node --check .github/scripts/migrate-staging-candidate-database.mjs
           node --test .github/scripts/migrate-staging-candidate-database.test.mjs
