@@ -97,7 +97,7 @@ function readServiceEnvironment() {
   const activeSlot = validateActiveStagingApiLocation({ workingDirectory, processCwd });
   const raw = fs.readFileSync("/proc/" + pid + "/environ");
   const values = {};
-  for (const item of raw.toString("utf8").split("\\0")) {
+  for (const item of raw.toString("utf8").split("\0")) {
     const splitAt = item.indexOf("=");
     if (splitAt <= 0) continue;
     const key = item.slice(0, splitAt);
