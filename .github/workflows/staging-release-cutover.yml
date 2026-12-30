@@ -1,0 +1,120 @@
+name: Complete immutable Staging release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_sha:
+        description: Full SHA of the prepared and helper-installed immutable Staging release.
+        required: true
+        type: string
+      confirmation:
+        description: Type COMPLETE-STAGING-RELEASE to back up, revalidate/migrate, and activate Staging API then Web.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: persoona-staging-full-cutover
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate one complete Staging cutover request
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      release_sha: ${{ steps.confirm.outputs.release_sha }}
+    steps:
+      - name: Require explicit owner confirmation and exact SHA
+        id: confirm
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          [[ "$CONFIRMATION" == "COMPLETE-STAGING-RELEASE" ]] || {
+            echo "ERROR: exact COMPLETE-STAGING-RELEASE confirmation is required."
+            exit 2
+          }
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: release SHA must be a full 40-character Git commit."
+            exit 2
+          }
+          echo "release_sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "Owner-confirmed Staging cutover for immutable release $RELEASE_SHA."
+          echo "Sequence: fresh backup/restore + exact migration validation, API activation, then Web activation."
+          echo "Production and live payments are out of scope."
+
+  migrate:
+    name: Fresh Staging backup, restore rehearsal and migration verification
+    needs: validate
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: migrate
+      release_sha: ${{ needs.validate.outputs.release_sha }}
+      confirmation: APPLY-STAGING-ADDITIVE-MIGRATIONS
+    secrets: inherit
+
+  activate_api:
+    name: Activate and health-check immutable Staging API
+    needs: [validate, migrate]
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: activate-api
+      release_sha: ${{ needs.validate.outputs.release_sha }}
+      confirmation: ACTIVATE-STAGING-API
+      backup_directory: ${{ needs.migrate.outputs.backup_directory }}
+    secrets: inherit
+
+  activate_web:
+    name: Activate Web only after API health passes
+    needs: [validate, migrate, activate_api]
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: activate-web
+      release_sha: ${{ needs.validate.outputs.release_sha }}
+      confirmation: ACTIVATE-STAGING-WEB
+      backup_directory: ${{ needs.migrate.outputs.backup_directory }}
+    secrets: inherit
+
+  rollback_api_after_web_failure:
+    name: Restore prior API if Web activation fails
+    needs: [validate, activate_api, activate_web]
+    if: ${{ failure() && needs.activate_api.result == 'success' && needs.activate_web.result != 'success' }}
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: rollback-api
+      release_sha: ${{ needs.validate.outputs.release_sha }}
+      confirmation: ROLLBACK-STAGING-API
+      snapshot_id: ${{ needs.activate_api.outputs.snapshot_id }}
+    secrets: inherit
+
+  complete:
+    name: Confirm complete Staging release
+    needs: [migrate, activate_api, activate_web]
+    if: ${{ needs.migrate.result == 'success' && needs.activate_api.result == 'success' && needs.activate_web.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report retained rollback evidence
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          BACKUP_DIRECTORY: ${{ needs.migrate.outputs.backup_directory }}
+          API_SNAPSHOT: ${{ needs.activate_api.outputs.snapshot_id }}
+          WEB_SNAPSHOT: ${{ needs.activate_web.outputs.snapshot_id }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BACKUP_DIRECTORY" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]]
+          [[ "$API_SNAPSHOT" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]]
+          [[ "$WEB_SNAPSHOT" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]]
+          echo "STAGING_FULL_RELEASE=PASS"
+          echo "STAGING_RELEASE_SHA=$RELEASE_SHA"
+          echo "STAGING_MIGRATION_BACKUP=$BACKUP_DIRECTORY"
+          echo "STAGING_API_SNAPSHOT=$API_SNAPSHOT"
+          echo "STAGING_WEB_SNAPSHOT=$WEB_SNAPSHOT"
+          echo "STAGING_PRODUCTION_MUTATION=NONE"

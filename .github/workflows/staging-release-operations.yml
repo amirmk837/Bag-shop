@@ -35,6 +35,13 @@ on:
         required: true
       STAGING_DATABASE_ROLE:
         required: true
+    outputs:
+      backup_directory:
+        description: Fresh Staging backup validated by the migration operation.
+        value: ${{ jobs.operate.outputs.backup_directory }}
+      snapshot_id:
+        description: API or Web activation snapshot ID.
+        value: ${{ jobs.operate.outputs.snapshot_id }}
   workflow_dispatch:
     inputs:
       operation:
@@ -74,6 +81,12 @@ jobs:
     if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    concurrency:
+      group: persoona-staging-release-operations
+      cancel-in-progress: false
+    outputs:
+      backup_directory: ${{ steps.remote_operation.outputs.backup_directory }}
+      snapshot_id: ${{ steps.remote_operation.outputs.snapshot_id }}
     steps:
       - name: Validate operation, release SHA and confirmation
         shell: bash
