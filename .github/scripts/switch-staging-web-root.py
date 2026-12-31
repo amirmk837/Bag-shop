@@ -533,16 +533,20 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
     failure_stage = "initialize Web pointer switch"
     try:
         failure_stage = "atomically activate the immutable Web pointer"
-        atomic_symlink(paths["web_current"], release["distRoot"])
+        # The atomic helper can raise after os.replace() commits (for example,
+        # if the following directory fsync fails). Mark before entering it so
+        # rollback never mistakes a committed mutation for an untouched path.
         pointer_changed = True
+        atomic_symlink(paths["web_current"], release["distRoot"])
         failure_stage = "prepare the exact Staging Nginx root change"
         updated, previous_state = load_nginx_parser().transform_config(
             content, str(paths["web_current"]), str(paths["web_current"]), str(paths["live_dist"])
         )
         if updated != content:
             failure_stage = "atomically write the Staging Nginx configuration"
-            atomic_write_config(updated, paths["config"])
+            # As above, atomic_write_config may raise after replacing the file.
             config_changed = True
+            atomic_write_config(updated, paths["config"])
         failure_stage = "validate the effective Nginx configuration"
         verify_effective_nginx(paths["config"], paths["nginx"], runner)
         failure_stage = "reload Nginx for the Staging vhost"
