@@ -106,7 +106,7 @@ test("failed Web release snapshots can be inspected through a read-only root hel
   assert.ok(workflow.includes("inspect-web:INSPECT-STAGING-WEB"));
   assert.ok(workflow.includes("persoona-staging-web-release-switch inspect \"$snapshot_id\""));
   assert.match(workflow, /inspect-web\)\s*\n\s*\[\[ "\$SNAPSHOT_ID" =~/);
-  assert.match(workflow, /inspect_staging_web_release\(snapshot_id/);
+  assert.match(webHelper, /def inspect_staging_web_release\(snapshot_id/);
   assert.match(webHelper, /STAGING_WEB_RELEASE_DIAGNOSTICS_BEGIN/);
   assert.match(webHelper, /verify_effective_nginx\(paths\["config"\]/);
   assert.match(webHelper, /servedFrontend/);
