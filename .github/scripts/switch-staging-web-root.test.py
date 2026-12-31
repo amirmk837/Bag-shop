@@ -64,9 +64,9 @@ class WebReleaseSwitchTests(unittest.TestCase):
     def make_proc_process(self, pid, ppid, title):
         process = self.proc_root / str(pid)
         process.mkdir()
-        (process / "stat").write_text(f"{pid} (nginx) S {ppid} 0 0 0\\n", encoding="utf-8")
+        (process / "stat").write_text(f"{pid} (nginx) S {ppid} 0 0 0", encoding="utf-8")
         (process / "cmdline").write_bytes(title.encode("utf-8"))
-        (process / "exe").symlink_to("/usr/sbin/nginx")
+        (process / "exe").symlink_to(str(self.nginx))
 
     def fixture(self):
         return f'''http {{
@@ -156,7 +156,13 @@ class WebReleaseSwitchTests(unittest.TestCase):
         if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState", "--value"]:
             return "active"
         if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp"]:
-            return "ActiveState=active\\nMainPID=4321\\nReloadResult=success\\nFragmentPath=/usr/lib/systemd/system/nginx.service\\nExecMainStartTimestamp=Thu 2026-12-31 00:00:00 UTC"
+            return "\n".join([
+                "ActiveState=active",
+                "MainPID=4321",
+                "ReloadResult=success",
+                "FragmentPath=/usr/lib/systemd/system/nginx.service",
+                "ExecMainStartTimestamp=Thu 2026-12-31 00:00:00 UTC",
+            ])
         if command == str(self.curl):
             output = Path(args[args.index("-o") + 1])
             output.write_bytes((self.live_dist / "index.html").read_bytes())
