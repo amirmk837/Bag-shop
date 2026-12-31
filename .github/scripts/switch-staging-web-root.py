@@ -391,7 +391,7 @@ def verify_served_release(release, runner=run_command, curl=CURL):
                         "-H", "Pragma: no-cache",
                         "-H", "Connection: close",
                         "-o", index_out,
-                        "-w", "%{http_code}\\t%{remote_ip}\\t%{content_type}\\t%{size_download}",
+                        "-w", "%{http_code}\t%{remote_ip}\t%{content_type}\t%{size_download}",
                         url,
                     ], timeout=10)
                 except Exception as error:
@@ -401,7 +401,7 @@ def verify_served_release(release, runner=run_command, curl=CURL):
                     )
                     continue
 
-                fields = response.split("\\t")
+                fields = response.split("\t")
                 http_status = fields[0] if fields else "UNKNOWN"
                 remote_ip = fields[1] if len(fields) > 1 else "UNKNOWN"
                 content_type = fields[2] if len(fields) > 2 else "UNKNOWN"
