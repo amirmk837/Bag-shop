@@ -487,7 +487,7 @@ server {{
         self.assertNotIn("secret", json.dumps(result))
 
     def test_nginx_file_serving_policy_reports_inherited_cache_and_server_directives(self):
-        dump = "# configuration file /etc/nginx/nginx.conf:\\n" + self.fixture().replace(
+        dump = "# configuration file /etc/nginx/nginx.conf:\n" + self.fixture().replace(
             "http {",
             "http {\n"
             "  sendfile on;\n"
