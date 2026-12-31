@@ -23,13 +23,52 @@ if ! command -v git >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1; t
   exit 2
 fi
 
-if [[ ! -d "$APP_DIR" ]]; then
-  echo "ERROR: Staging checkout directory not found: $APP_DIR"
-  echo "Set STAGING_APP_DIR to the existing Staging checkout; this script will not create or modify it."
+# Resolve the source tree from the process actually serving the API. The
+# workflow's historical Candidate path is only a fallback, never the database
+# or source-of-truth when the service is running from an immutable release.
+EARLY_ACTIVE_STATE="$(systemctl show "$SERVICE" --property=ActiveState --value 2>/dev/null || true)"
+EARLY_MAIN_PID="$(systemctl show "$SERVICE" --property=MainPID --value 2>/dev/null || true)"
+EARLY_PROCESS_CWD=""
+ACTIVE_SOURCE_KIND="UNMAPPED"
+ACTIVE_RELEASE_SHA=""
+if [[ "$EARLY_ACTIVE_STATE" == "active" && "$EARLY_MAIN_PID" =~ ^[1-9][0-9]*$ && -d "/proc/$EARLY_MAIN_PID" ]]; then
+  EARLY_PROCESS_CWD="$(readlink -f "/proc/$EARLY_MAIN_PID/cwd" 2>/dev/null || true)"
+  case "$EARLY_PROCESS_CWD" in
+    /var/www/persoona-staging/back-end)
+      APP_DIR="/var/www/persoona-staging"
+      ACTIVE_SOURCE_KIND="LIVE"
+      ;;
+    /var/www/persoona-staging-candidate/back-end)
+      APP_DIR="/var/www/persoona-staging-candidate"
+      ACTIVE_SOURCE_KIND="CANDIDATE"
+      ;;
+    /var/www/persoona-staging-releases/*/back-end)
+      active_release_sha="${EARLY_PROCESS_CWD#/var/www/persoona-staging-releases/}"
+      active_release_sha="${active_release_sha%/back-end}"
+      if [[ "$active_release_sha" =~ ^[0-9a-f]{40}$ ]]; then
+        ACTIVE_RELEASE_SHA="$active_release_sha"
+        APP_DIR="/var/www/persoona-staging-releases/$ACTIVE_RELEASE_SHA"
+        ACTIVE_SOURCE_KIND="IMMUTABLE_RELEASE"
+      fi
+      ;;
+  esac
+fi
+
+if [[ "$ACTIVE_SOURCE_KIND" == "UNMAPPED" ]]; then
+  echo "BLOCKED: active Staging API process source is not one of the approved Live, Candidate, or immutable Release roots."
+  failures=$((failures + 1))
+fi
+
+if [[ ! -d "$APP_DIR" || -L "$APP_DIR" ]]; then
+  echo "ERROR: active Staging application source directory is missing or symbolic: $APP_DIR"
   exit 2
 fi
 
 APP_DIR_REAL="$(readlink -f "$APP_DIR")"
+if [[ "$APP_DIR_REAL" != "$APP_DIR" ]]; then
+  echo "ERROR: active Staging application source path does not resolve to its approved canonical path."
+  exit 2
+fi
 EXPECTED_SOURCE_TREE_VARS=(
   STAGING_EXPECT_BACKEND_SRC_TREE_SHA
   STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA
@@ -46,7 +85,7 @@ EXPECTED_SOURCE_TREE_VARS=(
   STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA
 )
 
-check_candidate_source_tree() {
+check_active_source_tree() {
   local rel_path="$1"
   local expected="$2"
   local label="$3"
@@ -60,25 +99,25 @@ check_candidate_source_tree() {
 
   if [[ "$rel_path" == "front-end/vite.config.js" ]]; then
     if [[ ! -f "$APP_DIR_REAL/$rel_path" || -L "$APP_DIR_REAL/$rel_path" ]]; then
-      printf 'FAIL: Candidate Vite configuration is missing or symbolic: %s.\n' "$label"
+      printf 'FAIL: Active Staging Vite configuration is missing or symbolic: %s.\n' "$label"
       failures=$((failures + 1))
       return
     fi
     if ! actual="$(git -C "$APP_DIR_REAL" hash-object -- "$APP_DIR_REAL/$rel_path" 2>/dev/null)"; then
-      printf 'FAIL: Candidate Vite configuration could not be fingerprinted: %s.\n' "$label"
+      printf 'FAIL: Active Staging Vite configuration could not be fingerprinted: %s.\n' "$label"
       failures=$((failures + 1))
       return
     fi
   elif ! actual="$(git -C "$APP_DIR_REAL" rev-parse "HEAD:$rel_path" 2>/dev/null)"; then
-    printf 'FAIL: Candidate source path is missing: %s.\n' "$label"
+    printf 'FAIL: Active Staging source path is missing: %s.\n' "$label"
     failures=$((failures + 1))
     return
   fi
 
   if [[ "$actual" == "$expected" ]]; then
-    printf 'PASS: Candidate source matches exact GitHub %s.\n' "$label"
+    printf 'PASS: Active Staging source matches exact GitHub %s.\n' "$label"
   else
-    printf 'FAIL: Candidate source differs from exact GitHub %s (actual %s; expected %s).\n' \
+    printf 'FAIL: Active Staging source differs from exact GitHub %s (actual %s; expected %s).\n' \
       "$label" "$actual" "$expected"
     failures=$((failures + 1))
   fi
@@ -102,36 +141,40 @@ if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
       echo "ERROR: incomplete GitHub application source fingerprint set; refusing partial verification."
       failures=$((failures + 1))
     else
-      check_candidate_source_tree "back-end/src" "$STAGING_EXPECT_BACKEND_SRC_TREE_SHA" "Backend application source"
-      check_candidate_source_tree "back-end/prisma" "$STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA" "Backend Prisma schema/migrations"
-      check_candidate_source_tree "back-end/public" "$STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA" "Backend tracked public assets"
-      check_candidate_source_tree "back-end/server.js" "$STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA" "Backend server entrypoint"
-      check_candidate_source_tree "back-end/package.json" "$STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA" "Backend dependency manifest"
-      check_candidate_source_tree "back-end/package-lock.json" "$STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA" "Backend dependency lockfile"
-      check_candidate_source_tree "back-end/prisma.config.ts" "$STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA" "Backend Prisma configuration"
-      check_candidate_source_tree "front-end/src" "$STAGING_EXPECT_FRONTEND_SRC_TREE_SHA" "Frontend application source"
-      check_candidate_source_tree "front-end/public" "$STAGING_EXPECT_FRONTEND_PUBLIC_TREE_SHA" "Frontend public assets"
-      check_candidate_source_tree "front-end/index.html" "$STAGING_EXPECT_FRONTEND_INDEX_BLOB_SHA" "Frontend HTML entrypoint"
-      check_candidate_source_tree "front-end/vite.config.js" "$STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA" "Frontend Vite configuration"
-      check_candidate_source_tree "front-end/package.json" "$STAGING_EXPECT_FRONTEND_PACKAGE_BLOB_SHA" "Frontend dependency manifest"
-      check_candidate_source_tree "front-end/package-lock.json" "$STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA" "Frontend dependency lockfile"
+      check_active_source_tree "back-end/src" "$STAGING_EXPECT_BACKEND_SRC_TREE_SHA" "Backend application source"
+      check_active_source_tree "back-end/prisma" "$STAGING_EXPECT_BACKEND_PRISMA_TREE_SHA" "Backend Prisma schema/migrations"
+      check_active_source_tree "back-end/public" "$STAGING_EXPECT_BACKEND_PUBLIC_TREE_SHA" "Backend tracked public assets"
+      check_active_source_tree "back-end/server.js" "$STAGING_EXPECT_BACKEND_SERVER_BLOB_SHA" "Backend server entrypoint"
+      check_active_source_tree "back-end/package.json" "$STAGING_EXPECT_BACKEND_PACKAGE_BLOB_SHA" "Backend dependency manifest"
+      check_active_source_tree "back-end/package-lock.json" "$STAGING_EXPECT_BACKEND_LOCK_BLOB_SHA" "Backend dependency lockfile"
+      check_active_source_tree "back-end/prisma.config.ts" "$STAGING_EXPECT_BACKEND_PRISMA_CONFIG_BLOB_SHA" "Backend Prisma configuration"
+      check_active_source_tree "front-end/src" "$STAGING_EXPECT_FRONTEND_SRC_TREE_SHA" "Frontend application source"
+      check_active_source_tree "front-end/public" "$STAGING_EXPECT_FRONTEND_PUBLIC_TREE_SHA" "Frontend public assets"
+      check_active_source_tree "front-end/index.html" "$STAGING_EXPECT_FRONTEND_INDEX_BLOB_SHA" "Frontend HTML entrypoint"
+      check_active_source_tree "front-end/vite.config.js" "$STAGING_EXPECT_FRONTEND_VITE_CONFIG_BLOB_SHA" "Frontend Vite configuration"
+      check_active_source_tree "front-end/package.json" "$STAGING_EXPECT_FRONTEND_PACKAGE_BLOB_SHA" "Frontend dependency manifest"
+      check_active_source_tree "front-end/package-lock.json" "$STAGING_EXPECT_FRONTEND_LOCK_BLOB_SHA" "Frontend dependency lockfile"
     fi
   fi
-  printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
-  checkout_status="$(git -C "$APP_DIR_REAL" status --porcelain --untracked-files=all)"
-  if [[ -z "$checkout_status" ]]; then
-    echo "Working tree: clean"
-  elif [[ "$checkout_status" == "?? front-end/.env.staging" &&
-          -f "$APP_DIR_REAL/front-end/.env.staging" &&
-          ! -L "$APP_DIR_REAL/front-end/.env.staging" ]]; then
-    echo "Working tree: source files clean; only the expected generated public Staging frontend environment file is present."
-    echo "The generated front-end/.env.staging file is not read, modified, or printed."
-  elif bash "$SCRIPT_DIR/check-staging-candidate-mapped-worktree.sh" "$APP_DIR_REAL" "$LIVE_ROOT"; then
-    echo "Working tree: Candidate application files clean except a Vite config overlay independently matched to the exact GitHub blob; the verified Live uploads symlink and preserved 30-file snapshot are the only other allowed paths."
+  if [[ "$ACTIVE_SOURCE_KIND" == "IMMUTABLE_RELEASE" ]]; then
+    echo "Working tree: immutable Release source; tracked application fingerprints above are authoritative; generated build/manifest artifacts are not compared as source files."
   else
-    echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
-    printf '%s\n' "$checkout_status"
-    failures=$((failures + 1))
+    printf 'Branch:   %s\n' "$(git -C "$APP_DIR_REAL" branch --show-current)"
+    checkout_status="$(git -C "$APP_DIR_REAL" status --porcelain --untracked-files=all)"
+    if [[ -z "$checkout_status" ]]; then
+      echo "Working tree: clean"
+    elif [[ "$checkout_status" == "?? front-end/.env.staging" &&
+            -f "$APP_DIR_REAL/front-end/.env.staging" &&
+            ! -L "$APP_DIR_REAL/front-end/.env.staging" ]]; then
+      echo "Working tree: source files clean; only the expected generated public Staging frontend environment file is present."
+      echo "The generated front-end/.env.staging file is not read, modified, or printed."
+    elif bash "$SCRIPT_DIR/check-staging-candidate-mapped-worktree.sh" "$APP_DIR_REAL" "$LIVE_ROOT"; then
+      echo "Working tree: mapped Staging checkout source files validated; persistent upload mapping preserved."
+    else
+      echo "Working tree: DIRTY (review the file names below; no file contents are printed)"
+      printf '%s\n' "$checkout_status"
+      failures=$((failures + 1))
+    fi
   fi
 else
   echo "ERROR: $APP_DIR_REAL is not a Git checkout."
@@ -186,8 +229,14 @@ case "$PROCESS_CWD" in
   /var/www/persoona-staging-candidate/back-end)
     API_SLOT="CANDIDATE"
     ;;
+  /var/www/persoona-staging-releases/*/back-end)
+    API_SLOT="RELEASE"
+    ;;
 esac
 printf 'API serving slot: %s\n' "$API_SLOT"
+if [[ "$API_SLOT" == "RELEASE" ]]; then
+  printf 'API serving immutable release SHA: %s\n' "$ACTIVE_RELEASE_SHA"
+fi
 
 PROCESS_CWD_MATCHES_CHECKOUT=false
 if [[ -n "$PROCESS_CWD" && "$PROCESS_CWD" == "$APP_DIR_REAL"/* ]]; then
