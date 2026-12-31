@@ -39,8 +39,8 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.curl = Path("/fake/curl")
         self.proc_root = self.temp / "proc"
         self.proc_root.mkdir()
-        self.make_proc_process(4321, 1, "nginx: master process /usr/sbin/nginx")
-        self.make_proc_process(4322, 4321, "nginx: worker process")
+        self.make_proc_process(4321, 1, "nginx: master process /usr/sbin/nginx", start_ticks=100)
+        self.make_proc_process(4322, 4321, "nginx: worker process", start_ticks=200)
         self.paths = {
             "releases_root": self.releases,
             "live_upload_root": self.live_upload_root,
@@ -61,10 +61,11 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.api_current.symlink_to(self.release_a["backend"], target_is_directory=True)
         self.reloads = 0
 
-    def make_proc_process(self, pid, ppid, title):
+    def make_proc_process(self, pid, ppid, title, start_ticks=1000):
         process = self.proc_root / str(pid)
         process.mkdir()
-        (process / "stat").write_text(f"{pid} (nginx) S {ppid} 0 0 0", encoding="utf-8")
+        stat_fields = ["S", str(ppid)] + ["0"] * 17 + [str(start_ticks)]
+        (process / "stat").write_text(f"{pid} (nginx) " + " ".join(stat_fields), encoding="utf-8")
         (process / "cmdline").write_bytes(title.encode("utf-8"))
         (process / "exe").symlink_to(str(self.nginx))
 
@@ -155,13 +156,14 @@ class WebReleaseSwitchTests(unittest.TestCase):
             return ""
         if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState", "--value"]:
             return "active"
-        if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp"]:
+        if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp,ExecReload"]:
             return "\n".join([
                 "ActiveState=active",
                 "MainPID=4321",
                 "ReloadResult=success",
                 "FragmentPath=/usr/lib/systemd/system/nginx.service",
                 "ExecMainStartTimestamp=Thu 2026-12-31 00:00:00 UTC",
+                "ExecReload={ path=/usr/bin/kill ; argv[]=/usr/bin/kill -s HUP $MAINPID ; ignore_errors=no }",
             ])
         if command == str(self.curl):
             output = Path(args[args.index("-o") + 1])
@@ -484,6 +486,54 @@ server {{
         )
         self.assertNotIn("secret", json.dumps(result))
 
+    def test_nginx_file_serving_policy_reports_inherited_cache_and_server_directives(self):
+        dump = self.fixture().replace(
+            "http {",
+            "http {\n"
+            "  sendfile on;\n"
+            "  open_file_cache max=1000 inactive=20s;\n"
+            "  open_file_cache_valid 30s;\n"
+            "  open_file_cache_min_uses 2;\n",
+        )
+
+        result = MODULE.inspect_nginx_file_serving_policy(dump, self.web_current, self.live_dist)
+
+        self.assertEqual(result["status"], "PARSED")
+        self.assertIn(
+            {"scope": "http", "directive": "sendfile", "value": "on", "source": "<unknown>"},
+            result["httpDirectives"],
+        )
+        self.assertIn(
+            {"scope": "http", "directive": "open_file_cache", "value": "max=1000 inactive=20s", "source": "<unknown>"},
+            result["httpDirectives"],
+        )
+        self.assertIn(
+            {"scope": "http", "directive": "open_file_cache_valid", "value": "30s", "source": "<unknown>"},
+            result["httpDirectives"],
+        )
+        self.assertIn(
+            {"scope": "server", "directive": "root", "value": str(self.live_dist)},
+            result["stagingServerDirectives"],
+        )
+        self.assertIn(
+            {"scope": "location", "directive": "try_files", "value": "$uri $uri/ /index.html", "location": "/"},
+            result["stagingServerDirectives"],
+        )
+
+    def test_nginx_runtime_reports_actual_reload_mechanism_and_worker_generations(self):
+        result = MODULE.inspect_nginx_runtime(self.paths, self.runner)
+
+        self.assertEqual(result["status"], "READ")
+        self.assertEqual(result["reloadResult"], "success")
+        self.assertEqual(result["execReloadPath"], "/usr/bin/kill")
+        self.assertEqual(result["reloadMechanism"], "SIGHUP")
+        self.assertEqual(result["workerCount"], 1)
+        self.assertEqual(result["workerProcesses"], [{
+            "pid": "4322",
+            "startTicksSinceBoot": "200",
+            "executableMatchesPinned": True,
+        }])
+
     def test_inspection_reports_snapshot_candidate_hash_routes_and_nginx_processes_read_only(self):
         self.config.write_text(
             self.fixture().replace(
@@ -515,6 +565,9 @@ server {{
         self.assertEqual(report["nginxRuntime"]["reloadResult"], "success")
         self.assertTrue(report["nginxRuntime"]["masterExecutableMatchesPinned"])
         self.assertEqual(report["nginxRuntime"]["workerCount"], 1)
+        self.assertEqual(report["nginxRuntime"]["reloadMechanism"], "SIGHUP")
+        self.assertEqual(report["nginxRuntime"]["workerProcesses"][0]["startTicksSinceBoot"], "200")
+        self.assertEqual(report["nginxFileServingPolicy"]["status"], "PARSED")
         self.assertEqual(self.config.read_bytes(), config_before)
         self.assertEqual(os.readlink(self.web_current), pointer_before)
         self.assertEqual(self.reloads, reloads_before)
