@@ -245,12 +245,12 @@ server {{
             output = Path(args[args.index("-o") + 1])
             if counts[route] == 1:
                 output.write_bytes(b"<html>temporary reload response</html>")
-                return "500\\t127.0.0.1\\ttext/html\\t" + str(output.stat().st_size)
+                return "500\t127.0.0.1\ttext/html\t" + str(output.stat().st_size)
             if counts[route] == 2:
                 output.write_bytes(stale)
-                return "200\\t127.0.0.1\\ttext/html\\t" + str(len(stale))
+                return "200\t127.0.0.1\ttext/html\t" + str(len(stale))
             output.write_bytes(expected)
-            return "200\\t127.0.0.1\\ttext/html\\t" + str(len(expected))
+            return "200\t127.0.0.1\ttext/html\t" + str(len(expected))
 
         result = MODULE.verify_served_release(release, response_runner, self.curl)
 
