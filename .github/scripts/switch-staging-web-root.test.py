@@ -155,7 +155,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         def response_runner(command, args, timeout=30):
             output = Path(args[args.index("-o") + 1])
             output.write_bytes(actual)
-            return "200\\t127.0.0.1\\ttext/html\\t" + str(len(actual))
+            return "200\t127.0.0.1\ttext/html\t" + str(len(actual))
 
         with self.assertRaisesRegex(RuntimeError, "expected_sha256=.*actual_sha256=.*actual_bytes="):
             MODULE.verify_served_release(release, response_runner, self.curl)
@@ -168,7 +168,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         def response_runner(command, args, timeout=30):
             output = Path(args[args.index("-o") + 1])
             output.write_bytes(b"not found")
-            return "404\\t127.0.0.1\\ttext/html\\t9"
+            return "404\t127.0.0.1\ttext/html\t9"
 
         with self.assertRaisesRegex(RuntimeError, "HTTP status.*http_status=404"):
             MODULE.verify_served_release(release, response_runner, self.curl)
