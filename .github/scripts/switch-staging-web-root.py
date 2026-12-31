@@ -151,6 +151,7 @@ def resolve_release(sha: str, releases_root: Path = RELEASES_ROOT, live_upload_r
         "backendRoot": backend_root,
         "distRoot": dist_root,
         "indexSha256": hash_file(index_path),
+        "indexSizeBytes": index_stat.st_size,
         "build": build,
     }
 
@@ -343,15 +344,46 @@ def verify_served_release(release, runner=run_command, curl=CURL):
     temp = Path(tempfile.mkdtemp(prefix="persoona-web-release-health."))
     try:
         index_out = temp / "index.html"
-        status = runner(curl, [
-            "--silent", "--show-error", "--fail", "--connect-timeout", "3", "--max-time", "15",
-            "--resolve", SERVER_NAME + ":443:127.0.0.1",
-            "-H", "Accept-Encoding: identity",
-            "-o", index_out, "-w", "%{http_code}",
-            "https://" + SERVER_NAME + "/",
-        ], timeout=20)
-        if status != "200" or hash_file(index_out) != release["indexSha256"]:
-            fail("Staging frontend index response does not match the selected immutable release.")
+        try:
+            response = runner(curl, [
+                "--silent", "--show-error", "--connect-timeout", "3", "--max-time", "15",
+                "--resolve", SERVER_NAME + ":443:127.0.0.1",
+                "-H", "Accept-Encoding: identity",
+                "-o", index_out,
+                "-w", "%{http_code}\\t%{remote_ip}\\t%{content_type}\\t%{size_download}",
+                "https://" + SERVER_NAME + "/",
+            ], timeout=20)
+        except Exception as error:
+            fail("Staging frontend index request failed before an HTTP response; transport_error="
+                 + type(error).__name__ + ".")
+        fields = response.split("\\t")
+        http_status = fields[0] if fields else "UNKNOWN"
+        remote_ip = fields[1] if len(fields) > 1 else "UNKNOWN"
+        content_type = fields[2] if len(fields) > 2 else "UNKNOWN"
+        downloaded_bytes = fields[3] if len(fields) > 3 else "UNKNOWN"
+        actual_sha256 = hash_file(index_out) if index_out.is_file() else "MISSING"
+        expected_sha256 = release["indexSha256"]
+        if http_status != "200":
+            fail(
+                "Staging frontend index request returned an unexpected HTTP status; "
+                + "http_status=" + http_status
+                + "; remote_ip=" + remote_ip
+                + "; content_type=" + content_type
+                + "; downloaded_bytes=" + downloaded_bytes + "."
+            )
+        if actual_sha256 != expected_sha256:
+            expected_bytes = str(release.get("indexSizeBytes", "UNKNOWN"))
+            actual_bytes = str(index_out.stat().st_size) if index_out.is_file() else "MISSING"
+            fail(
+                "Staging frontend index returned HTTP 200 but its content differs from the selected immutable release; "
+                + "expected_sha256=" + expected_sha256
+                + "; actual_sha256=" + actual_sha256
+                + "; expected_bytes=" + expected_bytes
+                + "; actual_bytes=" + actual_bytes
+                + "; downloaded_bytes=" + downloaded_bytes
+                + "; remote_ip=" + remote_ip
+                + "; content_type=" + content_type + "."
+            )
         if release.get("sha") is None:
             return
         marker_out = temp / "build.json"
