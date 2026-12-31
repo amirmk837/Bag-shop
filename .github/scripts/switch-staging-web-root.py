@@ -250,12 +250,30 @@ def run_command(command, args, timeout=30):
     return result.stdout.strip()
 
 
-def verify_effective_nginx(config: Path, nginx: Path = NGINX, runner=run_command):
+def verify_effective_nginx(config: Path, nginx: Path = NGINX, runner=run_command,
+                           web_current: Path = WEB_CURRENT, live_dist: Path = LIVE_DIST):
+    """Validate the selected TLS vhost in the complete effective nginx -T dump."""
     dump = runner(nginx, ["-T"], timeout=30)
     marker = "# configuration file " + str(config) + ":"
-    if marker not in dump:
-        fail("The pinned Staging Nginx config is not included in the effective configuration.")
+    if dump.count(marker) != 1:
+        fail("The pinned Staging Nginx config is missing or duplicated in the effective configuration.")
+    parser = load_nginx_parser()
+    configured_state, _, configured_root = parser.inspect_config(
+        config.read_text(encoding="utf-8"), str(web_current), str(live_dist)
+    )
+    effective_state, _, effective_root = parser.inspect_config(
+        dump, str(web_current), str(live_dist)
+    )
+    if (effective_state, effective_root) != (configured_state, configured_root):
+        fail(
+            "Effective Nginx TLS vhost does not match the pinned Staging config; "
+            + "configured_root_state=" + configured_state
+            + "; effective_root_state=" + effective_state
+            + "; configured_root=" + configured_root
+            + "; effective_root=" + effective_root + "."
+        )
     runner(nginx, ["-t"], timeout=30)
+    return {"status": "PASS", "rootState": effective_state, "root": effective_root}
 
 
 PROCESS_ENVIRONMENT_KEYS = frozenset({
@@ -341,63 +359,66 @@ def verify_api_release(sha: str, releases_root: Path = RELEASES_ROOT, runner=run
 
 
 def verify_served_release(release, runner=run_command, curl=CURL):
+    """Verify both the index-module route and the direct static index route."""
     temp = Path(tempfile.mkdtemp(prefix="persoona-web-release-health."))
     try:
-        index_out = temp / "index.html"
-        try:
-            response = runner(curl, [
-                "--silent", "--show-error", "--connect-timeout", "3", "--max-time", "15",
-                "--resolve", SERVER_NAME + ":443:127.0.0.1",
-                "-H", "Accept-Encoding: identity",
-                "-o", index_out,
-                "-w", "%{http_code}\t%{remote_ip}\t%{content_type}\t%{size_download}",
-                "https://" + SERVER_NAME + "/",
-            ], timeout=20)
-        except Exception as error:
-            fail("Staging frontend index request failed before an HTTP response; transport_error="
-                 + type(error).__name__ + ".")
-        fields = response.split("\t")
-        http_status = fields[0] if fields else "UNKNOWN"
-        remote_ip = fields[1] if len(fields) > 1 else "UNKNOWN"
-        content_type = fields[2] if len(fields) > 2 else "UNKNOWN"
-        downloaded_bytes = fields[3] if len(fields) > 3 else "UNKNOWN"
-        actual_sha256 = hash_file(index_out) if index_out.is_file() else "MISSING"
         expected_sha256 = release["indexSha256"]
-        if http_status != "200":
-            fail(
-                "Staging frontend index request returned an unexpected HTTP status; "
-                + "http_status=" + http_status
-                + "; remote_ip=" + remote_ip
-                + "; content_type=" + content_type
-                + "; downloaded_bytes=" + downloaded_bytes + "."
-            )
-        if actual_sha256 != expected_sha256:
-            expected_bytes = str(release.get("indexSizeBytes", "UNKNOWN"))
-            actual_bytes = str(index_out.stat().st_size) if index_out.is_file() else "MISSING"
-            fail(
-                "Staging frontend index returned HTTP 200 but its content differs from the selected immutable release; "
-                + "expected_sha256=" + expected_sha256
-                + "; actual_sha256=" + actual_sha256
-                + "; expected_bytes=" + expected_bytes
-                + "; actual_bytes=" + actual_bytes
-                + "; downloaded_bytes=" + downloaded_bytes
-                + "; remote_ip=" + remote_ip
-                + "; content_type=" + content_type + "."
-            )
+        route_failures = []
+        for route_name, route_path in (("root", "/"), ("direct_index", "/index.html")):
+            index_out = temp / (route_name + ".html")
+            url = "https://" + SERVER_NAME + route_path + "?__persoona_release_probe=" + os.urandom(8).hex()
+            try:
+                response = runner(curl, [
+                    "--silent", "--show-error", "--connect-timeout", "3", "--max-time", "15",
+                    "--resolve", SERVER_NAME + ":443:127.0.0.1",
+                    "-H", "Accept-Encoding: identity",
+                    "-H", "Cache-Control: no-cache",
+                    "-H", "Pragma: no-cache",
+                    "-o", index_out,
+                    "-w", "%{http_code}\t%{remote_ip}\t%{content_type}\t%{size_download}",
+                    url,
+                ], timeout=20)
+            except Exception as error:
+                route_failures.append(route_name + ":transport_error=" + type(error).__name__)
+                continue
+            fields = response.split("\t")
+            http_status = fields[0] if fields else "UNKNOWN"
+            remote_ip = fields[1] if len(fields) > 1 else "UNKNOWN"
+            content_type = fields[2] if len(fields) > 2 else "UNKNOWN"
+            downloaded_bytes = fields[3] if len(fields) > 3 else "UNKNOWN"
+            actual_sha256 = hash_file(index_out) if index_out.is_file() else "MISSING"
+            if http_status != "200" or actual_sha256 != expected_sha256:
+                actual_bytes = str(index_out.stat().st_size) if index_out.is_file() else "MISSING"
+                reason = "unexpected HTTP status" if http_status != "200" else "content hash mismatch"
+                route_failures.append(
+                    route_name + ":" + reason
+                    + "; http_status=" + http_status
+                    + "; expected_sha256=" + expected_sha256
+                    + "; actual_sha256=" + actual_sha256
+                    + "; expected_bytes=" + str(release.get("indexSizeBytes", "UNKNOWN"))
+                    + "; actual_bytes=" + actual_bytes
+                    + "; downloaded_bytes=" + downloaded_bytes
+                    + "; remote_ip=" + remote_ip
+                    + "; content_type=" + content_type
+                )
+        if route_failures:
+            fail("Staging frontend route verification failed: " + " | ".join(route_failures) + ".")
         if release.get("sha") is None:
             return
         marker_out = temp / "build.json"
         status = runner(curl, [
             "--silent", "--show-error", "--fail", "--connect-timeout", "3", "--max-time", "10",
             "--resolve", SERVER_NAME + ":443:127.0.0.1",
+            "-H", "Cache-Control: no-cache",
+            "-H", "Pragma: no-cache",
             "-o", marker_out, "-w", "%{http_code}",
-            "https://" + SERVER_NAME + "/persoona-staging-build.json",
+            "https://" + SERVER_NAME + "/persoona-staging-build.json?__persoona_release_probe=" + os.urandom(8).hex(),
         ], timeout=15)
         if status != "200":
             fail("Staging frontend build marker endpoint did not return HTTP 200.")
         served = json.loads(marker_out.read_text(encoding="utf-8"))
         if served.get("sourceCommit") != release["sha"] or served.get("serverLivePaymentsAllowed") is not False:
-            fail("Served Staging frontend marker does not match the selected release.")
+            fail("Served Staging frontend build marker does not match the selected release.")
     finally:
         shutil.rmtree(temp, ignore_errors=True)
 
@@ -580,7 +601,7 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
             config_changed = True
             atomic_write_config(updated, paths["config"])
         failure_stage = "validate the effective Nginx configuration"
-        verify_effective_nginx(paths["config"], paths["nginx"], runner)
+        verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
         failure_stage = "reload Nginx for the Staging vhost"
         runner(paths["systemctl"], ["reload", "nginx.service"])
         failure_stage = "verify the frontend actually served by Staging"
@@ -604,7 +625,7 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
                 elif paths["web_current"].is_symlink():
                     paths["web_current"].unlink()
             rollback_stage = "validate the restored effective Nginx configuration"
-            verify_effective_nginx(paths["config"], paths["nginx"], runner)
+            verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
             rollback_stage = "reload Nginx with the restored configuration"
             runner(paths["systemctl"], ["reload", "nginx.service"])
             old_release = {
@@ -681,8 +702,8 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
         report["nginxConfig"] = {"status": "INVALID", "detail": str(error)}
 
     try:
-        verify_effective_nginx(paths["config"], paths["nginx"], runner)
-        report["effectiveNginx"] = {"status": "PASS"}
+        verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
+        report["effectiveNginx"] = verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
     except Exception as error:
         report["effectiveNginx"] = {"status": "FAIL", "detail": str(error)}
 
@@ -744,7 +765,7 @@ def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
         atomic_symlink(paths["web_current"], Path(snapshot["previousPointerTarget"]))
     else:
         paths["web_current"].unlink()
-    verify_effective_nginx(paths["config"], paths["nginx"], runner)
+    verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
     runner(paths["systemctl"], ["reload", "nginx.service"])
 
     if snapshot["previousPointerExisted"]:
