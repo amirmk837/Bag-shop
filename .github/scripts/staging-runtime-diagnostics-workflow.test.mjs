@@ -24,11 +24,13 @@ const databaseInspectorPath = path.resolve(
 );
 const databaseInspector = fs.readFileSync(databaseInspectorPath, "utf8");
 
-test("Staging diagnostics is restricted to the Candidate branch and repository owner", () => {
-  assert.match(workflow, /feature\/persoona-completion-pass/);
-  assert.match(workflow, /github\.actor == github\.repository_owner/);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/feature\/persoona-completion-pass'/);
-  assert.doesNotMatch(workflow, /^\s*pull_request\s*:/m);
+test("Staging diagnostics is restricted to the repository owner on main or the approved Candidate branch", () => {
+  assert.match(workflow, /feature\\/persoona-completion-pass/);
+  assert.match(workflow, /branches:[\\s\\S]*- main/);
+  assert.match(workflow, /github\\.actor == github\\.repository_owner/);
+  assert.match(workflow, /refs\\/heads\\/feature\\/persoona-completion-pass/);
+  assert.match(workflow, /refs\\/heads\\/main/);
+  assert.doesNotMatch(workflow, /^\\s*pull_request\\s*:/m);
 });
 
 test("runtime diagnostics allow only the known generated Staging env file", () => {
@@ -79,8 +81,10 @@ test("remote diagnostics pins deployed application source and runtime build inpu
     assert.ok(workflow.includes(`STAGING_EXPECT_${name}=`), `Missing helper fingerprint: ${name}`);
     assert.ok(runtimeInspector.includes(`STAGING_EXPECT_${name}`), `Helper does not verify: ${name}`);
   }
-  assert.match(runtimeInspector, /Candidate source matches exact GitHub/);
-  assert.match(runtimeInspector, /Candidate source differs from exact GitHub/);
+  assert.match(runtimeInspector, /Active Staging source matches exact GitHub/);
+  assert.match(runtimeInspector, /Active Staging source differs from exact GitHub/);
+  assert.match(runtimeInspector, /ACTIVE_SOURCE_KIND="IMMUTABLE_RELEASE"/);
+  assert.match(runtimeInspector, /Working tree: immutable Release source/);
   assert.match(runtimeInspector, /hash-object -- "\$APP_DIR_REAL\/\$rel_path"/);
   assert.match(runtimeInspector, /refusing partial verification/);
   assert.doesNotMatch(workflow, /GITHUB_SHA:front-end["' ]/);
@@ -101,6 +105,7 @@ test("runtime diagnostics reports effective systemd overrides and the API/Web fi
   assert.match(runtimeInspector, /--property=User/);
   assert.match(runtimeInspector, /Unit drop-in:/);
   assert.match(runtimeInspector, /API serving slot:/);
+  assert.match(runtimeInspector, /API serving immutable release SHA:/);
   assert.match(runtimeInspector, /Web serving slot:/);
   assert.match(runtimeInspector, /Serving topology: API=%s; WEB=%s/);
   assert.match(runtimeInspector, /fixed-slot refresh\/migration markers must remain blocked/);
