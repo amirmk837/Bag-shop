@@ -279,6 +279,136 @@ def verify_effective_nginx(config: Path, nginx: Path = NGINX, runner=run_command
     runner(nginx, ["-t"], timeout=30)
     return {"status": "PASS", "rootState": effective_state, "root": effective_root}
 
+ 
+def inspect_effective_location_overrides(content: str, web_current: Path, live_dist: Path):
+    """Return only routing-relevant directives nested inside the exact Staging TLS vhost."""
+    parser = load_nginx_parser()
+    try:
+        parser.inspect_config(content, str(web_current), str(live_dist))
+        blocks = parser.find_server_blocks(content.splitlines(keepends=True))
+    except ValueError as error:
+        fail("Staging effective route inspection failed: " + str(error))
+
+    selected = []
+    for block in blocks:
+        directives = parser.top_level_directives(block)
+        names = [value.split() for name, value, _ in directives if name == "server_name"]
+        if not any("staging.persoona.ir" in values for values in names):
+            continue
+        listen_values = [value.split() for name, value, _ in directives if name == "listen"]
+        tls_443 = any(
+            any(re.fullmatch(r"(?:\[[^\]]+\]:)?443", token) for token in values)
+            and "ssl" in values for values in listen_values
+        )
+        if tls_443:
+            selected.append(block)
+    if len(selected) != 1:
+        fail("Exactly one Staging TLS vhost is required for route inspection.")
+
+    overrides = []
+    location_stack = []
+    relevant = {
+        "root", "alias", "try_files", "index",
+        "proxy_pass", "fastcgi_pass", "uwsgi_pass", "scgi_pass",
+        "rewrite", "error_page",
+    }
+    redact_value = {"proxy_pass", "fastcgi_pass", "uwsgi_pass", "scgi_pass", "rewrite", "error_page"}
+    for _, line, relative_depth in selected[0]:
+        code = parser.strip_comment(line).strip()
+        while location_stack and relative_depth <= location_stack[-1][0]:
+            location_stack.pop()
+
+        location_match = re.match(r"^location\s+(.+?)\s*\{", code)
+        if location_match:
+            location_stack.append((relative_depth, re.sub(r"\s+", " ", location_match.group(1).strip())))
+            continue
+        if not location_stack:
+            continue
+
+        directive_match = re.match(
+            r"^(" + "|".join(sorted(relevant)) + r")\b\s*(.*?)\s*;\s*$",
+            code,
+        )
+        if not directive_match:
+            continue
+        directive, value = directive_match.groups()
+        overrides.append({
+            "location": location_stack[-1][1],
+            "directive": directive,
+            "value": "<configured>" if directive in redact_value else value.strip(),
+        })
+
+    return {
+        "status": "PARSED",
+        "locationCount": len({item["location"] for item in overrides}),
+        "overrides": overrides,
+    }
+
+
+def inspect_nginx_runtime(paths, runner=run_command):
+    """Read bounded systemd and /proc identity data without exposing command-line secrets."""
+    output = runner(paths["systemctl"], [
+        "show", "nginx.service",
+        "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp",
+    ], timeout=15)
+    properties = {}
+    for line in output.splitlines():
+        name, separator, value = line.partition("=")
+        if separator:
+            properties[name] = value
+
+    result = {
+        "status": "READ",
+        "activeState": properties.get("ActiveState", "UNKNOWN"),
+        "mainPid": properties.get("MainPID", "UNKNOWN"),
+        "reloadResult": properties.get("ReloadResult", "UNKNOWN"),
+        "unitFile": properties.get("FragmentPath", "UNKNOWN"),
+        "masterStartTimestamp": properties.get("ExecMainStartTimestamp", "UNKNOWN"),
+    }
+    main_pid = properties.get("MainPID", "")
+    if not re.fullmatch(r"[1-9][0-9]*", main_pid):
+        result["status"] = "PARTIAL"
+        result["detail"] = "Nginx systemd MainPID is not a running numeric process."
+        return result
+
+    proc_root = Path(paths.get("proc_root", "/proc"))
+    master_dir = proc_root / main_pid
+    try:
+        master_executable = os.readlink(master_dir / "exe")
+    except OSError as error:
+        result["status"] = "PARTIAL"
+        result["detail"] = "Nginx master process identity could not be read: " + type(error).__name__
+        return result
+
+    result["masterExecutable"] = master_executable
+    result["masterExecutableMatchesPinned"] = master_executable == str(paths["nginx"])
+    worker_count = 0
+    try:
+        entries = list(proc_root.iterdir())
+    except OSError as error:
+        result["status"] = "PARTIAL"
+        result["detail"] = "Nginx process table could not be read: " + type(error).__name__
+        return result
+
+    for entry in entries:
+        if not entry.name.isdigit() or entry.name == main_pid:
+            continue
+        try:
+            stat_text = (entry / "stat").read_text(encoding="utf-8")
+            close_paren = stat_text.rfind(")")
+            fields = stat_text[close_paren + 2:].split()
+            if close_paren < 0 or len(fields) < 2 or int(fields[1]) != int(main_pid):
+                continue
+            command_line = (entry / "cmdline").read_bytes()
+            if b"worker process" in command_line:
+                worker_count += 1
+        except (OSError, ValueError):
+            continue
+
+    result["workerCount"] = worker_count
+    return result
+
+
 
 PROCESS_ENVIRONMENT_KEYS = frozenset({
     "NODE_ENV",
@@ -729,6 +859,7 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
         "nginx": NGINX,
         "systemctl": SYSTEMCTL,
         "curl": CURL,
+        "proc_root": Path("/proc"),
     }
     paths = {key: Path(value) for key, value in paths.items()}
     snapshot, snapshot_dir = load_snapshot(paths, snapshot_id)
@@ -773,6 +904,37 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
         report["effectiveNginx"] = verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
     except Exception as error:
         report["effectiveNginx"] = {"status": "FAIL", "detail": str(error)}
+
+    try:
+        candidate = resolve_release(
+            snapshot["activatedReleaseSha"],
+            paths["releases_root"],
+            paths["live_upload_root"],
+        )
+        report["candidateRelease"] = {
+            "status": "VERIFIED",
+            "sha": candidate["sha"],
+            "distRoot": str(candidate["distRoot"]),
+            "indexSha256": candidate["indexSha256"],
+            "indexSizeBytes": candidate["indexSizeBytes"],
+            "buildMarkerSourceCommit": candidate["build"].get("sourceCommit"),
+            "serverLivePaymentsAllowed": candidate["build"].get("serverLivePaymentsAllowed"),
+        }
+    except Exception as error:
+        report["candidateRelease"] = {"status": "FAIL", "detail": str(error)}
+
+    try:
+        effective_dump = runner(paths["nginx"], ["-T"], timeout=30)
+        report["nginxLocationOverrides"] = inspect_effective_location_overrides(
+            effective_dump, paths["web_current"], paths["live_dist"]
+        )
+    except Exception as error:
+        report["nginxLocationOverrides"] = {"status": "FAIL", "detail": str(error)}
+
+    try:
+        report["nginxRuntime"] = inspect_nginx_runtime(paths, runner)
+    except Exception as error:
+        report["nginxRuntime"] = {"status": "UNAVAILABLE", "detail": str(error)}
 
     try:
         active = runner(paths["systemctl"], ["show", "nginx.service", "--property=ActiveState", "--value"])

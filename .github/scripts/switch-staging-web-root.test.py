@@ -37,6 +37,10 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.nginx = Path("/fake/nginx")
         self.systemctl = Path("/fake/systemctl")
         self.curl = Path("/fake/curl")
+        self.proc_root = self.temp / "proc"
+        self.proc_root.mkdir()
+        self.make_proc_process(4321, 1, "nginx: master process /usr/sbin/nginx")
+        self.make_proc_process(4322, 4321, "nginx: worker process")
         self.paths = {
             "releases_root": self.releases,
             "live_upload_root": self.live_upload_root,
@@ -48,6 +52,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
             "nginx": self.nginx,
             "systemctl": self.systemctl,
             "curl": self.curl,
+            "proc_root": self.proc_root,
         }
         self.sha_a = "a" * 40
         self.sha_b = "b" * 40
@@ -55,6 +60,13 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.release_b = self.make_release(self.sha_b)
         self.api_current.symlink_to(self.release_a["backend"], target_is_directory=True)
         self.reloads = 0
+
+    def make_proc_process(self, pid, ppid, title):
+        process = self.proc_root / str(pid)
+        process.mkdir()
+        (process / "stat").write_text(f"{pid} (nginx) S {ppid} 0 0 0", encoding="utf-8")
+        (process / "cmdline").write_bytes(title.encode("utf-8"))
+        (process / "exe").symlink_to(str(self.nginx))
 
     def fixture(self):
         return f'''http {{
@@ -143,6 +155,14 @@ class WebReleaseSwitchTests(unittest.TestCase):
             return ""
         if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState", "--value"]:
             return "active"
+        if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp"]:
+            return "\n".join([
+                "ActiveState=active",
+                "MainPID=4321",
+                "ReloadResult=success",
+                "FragmentPath=/usr/lib/systemd/system/nginx.service",
+                "ExecMainStartTimestamp=Thu 2026-12-31 00:00:00 UTC",
+            ])
         if command == str(self.curl):
             output = Path(args[args.index("-o") + 1])
             output.write_bytes((self.live_dist / "index.html").read_bytes())
@@ -263,7 +283,7 @@ server {{
         self.assertEqual(counts, {"root": 3, "direct_index": 3})
 
     def test_process_environment_parser_reads_nul_delimited_linux_environ(self):
-        proc_root = self.temp / "proc"
+        proc_root = self.temp / "proc-environment"
         environ_path = proc_root / "4321" / "environ"
         environ_path.parent.mkdir(parents=True)
         environ_path.write_bytes(
@@ -437,6 +457,67 @@ server {{
             )
         self.assertFalse(self.web_current.is_symlink())
         self.assertEqual(self.config.read_text(), self.fixture())
+
+    def test_effective_location_inspector_reports_root_alias_and_redacts_proxy_targets(self):
+        fixture = self.fixture().replace(
+            "location / {",
+            "location / {\n      root /var/www/persoona-staging/front-end/dist;",
+        ).replace(
+            "  }\n  server {\n    listen 443 ssl;\n    server_name staging-api.persoona.ir;",
+            "    location = /index.html {\n      alias /var/www/persoona-staging/front-end/dist/index.html;\n    }\n    location ~ \\.php$ {\n      proxy_pass http://user:secret@upstream.internal;\n    }\n  }\n  server {\n    listen 443 ssl;\n    server_name staging-api.persoona.ir;",
+        )
+
+        result = MODULE.inspect_effective_location_overrides(fixture, self.web_current, self.live_dist)
+
+        self.assertEqual(result["status"], "PARSED")
+        self.assertIn(
+            {"location": "/", "directive": "root", "value": "/var/www/persoona-staging/front-end/dist"},
+            result["overrides"],
+        )
+        self.assertIn(
+            {"location": "= /index.html", "directive": "alias", "value": "/var/www/persoona-staging/front-end/dist/index.html"},
+            result["overrides"],
+        )
+        self.assertIn(
+            {"location": "~ \\.php$", "directive": "proxy_pass", "value": "<configured>"},
+            result["overrides"],
+        )
+        self.assertNotIn("secret", json.dumps(result))
+
+    def test_inspection_reports_snapshot_candidate_hash_routes_and_nginx_processes_read_only(self):
+        self.config.write_text(
+            self.fixture().replace(
+                "location / {",
+                "location / {\n      root /var/www/persoona-staging/front-end/dist;",
+            ),
+            encoding="utf-8",
+        )
+        activated = self.switch(self.sha_a)
+        config_before = self.config.read_bytes()
+        pointer_before = os.readlink(self.web_current)
+        reloads_before = self.reloads
+
+        report = MODULE.inspect_staging_web_release(
+            activated["snapshotId"],
+            paths=self.paths,
+            runner=self.runner,
+            served_verifier=self.served_verifier,
+        )
+
+        self.assertEqual(report["candidateRelease"]["status"], "VERIFIED")
+        self.assertEqual(report["candidateRelease"]["sha"], self.sha_a)
+        self.assertEqual(report["candidateRelease"]["indexSha256"], self.release_a["indexSha256"])
+        self.assertEqual(report["nginxLocationOverrides"]["status"], "PARSED")
+        self.assertIn(
+            {"location": "/", "directive": "root", "value": "/var/www/persoona-staging/front-end/dist"},
+            report["nginxLocationOverrides"]["overrides"],
+        )
+        self.assertEqual(report["nginxRuntime"]["reloadResult"], "success")
+        self.assertTrue(report["nginxRuntime"]["masterExecutableMatchesPinned"])
+        self.assertEqual(report["nginxRuntime"]["workerCount"], 1)
+        self.assertEqual(self.config.read_bytes(), config_before)
+        self.assertEqual(os.readlink(self.web_current), pointer_before)
+        self.assertEqual(self.reloads, reloads_before)
 
     def test_web_inspection_reports_snapshot_and_live_state_without_mutation(self):
         activated = self.switch(self.sha_a)
