@@ -380,7 +380,7 @@ else
 fi
 
 section "Staging database identity and migration history (read-only; active API release source)"
-DATABASE_INSPECTOR="$(dirname -- "\${BASH_SOURCE[0]}")/inspect-staging-database.mjs"
+DATABASE_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-database.mjs"
 DATABASE_APP_DIR=""
 DATABASE_RELEASE_SHA=""
 case "$PROCESS_CWD" in
@@ -391,8 +391,8 @@ case "$PROCESS_CWD" in
     DATABASE_APP_DIR="/var/www/persoona-staging-candidate"
     ;;
   /var/www/persoona-staging-releases/*/back-end)
-    candidate_release_sha="\${PROCESS_CWD#/var/www/persoona-staging-releases/}"
-    candidate_release_sha="\${candidate_release_sha%/back-end}"
+    candidate_release_sha="${PROCESS_CWD#/var/www/persoona-staging-releases/}"
+    candidate_release_sha="${candidate_release_sha%/back-end}"
     if [[ "$candidate_release_sha" =~ ^[0-9a-f]{40}$ ]]; then
       DATABASE_RELEASE_SHA="$candidate_release_sha"
       DATABASE_APP_DIR="/var/www/persoona-staging-releases/$DATABASE_RELEASE_SHA"
@@ -405,7 +405,7 @@ if [[ -n "$DATABASE_APP_DIR" && -d "$DATABASE_APP_DIR" && ! -L "$DATABASE_APP_DI
   if [[ -n "$DATABASE_RELEASE_SHA" ]]; then
     printf 'Migration source: immutable active Release %s\n' "$DATABASE_RELEASE_SHA"
   else
-    printf 'Migration source: active process checkout (%s)\n' "\${DATABASE_APP_DIR##*/}"
+    printf 'Migration source: active process checkout (%s)\n' "${DATABASE_APP_DIR##*/}"
   fi
   if STAGING_APP_DIR="$DATABASE_APP_DIR" STAGING_API_SERVICE="$SERVICE" node "$DATABASE_INSPECTOR"; then
     echo "PASS: active API release migration history was inspected read-only."
