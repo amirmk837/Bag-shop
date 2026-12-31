@@ -6,6 +6,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name("switch-staging-web-root.py")
 SPEC = importlib.util.spec_from_file_location("persoona_switch_staging_web", SCRIPT)
@@ -137,6 +138,8 @@ class WebReleaseSwitchTests(unittest.TestCase):
         if command == str(self.systemctl) and args == ["reload", "nginx.service"]:
             self.reloads += 1
             return ""
+        if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState", "--value"]:
+            return "active"
         if command == str(self.curl):
             output = Path(args[args.index("-o") + 1])
             output.write_bytes((self.live_dist / "index.html").read_bytes())
@@ -248,6 +251,53 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.assertEqual(self.web_current.resolve(), self.release_a["dist"])
         self.assertIsNotNone(first["snapshotId"])
 
+    def test_pointer_is_rolled_back_when_atomic_symlink_raises_after_replace(self):
+        original_atomic_symlink = MODULE.atomic_symlink
+        raised = False
+
+        def replace_then_fail(pointer, target):
+            nonlocal raised
+            original_atomic_symlink(pointer, target)
+            if pointer == self.web_current and not raised:
+                raised = True
+                raise RuntimeError("synthetic post-replace directory fsync failure")
+
+        with patch.object(MODULE, "atomic_symlink", side_effect=replace_then_fail):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "prior Staging frontend and Nginx config were restored.*post-replace directory fsync failure",
+            ):
+                self.switch(self.sha_a)
+
+        self.assertTrue(raised)
+        self.assertFalse(self.web_current.is_symlink())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), self.fixture())
+        self.assertEqual(self.reloads, 1)
+
+    def test_nginx_config_is_restored_when_atomic_write_raises_after_replace(self):
+        original_atomic_write = MODULE.atomic_write_config
+        calls = 0
+        original_config = self.config.read_bytes()
+
+        def replace_then_fail(content, config):
+            nonlocal calls
+            original_atomic_write(content, config)
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("synthetic post-replace config fsync failure")
+
+        with patch.object(MODULE, "atomic_write_config", side_effect=replace_then_fail):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "prior Staging frontend and Nginx config were restored.*post-replace config fsync failure",
+            ):
+                self.switch(self.sha_a)
+
+        self.assertEqual(calls, 2)
+        self.assertFalse(self.web_current.is_symlink())
+        self.assertEqual(self.config.read_bytes(), original_config)
+        self.assertEqual(self.reloads, 1)
+
     def test_web_activation_failure_restores_config_and_pointer(self):
         def fail_new_release(release, runner, curl):
             if release.get("sha") == self.sha_a:
@@ -271,6 +321,45 @@ class WebReleaseSwitchTests(unittest.TestCase):
             )
         self.assertFalse(self.web_current.is_symlink())
         self.assertEqual(self.config.read_text(), self.fixture())
+
+    def test_web_inspection_reports_snapshot_and_live_state_without_mutation(self):
+        activated = self.switch(self.sha_a)
+        config_before = self.config.read_bytes()
+        pointer_before = os.readlink(self.web_current)
+        reloads_before = self.reloads
+
+        report = MODULE.inspect_staging_web_release(
+            activated["snapshotId"],
+            paths=self.paths,
+            runner=self.runner,
+            served_verifier=self.served_verifier,
+        )
+
+        self.assertEqual(report["status"], "INSPECTED")
+        self.assertEqual(report["snapshotActivatedReleaseSha"], self.sha_a)
+        self.assertEqual(report["currentPointer"]["status"], "PRESENT")
+        self.assertEqual(report["currentPointer"]["sha"], self.sha_a)
+        self.assertEqual(report["nginxConfig"]["rootState"], "WEB_CURRENT")
+        self.assertEqual(report["effectiveNginx"]["status"], "PASS")
+        self.assertEqual(report["nginxService"]["activeState"], "active")
+        self.assertEqual(report["servedFrontend"]["status"], "PASS")
+        self.assertEqual(self.config.read_bytes(), config_before)
+        self.assertEqual(os.readlink(self.web_current), pointer_before)
+        self.assertEqual(self.reloads, reloads_before)
+
+    def test_web_activation_reports_original_and_rollback_failure_stages(self):
+        def fail_both_frontends(release, runner, curl):
+            if release.get("sha") == self.sha_a:
+                raise RuntimeError("new frontend probe failed")
+            raise RuntimeError("restored frontend probe failed")
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "failed during verify the frontend actually served by Staging: new frontend probe failed; "
+            "automatic rollback failed during verify the previously served Staging frontend: "
+            "restored frontend probe failed",
+        ):
+            self.switch(self.sha_a, served_verifier=fail_both_frontends)
 
     def test_web_rollback_rejects_modified_nginx_snapshot(self):
         result = self.switch(self.sha_a)

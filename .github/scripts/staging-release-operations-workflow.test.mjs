@@ -21,6 +21,10 @@ const migrationRunner = fs.readFileSync(
   path.resolve(process.cwd(), ".github/scripts/migrate-staging-candidate-database.mjs"),
   "utf8",
 );
+const webHelper = fs.readFileSync(
+  path.resolve(process.cwd(), ".github/scripts/switch-staging-web-root.py"),
+  "utf8",
+);
 
 test("Staging release operations are manual, owner-only, main-only and read-only from GitHub", () => {
   assert.match(workflow, /workflow_dispatch:/);
@@ -40,6 +44,7 @@ test("each operation has its own exact confirmation phrase and constrained input
     ["update-web-helper", "UPDATE-STAGING-WEB-HELPER"],
     ["rollback-api", "ROLLBACK-STAGING-API"],
     ["rollback-web", "ROLLBACK-STAGING-WEB"],
+    ["inspect-web", "INSPECT-STAGING-WEB"],
   ]) {
     assert.ok(workflow.includes(operation), "Missing operation: " + operation);
     assert.ok(workflow.includes(confirmation), "Missing confirmation: " + confirmation);
@@ -95,6 +100,21 @@ test("Web helper update is pinned to the exact immutable release and changes onl
   assert.ok(helperInstaller.includes("WEB_HELPER_ONLY"));
   assert.ok(helperInstaller.includes("WEB_HELPER_FILE_ONLY"));
   assert.doesNotMatch(workflow, /systemctl\s+restart|nginx\s+-s\s+reload/);
+});
+
+test("failed Web release snapshots can be inspected through a read-only root helper operation", () => {
+  assert.ok(workflow.includes("inspect-web:INSPECT-STAGING-WEB"));
+  assert.ok(workflow.includes("persoona-staging-web-release-switch inspect \"$snapshot_id\""));
+  assert.match(workflow, /inspect-web\)\s*\n\s*\[\[ "\$SNAPSHOT_ID" =~/);
+  assert.match(webHelper, /def inspect_staging_web_release\(snapshot_id/);
+  assert.match(webHelper, /STAGING_WEB_RELEASE_DIAGNOSTICS_BEGIN/);
+  assert.match(webHelper, /verify_effective_nginx\(paths\["config"\]/);
+  assert.match(webHelper, /servedFrontend/);
+  const inspectionStart = webHelper.indexOf("def inspect_staging_web_release(");
+  const inspectionEnd = webHelper.indexOf("def rollback_staging_web_release(", inspectionStart);
+  const inspectionBody = webHelper.slice(inspectionStart, inspectionEnd);
+  assert.ok(inspectionStart >= 0 && inspectionEnd > inspectionStart);
+  assert.doesNotMatch(inspectionBody, /systemctl.*reload|atomic_symlink\(|atomic_write_config\(|\.unlink\(/s);
 });
 
 test("API and Web activation are separate exact Staging wrappers with independently recorded rollback snapshots", () => {
