@@ -530,17 +530,24 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
 
     pointer_changed = False
     config_changed = False
+    failure_stage = "initialize Web pointer switch"
     try:
+        failure_stage = "atomically activate the immutable Web pointer"
         atomic_symlink(paths["web_current"], release["distRoot"])
         pointer_changed = True
+        failure_stage = "prepare the exact Staging Nginx root change"
         updated, previous_state = load_nginx_parser().transform_config(
             content, str(paths["web_current"]), str(paths["web_current"]), str(paths["live_dist"])
         )
         if updated != content:
+            failure_stage = "atomically write the Staging Nginx configuration"
             atomic_write_config(updated, paths["config"])
             config_changed = True
+        failure_stage = "validate the effective Nginx configuration"
         verify_effective_nginx(paths["config"], paths["nginx"], runner)
+        failure_stage = "reload Nginx for the Staging vhost"
         runner(paths["systemctl"], ["reload", "nginx.service"])
+        failure_stage = "verify the frontend actually served by Staging"
         served_verifier(release, runner, paths["curl"])
         return {
             "status": "PASS",
@@ -550,24 +557,126 @@ def switch_staging_web_release(release_sha, paths=None, runner=run_command,
             "nginxReloaded": True,
         }
     except Exception as original_error:
+        rollback_stage = "restore the Nginx configuration snapshot"
         try:
             if config_changed:
                 restore_config_snapshot(snapshot, snapshot_dir, paths["config"])
+            rollback_stage = "restore the previous Web pointer"
             if pointer_changed:
                 if pointer["exists"]:
                     atomic_symlink(paths["web_current"], pointer["target"])
                 elif paths["web_current"].is_symlink():
                     paths["web_current"].unlink()
+            rollback_stage = "validate the restored effective Nginx configuration"
             verify_effective_nginx(paths["config"], paths["nginx"], runner)
+            rollback_stage = "reload Nginx with the restored configuration"
             runner(paths["systemctl"], ["reload", "nginx.service"])
             old_release = {
                 "sha": pointer["sha"],
                 "indexSha256": snapshot["previousIndexSha256"],
             }
+            rollback_stage = "verify the previously served Staging frontend"
             served_verifier(old_release, runner, paths["curl"])
-        except Exception:
-            fail("Web release switch failed and automatic Nginx/pointer rollback could not be verified; retain snapshot " + snapshot_id + ".")
-        fail("Web release switch failed; the prior Staging frontend and Nginx config were restored. Snapshot: " + snapshot_id + ". " + str(original_error))
+        except Exception as rollback_error:
+            fail(
+                "Web release switch failed during " + failure_stage + ": " + str(original_error)
+                + "; automatic rollback failed during " + rollback_stage + ": " + str(rollback_error)
+                + "; retain snapshot " + snapshot_id + "."
+            )
+        fail(
+            "Web release switch failed during " + failure_stage
+            + "; the prior Staging frontend and Nginx config were restored. Snapshot: "
+            + snapshot_id + ". Cause: " + str(original_error)
+        )
+
+
+def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
+                                  served_verifier=verify_served_release):
+    """Read-only inspection of a failed Staging Web switch and its rollback snapshot."""
+    paths = paths or {
+        "releases_root": RELEASES_ROOT,
+        "web_current": WEB_CURRENT,
+        "api_current": API_CURRENT,
+        "live_dist": LIVE_DIST,
+        "live_upload_root": LIVE_UPLOADS,
+        "config": CONFIG,
+        "snapshot_root": SNAPSHOT_ROOT,
+        "nginx": NGINX,
+        "systemctl": SYSTEMCTL,
+        "curl": CURL,
+    }
+    paths = {key: Path(value) for key, value in paths.items()}
+    snapshot, snapshot_dir = load_snapshot(paths, snapshot_id)
+
+    report = {
+        "status": "INSPECTED",
+        "snapshotId": snapshot_id,
+        "snapshotActivatedReleaseSha": snapshot["activatedReleaseSha"],
+        "snapshotPreviousNginxRoot": snapshot["previousNginxRoot"],
+        "snapshotPreviousNginxRootPath": snapshot["previousNginxRootPath"],
+        "snapshotPreviousPointerExisted": snapshot["previousPointerExisted"],
+        "snapshotPreviousWebSha": snapshot["previousWebSha"],
+        "snapshotDirectory": str(snapshot_dir),
+        "snapshotConfigSha256": snapshot["configSnapshotSha256"],
+    }
+
+    try:
+        pointer = read_pointer(paths["web_current"], paths["releases_root"])
+        report["currentPointer"] = {
+            "status": "PRESENT" if pointer["exists"] else "ABSENT",
+            "sha": pointer["sha"],
+            "target": str(pointer["target"]) if pointer["target"] else None,
+        }
+    except Exception as error:
+        pointer = None
+        report["currentPointer"] = {"status": "INVALID", "detail": str(error)}
+
+    try:
+        config_content = paths["config"].read_text(encoding="utf-8")
+        state, _, root_value = inspect_root(config_content, paths["web_current"], paths["live_dist"])
+        report["nginxConfig"] = {
+            "status": "PARSED",
+            "rootState": state,
+            "root": root_value,
+            "sha256": hash_file(paths["config"]),
+        }
+    except Exception as error:
+        state = None
+        report["nginxConfig"] = {"status": "INVALID", "detail": str(error)}
+
+    try:
+        verify_effective_nginx(paths["config"], paths["nginx"], runner)
+        report["effectiveNginx"] = {"status": "PASS"}
+    except Exception as error:
+        report["effectiveNginx"] = {"status": "FAIL", "detail": str(error)}
+
+    try:
+        active = runner(paths["systemctl"], ["show", "nginx.service", "--property=ActiveState", "--value"])
+        report["nginxService"] = {"status": "READ", "activeState": active}
+    except Exception as error:
+        report["nginxService"] = {"status": "UNAVAILABLE", "detail": str(error)}
+
+    if pointer is not None and state == "WEB_CURRENT" and pointer["exists"]:
+        try:
+            current_release = resolve_release(pointer["sha"], paths["releases_root"], paths["live_upload_root"])
+            served_verifier(current_release, runner, paths["curl"])
+            report["servedFrontend"] = {"status": "PASS", "releaseSha": pointer["sha"]}
+        except Exception as error:
+            report["servedFrontend"] = {"status": "FAIL", "releaseSha": pointer["sha"], "detail": str(error)}
+    elif pointer is not None and state == "LIVE" and not pointer["exists"]:
+        try:
+            previous_live = {"sha": None, "indexSha256": snapshot["previousIndexSha256"]}
+            served_verifier(previous_live, runner, paths["curl"])
+            report["servedFrontend"] = {"status": "PASS", "releaseSha": "LIVE"}
+        except Exception as error:
+            report["servedFrontend"] = {"status": "FAIL", "releaseSha": "LIVE", "detail": str(error)}
+    else:
+        report["servedFrontend"] = {
+            "status": "NOT_CHECKED",
+            "detail": "Current Nginx root and Web pointer do not form a recognized matching Staging state.",
+        }
+
+    return report
 
 
 def rollback_staging_web_release(snapshot_id, paths=None, runner=run_command,
@@ -632,17 +741,25 @@ def main():
     if os.geteuid() != 0 or os.environ.get("SUDO_USER") != "deploy":
         print("STAGING_WEB_RELEASE_SWITCH=FAIL; restricted Staging root invocation required.", file=sys.stderr)
         return 2
-    if len(sys.argv) != 3 or sys.argv[1] not in ("activate", "rollback"):
+    if len(sys.argv) != 3 or sys.argv[1] not in ("activate", "rollback", "inspect"):
         print("STAGING_WEB_RELEASE_SWITCH=FAIL; expected activate <sha> or rollback <snapshot-id>.", file=sys.stderr)
         return 2
     try:
         if sys.argv[1] == "activate":
             result = switch_staging_web_release(sys.argv[2])
-        else:
+            print("STAGING_WEB_RELEASE_SWITCH=" + result["status"])
+            print("STAGING_WEB_RELEASE_SNAPSHOT=" + result["snapshotId"])
+            print("STAGING_WEB_RELEASE_SHA=" + result.get("releaseSha", "restored"))
+        elif sys.argv[1] == "rollback":
             result = rollback_staging_web_release(sys.argv[2])
-        print("STAGING_WEB_RELEASE_SWITCH=" + result["status"])
-        print("STAGING_WEB_RELEASE_SNAPSHOT=" + result["snapshotId"])
-        print("STAGING_WEB_RELEASE_SHA=" + result.get("releaseSha", "restored"))
+            print("STAGING_WEB_RELEASE_SWITCH=" + result["status"])
+            print("STAGING_WEB_RELEASE_SNAPSHOT=" + result["snapshotId"])
+            print("STAGING_WEB_RELEASE_SHA=" + result.get("releaseSha", "restored"))
+        else:
+            result = inspect_staging_web_release(sys.argv[2])
+            print("STAGING_WEB_RELEASE_DIAGNOSTICS_BEGIN")
+            print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+            print("STAGING_WEB_RELEASE_DIAGNOSTICS_END")
         return 0
     except Exception as error:
         print("STAGING_WEB_RELEASE_SWITCH=FAILED; " + str(error), file=sys.stderr)
