@@ -500,15 +500,15 @@ server {{
 
         self.assertEqual(result["status"], "PARSED")
         self.assertIn(
-            {"scope": "http", "directive": "sendfile", "value": "on", "source": "<unknown>"},
+            {"scope": "http", "directive": "sendfile", "value": "on", "source": "/etc/nginx/nginx.conf"},
             result["httpDirectives"],
         )
         self.assertIn(
-            {"scope": "http", "directive": "open_file_cache", "value": "max=1000 inactive=20s", "source": "<unknown>"},
+            {"scope": "http", "directive": "open_file_cache", "value": "max=1000 inactive=20s", "source": "/etc/nginx/nginx.conf"},
             result["httpDirectives"],
         )
         self.assertIn(
-            {"scope": "http", "directive": "open_file_cache_valid", "value": "30s", "source": "<unknown>"},
+            {"scope": "http", "directive": "open_file_cache_valid", "value": "30s", "source": "/etc/nginx/nginx.conf"},
             result["httpDirectives"],
         )
         self.assertIn(
