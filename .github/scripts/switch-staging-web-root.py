@@ -702,7 +702,6 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
         report["nginxConfig"] = {"status": "INVALID", "detail": str(error)}
 
     try:
-        verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
         report["effectiveNginx"] = verify_effective_nginx(paths["config"], paths["nginx"], runner, paths["web_current"], paths["live_dist"])
     except Exception as error:
         report["effectiveNginx"] = {"status": "FAIL", "detail": str(error)}
