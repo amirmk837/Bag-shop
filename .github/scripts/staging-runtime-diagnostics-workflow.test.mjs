@@ -85,6 +85,8 @@ test("remote diagnostics pins deployed application source and runtime build inpu
   assert.match(runtimeInspector, /Active Staging source differs from exact GitHub/);
   assert.match(runtimeInspector, /ACTIVE_SOURCE_KIND="IMMUTABLE_RELEASE"/);
   assert.match(runtimeInspector, /Working tree: immutable Release source/);
+  assert.match(runtimeInspector, /active API process CWD, immutable Release directory name, and Git HEAD SHA agree/);
+  assert.match(runtimeInspector, /active API immutable Release directory SHA differs from its Git HEAD/);
   assert.match(runtimeInspector, /hash-object -- "\$APP_DIR_REAL\/\$rel_path"/);
   assert.match(runtimeInspector, /refusing partial verification/);
   assert.doesNotMatch(workflow, /GITHUB_SHA:front-end["' ]/);
