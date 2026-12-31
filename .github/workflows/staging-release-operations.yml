@@ -56,6 +56,7 @@ on:
           - update-web-helper
           - rollback-api
           - rollback-web
+          - inspect-web
       release_sha:
         description: Full SHA of the prepared immutable Staging release.
         required: true
@@ -102,7 +103,7 @@ jobs:
           set +x
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
           case "$OPERATION:$CONFIRMATION" in
-            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"update-web-helper:UPDATE-STAGING-WEB-HELPER"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB") ;;
+            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"update-web-helper:UPDATE-STAGING-WEB-HELPER"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB"|"inspect-web:INSPECT-STAGING-WEB") ;;
             *) echo "ERROR: confirmation does not match the selected Staging operation."; exit 2 ;;
           esac
           case "$OPERATION" in
@@ -117,6 +118,10 @@ jobs:
               [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
               ;;
             rollback-api|rollback-web)
+              [[ "$SNAPSHOT_ID" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
+              [[ -z "$BACKUP_DIRECTORY" ]] || exit 2
+              ;;
+            inspect-web)
               [[ "$SNAPSHOT_ID" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
               [[ -z "$BACKUP_DIRECTORY" ]] || exit 2
               ;;
@@ -335,6 +340,11 @@ jobs:
               [[ "$snapshot_id" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
               [[ -x /usr/local/sbin/persoona-staging-web-release-switch ]] || exit 2
               sudo -n /usr/local/sbin/persoona-staging-web-release-switch rollback "$snapshot_id"
+              ;;
+            inspect-web)
+              [[ "$snapshot_id" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
+              [[ -x /usr/local/sbin/persoona-staging-web-release-switch ]] || exit 2
+              sudo -n /usr/local/sbin/persoona-staging-web-release-switch inspect "$snapshot_id"
               ;;
             *) echo "ERROR: unsupported Staging operation."; exit 2 ;;
           esac
