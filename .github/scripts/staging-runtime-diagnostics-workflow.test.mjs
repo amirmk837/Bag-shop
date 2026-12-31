@@ -25,12 +25,12 @@ const databaseInspectorPath = path.resolve(
 const databaseInspector = fs.readFileSync(databaseInspectorPath, "utf8");
 
 test("Staging diagnostics is restricted to the repository owner on main or the approved Candidate branch", () => {
-  assert.match(workflow, /feature\\/persoona-completion-pass/);
-  assert.match(workflow, /branches:[\\s\\S]*- main/);
-  assert.match(workflow, /github\\.actor == github\\.repository_owner/);
-  assert.match(workflow, /refs\\/heads\\/feature\\/persoona-completion-pass/);
-  assert.match(workflow, /refs\\/heads\\/main/);
-  assert.doesNotMatch(workflow, /^\\s*pull_request\\s*:/m);
+  assert.ok(workflow.includes("feature/persoona-completion-pass"));
+  assert.ok(workflow.includes("      - main"));
+  assert.ok(workflow.includes("github.actor == github.repository_owner"));
+  assert.ok(workflow.includes("refs/heads/feature/persoona-completion-pass"));
+  assert.ok(workflow.includes("refs/heads/main"));
+  assert.equal(workflow.includes("pull_request:"), false);
 });
 
 test("runtime diagnostics allow only the known generated Staging env file", () => {
