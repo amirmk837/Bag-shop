@@ -350,13 +350,13 @@ def verify_served_release(release, runner=run_command, curl=CURL):
                 "--resolve", SERVER_NAME + ":443:127.0.0.1",
                 "-H", "Accept-Encoding: identity",
                 "-o", index_out,
-                "-w", "%{http_code}\\t%{remote_ip}\\t%{content_type}\\t%{size_download}",
+                "-w", "%{http_code}\t%{remote_ip}\t%{content_type}\t%{size_download}",
                 "https://" + SERVER_NAME + "/",
             ], timeout=20)
         except Exception as error:
             fail("Staging frontend index request failed before an HTTP response; transport_error="
                  + type(error).__name__ + ".")
-        fields = response.split("\\t")
+        fields = response.split("\t")
         http_status = fields[0] if fields else "UNKNOWN"
         remote_ip = fields[1] if len(fields) > 1 else "UNKNOWN"
         content_type = fields[2] if len(fields) > 2 else "UNKNOWN"
