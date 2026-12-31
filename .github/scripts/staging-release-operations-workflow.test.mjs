@@ -110,7 +110,11 @@ test("failed Web release snapshots can be inspected through a read-only root hel
   assert.match(webHelper, /STAGING_WEB_RELEASE_DIAGNOSTICS_BEGIN/);
   assert.match(webHelper, /verify_effective_nginx\(paths\["config"\]/);
   assert.match(webHelper, /servedFrontend/);
-  assert.doesNotMatch(webHelper, /systemctl.*restart|systemctl.*reload|atomic_symlink\(/s);
+  const inspectionStart = webHelper.indexOf("def inspect_staging_web_release(");
+  const inspectionEnd = webHelper.indexOf("def rollback_staging_web_release(", inspectionStart);
+  const inspectionBody = webHelper.slice(inspectionStart, inspectionEnd);
+  assert.ok(inspectionStart >= 0 && inspectionEnd > inspectionStart);
+  assert.doesNotMatch(inspectionBody, /systemctl.*reload|atomic_symlink\(|atomic_write_config\(|\.unlink\(/s);
 });
 
 test("API and Web activation are separate exact Staging wrappers with independently recorded rollback snapshots", () => {
