@@ -24,11 +24,13 @@ const databaseInspectorPath = path.resolve(
 );
 const databaseInspector = fs.readFileSync(databaseInspectorPath, "utf8");
 
-test("Staging diagnostics is restricted to the Candidate branch and repository owner", () => {
-  assert.match(workflow, /feature\/persoona-completion-pass/);
-  assert.match(workflow, /github\.actor == github\.repository_owner/);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/feature\/persoona-completion-pass'/);
-  assert.doesNotMatch(workflow, /^\s*pull_request\s*:/m);
+test("Staging diagnostics is restricted to the repository owner on main or the approved Candidate branch", () => {
+  assert.ok(workflow.includes("feature/persoona-completion-pass"));
+  assert.ok(workflow.includes("      - main"));
+  assert.ok(workflow.includes("github.actor == github.repository_owner"));
+  assert.ok(workflow.includes("refs/heads/feature/persoona-completion-pass"));
+  assert.ok(workflow.includes("refs/heads/main"));
+  assert.equal(workflow.includes("pull_request:"), false);
 });
 
 test("runtime diagnostics allow only the known generated Staging env file", () => {
@@ -79,8 +81,12 @@ test("remote diagnostics pins deployed application source and runtime build inpu
     assert.ok(workflow.includes(`STAGING_EXPECT_${name}=`), `Missing helper fingerprint: ${name}`);
     assert.ok(runtimeInspector.includes(`STAGING_EXPECT_${name}`), `Helper does not verify: ${name}`);
   }
-  assert.match(runtimeInspector, /Candidate source matches exact GitHub/);
-  assert.match(runtimeInspector, /Candidate source differs from exact GitHub/);
+  assert.match(runtimeInspector, /Active Staging source matches exact GitHub/);
+  assert.match(runtimeInspector, /Active Staging source differs from exact GitHub/);
+  assert.match(runtimeInspector, /ACTIVE_SOURCE_KIND="IMMUTABLE_RELEASE"/);
+  assert.match(runtimeInspector, /Working tree: immutable Release source/);
+  assert.match(runtimeInspector, /active API process CWD, immutable Release directory name, and Git HEAD SHA agree/);
+  assert.match(runtimeInspector, /active API immutable Release directory SHA differs from its Git HEAD/);
   assert.match(runtimeInspector, /hash-object -- "\$APP_DIR_REAL\/\$rel_path"/);
   assert.match(runtimeInspector, /refusing partial verification/);
   assert.doesNotMatch(workflow, /GITHUB_SHA:front-end["' ]/);
@@ -101,6 +107,7 @@ test("runtime diagnostics reports effective systemd overrides and the API/Web fi
   assert.match(runtimeInspector, /--property=User/);
   assert.match(runtimeInspector, /Unit drop-in:/);
   assert.match(runtimeInspector, /API serving slot:/);
+  assert.match(runtimeInspector, /API serving immutable release SHA:/);
   assert.match(runtimeInspector, /Web serving slot:/);
   assert.match(runtimeInspector, /Serving topology: API=%s; WEB=%s/);
   assert.match(runtimeInspector, /fixed-slot refresh\/migration markers must remain blocked/);
@@ -139,7 +146,11 @@ test("database diagnostics reports only sanitized Staging Sandbox setting flags"
 
 test("runtime diagnostics invokes the fail-closed read-only database inspector with independent identity pins", () => {
   assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
-  assert.match(runtimeInspector, /STAGING_APP_DIR="\$APP_DIR_REAL" STAGING_API_SERVICE="\$SERVICE" node/);
+  assert.match(runtimeInspector, /STAGING_APP_DIR="\$DATABASE_APP_DIR" STAGING_API_SERVICE="\$SERVICE" node/);
+  assert.match(runtimeInspector, /active API release source/);
+  assert.match(runtimeInspector, /immutable active Release/);
+  assert.match(runtimeInspector, /DATABASE_RELEASE_SHA/);
+  assert.match(runtimeInspector, /Candidate migrations were not compared with the live database/);
   assert.ok(workflow.includes("inspect-staging-database.mjs"));
   assert.ok(workflow.includes("STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}"));
   assert.ok(workflow.includes("STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}"));
