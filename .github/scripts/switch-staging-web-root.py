@@ -742,7 +742,7 @@ def main():
         print("STAGING_WEB_RELEASE_SWITCH=FAIL; restricted Staging root invocation required.", file=sys.stderr)
         return 2
     if len(sys.argv) != 3 or sys.argv[1] not in ("activate", "rollback", "inspect"):
-        print("STAGING_WEB_RELEASE_SWITCH=FAIL; expected activate <sha> or rollback <snapshot-id>.", file=sys.stderr)
+        print("STAGING_WEB_RELEASE_SWITCH=FAIL; expected activate <sha>, rollback <snapshot-id>, or inspect <snapshot-id>.", file=sys.stderr)
         return 2
     try:
         if sys.argv[1] == "activate":
