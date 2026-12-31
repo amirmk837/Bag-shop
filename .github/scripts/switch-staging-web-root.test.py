@@ -173,6 +173,61 @@ class WebReleaseSwitchTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "HTTP status.*http_status=404"):
             MODULE.verify_served_release(release, response_runner, self.curl)
 
+    def test_effective_nginx_verification_rejects_duplicate_tls_vhost_in_nginx_dump(self):
+        duplicate = self.fixture() + f"""
+server {{
+  listen 443 ssl;
+  server_name staging.persoona.ir;
+  root {self.live_dist};
+}}
+"""
+        def duplicate_runner(command, args, timeout=30):
+            if str(command) == str(self.nginx) and args == ["-T"]:
+                return "# configuration file " + str(self.config) + ":\n" + duplicate
+            if str(command) == str(self.nginx) and args == ["-t"]:
+                return "syntax is ok"
+            raise AssertionError("unexpected command")
+
+        with self.assertRaisesRegex(RuntimeError, "exactly one TLS vhost"):
+            MODULE.verify_effective_nginx(
+                self.config, self.nginx, duplicate_runner, self.web_current, self.live_dist
+            )
+
+    def test_effective_nginx_verification_rejects_root_different_from_config_file(self):
+        effective = self.fixture().replace(str(self.live_dist), str(self.web_current))
+        def mismatched_runner(command, args, timeout=30):
+            if str(command) == str(self.nginx) and args == ["-T"]:
+                return "# configuration file " + str(self.config) + ":\n" + effective
+            if str(command) == str(self.nginx) and args == ["-t"]:
+                return "syntax is ok"
+            raise AssertionError("unexpected command")
+
+        with self.assertRaisesRegex(RuntimeError, "Effective Nginx TLS vhost does not match"):
+            MODULE.verify_effective_nginx(
+                self.config, self.nginx, mismatched_runner, self.web_current, self.live_dist
+            )
+
+    def test_served_index_probe_checks_root_and_direct_index_with_cache_bypass(self):
+        expected = b"<html>release</html>"
+        digest = __import__("hashlib").sha256(expected).hexdigest()
+        release = {"sha": None, "indexSha256": digest, "indexSizeBytes": len(expected)}
+        requested = []
+
+        def response_runner(command, args, timeout=30):
+            requested.append(args)
+            output = Path(args[args.index("-o") + 1])
+            output.write_bytes(expected)
+            return "200\t127.0.0.1\ttext/html\t" + str(len(expected))
+
+        MODULE.verify_served_release(release, response_runner, self.curl)
+        self.assertEqual(len(requested), 2)
+        urls = [args[-1] for args in requested]
+        self.assertTrue(any("https://" + MODULE.SERVER_NAME + "/?" in url for url in urls))
+        self.assertTrue(any("https://" + MODULE.SERVER_NAME + "/index.html?" in url for url in urls))
+        for args in requested:
+            self.assertIn("Cache-Control: no-cache", args)
+            self.assertIn("Pragma: no-cache", args)
+
     def test_process_environment_parser_reads_nul_delimited_linux_environ(self):
         proc_root = self.temp / "proc"
         environ_path = proc_root / "4321" / "environ"
