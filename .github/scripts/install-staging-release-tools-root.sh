@@ -187,12 +187,16 @@ if [[ "$mode" == "bootstrap-web-helper-updater" ]]; then
   install -o root -g root -m 440 "$SUDOERS_FILE" "$temporary_sudoers"
   env_rule="Defaults!$WEB_UPDATE_WRAPPER env_reset"
   command_rule="deploy ALL=(root) NOPASSWD: $WEB_UPDATE_WRAPPER *"
+  inspect_rule="deploy ALL=(root) NOPASSWD: $WEB_WRAPPER inspect *"
   env_count="$(grep -Fxc -- "$env_rule" "$temporary_sudoers" || true)"
   command_count="$(grep -Fxc -- "$command_rule" "$temporary_sudoers" || true)"
+  inspect_count="$(grep -Fxc -- "$inspect_rule" "$temporary_sudoers" || true)"
   [[ "$env_count" == "0" || "$env_count" == "1" ]] || fail "Web updater sudoers environment rule is duplicated."
   [[ "$command_count" == "0" || "$command_count" == "1" ]] || fail "Web updater sudoers command rule is duplicated."
+  [[ "$inspect_count" == "0" || "$inspect_count" == "1" ]] || fail "Web inspect sudoers command rule is duplicated."
   if [[ "$env_count" == "0" ]]; then printf '%s\n' "$env_rule" >> "$temporary_sudoers"; fi
   if [[ "$command_count" == "0" ]]; then printf '%s\n' "$command_rule" >> "$temporary_sudoers"; fi
+  if [[ "$inspect_count" == "0" ]]; then printf '%s\n' "$inspect_rule" >> "$temporary_sudoers"; fi
   chown root:root "$temporary_sudoers"
   chmod 440 "$temporary_sudoers"
   "$VISUDO_BIN" -cf "$temporary_sudoers" >/dev/null || fail "new Web updater sudoers rules failed visudo validation."
@@ -213,7 +217,7 @@ if [[ "$mode" == "bootstrap-web-helper-updater" ]]; then
 fi
 
 if [[ "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]]; then
-  # Root-only, single-file atomic updates. Each mode changes only its named helper.
+  # Root-only atomic helper updates. The Web mode also adds one exact, read-only sudoers command.
   [[ -d /usr/local/libexec && ! -L /usr/local/libexec ]] || fail "system libexec parent is missing or symbolic."
   [[ "$(stat -c '%u' /usr/local/libexec)" == "0" ]] || fail "system libexec parent is not root-owned."
   parent_mode="$(stat -c '%a' /usr/local/libexec)"
@@ -228,6 +232,18 @@ if [[ "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]]; then
   "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "installed Staging release sudoers fragment failed validation."
   [[ "$(grep -Fxc -- "Defaults!$WEB_UPDATE_WRAPPER env_reset" "$SUDOERS_FILE" || true)" == "1" ]] || fail "Web helper updater environment sudoers rule is missing."
   [[ "$(grep -Fxc -- "deploy ALL=(root) NOPASSWD: $WEB_UPDATE_WRAPPER *" "$SUDOERS_FILE" || true)" == "1" ]] || fail "Web helper updater sudoers command rule is missing."
+  for required_rule in \
+    "Defaults!/usr/local/sbin/persoona-staging-api-release-switch env_reset" \
+    "Defaults!$WEB_WRAPPER env_reset" \
+    "Defaults!/usr/sbin/nginx env_reset" \
+    "deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -T" \
+    "deploy ALL=(root) NOPASSWD: $API_WRAPPER activate *, $API_WRAPPER rollback *" \
+    "deploy ALL=(root) NOPASSWD: $WEB_WRAPPER activate *, $WEB_WRAPPER rollback *"; do
+    [[ "$(grep -Fxc -- "$required_rule" "$SUDOERS_FILE" || true)" == "1" ]] || fail "existing Staging sudoers allowlist differs from the reviewed baseline."
+  done
+  inspect_rule="deploy ALL=(root) NOPASSWD: $WEB_WRAPPER inspect *"
+  inspect_count="$(grep -Fxc -- "$inspect_rule" "$SUDOERS_FILE" || true)"
+  [[ "$inspect_count" == "0" || "$inspect_count" == "1" ]] || fail "Web inspect sudoers command rule is duplicated."
 
   if [[ "$mode" == "update-api-helper" ]]; then
     target_helper="$INSTALL_ROOT/switch-staging-api-root.mjs"
@@ -259,11 +275,13 @@ if [[ "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]]; then
   new_helper="$update_tmp/$new_name"
   original_helper="$update_tmp/$original_name"
   helper_updated=false
+  sudoers_tmp=""
   cleanup_helper_update() {
     update_status=$?
     if [[ "$update_status" -ne 0 && "$helper_updated" == "true" && -f "$original_helper" ]]; then
       mv -- "$original_helper" "$target_helper"
     fi
+    [[ -z "$sudoers_tmp" ]] || rm -f -- "$sudoers_tmp"
     rm -rf -- "$update_tmp"
     exit "$update_status"
   }
@@ -283,12 +301,38 @@ if [[ "$mode" == "update-api-helper" || "$mode" == "update-web-helper" ]]; then
   cmp -s "$source_helper" "$target_helper" || fail "updated helper readback mismatch."
   [[ "$(stat -c '%u:%g:%a:%h' "$target_helper")" == "0:0:644:1" ]] || fail "updated helper ownership/mode verification failed."
 
+  if [[ "$mode" == "update-web-helper" ]]; then
+    [[ -d /etc/sudoers.d && ! -L /etc/sudoers.d ]] || fail "sudoers include directory is missing or symbolic."
+    sudoers_dir_meta="$(stat -c '%u:%g:%a' /etc/sudoers.d)"
+    [[ "$sudoers_dir_meta" == "0:0:750" || "$sudoers_dir_meta" == "0:0:755" ]] ||
+      fail "sudoers include directory ownership/mode is unsafe."
+    if [[ "$inspect_count" == "0" ]]; then
+      sudoers_tmp="$(mktemp /etc/sudoers.d/.persoona-staging-web-inspect.XXXXXX)"
+      install -o root -g root -m 440 "$SUDOERS_FILE" "$sudoers_tmp"
+      printf '%s\n' "$inspect_rule" >> "$sudoers_tmp"
+      chown root:root "$sudoers_tmp"
+      chmod 440 "$sudoers_tmp"
+      "$VISUDO_BIN" -cf "$sudoers_tmp" >/dev/null || fail "new read-only Web inspect sudoers rule failed visudo validation."
+      mv -- "$sudoers_tmp" "$SUDOERS_FILE"
+      sudoers_tmp=""
+    fi
+    "$VISUDO_BIN" -cf "$SUDOERS_FILE" >/dev/null || fail "installed Web inspect sudoers fragment failed final validation."
+    [[ "$(stat -c '%u:%g:%a' "$SUDOERS_FILE")" == "0:0:440" ]] || fail "installed Web inspect sudoers ownership/mode check failed."
+    [[ "$(grep -Fxc -- "$inspect_rule" "$SUDOERS_FILE" || true)" == "1" ]] || fail "installed Web inspect sudoers command rule readback failed."
+    update_label="WEB_HELPER_AND_INSPECT_SUDOERS"
+    mutation_label="WEB_HELPER_AND_ONE_READ_ONLY_INSPECT_SUDOERS_RULE"
+  fi
+
   trap - EXIT
+  [[ -z "$sudoers_tmp" ]] || rm -f -- "$sudoers_tmp"
   rm -rf -- "$update_tmp"
   echo "STAGING_RELEASE_TOOLS_UPDATE=PASS"
   echo "STAGING_RELEASE_TOOLS_SOURCE_SHA=$expected_sha"
   echo "STAGING_RELEASE_TOOLS_UPDATED=$update_label"
   echo "STAGING_RELEASE_TOOLS_HOST_MUTATION=$mutation_label; no service restart, Nginx reload, pointer change, database operation or payment request."
+  if [[ "$mode" == "update-web-helper" ]]; then
+    echo "STAGING_WEB_INSPECT_SUDOERS=PASS; exact inspect command only."
+  fi
   exit 0
 fi
 
@@ -411,8 +455,8 @@ write_web_helper_update_wrapper "$temporary_web_update_wrapper"
 cat > "$temporary_sudoers" <<'SUDOERS'
 # Staging-only release pointer switches. The wrappers validate exact actions,
 # full commit SHA/snapshot ID, fixed paths and deploy caller before any mutation.
-# The only additional direct command is a read-only effective Nginx config dump;
-# no syntax-check, reload, restart, or arbitrary shell access is granted.
+# Additional direct commands are limited to read-only Nginx configuration and
+# the exact snapshot-inspection action; no reload, restart or arbitrary shell.
 Defaults!/usr/local/sbin/persoona-staging-api-release-switch env_reset
 Defaults!/usr/local/sbin/persoona-staging-web-release-switch env_reset
 Defaults!/usr/local/sbin/persoona-staging-web-helper-update env_reset
@@ -420,6 +464,7 @@ Defaults!/usr/sbin/nginx env_reset
 deploy ALL=(root) NOPASSWD: /usr/sbin/nginx -T
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-api-release-switch activate *, /usr/local/sbin/persoona-staging-api-release-switch rollback *
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-web-release-switch activate *, /usr/local/sbin/persoona-staging-web-release-switch rollback *
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-web-release-switch inspect *
 deploy ALL=(root) NOPASSWD: /usr/local/sbin/persoona-staging-web-helper-update *
 SUDOERS
 

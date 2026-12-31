@@ -92,19 +92,23 @@ test("migration operation takes a fresh protected backup and accepts only exact 
   assert.doesNotMatch(block, /prisma\s+db\s+push|migrate\s+reset|DROP\s+DATABASE|DROP\s+TYPE/i);
 });
 
-test("Web helper update is pinned to the exact immutable release and changes only the root-owned helper file", () => {
+test("Web helper update adds only the exact read-only inspect sudoers command and preserves all other Staging policy", () => {
   assert.ok(workflow.includes("update-web-helper:UPDATE-STAGING-WEB-HELPER"));
   assert.ok(workflow.includes("persoona-staging-web-helper-update"));
   assert.ok(workflow.includes('sudo -n /usr/local/sbin/persoona-staging-web-helper-update "$release_sha"'));
   assert.doesNotMatch(workflow, /sudo -n bash "\$helper_installer"/);
-  assert.ok(helperInstaller.includes("WEB_HELPER_ONLY"));
-  assert.ok(helperInstaller.includes("WEB_HELPER_FILE_ONLY"));
+  assert.ok(helperInstaller.includes("WEB_HELPER_AND_INSPECT_SUDOERS"));
+  assert.ok(helperInstaller.includes("WEB_HELPER_AND_ONE_READ_ONLY_INSPECT_SUDOERS_RULE"));
+  assert.ok(helperInstaller.includes('inspect *'));
+  assert.ok(helperInstaller.includes('"$VISUDO_BIN" -cf "$sudoers_tmp"'));
+  assert.ok(helperInstaller.includes('STAGING_WEB_INSPECT_SUDOERS=PASS'));
   assert.doesNotMatch(workflow, /systemctl\s+restart|nginx\s+-s\s+reload/);
 });
 
 test("failed Web release snapshots can be inspected through a read-only root helper operation", () => {
   assert.ok(workflow.includes("inspect-web:INSPECT-STAGING-WEB"));
   assert.ok(workflow.includes("persoona-staging-web-release-switch inspect \"$snapshot_id\""));
+  assert.ok(helperInstaller.includes("persoona-staging-web-release-switch inspect *"));
   assert.match(workflow, /inspect-web\)\s*\n\s*\[\[ "\$SNAPSHOT_ID" =~/);
   assert.match(webHelper, /def inspect_staging_web_release\(snapshot_id/);
   assert.match(webHelper, /STAGING_WEB_RELEASE_DIAGNOSTICS_BEGIN/);
