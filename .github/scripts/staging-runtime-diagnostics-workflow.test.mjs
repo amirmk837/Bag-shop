@@ -139,7 +139,11 @@ test("database diagnostics reports only sanitized Staging Sandbox setting flags"
 
 test("runtime diagnostics invokes the fail-closed read-only database inspector with independent identity pins", () => {
   assert.ok(runtimeInspector.includes("inspect-staging-database.mjs"));
-  assert.match(runtimeInspector, /STAGING_APP_DIR="\$APP_DIR_REAL" STAGING_API_SERVICE="\$SERVICE" node/);
+  assert.match(runtimeInspector, /STAGING_APP_DIR="\$DATABASE_APP_DIR" STAGING_API_SERVICE="\$SERVICE" node/);
+  assert.match(runtimeInspector, /active API release source/);
+  assert.match(runtimeInspector, /immutable active Release/);
+  assert.match(runtimeInspector, /DATABASE_RELEASE_SHA/);
+  assert.match(runtimeInspector, /Candidate migrations were not compared with the live database/);
   assert.ok(workflow.includes("inspect-staging-database.mjs"));
   assert.ok(workflow.includes("STAGING_DATABASE_HOST: ${{ secrets.STAGING_DATABASE_HOST }}"));
   assert.ok(workflow.includes("STAGING_DATABASE_ROLE: ${{ secrets.STAGING_DATABASE_ROLE }}"));
