@@ -258,12 +258,15 @@ def verify_effective_nginx(config: Path, nginx: Path = NGINX, runner=run_command
     if dump.count(marker) != 1:
         fail("The pinned Staging Nginx config is missing or duplicated in the effective configuration.")
     parser = load_nginx_parser()
-    configured_state, _, configured_root = parser.inspect_config(
-        config.read_text(encoding="utf-8"), str(web_current), str(live_dist)
-    )
-    effective_state, _, effective_root = parser.inspect_config(
-        dump, str(web_current), str(live_dist)
-    )
+    try:
+        configured_state, _, configured_root = parser.inspect_config(
+            config.read_text(encoding="utf-8"), str(web_current), str(live_dist)
+        )
+        effective_state, _, effective_root = parser.inspect_config(
+            dump, str(web_current), str(live_dist)
+        )
+    except ValueError as error:
+        fail("Staging effective Nginx vhost validation failed: " + str(error))
     if (effective_state, effective_root) != (configured_state, configured_root):
         fail(
             "Effective Nginx TLS vhost does not match the pinned Staging config; "
