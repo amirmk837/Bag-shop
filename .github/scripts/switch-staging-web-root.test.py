@@ -137,6 +137,8 @@ class WebReleaseSwitchTests(unittest.TestCase):
         if command == str(self.systemctl) and args == ["reload", "nginx.service"]:
             self.reloads += 1
             return ""
+        if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState", "--value"]:
+            return "active"
         if command == str(self.curl):
             output = Path(args[args.index("-o") + 1])
             output.write_bytes((self.live_dist / "index.html").read_bytes())
@@ -271,6 +273,45 @@ class WebReleaseSwitchTests(unittest.TestCase):
             )
         self.assertFalse(self.web_current.is_symlink())
         self.assertEqual(self.config.read_text(), self.fixture())
+
+    def test_web_inspection_reports_snapshot_and_live_state_without_mutation(self):
+        activated = self.switch(self.sha_a)
+        config_before = self.config.read_bytes()
+        pointer_before = os.readlink(self.web_current)
+        reloads_before = self.reloads
+
+        report = MODULE.inspect_staging_web_release(
+            activated["snapshotId"],
+            paths=self.paths,
+            runner=self.runner,
+            served_verifier=self.served_verifier,
+        )
+
+        self.assertEqual(report["status"], "INSPECTED")
+        self.assertEqual(report["snapshotActivatedReleaseSha"], self.sha_a)
+        self.assertEqual(report["currentPointer"]["status"], "PRESENT")
+        self.assertEqual(report["currentPointer"]["sha"], self.sha_a)
+        self.assertEqual(report["nginxConfig"]["rootState"], "WEB_CURRENT")
+        self.assertEqual(report["effectiveNginx"]["status"], "PASS")
+        self.assertEqual(report["nginxService"]["activeState"], "active")
+        self.assertEqual(report["servedFrontend"]["status"], "PASS")
+        self.assertEqual(self.config.read_bytes(), config_before)
+        self.assertEqual(os.readlink(self.web_current), pointer_before)
+        self.assertEqual(self.reloads, reloads_before)
+
+    def test_web_activation_reports_original_and_rollback_failure_stages(self):
+        def fail_both_frontends(release, runner, curl):
+            if release.get("sha") == self.sha_a:
+                raise RuntimeError("new frontend probe failed")
+            raise RuntimeError("restored frontend probe failed")
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "failed during verify the frontend actually served by Staging: new frontend probe failed; "
+            "automatic rollback failed during verify the previously served Staging frontend: "
+            "restored frontend probe failed",
+        ):
+            self.switch(self.sha_a, served_verifier=fail_both_frontends)
 
     def test_web_rollback_rejects_modified_nginx_snapshot(self):
         result = self.switch(self.sha_a)
