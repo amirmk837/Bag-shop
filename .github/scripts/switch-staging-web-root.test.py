@@ -6,6 +6,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name("switch-staging-web-root.py")
 SPEC = importlib.util.spec_from_file_location("persoona_switch_staging_web", SCRIPT)
@@ -249,6 +250,53 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.assertEqual(rolled["status"], "ROLLBACK_PASS")
         self.assertEqual(self.web_current.resolve(), self.release_a["dist"])
         self.assertIsNotNone(first["snapshotId"])
+
+    def test_pointer_is_rolled_back_when_atomic_symlink_raises_after_replace(self):
+        original_atomic_symlink = MODULE.atomic_symlink
+        raised = False
+
+        def replace_then_fail(pointer, target):
+            nonlocal raised
+            original_atomic_symlink(pointer, target)
+            if pointer == self.web_current and not raised:
+                raised = True
+                raise RuntimeError("synthetic post-replace directory fsync failure")
+
+        with patch.object(MODULE, "atomic_symlink", side_effect=replace_then_fail):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "prior Staging frontend and Nginx config were restored.*post-replace directory fsync failure",
+            ):
+                self.switch(self.sha_a)
+
+        self.assertTrue(raised)
+        self.assertFalse(self.web_current.is_symlink())
+        self.assertEqual(self.config.read_text(encoding="utf-8"), self.fixture())
+        self.assertEqual(self.reloads, 1)
+
+    def test_nginx_config_is_restored_when_atomic_write_raises_after_replace(self):
+        original_atomic_write = MODULE.atomic_write_config
+        calls = 0
+        original_config = self.config.read_bytes()
+
+        def replace_then_fail(content, config):
+            nonlocal calls
+            original_atomic_write(content, config)
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("synthetic post-replace config fsync failure")
+
+        with patch.object(MODULE, "atomic_write_config", side_effect=replace_then_fail):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "prior Staging frontend and Nginx config were restored.*post-replace config fsync failure",
+            ):
+                self.switch(self.sha_a)
+
+        self.assertEqual(calls, 2)
+        self.assertFalse(self.web_current.is_symlink())
+        self.assertEqual(self.config.read_bytes(), original_config)
+        self.assertEqual(self.reloads, 1)
 
     def test_web_activation_failure_restores_config_and_pointer(self):
         def fail_new_release(release, runner, curl):
