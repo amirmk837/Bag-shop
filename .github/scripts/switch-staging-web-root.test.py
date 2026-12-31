@@ -146,6 +146,33 @@ class WebReleaseSwitchTests(unittest.TestCase):
             return "200"
         raise AssertionError("Unexpected host command in test: " + command + " " + str(args))
 
+    def test_served_index_verifier_reports_expected_and_actual_sha256_on_mismatch(self):
+        expected = b"<html>immutable release</html>"
+        actual = b"<html>stale live response</html>"
+        release = {"sha": None, "indexSha256": __import__("hashlib").sha256(expected).hexdigest(),
+                   "indexSizeBytes": len(expected)}
+
+        def response_runner(command, args, timeout=30):
+            output = Path(args[args.index("-o") + 1])
+            output.write_bytes(actual)
+            return "200\t127.0.0.1\ttext/html\t" + str(len(actual))
+
+        with self.assertRaisesRegex(RuntimeError, "expected_sha256=.*actual_sha256=.*actual_bytes="):
+            MODULE.verify_served_release(release, response_runner, self.curl)
+
+    def test_served_index_verifier_distinguishes_http_status_from_hash_mismatch(self):
+        expected = b"<html>immutable release</html>"
+        release = {"sha": None, "indexSha256": __import__("hashlib").sha256(expected).hexdigest(),
+                   "indexSizeBytes": len(expected)}
+
+        def response_runner(command, args, timeout=30):
+            output = Path(args[args.index("-o") + 1])
+            output.write_bytes(b"not found")
+            return "404\t127.0.0.1\ttext/html\t9"
+
+        with self.assertRaisesRegex(RuntimeError, "HTTP status.*http_status=404"):
+            MODULE.verify_served_release(release, response_runner, self.curl)
+
     def test_process_environment_parser_reads_nul_delimited_linux_environ(self):
         proc_root = self.temp / "proc"
         environ_path = proc_root / "4321" / "environ"
