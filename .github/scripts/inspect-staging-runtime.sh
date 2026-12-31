@@ -379,17 +379,42 @@ else
   failures=$((failures + 1))
 fi
 
-section "Staging database identity and migration history (read-only)"
-DATABASE_INSPECTOR="$(dirname -- "${BASH_SOURCE[0]}")/inspect-staging-database.mjs"
-if [[ -f "$DATABASE_INSPECTOR" ]]; then
-  if STAGING_APP_DIR="$APP_DIR_REAL" STAGING_API_SERVICE="$SERVICE" node "$DATABASE_INSPECTOR"; then
-    echo "PASS: Staging database identity and migration history were inspected read-only."
+section "Staging database identity and migration history (read-only; active API release source)"
+DATABASE_INSPECTOR="$(dirname -- "\${BASH_SOURCE[0]}")/inspect-staging-database.mjs"
+DATABASE_APP_DIR=""
+DATABASE_RELEASE_SHA=""
+case "$PROCESS_CWD" in
+  /var/www/persoona-staging/back-end)
+    DATABASE_APP_DIR="/var/www/persoona-staging"
+    ;;
+  /var/www/persoona-staging-candidate/back-end)
+    DATABASE_APP_DIR="/var/www/persoona-staging-candidate"
+    ;;
+  /var/www/persoona-staging-releases/*/back-end)
+    candidate_release_sha="\${PROCESS_CWD#/var/www/persoona-staging-releases/}"
+    candidate_release_sha="\${candidate_release_sha%/back-end}"
+    if [[ "$candidate_release_sha" =~ ^[0-9a-f]{40}$ ]]; then
+      DATABASE_RELEASE_SHA="$candidate_release_sha"
+      DATABASE_APP_DIR="/var/www/persoona-staging-releases/$DATABASE_RELEASE_SHA"
+    fi
+    ;;
+esac
+if [[ -n "$DATABASE_APP_DIR" && -d "$DATABASE_APP_DIR" && ! -L "$DATABASE_APP_DIR" &&
+      "$(readlink -f "$DATABASE_APP_DIR")" == "$DATABASE_APP_DIR" &&
+      -d "$DATABASE_APP_DIR/back-end/prisma/migrations" ]]; then
+  if [[ -n "$DATABASE_RELEASE_SHA" ]]; then
+    printf 'Migration source: immutable active Release %s\n' "$DATABASE_RELEASE_SHA"
   else
-    echo "FAIL: Staging database identity or migration history needs review."
+    printf 'Migration source: active process checkout (%s)\n' "\${DATABASE_APP_DIR##*/}"
+  fi
+  if STAGING_APP_DIR="$DATABASE_APP_DIR" STAGING_API_SERVICE="$SERVICE" node "$DATABASE_INSPECTOR"; then
+    echo "PASS: active API release migration history was inspected read-only."
+  else
+    echo "FAIL: active API release database identity or migration history needs review."
     failures=$((failures + 1))
   fi
 else
-  echo "ERROR: Database diagnostic helper is missing: $DATABASE_INSPECTOR"
+  echo "BLOCKED: active API process CWD does not map to an approved application source; Candidate migrations were not compared with the live database."
   failures=$((failures + 1))
 fi
 
