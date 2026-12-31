@@ -345,11 +345,125 @@ def inspect_effective_location_overrides(content: str, web_current: Path, live_d
     }
 
 
+def inspect_nginx_file_serving_policy(content: str, web_current: Path, live_dist: Path):
+    """Report effective shared HTTP and exact Staging vhost file-serving/cache directives."""
+    parser = load_nginx_parser()
+    try:
+        parser.inspect_config(content, str(web_current), str(live_dist))
+        blocks = parser.find_server_blocks(content.splitlines(keepends=True))
+    except ValueError as error:
+        fail("Staging Nginx file-serving policy inspection failed: " + str(error))
+
+    selected = []
+    for block in blocks:
+        directives = parser.top_level_directives(block)
+        names = [value.split() for name, value, _ in directives if name == "server_name"]
+        if not any("staging.persoona.ir" in values for values in names):
+            continue
+        listen_values = [value.split() for name, value, _ in directives if name == "listen"]
+        tls_443 = any(
+            any(re.fullmatch(r"(?:\[[^\]]+\]:)?443", token) for token in values)
+            and "ssl" in values for values in listen_values
+        )
+        if tls_443:
+            selected.append(block)
+    if len(selected) != 1:
+        fail("Exactly one Staging TLS vhost is required for file-serving policy inspection.")
+
+    relevant = {
+        "open_file_cache", "open_file_cache_valid", "open_file_cache_min_uses",
+        "open_file_cache_errors", "sendfile", "sendfile_max_chunk", "aio",
+        "directio", "directio_alignment", "disable_symlinks", "etag",
+        "if_modified_since", "root", "alias", "try_files", "index",
+        "expires", "max_ranges",
+    }
+
+    server_entries = []
+    location_stack = []
+    directive_pattern = re.compile(
+        r"^(" + "|".join(sorted(relevant)) + r")\b\s*(.*?)\s*;\s*$"
+    )
+    for _, line, relative_depth in selected[0]:
+        code = parser.strip_comment(line).strip()
+        while location_stack and relative_depth <= location_stack[-1][0]:
+            location_stack.pop()
+        location_match = re.match(r"^location\s+(.+?)\s*\{", code)
+        if location_match:
+            location_stack.append((relative_depth, re.sub(r"\s+", " ", location_match.group(1).strip())))
+            continue
+        match = directive_pattern.match(code)
+        if not match:
+            continue
+        directive, value = match.groups()
+        scope = "location" if location_stack else "server"
+        entry = {"scope": scope, "directive": directive, "value": value.strip()}
+        if location_stack:
+            entry["location"] = location_stack[-1][1]
+        server_entries.append(entry)
+
+    # nginx -T prints included conf.d files as separate sections without their
+    # enclosing http wrapper. Treat top-level directives in those files as
+    # HTTP context, while excluding every server block.
+    http_entries = []
+    current_file = "<unknown>"
+    depth = 0
+    explicit_http = False
+    implicit_conf_d_http = False
+    server_base_depth = None
+    for line in content.splitlines():
+        if line.startswith("# configuration file ") and line.endswith(":"):
+            current_file = line[len("# configuration file "):-1]
+            depth = 0
+            explicit_http = False
+            implicit_conf_d_http = current_file.startswith("/etc/nginx/conf.d/")
+            server_base_depth = None
+            continue
+
+        code = parser.strip_comment(line).strip()
+        if not code:
+            continue
+
+        starts_http = bool(re.match(r"^http\s*\{", code))
+        starts_server = bool(re.match(r"^server\s*\{", code))
+        if starts_http:
+            explicit_http = True
+        if starts_server and server_base_depth is None:
+            server_base_depth = depth
+
+        in_http_scope = (
+            server_base_depth is None
+            and ((explicit_http and depth == 1) or
+                 (not explicit_http and implicit_conf_d_http and depth == 0))
+        )
+        if in_http_scope:
+            match = directive_pattern.match(code)
+            if match:
+                directive, value = match.groups()
+                http_entries.append({
+                    "scope": "http",
+                    "directive": directive,
+                    "value": value.strip(),
+                    "source": current_file if current_file.startswith("/etc/nginx/") else "<external config withheld>",
+                })
+
+        depth += parser.brace_delta(line)
+        if server_base_depth is not None and depth <= server_base_depth:
+            server_base_depth = None
+        if explicit_http and depth <= 0:
+            explicit_http = False
+
+    return {
+        "status": "PARSED",
+        "httpDirectives": http_entries,
+        "stagingServerDirectives": server_entries,
+    }
+
+
 def inspect_nginx_runtime(paths, runner=run_command):
     """Read bounded systemd and /proc identity data without exposing command-line secrets."""
     output = runner(paths["systemctl"], [
         "show", "nginx.service",
-        "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp",
+        "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp,ExecReload",
     ], timeout=15)
     properties = {}
     for line in output.splitlines():
@@ -365,6 +479,17 @@ def inspect_nginx_runtime(paths, runner=run_command):
         "unitFile": properties.get("FragmentPath", "UNKNOWN"),
         "masterStartTimestamp": properties.get("ExecMainStartTimestamp", "UNKNOWN"),
     }
+    exec_reload = properties.get("ExecReload", "")
+    reload_argv_match = re.search(r"argv\[\]=([^;]+)", exec_reload)
+    reload_path_match = re.search(r"(?:^|[;{ ])path=([^;]+)", exec_reload)
+    reload_argv = reload_argv_match.group(1).strip() if reload_argv_match else ""
+    result["execReloadPath"] = reload_path_match.group(1).strip() if reload_path_match else "UNKNOWN"
+    if re.search(r"(?:^|\s)(?:-s\s+HUP|HUP)(?:\s|$)", reload_argv):
+        result["reloadMechanism"] = "SIGHUP"
+    elif "nginx" in reload_argv and re.search(r"(?:^|\s)-s\s+reload(?:\s|$)", reload_argv):
+        result["reloadMechanism"] = "NGINX_RELOAD_SIGNAL"
+    else:
+        result["reloadMechanism"] = "UNKNOWN"
     main_pid = properties.get("MainPID", "")
     if not re.fullmatch(r"[1-9][0-9]*", main_pid):
         result["status"] = "PARTIAL"
@@ -383,6 +508,7 @@ def inspect_nginx_runtime(paths, runner=run_command):
     result["masterExecutable"] = master_executable
     result["masterExecutableMatchesPinned"] = master_executable == str(paths["nginx"])
     worker_count = 0
+    worker_processes = []
     try:
         entries = list(proc_root.iterdir())
     except OSError as error:
@@ -402,10 +528,17 @@ def inspect_nginx_runtime(paths, runner=run_command):
             command_line = (entry / "cmdline").read_bytes()
             if b"worker process" in command_line:
                 worker_count += 1
+                worker_executable = os.readlink(entry / "exe")
+                worker_processes.append({
+                    "pid": entry.name,
+                    "startTicksSinceBoot": fields[19] if len(fields) > 19 else "UNKNOWN",
+                    "executableMatchesPinned": worker_executable == str(paths["nginx"]),
+                })
         except (OSError, ValueError):
             continue
 
     result["workerCount"] = worker_count
+    result["workerProcesses"] = sorted(worker_processes, key=lambda item: int(item["pid"]))
     return result
 
 
@@ -926,6 +1059,9 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
     try:
         effective_dump = runner(paths["nginx"], ["-T"], timeout=30)
         report["nginxLocationOverrides"] = inspect_effective_location_overrides(
+            effective_dump, paths["web_current"], paths["live_dist"]
+        )
+        report["nginxFileServingPolicy"] = inspect_nginx_file_serving_policy(
             effective_dump, paths["web_current"], paths["live_dist"]
         )
     except Exception as error:
