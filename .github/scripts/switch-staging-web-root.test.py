@@ -17,6 +17,9 @@ class WebReleaseSwitchTests(unittest.TestCase):
     def setUp(self):
         self.temp = Path(tempfile.mkdtemp(prefix="persoona-web-switch-test-"))
         self.addCleanup(lambda: __import__("shutil").rmtree(self.temp, ignore_errors=True))
+        sleep_patcher = patch.object(MODULE.time, "sleep", return_value=None)
+        sleep_patcher.start()
+        self.addCleanup(sleep_patcher.stop)
         self.releases = self.temp / "releases"
         self.releases.mkdir()
         self.live_upload_root = self.temp / "persistent-uploads"
@@ -227,6 +230,37 @@ server {{
         for args in requested:
             self.assertIn("Cache-Control: no-cache", args)
             self.assertIn("Pragma: no-cache", args)
+
+    def test_served_index_verifier_retries_transient_old_content_and_http_500(self):
+        expected = b"<html>immutable release</html>"
+        stale = b"<html>previous Live release</html>"
+        digest = __import__("hashlib").sha256(expected).hexdigest()
+        release = {"sha": None, "indexSha256": digest, "indexSizeBytes": len(expected)}
+        counts = {"root": 0, "direct_index": 0}
+
+        def response_runner(command, args, timeout=30):
+            url = args[-1]
+            route = "root" if "/?" in url else "direct_index"
+            counts[route] += 1
+            output = Path(args[args.index("-o") + 1])
+            if counts[route] == 1:
+                output.write_bytes(b"<html>temporary reload response</html>")
+                return "500\t127.0.0.1\ttext/html\t" + str(output.stat().st_size)
+            if counts[route] == 2:
+                output.write_bytes(stale)
+                return "200\t127.0.0.1\ttext/html\t" + str(len(stale))
+            output.write_bytes(expected)
+            return "200\t127.0.0.1\ttext/html\t" + str(len(expected))
+
+        result = MODULE.verify_served_release(release, response_runner, self.curl)
+
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["attempts"], 3)
+        self.assertEqual(result["expectedSha256"], digest)
+        self.assertEqual(set(result["indexRoutes"]), {"root", "direct_index"})
+        self.assertEqual(result["indexRoutes"]["root"]["sha256"], digest)
+        self.assertEqual(result["indexRoutes"]["direct_index"]["sha256"], digest)
+        self.assertEqual(counts, {"root": 3, "direct_index": 3})
 
     def test_process_environment_parser_reads_nul_delimited_linux_environ(self):
         proc_root = self.temp / "proc"
