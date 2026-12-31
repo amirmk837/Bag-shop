@@ -128,6 +128,14 @@ if git -C "$APP_DIR_REAL" rev-parse --show-toplevel >/dev/null 2>&1; then
   actual_checkout_sha="$(git -C "$APP_DIR_REAL" rev-parse HEAD)"
   printf 'Checkout: %s\n' "$APP_DIR_REAL"
   printf 'Git SHA:  %s\n' "$actual_checkout_sha"
+  if [[ "$ACTIVE_SOURCE_KIND" == "IMMUTABLE_RELEASE" ]]; then
+    if [[ "$actual_checkout_sha" == "$ACTIVE_RELEASE_SHA" ]]; then
+      echo "PASS: active API process CWD, immutable Release directory name, and Git HEAD SHA agree."
+    else
+      echo "FAIL: active API immutable Release directory SHA differs from its Git HEAD."
+      failures=$((failures + 1))
+    fi
+  fi
 
   expected_source_tree_count=0
   for expected_var in "${EXPECTED_SOURCE_TREE_VARS[@]}"; do
