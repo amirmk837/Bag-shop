@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/persoona-completion-pass
+      - main
   workflow_dispatch:
 
 permissions:
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   diagnose:
     name: Read-only Staging host diagnostics
-    if: github.actor == github.repository_owner && github.ref == 'refs/heads/feature/persoona-completion-pass'
+    if: github.actor == github.repository_owner && (github.ref == 'refs/heads/feature/persoona-completion-pass' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -33,7 +34,7 @@ jobs:
             echo "Persoona Staging runtime diagnostics"
             echo "Commit: $GITHUB_SHA"
             echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo "Scope: exact-marker Candidate source/frontend refresh plus read-only host, systemd process, Nginx policy, database, and asset diagnostics."
+            echo "Scope: active API source/immutable Release verification plus read-only host, systemd process, effective Nginx, database, and asset diagnostics."
             echo
           } > "$RUNNER_TEMP/staging-runtime-diagnostics.txt"
 
