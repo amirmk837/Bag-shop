@@ -283,7 +283,7 @@ server {{
         self.assertEqual(counts, {"root": 3, "direct_index": 3})
 
     def test_process_environment_parser_reads_nul_delimited_linux_environ(self):
-        proc_root = self.temp / "proc"
+        proc_root = self.temp / "proc-environment"
         environ_path = proc_root / "4321" / "environ"
         environ_path.parent.mkdir(parents=True)
         environ_path.write_bytes(
