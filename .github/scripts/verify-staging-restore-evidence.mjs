@@ -4,14 +4,24 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { assertPrivateDirectory, readPrivateRegularFile } from "./private-file-io.mjs";
-import { readMigrationFiles, EXPECTED_PRE_MIGRATION_COUNT, EXPECTED_POST_MIGRATION_COUNT } from "./migrate-staging-candidate-database.mjs";
+import {
+  readMigrationFiles,
+  EXPECTED_PRE_MIGRATION_COUNT,
+  EXPECTED_POST_MIGRATION_COUNT,
+  EXPECTED_REFUNDED_MIGRATION_COUNT,
+} from "./migrate-staging-candidate-database.mjs";
 import { resolveStagingReleaseContext } from "./staging-release-context.mjs";
 
 export const REQUIRED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
 export const REQUIRED_RELEASE_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
+export const REQUIRED_RELEASE_MIGRATION_COUNTS = Object.freeze([
+  EXPECTED_POST_MIGRATION_COUNT,
+  EXPECTED_REFUNDED_MIGRATION_COUNT,
+]);
 export const REQUIRED_MIGRATION_COUNTS = Object.freeze([
   EXPECTED_PRE_MIGRATION_COUNT,
   EXPECTED_POST_MIGRATION_COUNT,
+  EXPECTED_REFUNDED_MIGRATION_COUNT,
 ]);
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -28,11 +38,19 @@ export function validateRestoreEvidence(evidence, backupName, now = Date.now()) 
   if (evidence.postgresMajorVersion !== 16) return false;
   if (!Number.isInteger(evidence.restoredPublicTables) || evidence.restoredPublicTables < 1) return false;
   if (!REQUIRED_MIGRATION_COUNTS.includes(evidence.restoredAppliedMigrations)) return false;
+  if (!REQUIRED_RELEASE_MIGRATION_COUNTS.includes(evidence.targetReleaseMigrationCount)) return false;
   if (evidence.restoredMigrationHistoryVerified !== true) return false;
-  const expectedMigrationAction = evidence.restoredAppliedMigrations === EXPECTED_PRE_MIGRATION_COUNT
-    ? "APPLY_TWO_REVIEWED_MIGRATIONS"
-    : "VERIFY_ALREADY_MIGRATED";
-  if (evidence.restoreMigrationAction !== expectedMigrationAction) return false;
+
+  const expectedActions = new Map([
+    [EXPECTED_POST_MIGRATION_COUNT + ":" + EXPECTED_PRE_MIGRATION_COUNT, "APPLY_TWO_REVIEWED_MIGRATIONS"],
+    [EXPECTED_POST_MIGRATION_COUNT + ":" + EXPECTED_POST_MIGRATION_COUNT, "VERIFY_ALREADY_MIGRATED"],
+    [EXPECTED_REFUNDED_MIGRATION_COUNT + ":" + EXPECTED_POST_MIGRATION_COUNT, "APPLY_REFUNDED_ENUM_MIGRATION"],
+    [EXPECTED_REFUNDED_MIGRATION_COUNT + ":" + EXPECTED_REFUNDED_MIGRATION_COUNT, "VERIFY_ALREADY_MIGRATED"],
+  ]);
+  const expectedMigrationAction = expectedActions.get(
+    evidence.targetReleaseMigrationCount + ":" + evidence.restoredAppliedMigrations,
+  );
+  if (!expectedMigrationAction || evidence.restoreMigrationAction !== expectedMigrationAction) return false;
   if (evidence.temporaryClusterStopped !== true || evidence.temporaryClusterRemoved !== true) return false;
   const testedAt = Date.parse(evidence.testedAt);
   if (!Number.isFinite(testedAt) || testedAt > now + 5 * 60 * 1000 || now - testedAt > MAX_AGE_MS) return false;
@@ -58,8 +76,8 @@ async function main() {
     releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
   });
   const releaseMigrations = readMigrationFiles(release.backendRoot);
-  if (releaseMigrations.size !== REQUIRED_RELEASE_MIGRATIONS) {
-    throw new Error("Immutable release migration inventory does not match the reviewed release set.");
+  if (!REQUIRED_RELEASE_MIGRATION_COUNTS.includes(releaseMigrations.size)) {
+    throw new Error("Immutable release migration inventory does not match an exact reviewed 64- or 65-migration release.");
   }
   const candidateHead = release.releaseSha;
 
