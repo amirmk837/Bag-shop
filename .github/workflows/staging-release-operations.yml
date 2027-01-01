@@ -373,7 +373,7 @@ jobs:
             migrationNames.length + "/" + migrationNames.length + "; private mode=0600");
           NODE
               echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
-              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62 or 64; isolated PostgreSQL 16 socket only."
+              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62, 64 or 65 as supported by the immutable release; isolated PostgreSQL 16 socket only."
               ;;
             update-web-helper)
               [[ -x /usr/local/sbin/persoona-staging-web-helper-update ]] || { echo "ERROR: root-installed Staging Web helper updater wrapper is missing; one-time sudo bootstrap is required."; exit 2; }
