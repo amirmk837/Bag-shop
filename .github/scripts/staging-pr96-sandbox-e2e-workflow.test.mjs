@@ -56,6 +56,18 @@ test("active Staging API process and Web pointer must both resolve to the exact 
   assert.match(workflow, /process_cwd=.*\/proc\/\$pid\/cwd/);
   assert.match(workflow, /process_cwd" == "\$api_root"/);
   assert.match(workflow, /web_root" == "\$release_root\/front-end\/dist"/);
+  for (const runtimePin of [
+    'runtime_value NODE_ENV)" == "production"',
+    'runtime_value STAGING_ENVIRONMENT)" == "true"',
+    'runtime_value PORT)" == "5001"',
+    'runtime_value ZARINPAL_SANDBOX)" == "true"',
+    'runtime_value ZARINPAL_LIVE_PAYMENTS_ALLOWED)" == "false"',
+    'runtime_value PAYMENT_CALLBACK_URL)" == "https://staging-api.persoona.ir/api/payments/callback"',
+  ]) {
+    assert.ok(workflow.includes(runtimePin), "Missing active API runtime guard: " + runtimePin);
+  }
+  assert.match(workflow, /while IFS= read -r -d '' entry/);
+  assert.doesNotMatch(workflow, /echo .*ZARINPAL|echo .*PAYMENT_CALLBACK_URL/);
   assert.doesNotMatch(workflow, /systemctl\s+(?:restart|stop|start|reload)|nginx\s+-s\s+reload/i);
 });
 
