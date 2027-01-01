@@ -3,11 +3,15 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import prisma from "../config/prisma.js";
+import { enqueueAdminNotification } from "./adminNotification.service.js";
 import { createCustomerOrderInTransaction } from "./order.service.js";
 import { releaseStock } from "./stock.service.js";
 import { isValidPrivateReceiptStorageKey, validateBankTransferAccountInput } from "../utils/bankTransfer.rules.js";
 import { getBankTransferReviewTransition, isBankTransferReceiptSubmissionReady, isBankTransferReviewReady } from "../utils/paymentWorkflow.rules.js";
 import { runSerializableTransaction } from "../utils/serializableTransaction.js";
+import { validatePaymentIdempotencyKey, createPaymentRequestFingerprint } from "../utils/paymentIdempotency.js";
+import { isCheckoutReplayCompatible } from "../utils/checkoutReplayIntegrity.js";
+import { expireUnsubmittedBankTransferCheckouts } from "./bankTransferCheckout.service.js";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const withSerializableRetry = (operation, maxAttempts = 5) =>
@@ -134,13 +138,35 @@ export const updateBankTransferAccount = async (accountId, input, adminId) => {
   });
 };
 
-export const startBankTransferOrder = async (userId, shippingMethodId, requestedAccountId) => {
+export const startBankTransferOrder = async (userId, shippingMethodId, requestedAccountId, rawIdempotencyKey) => {
   const uid = positiveId(userId), shippingId = positiveId(shippingMethodId);
   const selectedAccountId = requestedAccountId == null || requestedAccountId === "" ? null : positiveId(requestedAccountId);
   if (!uid || !shippingId || (requestedAccountId != null && requestedAccountId !== "" && !selectedAccountId)) throw fail(400, "اطلاعات سفارش یا حساب مقصد معتبر نیست.");
-  return withSerializableRetry(async (tx) => {
+  const idempotencyKey = validatePaymentIdempotencyKey(rawIdempotencyKey);
+  const requestFingerprint = createPaymentRequestFingerprint({ userId: uid, provider: "BANK_TRANSFER", shippingMethodId: shippingId, accountId: selectedAccountId });
+  let result;
+  try {
+  result = await withSerializableRetry(async (tx) => {
     const locked = await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${uid} FOR UPDATE`;
     if (!locked?.length) throw fail(404, "کاربر پیدا نشد.");
+
+    const existingPayment = await tx.payment.findUnique({
+      where: { idempotencyKey },
+      include: { order: { include: { items: true } } },
+    });
+    if (existingPayment) {
+      if (existingPayment.requestFingerprint !== requestFingerprint || existingPayment.provider !== "BANK_TRANSFER" ||
+          !(await isCheckoutReplayCompatible(tx, uid, existingPayment.order))) {
+        throw fail(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
+      }
+      const amount = Number(existingPayment.order.totalAmount);
+      return {
+        paymentId: existingPayment.id, orderId: existingPayment.orderId, amountToman: amount,
+        accountId: existingPayment.bankTransferAccountId, bankName: existingPayment.bankTransferBankNameSnapshot,
+        accountHolder: existingPayment.bankTransferAccountHolderSnapshot, cardNumber: existingPayment.bankTransferCardNumberSnapshot,
+        receiptDeadlineAt: new Date(existingPayment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
+      };
+    }
 
     const activeRequestCount = await tx.payment.count({
       where: {
@@ -174,8 +200,24 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
         bankTransferBankNameSnapshot: account.bankName,
         bankTransferAccountHolderSnapshot: account.accountHolder,
         bankTransferCardNumberSnapshot: account.cardNumber,
+        idempotencyKey,
+        requestFingerprint,
       },
       select: { id: true, orderId: true, amountRial: true, createdAt: true },
+    });
+    await tx.adminNotificationOutbox.update({
+      where: { eventKey: "ORDER_CREATED:" + order.id },
+      data: {
+        payload: {
+          eventKey: "ORDER_CREATED:" + order.id,
+          type: "ORDER",
+          title: "سفارش جدید با کارت‌به‌کارت ثبت شد",
+          message: "سفارش شماره " + order.id + " با روش کارت‌به‌کارت ثبت شد.",
+          href: "/admin/orders",
+          orderId: order.id,
+          paymentId: payment.id,
+        },
+      },
     });
     return {
       paymentId: payment.id, orderId: order.id, amountToman: amount,
@@ -184,6 +226,27 @@ export const startBankTransferOrder = async (userId, shippingMethodId, requested
       receiptDeadlineAt: new Date(payment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
     };
   });
+  } catch (error) {
+    if (error?.code !== "P2002") throw error;
+    const existingPayment = await prisma.payment.findUnique({
+      where: { idempotencyKey },
+      include: { order: { include: { items: true } } },
+    });
+    if (!existingPayment) throw error;
+    if (existingPayment.requestFingerprint !== requestFingerprint || existingPayment.provider !== "BANK_TRANSFER" ||
+        !(await isCheckoutReplayCompatible(prisma, uid, existingPayment.order))) {
+      throw fail(409, "شناسه درخواست قبلاً برای اطلاعات سفارش یا آدرس دیگری استفاده شده است.");
+    }
+    const amount = Number(existingPayment.order.totalAmount);
+    result = {
+      paymentId: existingPayment.id, orderId: existingPayment.orderId, amountToman: amount,
+      accountId: existingPayment.bankTransferAccountId, bankName: existingPayment.bankTransferBankNameSnapshot,
+      accountHolder: existingPayment.bankTransferAccountHolderSnapshot, cardNumber: existingPayment.bankTransferCardNumberSnapshot,
+      receiptDeadlineAt: new Date(existingPayment.createdAt.getTime() + BANK_TRANSFER_RECEIPT_WINDOW_MS).toISOString(),
+    };
+  }
+
+  return result;
 };
 
 export const submitBankTransferReceipt = async (userId, paymentId, file, note = "") => {
@@ -236,6 +299,15 @@ export const submitBankTransferReceipt = async (userId, paymentId, file, note = 
       if (updated.count !== 1) throw fail(409, "وضعیت پرداخت هم‌زمان تغییر کرده است.");
       await tx.adminAuditLog.create({
         data: { action: "BANK_TRANSFER_SUBMITTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: submission.id, orderId: payment.order.id, details: { paymentId: pid, userId: uid, amountRial: payment.amountRial } },
+      });
+      await enqueueAdminNotification(tx, {
+        eventKey: "BANK_TRANSFER_RECEIPT:" + submission.id,
+        type: "PAYMENT_REVIEW",
+        title: "رسید کارت‌به‌کارت جدید ثبت شد",
+        message: "رسید پرداخت سفارش شماره " + payment.order.id + " برای بررسی مدیریت ارسال شد.",
+        href: "/admin/bank-transfers",
+        orderId: payment.order.id,
+        paymentId: pid,
       });
       return { id: submission.id, status: submission.status, orderId: payment.order.id };
     });
@@ -336,11 +408,23 @@ export const expireUnsubmittedBankTransfers = async () => {
           details: { reason: "NO_RECEIPT_AFTER_15_MINUTES", restoredCartItems, unavailableItems },
         },
       });
-      return true;
+      await enqueueAdminNotification(tx, {
+        eventKey: "BANK_TRANSFER_EXPIRED_UNSUBMITTED:" + payment.id,
+        type: "PAYMENT_FAILED",
+        title: "درخواست کارت‌به‌کارت منقضی شد",
+        message: "به‌دلیل ارسال‌نشدن رسید در مهلت مقرر، پرداخت سفارش شماره " + payment.orderId + " منقضی و سفارش لغو شد.",
+        href: "/admin/bank-transfers",
+        orderId: payment.orderId,
+        paymentId: payment.id,
+      });
+      return { paymentId: payment.id, orderId: payment.orderId };
     });
-    if (expired) expiredCount += 1;
+    if (expired) {
+      expiredCount += 1;
+    }
   }
-  return { expiredCount };
+  const checkoutExpiry = await expireUnsubmittedBankTransferCheckouts();
+  return { expiredCount: expiredCount + checkoutExpiry.expiredCount };
 };
 export const getCustomerBankTransferStatus = async (userId, paymentId) => {
   const uid = positiveId(userId), pid = positiveId(paymentId);
@@ -355,8 +439,10 @@ export const getCustomerBankTransferStatus = async (userId, paymentId) => {
 
 export const getBankTransferReviewQueue = async ({ page = 1, pageSize = 20 } = {}) => {
   const p = Math.min(Math.max(Number(page) || 1, 1), 100000);
-  const size = Math.min(Math.max(Number(pageSize) || 20, 1), 100);
-  const where = { provider: "BANK_TRANSFER" };
+  const size = Math.min(Math.max(Number(pageSize) || 20, 1), 1000);
+  // New post-approval checkout payments are represented by their
+  // BankTransferCheckoutSubmission, so keep them out of the legacy queue.
+  const where = { provider: "BANK_TRANSFER", checkoutAttemptId: null };
   const [total, payments] = await prisma.$transaction([
     prisma.payment.count({ where }),
     prisma.payment.findMany({
@@ -431,7 +517,7 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
   if (!sid || !aid || !["APPROVE", "REJECT"].includes(decision)) throw fail(400, "اطلاعات بررسی پرداخت معتبر نیست.");
   const rejectionReason = typeof reason === "string" ? reason.trim() : "";
   if (decision === "REJECT" && (!rejectionReason || rejectionReason.length > 500)) throw fail(400, "برای رد رسید، علت معتبر و حداکثر ۵۰۰ نویسه الزامی است.");
-  return withSerializableRetry(async (tx) => {
+  const result = await withSerializableRetry(async (tx) => {
     const submission = await tx.bankTransferSubmission.findUnique({ where: { id: sid }, include: { payment: { include: { order: { select: { id: true, status: true, archivedAt: true, deletedAt: true } } } } } });
     if (!submission) throw fail(404, "رسید پیدا نشد.");
     if (!isBankTransferReviewReady({
@@ -453,8 +539,22 @@ export const reviewBankTransfer = async (submissionId, decision, reason, adminId
       if (order.count !== 1) throw fail(409, "وضعیت سفارش هم‌زمان تغییر کرده است.");
     }
     await tx.adminAuditLog.create({ data: { adminId: aid, action: decision === "APPROVE" ? "BANK_TRANSFER_APPROVED" : "BANK_TRANSFER_REJECTED", targetType: "BANK_TRANSFER_SUBMISSION", targetId: sid, orderId: submission.payment.order.id, details: { paymentId: submission.paymentId, amountRial: submission.payment.amountRial, rejectionReason: decision === "REJECT" ? rejectionReason : null } } });
-    return { submissionId: sid, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
+    const event = {
+      eventKey: "BANK_TRANSFER_REVIEWED:" + sid,
+      type: decision === "APPROVE" ? "PAYMENT_SUCCESS" : "PAYMENT_FAILED",
+      title: decision === "APPROVE" ? "پرداخت کارت‌به‌کارت تأیید شد" : "رسید کارت‌به‌کارت رد شد",
+      message: decision === "APPROVE"
+        ? "پرداخت سفارش شماره " + submission.payment.order.id + " توسط مدیریت تأیید شد."
+        : "رسید پرداخت سفارش شماره " + submission.payment.order.id + " رد شد و نیازمند پیگیری مشتری است.",
+      href: "/admin/bank-transfers",
+      orderId: submission.payment.order.id,
+      paymentId: submission.paymentId,
+    };
+    await enqueueAdminNotification(tx, event);
+    return { submissionId: sid, paymentId: submission.paymentId, paymentStatus: decision === "APPROVE" ? "PAID" : "REJECTED", orderId: submission.payment.order.id };
   });
+
+  return result;
 };
 
 export const deleteBankTransferRequest = async (paymentId, adminId) => {
