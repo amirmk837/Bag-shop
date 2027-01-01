@@ -172,16 +172,6 @@ jobs:
             throw new Error("The checkout attempt has unexpected order or verification state before gateway completion.");
           }
 
-          const checkoutAttemptId = Number(start.data.checkoutAttemptId);
-          const initialStatus = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
-          if (!initialStatus.response.ok ||
-              initialStatus.data?.data?.paymentStatus !== "REQUESTED" ||
-              initialStatus.data?.data?.orderId !== null ||
-              initialStatus.data?.data?.refId !== null ||
-              initialStatus.data?.data?.verifiedAt !== null) {
-            throw new Error("The checkout attempt has unexpected order or verification state before gateway completion.");
-          }
-
           const { createRequire } = await import("node:module");
           const localRequire = createRequire(process.cwd() + "/front-end/package.json");
           const { chromium } = localRequire("@playwright/test");
