@@ -310,8 +310,13 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
     order: { status: "PENDING" },
   };
   const checkoutWhere = {
-    provider: "ZARINPAL",
-    status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED", "NEEDS_REVIEW"] },
+    OR: [
+      {
+        provider: "ZARINPAL",
+        status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED", "NEEDS_REVIEW"] },
+      },
+      { provider: "BANK_TRANSFER", status: "NEEDS_REVIEW" },
+    ],
   };
   const take = currentPage * currentPageSize;
 
