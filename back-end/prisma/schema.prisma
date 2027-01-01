@@ -384,6 +384,7 @@ enum CheckoutPaymentAttemptStatus {
   FAILED
   CANCELLED
   NEEDS_REVIEW
+  REFUNDED
 }
 
 model CheckoutPaymentAttempt {
