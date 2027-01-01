@@ -94,19 +94,38 @@ jobs:
             local url="$2"
             local metrics
             local error
+            local response
             metrics="$(mktemp)"
             error="$(mktemp)"
+            response="$(mktemp)"
             local rc=0
             curl --silent --show-error --location --connect-timeout 4 --max-time 12 \
               --header 'Accept: application/json,text/html,*/*' \
-              --output /dev/null \
+              --output "$response" \
               --write-out 'http=%{http_code};remote_ip=%{remote_ip};dns=%{time_namelookup};tcp=%{time_connect};tls=%{time_appconnect};first_byte=%{time_starttransfer};total=%{time_total}' \
               "$url" > "$metrics" 2> "$error" || rc=$?
             printf 'ENDPOINT_%s curl_exit=%s ' "$label" "$rc"
             if [[ -s "$metrics" ]]; then cat "$metrics"; else printf 'no_metrics'; fi
             printf '\n'
             if [[ -s "$error" ]]; then sed -n '1p' "$error" | sed "s/^/ENDPOINT_${label}_ERROR /"; fi
-            rm -f -- "$metrics" "$error"
+            if [[ "$rc" == "0" && "$label" =~ ^(PRODUCTS|SHIPPING|BANK_TRANSFER_ACCOUNTS)$ ]]; then
+              node --input-type=commonjs - "$label" "$response" <<'NODE'
+          const fs = require('node:fs');
+          const label = process.argv[2];
+          let payload = null;
+          try { payload = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); } catch {}
+          let items = null;
+          if (label === 'PRODUCTS' && Array.isArray(payload?.data)) items = payload.data;
+          if (label === 'SHIPPING') items = Array.isArray(payload?.items) ? payload.items : payload?.data;
+          if (label === 'BANK_TRANSFER_ACCOUNTS') items = Array.isArray(payload?.items) ? payload.items : payload?.data;
+          if (Array.isArray(items)) {
+            console.log('SANITIZED_' + label + '_COUNT=' + items.length);
+          } else {
+            console.log('SANITIZED_' + label + '_COUNT=NOT_VERIFIED');
+          }
+          NODE
+            fi
+            rm -f -- "$metrics" "$error" "$response"
           }
           getent ahostsv4 persoona.ir | awk '!seen[$1]++ {print "PRODUCTION_DNS_IPV4=" $1}' | head -n 3
           probe HOMEPAGE "https://persoona.ir/"
