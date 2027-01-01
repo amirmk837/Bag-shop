@@ -328,6 +328,19 @@ jobs:
               node "$tmp/restore-test-staging-database.mjs"
               node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
               node "$tmp/migrate-staging-candidate-database.mjs" "$tmp" "$release_sha" "$backup_path"
+              node "$tmp/record-staging-migration-evidence.mjs" "$backup_path" "$release_sha"
+              node "$tmp/verify-staging-migration-evidence.mjs" "$backup_path" "$release_sha"
+              echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
+              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62, 64 or 65 as supported by the immutable release; isolated PostgreSQL 16 socket only."
+              ;;
+            update-web-helper)
+              [[ -x /usr/local/sbin/persoona-staging-web-helper-update ]] || { echo "ERROR: root-installed Staging Web helper updater wrapper is missing; one-time sudo bootstrap is required."; exit 2; }
+              sudo -n /usr/local/sbin/persoona-staging-web-helper-update "$release_sha"
+              ;;
+            activate-api|activate-web)
+              [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
+              backup_path="$HOME/persoona-staging-backups/$backup_name"
+              node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
               node "$tmp/verify-staging-migration-evidence.mjs" "$backup_path" "$release_sha"
               if [[ "$operation" == "activate-api" ]]; then
                 [[ -x /usr/local/sbin/persoona-staging-api-release-switch ]] || { echo "ERROR: root-installed API switch wrapper is missing."; exit 2; }
