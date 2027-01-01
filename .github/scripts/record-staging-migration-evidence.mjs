@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -90,7 +91,7 @@ export function recordStagingMigrationEvidence({
   if (
     path.dirname(resolvedBackupPath) !== backupRoot ||
     !BACKUP_DIRECTORY_PATTERN.test(path.basename(resolvedBackupPath)) ||
-    require("node:fs").realpathSync(resolvedBackupPath) !== resolvedBackupPath
+    fs.realpathSync(resolvedBackupPath) !== resolvedBackupPath
   ) {
     throw new Error("Migration evidence backup path is outside its exact private Staging directory.");
   }
