@@ -91,7 +91,7 @@ jobs:
       snapshot_id: ${{ steps.remote_operation.outputs.snapshot_id }}
     steps:
       - name: Check out the exact workflow source for pinned Staging helpers
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false

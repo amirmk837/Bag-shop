@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Test strict Staging host allowlist
         run: node --test .github/scripts/staging-preflight.test.mjs
