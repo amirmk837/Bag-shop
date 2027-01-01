@@ -15,7 +15,7 @@ concurrency:
 jobs:
   sandbox-checkout:
     name: Create a Staging test customer and request Sandbox payment without completing a charge
-    if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push' && github.event.head_commit.message == 'test(staging): verify authenticated checkout and Zarinpal sandbox request [RUN-STAGING-SANDBOX-CHECKOUT]'
+    if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push' && contains(github.event.head_commit.message, '[RUN-STAGING-SANDBOX-CHECKOUT]')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
