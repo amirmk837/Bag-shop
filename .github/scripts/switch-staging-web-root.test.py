@@ -42,7 +42,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.runtime_root = self.temp / "run"
         self.runtime_root.mkdir()
         self.pid_file = self.runtime_root / "nginx.pid"
-        self.pid_file.write_text("4321\\n", encoding="ascii")
+        self.pid_file.write_text("4321\n", encoding="ascii")
         self.make_proc_process(4321, 1, "nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf", start_ticks=100)
         self.make_proc_process(4322, 4321, "nginx: worker process", start_ticks=200)
         self.paths = {
