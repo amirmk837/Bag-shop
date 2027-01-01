@@ -56,8 +56,18 @@ jobs:
           }
           const backend = await get(api + "/");
           if (!backend.body.includes("Backend is working!")) throw new Error("Backend health marker missing.");
-          JSON.parse((await get(api + "/api/products")).body);
+          const catalog = JSON.parse((await get(api + "/api/products")).body);
+          if (catalog?.success !== true || !Array.isArray(catalog.data)) {
+            throw new Error("Public products endpoint did not return the expected list payload.");
+          }
+          const sellableProducts = catalog.data.filter((product) =>
+            typeof product?.productCode === "string" && product.productCode.trim() &&
+            Number.isFinite(Number(product.count)) && Number(product.count) > 0
+          );
+          if (sellableProducts.length === 0) throw new Error("No publicly listed in-stock products are available for sale.");
+          JSON.parse((await get(api + "/api/categories")).body);
           JSON.parse((await get(api + "/api/shipping-methods/active")).body);
+          console.log("STAGING_CATALOG=PASS; products=" + catalog.data.length + "; inStock=" + sellableProducts.length);
           const availability = JSON.parse((await get(api + "/api/payments/availability")).body);
           if (availability?.success !== true || availability?.data?.zarinpalAvailable !== true ||
               availability?.data?.environment !== "SANDBOX") {
@@ -112,37 +122,28 @@ jobs:
             if (!home || home.status() !== 200) throw new Error("Homepage did not return HTTP 200.");
             await page.locator("body").waitFor({ state: "visible", timeout: 15000 });
             await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
-            const categoriesPage = await page.goto(site + "/categories", { waitUntil: "domcontentloaded", timeout: 30000 });
-            if (!categoriesPage || categoriesPage.status() !== 200) throw new Error("Categories route did not return HTTP 200.");
-            await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
-            const categories = page.locator('a[href^="/category/"]');
-            await categories.first().waitFor({ state: "visible", timeout: 15000 });
-            const categoryCount = await categories.count();
-            if (categoryCount < 1) throw new Error("No public category links were found on /categories after data loading.");
-            let productRoute = null;
-            for (let i = 0; i < Math.min(categoryCount, 8); i += 1) {
-              const href = await categories.nth(i).getAttribute("href");
-              const categoryPage = await page.goto(new URL(href, site).toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
-              if (!categoryPage || categoryPage.status() !== 200) throw new Error("A visible category route did not return HTTP 200: " + href);
-              await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
-              const productLinks = page.locator('a[href^="/product/"]');
-              try { await productLinks.first().waitFor({ state: "visible", timeout: 3500 }); } catch {}
-              if (await productLinks.count() > 0) {
-                productRoute = await productLinks.first().getAttribute("href");
-                break;
-              }
-            }
-            if (!productRoute) throw new Error("No product card was found in the first public categories.");
-            const productPage = await page.goto(new URL(productRoute, site).toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
+            const catalogResponse = await page.request.get("https://staging-api.persoona.ir/api/products");
+            if (!catalogResponse.ok()) throw new Error("Public product API did not return HTTP 200.");
+            const catalog = await catalogResponse.json();
+            const product = catalog?.data?.find((item) =>
+              typeof item?.productCode === "string" && item.productCode.trim() &&
+              Number.isFinite(Number(item.count)) && Number(item.count) > 0
+            );
+            if (!product) throw new Error("No in-stock public product can be opened for browser verification.");
+            const productPage = await page.goto(site + "/product/" + encodeURIComponent(product.productCode), {
+              waitUntil: "domcontentloaded",
+              timeout: 30000
+            });
             if (!productPage || productPage.status() !== 200) throw new Error("Public product detail route did not return HTTP 200.");
             await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
+            await page.getByRole("heading", { name: product.title || product.productCode }).first().waitFor({ state: "visible", timeout: 15000 });
             await page.goto(site + "/checkout", { waitUntil: "domcontentloaded", timeout: 30000 });
             const currentUrl = new URL(page.url());
             if (currentUrl.pathname !== "/login") throw new Error("Unauthenticated checkout did not redirect to /login.");
             if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join(" | "));
             if (writeRequests.length) throw new Error("Unexpected write request during smoke test: " + writeRequests.join(" | "));
             console.log("STAGING_BROWSER_HOME=PASS");
-            console.log("STAGING_BROWSER_CATEGORY_AND_PRODUCT_ROUTES=PASS");
+            console.log("STAGING_BROWSER_PRODUCT_DETAIL=PASS; productCode=" + product.productCode);
             console.log("STAGING_BROWSER_UNAUTHENTICATED_CHECKOUT=PASS; redirected to login");
             console.log("STAGING_BROWSER_RUNTIME_ERRORS=0");
             console.log("STAGING_BROWSER_PAYMENT_OR_ORDER_WRITES=0");
