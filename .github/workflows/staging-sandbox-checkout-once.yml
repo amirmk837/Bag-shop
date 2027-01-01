@@ -21,8 +21,10 @@ jobs:
     steps:
       - name: Install isolated browser runner
         run: |
-          npm install --global playwright
-          npx --yes playwright install --with-deps chromium
+          npm --prefix front-end ci
+          npm --prefix front-end install --no-save @playwright/test
+          cd front-end
+          npx playwright install --with-deps chromium
 
       - name: Register Staging-only test customer and start one Sandbox checkout
         shell: bash
@@ -166,7 +168,9 @@ jobs:
             throw new Error("The checkout attempt has unexpected order or verification state before gateway completion.");
           }
 
-          const { chromium } = await import("playwright");
+          const { createRequire } = await import("node:module");
+          const localRequire = createRequire(process.cwd() + "/front-end/package.json");
+          const { chromium } = localRequire("@playwright/test");
           const browser = await chromium.launch({ headless: true });
           try {
             const page = await browser.newPage();
