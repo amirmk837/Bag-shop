@@ -133,7 +133,7 @@ ALTER TABLE "BankTransferCheckoutSubmission"
   ],
   [
     "20270101134500_add_refunded_checkout_attempt_status",
-    'ALTER TYPE "CheckoutPaymentAttemptStatus" ADD VALUE \'REFUNDED\';\\n',
+    'ALTER TYPE "CheckoutPaymentAttemptStatus" ADD VALUE \'REFUNDED\';\n',
   ],
 ]);
 export const REFUNDED_STATUS_MIGRATION = "20270101134500_add_refunded_checkout_attempt_status";
