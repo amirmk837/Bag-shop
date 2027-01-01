@@ -103,10 +103,10 @@ test("Staging migrator pins all three baseline migrations and the exact PR96 REF
   }
 });
 
-test("Staging inventory accepts the unchanged main release and the exact additional PR96 migration only", () => {
+test("Staging inventory accepts the current exact 65-migration main release", () => {
   const actual = readMigrationFiles(path.resolve(root, "back-end"));
-  assert.equal(actual.size, EXPECTED_POST_MIGRATION_COUNT);
-  assert.equal(actual.has(REFUNDED_STATUS_MIGRATION), false);
+  assert.equal(actual.size, EXPECTED_REFUNDED_MIGRATION_COUNT);
+  assert.equal(actual.has(REFUNDED_STATUS_MIGRATION), true);
   assert.ok(BASE_TARGET_MIGRATIONS.every((name) => actual.has(name)));
   assert.equal(
     TARGET_MIGRATION_SQL.get(REFUNDED_STATUS_MIGRATION),
@@ -114,7 +114,7 @@ test("Staging inventory accepts the unchanged main release and the exact additio
   );
 });
 
-test("Staging inventory accepts the exact 65-file PR96 migration set and rejects no pinned SQL changes", () => {
+test("Staging inventory rejects changes to the exact pinned PR96 migration SQL", () => {
   const temporaryBackend = fs.mkdtempSync(
     path.join(os.tmpdir(), "persoona-staging-migrations-test-"),
   );
@@ -124,13 +124,6 @@ test("Staging inventory accepts the exact 65-file PR96 migration set and rejects
     fs.cpSync(sourceMigrations, targetMigrations, { recursive: true });
 
     const refundDirectory = path.join(targetMigrations, REFUNDED_STATUS_MIGRATION);
-    fs.mkdirSync(refundDirectory);
-    fs.writeFileSync(
-      path.join(refundDirectory, "migration.sql"),
-      TARGET_MIGRATION_SQL.get(REFUNDED_STATUS_MIGRATION),
-      { flag: "wx" },
-    );
-
     const accepted = readMigrationFiles(temporaryBackend);
     assert.equal(accepted.size, EXPECTED_REFUNDED_MIGRATION_COUNT);
     assert.ok(accepted.has(REFUNDED_STATUS_MIGRATION));
