@@ -99,7 +99,7 @@ test("admin can approve a card-transfer checkout and create its order only after
   await page.goto("/admin/bank-transfers");
   await expect(page.getByRole("heading", { name: "مدیریت کارت‌به‌کارت" })).toBeVisible();
   await expect(page.getByText("staging-bank-transfer-customer")).toBeVisible();
-  await expect(page.getByText("#۳۲۱ — سفارش هنوز ایجاد نشده")).toBeVisible();
+  await expect(page.getByText("#321 — سفارش هنوز ایجاد نشده")).toBeVisible();
   await expect(page.getByRole("button", { name: "تأیید پرداخت" })).toBeVisible();
 
   await page.getByRole("button", { name: "تأیید پرداخت" }).click();
