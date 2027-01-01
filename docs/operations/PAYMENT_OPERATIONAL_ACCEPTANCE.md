@@ -17,6 +17,16 @@
 
 - No Production write request, deployment, migration, order creation, or payment request occurred.
 
+### Confirmed Production backend mismatch — 2027-01-01 12:23 UTC
+
+Read-only host inspection [#53137897716](https://github.com/amirmk837/Bag-shop/actions/runs/53137897716) found the active Production API process in `/var/www/persoona-release-657a7ad/back-end`, with Git HEAD `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`. The Production Nginx configuration uses an active `location /api/` proxy and serves the frontend from the corresponding immutable release root.
+
+At this exact Production commit, `back-end/src/app.js` mounts `/api/payments`, but `back-end/src/routes/payment.routes.js` does **not** register GET `/availability` or the checkout-attempt status endpoint. The payment-capable Staging source at `8072c592...` registers both. This code mismatch explains why the live Production endpoint returns HTTP 404 while the payment route exists in the current candidate source.
+
+The same sanitized public probe [#53137668090](https://github.com/amirmk837/Bag-shop/actions/runs/53137668090) confirmed zero active public card-transfer accounts. The read-only process-environment check did not establish reliable values for the Production live-payment gate or database identity; those settings remain unverified rather than assumed. No secret values were printed.
+
+**Required before Production sale:** prepare and review a new immutable Production release containing the payment-capable backend/frontend; verify the live database schema against that exact release; complete a fresh Production backup and isolated restore rehearsal; configure and validate the Production bank-transfer destination account; confirm the live Zarinpal merchant/callback and server-side policy using the protected admin/runtime process; then perform only the separately approved Production cutover. Do not patch the route or Nginx directly on the active release.
+
 ### Card-transfer administrative acceptance
 
 - Existing PostgreSQL integration coverage in `back-end/tests/bankTransferCheckoutAfterApproval.integration.js` exercises the no-order-before-approval invariant, receipt rejection/resubmission, duplicate approval, stock checks, and cleanup against the disposable CI database.
