@@ -19,6 +19,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - name: Checkout tested repository
+        uses: actions/checkout@v4
+
       - name: Verify the real storefront and same-origin API using GET only
         shell: bash
         run: |
