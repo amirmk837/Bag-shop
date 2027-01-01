@@ -1016,3 +1016,81 @@ export const restoreAdminOrderFromTrash = async (orderId, adminId) => {
     return tx.order.findUnique({ where: { id }, include: orderInclude });
   }, { maxAttempts: 5 });
 };
+
+
+export const recordManualCheckoutRefund = async (checkoutAttemptId, payload, adminId) => {
+  const id = parsePositiveInt(checkoutAttemptId);
+  const aid = parsePositiveInt(adminId);
+  const refundReference = typeof payload?.refundReference === "string"
+    ? payload.refundReference.trim()
+    : "";
+  const note = typeof payload?.note === "string" ? payload.note.trim() : "";
+
+  if (!id) throw createOrderError(400, "شناسه تلاش پرداخت معتبر نیست.");
+  if (!aid) throw createOrderError(401, "شناسه مدیر معتبر نیست.");
+  if (refundReference.length < 4 || refundReference.length > 120 || /[\u0000-\u001f\u007f]/.test(refundReference)) {
+    throw createOrderError(400, "شناسه مرجع بازپرداخت باید بین ۴ تا ۱۲۰ نویسه معتبر باشد.");
+  }
+  if (note.length < 5 || note.length > 500) {
+    throw createOrderError(400, "شرح تعیین‌تکلیف باید بین ۵ تا ۵۰۰ نویسه باشد.");
+  }
+
+  return runSerializableTransaction(prisma, async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "CheckoutPaymentAttempt" WHERE "id" = ${id} FOR UPDATE`;
+    const attempt = await tx.checkoutPaymentAttempt.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        provider: true,
+        status: true,
+        verifiedAt: true,
+        refId: true,
+        bankTransferSubmission: {
+          select: { status: true, reviewedAt: true, reviewedById: true },
+        },
+        payment: { select: { id: true, orderId: true } },
+      },
+    });
+
+    if (!attempt) throw createOrderError(404, "تلاش پرداخت پیدا نشد.");
+    if (attempt.status === "REFUNDED") {
+      return { status: "already_refunded", checkoutAttemptId: id };
+    }
+    const providerConfirmed = attempt.provider === "ZARINPAL" && Boolean(attempt.verifiedAt);
+    const receiptApproved = attempt.provider === "BANK_TRANSFER" &&
+      attempt.bankTransferSubmission?.status === "APPROVED" &&
+      Boolean(attempt.bankTransferSubmission.reviewedAt) &&
+      Boolean(attempt.bankTransferSubmission.reviewedById);
+
+    if (
+      attempt.status !== "NEEDS_REVIEW" ||
+      (!providerConfirmed && !receiptApproved) ||
+      attempt.payment
+    ) {
+      throw createOrderError(409, "فقط پرداخت تأییدشده یا رسید کارت‌به‌کارت تأییدشده‌ای که سفارش آن ساخته نشده و در وضعیت بررسی دستی است قابل ثبت به‌عنوان بازپرداخت است.");
+    }
+
+    await tx.checkoutPaymentAttempt.update({
+      where: { id },
+      data: { status: "REFUNDED" },
+    });
+    await tx.adminAuditLog.create({
+      data: {
+        adminId: aid,
+        action: "PAYMENT_RECONCILIATION",
+        targetType: "CHECKOUT_PAYMENT_ATTEMPT",
+        targetId: id,
+        details: {
+          result: "manual_refund_confirmed_by_admin",
+          refundReference,
+          note,
+          provider: attempt.provider,
+          gatewayReferenceId: attempt.refId,
+          externalRefundPerformedByApplication: false,
+        },
+      },
+    });
+
+    return { status: "refunded", checkoutAttemptId: id, refundReference };
+  }, { maxAttempts: 5, baseDelayMs: 40 });
+};

@@ -164,6 +164,12 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 50 } 
 export const verifyCheckoutReconciliationPayment = async (checkoutAttemptId) =>
   request(`${API_URL}/admin/orders/payment-reconciliation/checkouts/${encodeURIComponent(checkoutAttemptId)}/verify`, { method: "POST" });
 
+export const recordManualCheckoutRefund = async (checkoutAttemptId, payload) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/checkouts/${encodeURIComponent(checkoutAttemptId)}/record-refund`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
 export const verifyReconciliationPayment = async (paymentId) =>
   request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/verify`, { method: "POST" });
 

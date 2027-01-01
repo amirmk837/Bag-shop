@@ -7,6 +7,7 @@ import {
   expireUnsentCheckoutPaymentAttemptController,
   reconcileRequestedPaymentController,
   reconcileRequestedCheckoutPaymentController,
+  recordManualCheckoutRefundController,
   archiveAdminOrderController,
   restoreAdminOrderController,
   updateAdminOrderItemInventoryReturnController,
@@ -33,6 +34,7 @@ router.get("/payment-reconciliation", requirePermission("RECONCILE_PAYMENTS"), l
 router.get("/audit-logs", requirePermission("VIEW_AUDIT_LOGS"), limitAdminOrderReads, getAdminAuditLogsController);
 router.post("/inventory-return-issues/:issueId/resolve", requirePermission("MANAGE_ORDERS"), limitAdminOrderMutations, resolveInventoryReturnIssueController);
 router.post("/payment-reconciliation/checkouts/:checkoutAttemptId/verify", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderMutations, reconcileRequestedCheckoutPaymentController);
+router.post("/payment-reconciliation/checkouts/:checkoutAttemptId/record-refund", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderMutations, recordManualCheckoutRefundController);
 router.post("/payment-reconciliation/checkouts/:checkoutAttemptId/expire-unsent", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderMutations, expireUnsentCheckoutPaymentAttemptController);
 router.post("/payment-reconciliation/:paymentId/verify", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderMutations, reconcileRequestedPaymentController);
 router.post("/payment-reconciliation/:paymentId/expire-unsent", requirePermission("RECONCILE_PAYMENTS"), limitAdminOrderMutations, expireUnsentPaymentController);

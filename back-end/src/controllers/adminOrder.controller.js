@@ -3,6 +3,7 @@ import { getAdminAuditLogs } from "../services/adminAudit.service.js";
 
 import {
   getPaymentReconciliationQueue,
+  recordManualCheckoutRefund,
   expireUnsentPayment,
   expireUnsentCheckoutPaymentAttempt,
   getAdminOrderDetail,
@@ -237,6 +238,38 @@ export const reconcileRequestedCheckoutPaymentController = async (req, res) => {
 };
 
 // EXPIRE A CHECKOUT ATTEMPT ONLY WHEN IT WAS NEVER SENT TO THE GATEWAY
+export const recordManualCheckoutRefundController = async (req, res) => {
+  try {
+    const result = await recordManualCheckoutRefund(
+      req.params.checkoutAttemptId,
+      req.body,
+      req.user.id,
+    );
+    return res.status(200).json({
+      success: true,
+      message: result.status === "already_refunded"
+        ? "بازپرداخت این تلاش پرداخت قبلاً ثبت شده است."
+        : "بازپرداخت انجام‌شده خارج از سایت در سوابق پرداخت ثبت شد.",
+      data: result,
+    });
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    if (status >= 500) {
+      console.error("ADMIN CHECKOUT REFUND RECORDING ERROR:", {
+        errorType: error?.name || "Error",
+      });
+    }
+    return res.status(status).json({
+      success: false,
+      message: status >= 500
+        ? "ثبت سابقه بازپرداخت ناموفق بود؛ وضعیت پرداخت تغییر نکرد."
+        : error.message,
+    });
+  }
+};
+
+// EXPIRE A CHECKOUT ATTEMPT ONLY WHEN IT WAS NEVER SENT TO THE GATEWAY
+
 export const expireUnsentCheckoutPaymentAttemptController = async (req, res) => {
   try {
     const result = await expireUnsentCheckoutPaymentAttempt(req.params.checkoutAttemptId, req.user.id);

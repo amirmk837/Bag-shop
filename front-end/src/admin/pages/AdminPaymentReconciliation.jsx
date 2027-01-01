@@ -7,6 +7,7 @@ import {
   getPaymentReconciliationQueue,
   verifyReconciliationPayment,
   verifyCheckoutReconciliationPayment,
+  recordManualCheckoutRefund,
 } from "../../services/adminOrderApi";
 
 const money = (value) => Number(value || 0).toLocaleString("fa-IR");
@@ -27,6 +28,8 @@ export default function AdminPaymentReconciliation() {
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [refundReferences, setRefundReferences] = useState({});
+  const [refundNotes, setRefundNotes] = useState({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -74,6 +77,37 @@ export default function AdminPaymentReconciliation() {
       setRefreshKey((key) => key + 1);
     } catch (err) {
       setError(err.message || "بستن تراکنش انجام نشد.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const recordRefund = async (item) => {
+    const refundReference = (refundReferences[item.id] || "").trim();
+    const note = (refundNotes[item.id] || "").trim();
+
+    if (refundReference.length < 4 || note.length < 5) {
+      setError("شناسه مرجع بازپرداخت و شرح تعیین‌تکلیف را کامل کنید.");
+      return;
+    }
+
+    const accepted = window.confirm(
+      "این عملیات پولی را بازنمی‌گرداند و فقط سابقه را ثبت می‌کند. آیا بازپرداخت واقعاً خارج از سایت انجام شده و شناسه مرجع آن را بررسی کرده‌اید؟",
+    );
+    if (!accepted) return;
+
+    setBusyId(item.id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await recordManualCheckoutRefund(item.checkoutAttemptId, {
+        refundReference,
+        note,
+      });
+      setNotice(result?.message || "سابقه بازپرداخت ثبت شد.");
+      setRefreshKey((key) => key + 1);
+    } catch (err) {
+      setError(err.message || "ثبت سابقه بازپرداخت ناموفق بود.");
     } finally {
       setBusyId(null);
     }
@@ -135,8 +169,51 @@ export default function AdminPaymentReconciliation() {
 
               {item.kind === "CHECKOUT_ATTEMPT" && item.status === "NEEDS_REVIEW" && (
                 <div className="mt-4 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] p-3 text-sm leading-7 text-rose-100">
-                  <div className="flex items-center gap-2 font-bold"><FiAlertTriangle /> پرداخت در زرین‌پال تأیید شده، اما سفارش ساخته نشده است</div>
-                  <p className="mt-1 text-rose-100/85">به‌دلیل مشکل موجودی یا اطلاعات سفارش، سیستم از ساخت سفارش ناقص و کسر بخشی از موجودی جلوگیری کرده است. وضعیت وجه را در زرین‌پال بررسی کنید و نتیجهٔ بازپرداخت یا تعیین‌تکلیف را با مشتری هماهنگ کنید. پرداخت مجدد انجام نشود.</p>
+                  <div className="flex items-center gap-2 font-bold"><FiAlertTriangle /> پرداخت تأیید شده، اما سفارش ساخته نشده است</div>
+                  <p className="mt-1 text-rose-100/85">به‌دلیل مشکل موجودی یا اطلاعات سفارش، سیستم از ساخت سفارش ناقص و کسر بخشی از موجودی جلوگیری کرده است. وضعیت وجه را با سوابق درگاه یا گردش حساب بانکی تطبیق دهید و نتیجه را با مشتری هماهنگ کنید. پرداخت مجدد انجام نشود.</p>
+                  <p className="mt-2 text-xs text-rose-100/75">بازپرداخت باید ابتدا خارج از سایت انجام شود. دکمهٔ زیر فقط پس از بررسی و تکمیل واقعی بازپرداخت، سابقهٔ آن را ثبت می‌کند و هیچ درخواست مالی به درگاه ارسال نمی‌کند.</p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1 text-xs font-bold text-zinc-200">
+                      شناسه مرجع بازپرداخت
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={refundReferences[item.id] || ""}
+                        onChange={(event) => setRefundReferences((current) => ({
+                          ...current,
+                          [item.id]: event.target.value,
+                        }))}
+                        placeholder="شماره پیگیری بانکی یا مرجع بازپرداخت"
+                        className="w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm font-normal text-white outline-none focus:border-rose-300/50"
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-bold text-zinc-200">
+                      شرح و نتیجه بررسی
+                      <textarea
+                        rows={2}
+                        maxLength={500}
+                        value={refundNotes[item.id] || ""}
+                        onChange={(event) => setRefundNotes((current) => ({
+                          ...current,
+                          [item.id]: event.target.value,
+                        }))}
+                        placeholder="تاریخ و روش بازپرداخت و نتیجه هماهنگی با مشتری"
+                        className="w-full resize-y rounded-lg border border-white/10 bg-slate-950/70 px-3 py-2 text-sm font-normal text-white outline-none focus:border-rose-300/50"
+                      />
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => recordRefund(item)}
+                    disabled={
+                      busyId === item.id ||
+                      (refundReferences[item.id] || "").trim().length < 4 ||
+                      (refundNotes[item.id] || "").trim().length < 5
+                    }
+                    className="mt-3 rounded-lg border border-rose-300/30 bg-rose-300/10 px-3 py-2 text-xs font-extrabold text-rose-100 hover:bg-rose-300/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {busyId === item.id ? "در حال ثبت سابقه…" : "ثبت بازپرداخت انجام‌شده"}
+                  </button>
                 </div>
               )}
 
