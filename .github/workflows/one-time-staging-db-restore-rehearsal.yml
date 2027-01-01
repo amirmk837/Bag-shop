@@ -1,0 +1,22 @@
+name: One-time Staging database restore rehearsal
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  restore-rehearsal:
+    name: Verify a fresh backup with isolated PostgreSQL restore
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'ops(staging): verify isolated backup restore [RUN-STAGING-DB-RESTORE-REHEARSAL]'
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: backup-restore
+      release_sha: 97a209aa54608f77349fee9dc9f2030df5871e46
+      confirmation: PREPARE-STAGING-BACKUP-RESTORE
+      backup_directory: ""
+      snapshot_id: ""
+    secrets: inherit
