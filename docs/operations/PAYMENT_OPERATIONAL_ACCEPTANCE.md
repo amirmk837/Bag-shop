@@ -12,8 +12,9 @@
 ### Production public connectivity — UNVERIFIED
 
 - The last successful functional audit [#53069827595](https://github.com/amirmk837/Bag-shop/actions/runs/53069827595) reported homepage/index HTTP 200, 46 products with positive stock, 3 active shipping methods, `/api/payments/availability` HTTP 404, and zero public card-transfer accounts.
-- A later GET-only audit [#53136404608](https://github.com/amirmk837/Bag-shop/actions/runs/53136404608) timed out on all six public probes with HTTP 000 and zero response bytes after 8 seconds.
-- Connectivity diagnostics [#53136787268](https://github.com/amirmk837/Bag-shop/actions/runs/53136787268) resolved the Production hostname and completed TCP/TLS, but received no first HTTP byte within 12 seconds. Cloudflare and GitHub control endpoints returned HTTP 200. This points to a Persoona-specific HTTP serving-path failure, but does not distinguish the proxy/edge from the application origin. The prior 404 and empty-account observations are not currently reverified.
+- A later GET-only audit from GitHub-hosted runners [#53136404608](https://github.com/amirmk837/Bag-shop/actions/runs/53136404608) timed out on all six public probes with HTTP 000 after 8 seconds. The runner connectivity diagnostic [#53136787268](https://github.com/amirmk837/Bag-shop/actions/runs/53136787268) resolved the Production hostname and completed TCP/TLS but received no HTTP first byte within 12 seconds; Cloudflare and GitHub controls returned HTTP 200.
+- A follow-up GET-only probe executed **from the Staging server itself**, [#53137436819](https://github.com/amirmk837/Bag-shop/actions/runs/53137436819), received HTTP 200 from Production homepage, Products API and Shipping API. The same probe re-confirmed `GET /api/payments/availability` = HTTP 404 and `GET /api/bank-transfers/accounts` = HTTP 200. Response bodies were intentionally discarded, so the active-account count was not read in this probe. The earlier timeouts are therefore specific to the GitHub-runner network path; they do not indicate a general Production outage. The payment availability 404 is currently confirmed from the Staging host.
+
 - No Production write request, deployment, migration, order creation, or payment request occurred.
 
 ### Card-transfer administrative acceptance
