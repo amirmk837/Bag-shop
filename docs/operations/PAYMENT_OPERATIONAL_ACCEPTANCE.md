@@ -19,7 +19,7 @@
 ### Card-transfer administrative acceptance
 
 - Existing PostgreSQL integration coverage in `back-end/tests/bankTransferCheckoutAfterApproval.integration.js` exercises the no-order-before-approval invariant, receipt rejection/resubmission, duplicate approval, stock checks, and cleanup against the disposable CI database.
-- Draft PR [#94](https://github.com/amirmk837/Bag-shop/pull/94) adds browser-level mocked UI tests for the admin approval/rejection actions and mandatory rejection reason. Its CI is in progress; it does not prove a live authenticated administrator session.
+- Draft PR [#94](https://github.com/amirmk837/Bag-shop/pull/94) adds browser-level mocked UI tests for admin approval/rejection and the mandatory rejection reason. Corrected head `794fec505653bc1407ad83afe713888559dbfcee` passed Project Checks [#53137338898](https://github.com/amirmk837/Bag-shop/actions/runs/53137338898) and CodeQL [#53137338886](https://github.com/amirmk837/Bag-shop/actions/runs/53137338886); all 8 browser tests passed. The tests still use mocked API responses and do not prove a live authenticated administrator session.
 - Actual receipt upload followed by authenticated admin receipt viewing, approve/reject, customer status refresh, and final order verification on the deployed Staging origin remains unproven. Keep this gate open until a real Staging admin session is available and the test is completed.
 
 
