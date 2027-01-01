@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 const workflow = fs.readFileSync(
   path.resolve(process.cwd(), ".github/workflows/staging-pr96-sandbox-e2e.yml"),
@@ -99,4 +101,37 @@ test("synthetic test identities are unique and Staging side effects are document
   assert.match(workflow, /test records are retained for audit/);
   assert.match(workflow, /no automatic customer or order deletion is attempted/);
   assert.doesNotMatch(workflow, /prisma\s+db\s+push|migrate\s+reset|DROP\s+DATABASE/i);
+});
+
+test("inline browser checkout script has valid Node.js module syntax", () => {
+  const lines = workflow.split(/\\r?\\n/);
+  const start = lines.findIndex((line) => line.trim() === "node --input-type=module <<'NODE'");
+  assert.ok(start >= 0, "Inline Node.js checkout script must exist.");
+
+  const end = lines.findIndex((line, index) => index > start && line.trim() === "NODE");
+  assert.ok(end > start, "Inline Node.js checkout script heredoc must close.");
+
+  const source = lines
+    .slice(start + 1, end)
+    .map((line) => line.startsWith("          ") ? line.slice(10) : line)
+    .join("\\n") + "\\n";
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-pr96-sandbox-e2e-"));
+  const scriptPath = path.join(directory, "checkout-acceptance.mjs");
+  try {
+    fs.writeFileSync(scriptPath, source, { flag: "wx", mode: 0o600 });
+    execFileSync(process.execPath, ["--check", scriptPath], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("workflow reports retained test records and stock side effects even when the job fails", () => {
+  assert.match(workflow, /Report Staging test side effects/);
+  assert.match(workflow, /if: always\(\)/);
+  assert.match(workflow, /A successful run creates one synthetic test customer and one paid Sandbox order/);
+  assert.match(workflow, /A successful order decrements one Staging inventory unit/);
+  assert.match(workflow, /A failed run may leave partial Staging test data/);
 });
