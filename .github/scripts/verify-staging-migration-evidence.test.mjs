@@ -56,8 +56,13 @@ test("only exact 64- and 65-migration release inventories produce a migration ma
     REFUNDED_STATUS_MIGRATION,
   ]);
   assert.throws(() => expectedNewMigrations(new Map()), /exact supported 64- or 65-migration release/);
+  const missingBaseline = new Map(migration65);
+  const missingRequired = BASE_TARGET_MIGRATIONS[0];
+  missingBaseline.delete(missingRequired);
+  missingBaseline.set("20270102100000_unreviewed_migration", "d".repeat(64));
+  assert.equal(missingBaseline.size, EXPECTED_REFUNDED_MIGRATION_COUNT);
   assert.throws(
-    () => expectedNewMigrations(new Map([...migration64, [REFUNDED_STATUS_MIGRATION, "d".repeat(64)]])),
+    () => expectedNewMigrations(missingBaseline),
     /exact supported 64- or 65-migration release/,
   );
 });
