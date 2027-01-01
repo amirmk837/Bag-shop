@@ -62,6 +62,12 @@ test("release build is Staging Sandbox-only and does not receive production cred
   assert.match(prepare, /paymentFlowReady: true/);
   assert.match(prepare, /serverLivePaymentsAllowed: false/);
   assert.match(prepare, /sealReleaseTree\(release\.releaseRoot\)/);
+  assert.match(workflow, /restorecon -v -- "\\$release_root"/);
+  assert.match(workflow, /restorecon -Rv -- "\\$release_root\\/front-end"/);
+  assert.match(workflow, /matchpathcon -V/);
+  assert.match(workflow, /httpd_sys_content_t/);
+  assert.match(workflow, /STAGING_RELEASE_SELINUX_CONTEXT=PASS/);
+  assert.doesNotMatch(workflow, /setenforce|chcon|semanage fcontext/);
   assert.match(context, /STAGING_RELEASES_ROOT = "\/var\/www\/persoona-staging-releases"/);
 });
 
