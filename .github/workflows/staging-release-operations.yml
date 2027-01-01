@@ -352,8 +352,20 @@ jobs:
             audit-web-path)
               echo "STAGING_WEB_PATH_AUDIT_BEGIN"
               echo "SELINUX_MODE=$(getenforce 2>/dev/null || echo UNKNOWN)"
+              echo "DEPLOY_SELINUX_CONTEXT=$(id -Z 2>/dev/null || echo UNKNOWN)"
               echo "NGINX_CONFIG_USER=$(awk '/^[[:space:]]*user[[:space:]]+/ {print $2; exit}' /etc/nginx/nginx.conf | tr -d ';')"
               ps -C nginx -o user=,group=,pid=,args= 2>/dev/null || true
+              ps -eZ -C nginx -o label=,user=,group=,pid=,args= 2>/dev/null || true
+              echo "SUDO_ALLOWLIST_BEGIN"
+              sudo -n -l 2>&1 || true
+              echo "SUDO_ALLOWLIST_END"
+              echo "RESTORECON_DRY_RUN_BEGIN"
+              if command -v restorecon >/dev/null 2>&1; then
+                restorecon -nRv "$release_root/front-end" 2>&1 | sed -n '1,120p' || true
+              else
+                echo "restorecon=UNAVAILABLE"
+              fi
+              echo "RESTORECON_DRY_RUN_END"
               for target in /var /var/www /var/www/persoona-staging-releases "$release_root" "$release_root/front-end" "$release_root/front-end/dist" "$release_root/front-end/dist/index.html" /var/www/persoona-staging-web-current; do
                 [[ -e "$target" || -L "$target" ]] || continue
                 echo "PATH_COMPONENT=$target"
