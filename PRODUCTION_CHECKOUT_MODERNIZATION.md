@@ -60,17 +60,24 @@ The current Production runtime already has the legacy payment and bank-transfer 
 - The checkout result and bank-transfer receipt/status pages and their route registration.
 - Tests covering unavailable payment providers, duplicate submit, reload/resume, callback return, expired receipt window, and server-confirmed status.
 
-## Verification required before this PR can become review-ready
+## Verification completed on current branch head
 
-- Backend unit and PostgreSQL integration tests.
-- Frontend lint, production build, and browser smoke tests.
-- Zarinpal Sandbox round-trip with server-side verification and return/status refresh.
-- Duplicate callback and duplicate idempotency-key tests proving one payment/one order/one stock transition.
-- Tampered amount, wrong authority, invalid callback, and provider uncertainty tests.
-- Card-transfer submit, resubmit-after-rejection, expiration, admin reject, and admin approve tests.
-- Explicit assertions that no order exists and no stock is reserved before a successful gateway verification or an approved card-transfer receipt.
-- Compatibility tests against representative legacy pending orders/payments already present in Production.
-- Migration dry-run and backup/restore rehearsal on a Production-like isolated database.
+- Current head: `6e7662ffb30965e1f7eb7dbefbe31bf9861dc9cb`.
+- GitHub Actions run `53144033142`: all three jobs succeeded.
+- Frontend lint, production build, and production dependency audit: passed.
+- Playwright browser smoke: 4/4 passed.
+- Prisma validate and generate: passed.
+- All seven additive migrations applied successfully to the disposable CI PostgreSQL database.
+- Backend unit tests: 164/164 passed, including the regression test for callback redirect fallback to the validated frontend origin.
+- PostgreSQL integration/concurrency tests: 18/18 passed.
+- Backend JavaScript syntax checks: passed.
+- CI used only its disposable `persoona_test` database. No Staging or Production database was used.
+
+The completed CI run does not replace the remaining release rehearsals below:
+- A fresh Zarinpal Sandbox end-to-end pass on this exact backport commit, including callback return and server verification.
+- A Production-like database backup/restore rehearsal with the final seven migration checksums and final release bundle.
+- Compatibility checks using representative legacy pending Production orders/payments on an isolated copy.
+- Manual-review/refund runbook validation for payment-confirmed-but-order-not-created cases.
 
 ## Current Production blockers (read-only audit)
 
@@ -80,6 +87,10 @@ The current Production runtime already has the legacy payment and bank-transfer 
 - Therefore no safe Production deployment or migration can be executed through the currently verified permissions. A root-owned release/backup operation or an equivalent approved deployment runner is required.
 - Production currently has no active bank-transfer account records. Account details must be entered only through the authenticated administration UI, never in source control or chat.
 - Production live Zarinpal remains blocked by the server-side policy flag; this branch must not change it.
+
+- Production's environment did not provide a usable `FRONTEND_URL` in the read-only audit. The callback now falls back only to the first startup-validated `FRONTEND_ORIGINS` entry, verifies it remains allowlisted, and has a dedicated regression test. This fixes the post-callback redirect path without widening the CORS/CSRF allowlist.
+- When an approved card-transfer receipt cannot become an order due to stock or checkout snapshot validation, the submission is recorded as approved and the checkout attempt enters `NEEDS_REVIEW`; no partial order or stock reservation remains. This state requires a manual refund/reconciliation decision. No automatic refund capability is claimed or implemented.
+- The Production frontend example keeps `VITE_PAYMENT_FLOW_READY=false`; the client flag cannot authorize live charging and remains closed pending the separate release approval.
 
 ## Separate availability hotfix
 
