@@ -1,4 +1,4 @@
-name: One-time Staging Sandbox checkout request
+name: One-time Staging Sandbox paid-order acceptance
 
 on:
   push:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   sandbox-checkout:
-    name: Create a Staging test customer and request Sandbox payment without completing a charge
+    name: Create a Staging test customer, complete a Sandbox payment simulation, and verify one paid order
     if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push' && contains(github.event.head_commit.message, '[RUN-STAGING-SANDBOX-CHECKOUT]')
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -71,17 +71,18 @@ jobs:
             typeof item?.productCode === "string" &&
             item.productCode.trim() &&
             Number.isSafeInteger(Number(item.count)) &&
-            Number(item.count) > 0
+            Number(item.count) >= 2
           );
-          if (!product) throw new Error("No in-stock Staging product is available for the checkout test.");
+          if (!product) throw new Error("No Staging product has enough stock for a single sandbox sale test.");
 
+          const initialProductStock = Number(product.count);
           const colorStocks = Array.isArray(product.colorStocks) ? product.colorStocks : [];
-          const selectedStock = colorStocks.find((entry) => Number(entry?.count) > 0);
+          const selectedStock = colorStocks.find((entry) => Number(entry?.count) >= 2);
           const parsedColors = typeof product.color === "string"
             ? product.color.split(/[,،\n|]/).map((value) => value.trim()).filter(Boolean)
             : [];
           const color = selectedStock?.color ?? (parsedColors.length ? parsedColors[0] : "");
-          if (colorStocks.length && !selectedStock) throw new Error("The selected product has no in-stock color variant.");
+          if (colorStocks.length && !selectedStock) throw new Error("No color variant has enough stock for a one-unit sandbox sale.");
 
           const shippingResult = await request("/api/shipping-methods/active");
           if (!shippingResult.response.ok || !Array.isArray(shippingResult.data?.items)) {
@@ -171,15 +172,22 @@ jobs:
             throw new Error("The checkout attempt has unexpected order or verification state before gateway completion.");
           }
 
-          console.log("STAGING_CHECKOUT_ATTEMPT=" + checkoutAttemptId);
-          const clearedCart = await request("/api/cart", { method: "DELETE", cookie });
-          if (!clearedCart.response.ok || (clearedCart.data?.items?.length ?? 0) !== 0) {
-            throw new Error("The isolated test customer's cart could not be cleared after the request-only test.");
+          const checkoutAttemptId = Number(start.data.checkoutAttemptId);
+          const initialStatus = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
+          if (!initialStatus.response.ok ||
+              initialStatus.data?.data?.paymentStatus !== "REQUESTED" ||
+              initialStatus.data?.data?.orderId !== null ||
+              initialStatus.data?.data?.refId !== null ||
+              initialStatus.data?.data?.verifiedAt !== null) {
+            throw new Error("The checkout attempt has unexpected order or verification state before gateway completion.");
           }
+
           const { createRequire } = await import("node:module");
           const localRequire = createRequire(process.cwd() + "/front-end/package.json");
           const { chromium } = localRequire("@playwright/test");
           const browser = await chromium.launch({ headless: true });
+          let gatewayTitle = "";
+          let gatewayControls = [];
           try {
             const page = await browser.newPage();
             const pageErrors = [];
@@ -187,12 +195,13 @@ jobs:
             const gateway = await page.goto(paymentUrl.toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
             if (!gateway || !gateway.ok()) throw new Error("Zarinpal Sandbox payment page did not load successfully.");
             const finalUrl = new URL(page.url());
-            if (finalUrl.hostname !== "sandbox.zarinpal.com") {
+            if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "sandbox.zarinpal.com") {
               throw new Error("Sandbox navigation escaped the pinned sandbox host.");
             }
             await page.locator("body").waitFor({ state: "visible", timeout: 15000 });
+            gatewayTitle = await page.title();
             const bodyText = await page.locator("body").innerText({ timeout: 10000 });
-            const controls = await page.locator("button, input[type=submit], a").evaluateAll((items) =>
+            gatewayControls = await page.locator("button, input[type=submit], a").evaluateAll((items) =>
               items.map((item) => ({
                 tag: item.tagName,
                 text: (item.innerText || item.getAttribute("aria-label") || item.getAttribute("value") || "").trim().slice(0, 80),
@@ -200,32 +209,117 @@ jobs:
               })).filter((item) => item.text)
             );
             if (pageErrors.length) throw new Error("Sandbox page JavaScript errors: " + pageErrors.join(" | "));
+            if (gatewayTitle !== "سند باکس") throw new Error("Unexpected Zarinpal Sandbox page title.");
+            const payButton = page.getByRole("button", { name: "پرداخت", exact: true });
+            if (await payButton.count() !== 1) throw new Error("The exact Sandbox payment button was not uniquely identified.");
+            const cancelButton = page.getByRole("button", { name: "انصراف", exact: true });
+            if (await cancelButton.count() !== 1) throw new Error("The exact Sandbox cancel button was not uniquely identified.");
             console.log("STAGING_ZARINPAL_SANDBOX_PAGE=PASS; HTTP " + gateway.status() + "; host=" + finalUrl.hostname);
-            console.log("STAGING_ZARINPAL_SANDBOX_PAGE_TITLE=" + (await page.title()).slice(0, 100));
+            console.log("STAGING_ZARINPAL_SANDBOX_PAGE_TITLE=" + gatewayTitle);
             console.log("STAGING_ZARINPAL_SANDBOX_TEXT_BYTES=" + Buffer.byteLength(bodyText, "utf8"));
-            console.log("STAGING_ZARINPAL_SANDBOX_CONTROLS=" + JSON.stringify(controls.slice(0, 15)));
+            console.log("STAGING_ZARINPAL_SANDBOX_CONTROLS=" + JSON.stringify(gatewayControls));
+            await payButton.click();
+            try {
+              await page.waitForURL((url) => url.origin === site && url.pathname === "/payment/result", { timeout: 45000 });
+              console.log("STAGING_ZARINPAL_SANDBOX_CALLBACK_REDIRECT=PASS");
+            } catch {
+              console.log("STAGING_ZARINPAL_SANDBOX_CALLBACK_REDIRECT=NOT_OBSERVED; verifying authoritative API state");
+            }
           } finally {
             await browser.close();
           }
 
-          const finalStatus = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
-          const state = finalStatus.data?.data;
-          if (!finalStatus.response.ok ||
-              state?.paymentStatus !== "REQUESTED" ||
-              state?.orderId !== null ||
-              state?.refId !== null ||
-              state?.verifiedAt !== null) {
-            throw new Error("Opening the Sandbox gateway page changed the checkout/order verification state unexpectedly.");
+          let state = null;
+          let finalStatusResponse = null;
+          for (let attempt = 0; attempt < 30; attempt += 1) {
+            finalStatusResponse = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
+            state = finalStatusResponse.data?.data ?? null;
+            if (finalStatusResponse.response.ok && state?.paymentStatus === "PAID") break;
+            if (["FAILED", "CANCELLED", "NEEDS_REVIEW"].includes(state?.paymentStatus)) break;
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+          }
+          if (!finalStatusResponse?.response.ok ||
+              state?.paymentStatus !== "PAID" ||
+              !Number.isSafeInteger(Number(state?.orderId)) ||
+              Number(state.orderId) <= 0 ||
+              state?.orderStatus !== "PAID" ||
+              typeof state?.refId !== "string" ||
+              !state.refId ||
+              !state?.verifiedAt) {
+            throw new Error("Sandbox success callback did not result in one authoritative PAID order with refId and verifiedAt.");
+          }
+
+          const orderHistory = await request("/api/orders/my", { cookie });
+          if (!orderHistory.response.ok || !Array.isArray(orderHistory.data?.orders)) {
+            throw new Error("Customer order history could not be loaded after Sandbox success.");
+          }
+          const matchingOrders = orderHistory.data.orders.filter((order) => Number(order.id) === Number(state.orderId));
+          if (matchingOrders.length !== 1 ||
+              matchingOrders[0].status !== "PAID" ||
+              matchingOrders[0].payments?.[0]?.status !== "PAID" ||
+              String(matchingOrders[0].payments?.[0]?.refId) !== state.refId) {
+            throw new Error("Customer order history does not match the verified Sandbox payment.");
+          }
+
+          const callback = await request("/api/payments/callback?Authority=" + encodeURIComponent(paymentUrl.pathname.split("/").at(-1)) + "&Status=OK", {
+            redirect: "manual",
+          });
+          if (![302, 303].includes(callback.response.status)) {
+            throw new Error("Duplicate callback did not return the expected result redirect.");
+          }
+          const afterDuplicate = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
+          const afterDuplicateHistory = await request("/api/orders/my", { cookie });
+          const duplicateOrders = afterDuplicateHistory.data?.orders?.filter((order) => Number(order.id) === Number(state.orderId)) ?? [];
+          if (!afterDuplicate.response.ok ||
+              afterDuplicate.data?.data?.paymentStatus !== "PAID" ||
+              Number(afterDuplicate.data?.data?.orderId) !== Number(state.orderId) ||
+              String(afterDuplicate.data?.data?.refId) !== state.refId ||
+              duplicateOrders.length !== 1) {
+            throw new Error("Duplicate Sandbox callback was not idempotent.");
+          }
+
+          const replay = await request("/api/payments/start", {
+            method: "POST",
+            cookie,
+            headers: { "Idempotency-Key": idempotencyKey },
+            body: { shippingMethodId: Number(shipping.id) },
+          });
+          if (!replay.response.ok ||
+              replay.data?.status !== "PAID" ||
+              Number(replay.data?.checkoutAttemptId) !== checkoutAttemptId ||
+              Number(replay.data?.orderId) !== Number(state.orderId)) {
+            throw new Error("Replaying the original idempotency key did not return the same paid order.");
+          }
+
+          const productAfterResult = await request("/api/products/" + encodeURIComponent(product.productCode));
+          const productAfter = productAfterResult.data?.data;
+          const initialColorCount = selectedStock ? Number(selectedStock.count) : null;
+          const remainingColor = selectedStock
+            ? productAfter?.colorStocks?.find((entry) => entry.color === selectedStock.color)
+            : null;
+          if (!productAfterResult.response.ok ||
+              Number(productAfter?.count) !== initialProductStock - 1 ||
+              (selectedStock && Number(remainingColor?.count) !== initialColorCount - 1)) {
+            throw new Error("Sandbox paid order did not decrement product and color stock exactly once.");
+          }
+
+          const cartAfter = await request("/api/cart", { cookie });
+          if (!cartAfter.response.ok || (cartAfter.data?.items?.length ?? 0) !== 0) {
+            throw new Error("Customer cart was not cleared after successful Sandbox payment.");
           }
 
           console.log("STAGING_TEST_CUSTOMER=PASS; role=USER; synthetic test-only identity");
           console.log("STAGING_TEST_IDENTITY_TAG=stg-e2e-" + runId);
           console.log("STAGING_TEST_ADDRESS=PASS");
-          console.log("STAGING_TEST_CART=PASS; cleared after test");
+          console.log("STAGING_TEST_CART=PASS; cleared after paid order");
           console.log("STAGING_ZARINPAL_REQUEST=PASS; Sandbox StartPay only");
+          console.log("STAGING_ZARINPAL_SANDBOX_PAYMENT=PASS; no real funds");
           console.log("STAGING_CHECKOUT_ATTEMPT=" + checkoutAttemptId);
-          console.log("STAGING_ORDER_CREATED_BEFORE_VERIFY=NO");
-          console.log("STAGING_PAYMENT_REFERENCE_BEFORE_VERIFY=NONE");
-          console.log("STAGING_SANDBOX_COMPLETION=NOT_PERFORMED; no payment-success action was clicked");
-          console.log("STAGING_REAL_PAYMENT_REQUESTS=NONE");
+          console.log("STAGING_PAID_ORDER=" + state.orderId);
+          console.log("STAGING_PAYMENT_REFERENCE=PASS; refId stored and verifiedAt set");
+          console.log("STAGING_CUSTOMER_ORDER_HISTORY=PASS");
+          console.log("STAGING_DUPLICATE_CALLBACK=PASS; single order preserved");
+          console.log("STAGING_IDEMPOTENCY_REPLAY=PASS; same paid order returned");
+          console.log("STAGING_STOCK_DECREMENT=PASS; exactly one unit");
+          console.log("STAGING_PRODUCTION_PAYMENT_REQUESTS=NONE");
           NODE
