@@ -40,7 +40,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.curl = Path("/fake/curl")
         self.proc_root = self.temp / "proc"
         self.proc_root.mkdir()
-        (self.proc_root / "stat").write_text("btime 1000000\\n", encoding="ascii")
+        (self.proc_root / "stat").write_text("btime 1000000\n", encoding="ascii")
         self.nginx_log_root = self.temp / "nginx-logs"
         self.nginx_log_root.mkdir()
         self.nginx_error_log = self.nginx_log_root / "error.log"
@@ -576,13 +576,13 @@ server {{
         stamp = local_time.strftime("%Y/%m/%d %H:%M:%S")
         old_stamp = datetime.fromtimestamp(snapshot_time.timestamp() - 3600).astimezone().strftime("%Y/%m/%d %H:%M:%S")
         content = (
-            f"error_log {self.nginx_error_log};\\n"
+            f"error_log {self.nginx_error_log};\n"
             + self.fixture()
         )
         self.nginx_error_log.write_text(
-            f'{stamp} [notice] 4321#4321: signal 1 (SIGHUP) received, reconfiguring\\n'
-            f'{stamp} [emerg] 4321#4321: open() "/var/www/persoona-staging-web-current/index.html" failed (13: Permission denied), client: 198.51.100.8\\n'
-            f'{old_stamp} [error] 4321#4321: old unrelated error\\n',
+            f'{stamp} [notice] 4321#4321: signal 1 (SIGHUP) received, reconfiguring\n'
+            f'{stamp} [emerg] 4321#4321: open() "/var/www/persoona-staging-web-current/index.html" failed (13: Permission denied), client: 198.51.100.8\n'
+            f'{old_stamp} [error] 4321#4321: old unrelated error\n',
             encoding="utf-8",
         )
 
