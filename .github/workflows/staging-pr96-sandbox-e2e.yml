@@ -329,6 +329,13 @@ jobs:
           if (!shipping) throw new Error("No active Staging shipping method is configured.");
 
           const uniqueSuffix = crypto.randomBytes(2).toString("hex");
+          const availability = await request("/api/payments/availability");
+          if (availability.data?.success !== true ||
+              availability.data?.data?.zarinpalAvailable !== true ||
+              availability.data?.data?.environment !== "SANDBOX") {
+            throw new Error("Staging Zarinpal availability is not confirmed as Sandbox.");
+          }
+
           const username = "stg-e2e-" + runId + "-" + uniqueSuffix;
           const phone = "090" + String(crypto.randomInt(10000000, 99999999));
           const password = "Stg!" + crypto.randomBytes(18).toString("hex");
@@ -371,13 +378,6 @@ jobs:
           });
           if (!cart.response.ok || !Array.isArray(cart.data?.items) || cart.data.items.length !== 1) {
             throw new Error("Could not add the in-stock Staging product to the test customer's cart.");
-          }
-
-          const availability = await request("/api/payments/availability");
-          if (availability.data?.success !== true ||
-              availability.data?.data?.zarinpalAvailable !== true ||
-              availability.data?.data?.environment !== "SANDBOX") {
-            throw new Error("Staging Zarinpal availability is not confirmed as Sandbox.");
           }
 
           const idempotencyKey = "stg-e2e-" + runId + "-" + crypto.randomBytes(6).toString("hex");
