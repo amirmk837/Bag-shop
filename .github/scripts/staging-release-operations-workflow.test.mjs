@@ -140,6 +140,7 @@ test("operational helper closure is copied from the pinned workflow checkout, no
     "staging-release-context.mjs",
     "private-file-io.mjs",
     "inspect-staging-database.mjs",
+    "verify-staging-migration-evidence.mjs",
   ]) {
     assert.ok(workflow.includes(helper), "Missing workflow-pinned Staging helper: " + helper);
   }
@@ -148,7 +149,33 @@ test("operational helper closure is copied from the pinned workflow checkout, no
   assert.ok(workflow.includes('node "$tmp/backup-staging-data.mjs"'));
   assert.ok(workflow.includes('node "$tmp/migrate-staging-candidate-database.mjs"'));
   assert.ok(workflow.includes('node "$tmp/verify-staging-restore-evidence.mjs"'));
+  assert.ok(workflow.includes('node "$tmp/verify-staging-migration-evidence.mjs"'));
   assert.equal(workflow.includes('$release_root/.github/scripts/'), false);
+});
+
+test("migration marker is verified with private no-follow I/O after migration and before API or Web activation", () => {
+  const migrationStart = workflow.indexOf("STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION");
+  const activationStart = workflow.indexOf("activate-api|activate-web)", migrationStart);
+  assert.ok(migrationStart >= 0 && activationStart > migrationStart);
+  const migrationBlock = workflow.slice(migrationStart, activationStart);
+  const markerWrite = migrationBlock.indexOf("staging-migration-applied.json");
+  const markerVerify = migrationBlock.indexOf('node "$tmp/verify-staging-migration-evidence.mjs"');
+  assert.ok(markerWrite >= 0 && markerVerify > markerWrite);
+  assert.ok(migrationBlock.includes("STAGING_MIGRATION_EVIDENCE=RECORDED"));
+
+  const activationEnd = workflow.indexOf("            update-web-helper)", activationStart);
+  assert.ok(activationEnd > activationStart);
+  const activationBlock = workflow.slice(activationStart, activationEnd);
+  const markerVerifyBeforeActivation = activationBlock.indexOf(
+    'node "$tmp/verify-staging-migration-evidence.mjs"',
+  );
+  const apiSwitch = activationBlock.indexOf("persoona-staging-api-release-switch activate");
+  const webSwitch = activationBlock.indexOf("persoona-staging-web-release-switch activate");
+  assert.ok(markerVerifyBeforeActivation >= 0);
+  assert.ok(apiSwitch > markerVerifyBeforeActivation);
+  assert.ok(webSwitch > markerVerifyBeforeActivation);
+  assert.equal(activationBlock.includes("node --input-type=module"), false);
+  assert.ok(workflow.includes("verify-staging-migration-evidence.mjs"));
 });
 
 test("API and Web activation are separate exact Staging wrappers with independently recorded rollback snapshots", () => {
