@@ -29,6 +29,14 @@ const migrationEvidenceVerifier = fs.readFileSync(
   path.resolve(process.cwd(), ".github/scripts/verify-staging-migration-evidence.mjs"),
   "utf8",
 );
+const migrationEvidenceWriter = fs.readFileSync(
+  path.resolve(process.cwd(), ".github/scripts/record-staging-migration-evidence.mjs"),
+  "utf8",
+);
+const migrationEvidenceVerifier = fs.readFileSync(
+  path.resolve(process.cwd(), ".github/scripts/verify-staging-migration-evidence.mjs"),
+  "utf8",
+);
 const webHelper = fs.readFileSync(
   path.resolve(process.cwd(), ".github/scripts/switch-staging-web-root.py"),
   "utf8",
@@ -214,7 +222,7 @@ test("API and Web activation are separate exact Staging wrappers with independen
   assert.match(workflow, /persoona-staging-web-release-switch rollback/);
   assert.match(workflow, /STAGING_API_RELEASE_SNAPSHOT/);
   assert.match(workflow, /STAGING_WEB_RELEASE_SNAPSHOT/);
-  assert.match(workflow, /STAGING_MIGRATION_EVIDENCE=PASS/);
+  assert.match(migrationEvidenceVerifier, /STAGING_MIGRATION_EVIDENCE=PASS/);
   assert.match(workflow, /verify-staging-restore-evidence\.mjs/);
   assert.match(workflow, /no root-installed API switch wrapper is missing|root-installed API switch wrapper is missing/);
   assert.match(workflow, /root-installed Web switch wrapper is missing/);
