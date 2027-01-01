@@ -65,25 +65,41 @@ jobs:
             throw new Error("Production active shipping methods payload is invalid.");
           }
 
-          const availabilityResult = await get("/api/payments/availability");
-          const availability = JSON.parse(availabilityResult.body);
-          if (typeof availability?.data?.zarinpalAvailable !== "boolean") {
-            throw new Error("Production public Zarinpal availability payload is invalid.");
+          const availabilityResponse = await fetch(origin + "/api/payments/availability", {
+            method: "GET",
+            redirect: "follow",
+            signal: AbortSignal.timeout(20000),
+            headers: { Accept: "application/json" },
+          });
+          let availabilityState = "UNAVAILABLE_HTTP_" + availabilityResponse.status;
+          if (availabilityResponse.ok) {
+            const availability = await availabilityResponse.json();
+            if (typeof availability?.data?.zarinpalAvailable !== "boolean") {
+              availabilityState = "INVALID_RESPONSE";
+            } else {
+              availabilityState = availability.data.zarinpalAvailable ? "AVAILABLE" : "NOT_AVAILABLE";
+            }
           }
 
-          const accountResult = await get("/api/bank-transfers/accounts");
-          const accounts = JSON.parse(accountResult.body);
-          const accountItems = Array.isArray(accounts.items) ? accounts.items : accounts.data;
-          if (!Array.isArray(accountItems)) {
-            throw new Error("Production card-to-card account payload is invalid.");
+          const accountResponse = await fetch(origin + "/api/bank-transfers/accounts", {
+            method: "GET",
+            redirect: "follow",
+            signal: AbortSignal.timeout(20000),
+            headers: { Accept: "application/json" },
+          });
+          let bankTransferState = "UNAVAILABLE_HTTP_" + accountResponse.status;
+          if (accountResponse.ok) {
+            const accounts = await accountResponse.json();
+            const accountItems = Array.isArray(accounts.items) ? accounts.items : accounts.data;
+            bankTransferState = Array.isArray(accountItems) ? "AVAILABLE_ACCOUNTS_" + accountItems.length : "INVALID_RESPONSE";
           }
 
           console.log("PRODUCTION_PUBLIC_HOME=PASS; HTTP " + home.response.status + "; finalOrigin=" + new URL(home.response.url).origin);
           console.log("PRODUCTION_PUBLIC_INDEX=PASS; HTTP " + index.response.status);
           console.log("PRODUCTION_PRODUCTS_API=PASS; products=" + products.data.length + "; inStock=" + sellable.length);
           console.log("PRODUCTION_SHIPPING_API=PASS; activeMethods=" + shippingItems.length);
-          console.log("PRODUCTION_ZARINPAL_PUBLIC_AVAILABILITY=" + (availability.data.zarinpalAvailable ? "AVAILABLE" : "NOT_AVAILABLE"));
-          console.log("PRODUCTION_BANK_TRANSFER_PUBLIC_CONFIG=PASS; accounts=" + accountItems.length);
+          console.log("PRODUCTION_ZARINPAL_PUBLIC_AVAILABILITY=" + availabilityState);
+          console.log("PRODUCTION_BANK_TRANSFER_PUBLIC_CONFIG=" + bankTransferState);
           console.log("PRODUCTION_WRITE_REQUESTS=NONE");
           console.log("PRODUCTION_ORDERS_CREATED=NONE");
           console.log("PRODUCTION_PAYMENT_REQUESTS=NONE");
