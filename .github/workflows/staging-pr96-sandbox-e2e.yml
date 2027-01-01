@@ -189,6 +189,41 @@ jobs:
             exit 2
           }
 
+          runtime_value() {
+            local key="$1"
+            local entry
+            while IFS= read -r -d '' entry; do
+              case "$entry" in
+                "$key="*) printf '%s' "${entry#*=}"; return 0 ;;
+              esac
+            done < "/proc/$pid/environ"
+            return 1
+          }
+          [[ "$(runtime_value NODE_ENV)" == "production" ]] || {
+            echo "ERROR: Staging API NODE_ENV is not production."
+            exit 2
+          }
+          [[ "$(runtime_value STAGING_ENVIRONMENT)" == "true" ]] || {
+            echo "ERROR: Staging API is not pinned to the Staging environment."
+            exit 2
+          }
+          [[ "$(runtime_value PORT)" == "5001" ]] || {
+            echo "ERROR: Staging API port does not match the isolated Staging service."
+            exit 2
+          }
+          [[ "$(runtime_value ZARINPAL_SANDBOX)" == "true" ]] || {
+            echo "ERROR: active Zarinpal provider is not in Sandbox mode."
+            exit 2
+          }
+          [[ "$(runtime_value ZARINPAL_LIVE_PAYMENTS_ALLOWED)" == "false" ]] || {
+            echo "ERROR: Staging runtime does not explicitly block live payments."
+            exit 2
+          }
+          [[ "$(runtime_value PAYMENT_CALLBACK_URL)" == "https://staging-api.persoona.ir/api/payments/callback" ]] || {
+            echo "ERROR: Staging payment callback URL is not pinned to the Staging API."
+            exit 2
+          }
+
           echo "STAGING_ACTIVE_API_RELEASE_SHA=$expected_sha"
           echo "STAGING_ACTIVE_WEB_RELEASE_SHA=$expected_sha"
           echo "STAGING_API_PROCESS=ACTIVE; process cwd matches immutable Candidate."
