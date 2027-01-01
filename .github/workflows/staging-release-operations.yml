@@ -226,6 +226,7 @@ jobs:
             staging-release-context.mjs
             private-file-io.mjs
             inspect-staging-database.mjs
+            verify-staging-migration-evidence.mjs
           )
           helper_paths=()
           for helper in "${helper_names[@]}"; do
@@ -264,7 +265,8 @@ jobs:
             backup-staging-data.mjs verify-staging-backup.mjs \
             restore-test-staging-database.mjs verify-staging-restore-evidence.mjs \
             migrate-staging-candidate-database.mjs staging-release-context.mjs \
-            private-file-io.mjs inspect-staging-database.mjs; do
+            private-file-io.mjs inspect-staging-database.mjs \
+            verify-staging-migration-evidence.mjs; do
             [[ -f "$tmp/$helper" && ! -L "$tmp/$helper" ]] || {
               echo "ERROR: workflow-pinned Staging operational helper is missing."
               exit 2
@@ -324,117 +326,7 @@ jobs:
               node "$tmp/restore-test-staging-database.mjs"
               node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
               node "$tmp/migrate-staging-candidate-database.mjs" "$tmp" "$release_sha" "$backup_path"
-              node --input-type=module - "$backup_path" "$release_sha" <<'NODE'
-          import fs from "node:fs";
-          import path from "node:path";
-          const backupPath = process.argv[2];
-          const releaseSha = process.argv[3];
-          const releaseRoot = process.env.PERSOONA_STAGING_RELEASE_ROOT;
-          const backupRoot = path.join(process.env.HOME, "persoona-staging-backups");
-          if (!/^[0-9a-f]{40}$/.test(releaseSha || "") ||
-              releaseRoot !== path.join("/var/www/persoona-staging-releases", releaseSha) ||
-              path.dirname(path.resolve(backupPath)) !== backupRoot ||
-              fs.realpathSync(backupPath) !== path.resolve(backupPath)) {
-            throw new Error("Migration evidence path or release identity was rejected.");
-          }
-          const backupStat = fs.lstatSync(backupPath);
-          if (!backupStat.isDirectory() || backupStat.isSymbolicLink() ||
-              backupStat.uid !== process.getuid() || (backupStat.mode & 0o777) !== 0o700) {
-            throw new Error("Migration evidence backup directory is not private.");
-          }
-
-          const migrationsRoot = path.join(releaseRoot, "back-end", "prisma", "migrations");
-          const migrationEntries = fs.readdirSync(migrationsRoot, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory() &&
-              fs.existsSync(path.join(migrationsRoot, entry.name, "migration.sql")));
-          const migrationNames = migrationEntries.map((entry) => entry.name).sort();
-          const refundedMigration = "20270101134500_add_refunded_checkout_attempt_status";
-          let expectedNewMigrations;
-          if (migrationNames.length === 64 && !migrationNames.includes(refundedMigration)) {
-            expectedNewMigrations = [
-              "20261229100000_add_checkout_payment_attempt",
-              "20261229130000_add_bank_transfer_checkout_after_review",
-            ];
-          } else if (migrationNames.length === 65 && migrationNames.includes(refundedMigration)) {
-            expectedNewMigrations = [refundedMigration];
-          } else {
-            throw new Error("Candidate migration inventory is not an exact supported 64- or 65-migration release.");
-          }
-
-          const markerPath = path.join(backupPath, "staging-migration-applied.json");
-          const marker = {
-            version: 1,
-            environment: "STAGING_ONLY",
-            releaseSha,
-            backupDirectory: path.basename(backupPath),
-            appliedMigrationCount: migrationNames.length,
-            migrations: expectedNewMigrations,
-            appliedAt: new Date().toISOString(),
-          };
-          fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2) + "\n", {
-            mode: 0o600,
-            flag: "wx",
-          });
-          console.log("STAGING_MIGRATION_EVIDENCE=RECORDED; " +
-            migrationNames.length + "/" + migrationNames.length + "; private mode=0600");
-          NODE
-              echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
-              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62, 64 or 65 as supported by the immutable release; isolated PostgreSQL 16 socket only."
-              ;;
-            update-web-helper)
-              [[ -x /usr/local/sbin/persoona-staging-web-helper-update ]] || { echo "ERROR: root-installed Staging Web helper updater wrapper is missing; one-time sudo bootstrap is required."; exit 2; }
-              sudo -n /usr/local/sbin/persoona-staging-web-helper-update "$release_sha"
-              ;;
-            activate-api|activate-web)
-              [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
-              backup_path="$HOME/persoona-staging-backups/$backup_name"
-              node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
-              node --input-type=module - "$backup_path" "$release_sha" <<'NODE'
-          import fs from "node:fs";
-          import path from "node:path";
-          const backupPath = process.argv[2];
-          const releaseSha = process.argv[3];
-          const root = path.join(process.env.HOME, "persoona-staging-backups");
-          if (path.dirname(path.resolve(backupPath)) !== root || fs.realpathSync(backupPath) !== path.resolve(backupPath) || !/^[0-9a-f]{40}$/.test(releaseSha || "")) throw new Error("Migration evidence path or release identity was rejected.");
-          const markerPath = path.join(backupPath, "staging-migration-applied.json");
-          const stat = fs.lstatSync(markerPath);
-          if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o600) throw new Error("Successful Migration evidence is missing or unsafe.");
-          const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
-          const appliedAt = Date.parse(marker.appliedAt);
-          const releaseRoot = process.env.PERSOONA_STAGING_RELEASE_ROOT;
-          if (releaseRoot !== path.join("/var/www/persoona-staging-releases", releaseSha)) {
-            throw new Error("Migration evidence release root does not match the exact Candidate SHA.");
-          }
-          const migrationsRoot = path.join(releaseRoot, "back-end", "prisma", "migrations");
-          const migrationEntries = fs.readdirSync(migrationsRoot, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory() &&
-              fs.existsSync(path.join(migrationsRoot, entry.name, "migration.sql")));
-          const migrationNames = migrationEntries.map((entry) => entry.name).sort();
-          const refundedMigration = "20270101134500_add_refunded_checkout_attempt_status";
-          let expectedNewMigrations;
-          if (migrationNames.length === 64 && !migrationNames.includes(refundedMigration)) {
-            expectedNewMigrations = [
-              "20261229100000_add_checkout_payment_attempt",
-              "20261229130000_add_bank_transfer_checkout_after_review",
-            ];
-          } else if (migrationNames.length === 65 && migrationNames.includes(refundedMigration)) {
-            expectedNewMigrations = [refundedMigration];
-          } else {
-            throw new Error("Candidate migration inventory is not an exact supported 64- or 65-migration release.");
-          }
-          if (marker.version !== 1 || marker.environment !== "STAGING_ONLY" ||
-              marker.releaseSha !== releaseSha ||
-              marker.backupDirectory !== path.basename(backupPath) ||
-              marker.appliedMigrationCount !== migrationNames.length ||
-              JSON.stringify(marker.migrations) !== JSON.stringify(expectedNewMigrations) ||
-              !Number.isFinite(appliedAt) ||
-              Date.now() - appliedAt > 24 * 60 * 60 * 1000 ||
-              appliedAt > Date.now() + 5 * 60 * 1000) {
-            throw new Error("Successful Migration evidence does not match this recent immutable release.");
-          }
-          console.log("STAGING_MIGRATION_EVIDENCE=PASS; " +
-            migrationNames.length + "/" + migrationNames.length + "; release matches.");
-          NODE
+              node "$tmp/verify-staging-migration-evidence.mjs" "$backup_path" "$release_sha"
               if [[ "$operation" == "activate-api" ]]; then
                 [[ -x /usr/local/sbin/persoona-staging-api-release-switch ]] || { echo "ERROR: root-installed API switch wrapper is missing."; exit 2; }
                 sudo -n /usr/local/sbin/persoona-staging-api-release-switch activate "$release_sha"
