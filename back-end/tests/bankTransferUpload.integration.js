@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { createServer } from "node:http";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import { receivePrivateBankTransferReceipt } from "../src/middlewares/bankTransferUpload.middleware.js";
 import { privateReceiptDirectory } from "../src/services/bankTransfer.service.js";
 
@@ -20,14 +22,32 @@ test("private receipt upload enforces MIME signatures, size limits and filesyste
 
   const createdPaths = [];
   const app = express();
-  app.post("/receipt", receivePrivateBankTransferReceipt, async (req, res) => {
+  const limitReceiptTestRoute = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 20,
+    standardHeaders: "draft-6",
+    legacyHeaders: false,
+  });
+  app.post("/receipt", limitReceiptTestRoute, receivePrivateBankTransferReceipt, async (req, res) => {
     const file = req.privateReceiptFile;
     createdPaths.push(file.path);
-    const [fileStat, directoryStat, content] = await Promise.all([
-      fs.stat(file.path),
-      fs.stat(privateReceiptDirectory),
-      fs.readFile(file.path),
-    ]);
+    // Open once, then inspect and read through the same file descriptor. This
+    // avoids a stat/read time-of-check-to-time-of-use race on the receipt path.
+    const receiptHandle = await fs.open(
+      file.path,
+      fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0),
+    );
+    let fileStat;
+    let content;
+    try {
+      [fileStat, content] = await Promise.all([
+        receiptHandle.stat(),
+        receiptHandle.readFile(),
+      ]);
+    } finally {
+      await receiptHandle.close();
+    }
+    const directoryStat = await fs.stat(privateReceiptDirectory);
     return res.status(201).json({
       filename: file.filename,
       size: file.size,
