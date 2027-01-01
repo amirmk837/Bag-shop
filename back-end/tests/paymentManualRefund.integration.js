@@ -96,6 +96,11 @@ test("PostgreSQL manual refund recording is restricted, audited and idempotent",
     await createApprovedReceipt(bankTransferAttemptId, "BANK");
 
     const pendingAttemptId = await createAttempt("PENDING", "REQUESTED");
+    const unresolvedQueue = await getPaymentReconciliationQueue({ page: 1, pageSize: 100 });
+    assert.ok(
+      unresolvedQueue.items.some((item) => item.checkoutAttemptId === bankTransferAttemptId),
+      "An approved bank-transfer checkout without an order must appear in the refund reconciliation queue.",
+    );
     const payload = {
       refundReference: `BANK-REFUND-${suffix}`,
       note: "Refund confirmed externally and checked with the customer.",
