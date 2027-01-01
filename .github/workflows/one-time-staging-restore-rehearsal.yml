@@ -1,4 +1,4 @@
-name: One-time read-only Staging Web path permission audit
+name: One-time SELinux label and sudo capability audit
 
 on:
   push:
