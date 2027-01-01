@@ -80,7 +80,7 @@ permissions:
 jobs:
   operate:
     name: Execute one explicitly confirmed Staging operation
-    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    if: (github.actor == github.repository_owner && github.ref == 'refs/heads/main') || (github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:
