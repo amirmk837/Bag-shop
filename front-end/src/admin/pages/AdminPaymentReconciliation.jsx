@@ -148,7 +148,7 @@ export default function AdminPaymentReconciliation() {
                       ? `تلاش پرداخت #${item.checkoutAttemptId} · هنوز سفارش ایجاد نشده`
                       : `پرداخت #${item.id} · سفارش #${item.orderId}`}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-400">{STATUS[item.status] || item.status}</p>
+                  <p className="mt-1 text-xs text-zinc-400">{item.provider === "BANK_TRANSFER" ? "کارت‌به‌کارت" : "زرین‌پال"} · {STATUS[item.status] || item.status}</p>
                 </div>
                 <span className={`rounded-lg px-3 py-1.5 text-xs font-bold ${item.status === "REQUESTING" || item.status === "FAILED" ? "bg-amber-400/10 text-amber-200" : item.status === "REQUESTED" ? "bg-cyan-400/10 text-cyan-200" : "bg-zinc-700/40 text-zinc-300"}`}>{item.status}</span>
               </div>
@@ -169,7 +169,7 @@ export default function AdminPaymentReconciliation() {
 
               {item.kind === "CHECKOUT_ATTEMPT" && item.status === "NEEDS_REVIEW" && (
                 <div className="mt-4 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] p-3 text-sm leading-7 text-rose-100">
-                  <div className="flex items-center gap-2 font-bold"><FiAlertTriangle /> پرداخت در زرین‌پال تأیید شده، اما سفارش ساخته نشده است</div>
+                  <div className="flex items-center gap-2 font-bold"><FiAlertTriangle /> پرداخت تأیید شده، اما سفارش ساخته نشده است</div>
                   <p className="mt-1 text-rose-100/85">به‌دلیل مشکل موجودی یا اطلاعات سفارش، سیستم از ساخت سفارش ناقص و کسر بخشی از موجودی جلوگیری کرده است. وضعیت وجه را در زرین‌پال بررسی کنید و نتیجهٔ بازپرداخت یا تعیین‌تکلیف را با مشتری هماهنگ کنید. پرداخت مجدد انجام نشود.</p>
                   <p className="mt-2 text-xs text-rose-100/75">بازپرداخت باید ابتدا خارج از سایت انجام شود. دکمهٔ زیر فقط پس از بررسی و تکمیل واقعی بازپرداخت، سابقهٔ آن را ثبت می‌کند و هیچ درخواست مالی به درگاه ارسال نمی‌کند.</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
