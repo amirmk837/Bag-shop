@@ -1,5 +1,31 @@
 # Current release checkpoint — 2027-01-01
 
+## Latest Production capability audit and release gate — 2027-01-01 12:36 UTC
+
+The newest read-only capability audit [#53139332449](https://github.com/amirmk837/Bag-shop/actions/runs/53139332449) independently compared the exact deployed Production release with the live database:
+- Production source migration files: 57.
+- Live `_prisma_migrations` rows: 57; applied: 57; pending: 0; DB-only: 0; checksum mismatches: 0; unfinished: 0; rolled back: 0.
+- The transaction completed in read-only mode and rolled back successfully.
+- The 57 deployed migrations and their checksums are therefore consistent with the live DB. The seven newer mainline migrations are an upgrade gap, not unexplained drift in the current Production baseline.
+
+The same audit inspected host capability without changing paths or permissions:
+- `pg_dump`, `pg_restore`, and `psql` are installed.
+- `/var/backups/persoona` and `/var/backups/persoona-production` are absent; `/var/backups` is root-owned and not writable by `deploy`.
+- `deploy` has read/write access to the active release paths.
+- The only detected deployment-adjacent sudo rule is `nginx -t`. No scoped Production API release switch, API service restart, Nginx reload, `pg_dump`/ `pg_restore`, systemd unit write or Nginx config write permission was detected.
+- A root-owned, narrowly allowlisted Production release helper and protected backup destination must be installed before any automated Production cutover. Do not grant blanket sudo or make Nginx/systemd configuration writable by `deploy`.
+
+### Hotfix and full-release boundary
+
+- Draft PR [#95](https://github.com/amirmk837/Bag-shop/pull/95) is based on `production/release-657a7ad`, whose base SHA is the exact deployed Production commit `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`. It backports only the side-effect-free `GET /api/payments/availability` endpoint. Its application/test changes passed Project Checks [#53138398853](https://github.com/amirmk837/Bag-shop/actions/runs/53138398853): frontend lint/build/browser smoke, 150/150 backend unit tests, 10/10 PostgreSQL integration tests and no High/Critical backend production-dependency audit findings. A later branch commit only restores the original CI trigger file; the application files in the PR remain unchanged. PR #95 is still Draft and has not been merged or deployed.
+- PR #95 is deliberately not a full real-sales release: it does not ship the newer Checkout-attempt flow, seven migrations, order-after-receipt-review flow or bank-transfer accounts, and it does not enable live Zarinpal.
+- The seven newer mainline migration directories were statically reviewed: one intentionally empty compatibility migration and six SQL migrations adding tables, nullable columns, indexes, foreign keys and an enum value. No `DROP`, `TRUNCATE`, `DELETE FROM` or `UPDATE ... SET` statement was found. The repository's additive-migration CI guard remains mandatory; static inspection cannot prove production lock duration or replace the isolated restore rehearsal.
+- The full Production cutover sequence and current permission blockers are recorded in [`docs/operations/PRODUCTION_CUTOVER_AND_ROLLBACK.md`](operations/PRODUCTION_CUTOVER_AND_ROLLBACK.md). It requires a dedicated protected GitHub Production Environment, separate pinned Production SSH identity, verified backup/restore, additive migrations, API-first/Web-second activation and retained rollback snapshots.
+- Exact-head Project Checks and CodeQL passed on the preceding docs head [#53139012666](https://github.com/amirmk837/Bag-shop/actions/runs/53139012666) and [#53139012672](https://github.com/amirmk837/Bag-shop/actions/runs/53139012672). The latest runbook/documentation commit requires its own exact-head CI result before this PR is considered complete.
+
+**Production real-sale decision: NOT READY.** No Production write, backup, migration, service restart, Nginx reload, order or payment request was performed in this audit.
+
+
 ## Latest operational delta — 2027-01-01 12:16 UTC
 
 **Production remains NOT READY.** The last successful functional public audit, run [#53069827595](https://github.com/amirmk837/Bag-shop/actions/runs/53069827595), observed HTTP 200 for the storefront, 46 listed products, 3 active shipping methods, HTTP 404 from `GET /api/payments/availability`, and zero public card-transfer accounts. These are the last successful functional observations, not current confirmations.
