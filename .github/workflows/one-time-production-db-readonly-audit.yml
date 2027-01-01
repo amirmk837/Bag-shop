@@ -170,7 +170,37 @@ jobs:
                 FROM "BankTransferAccount"`,
               });
 
+              const migrationSummary = await client.query({
+                text: `SELECT
+                  COUNT(*)::int AS total,
+                  COUNT(*) FILTER (WHERE "finished_at" IS NOT NULL AND "rolled_back_at" IS NULL)::int AS succeeded,
+                  COUNT(*) FILTER (WHERE "finished_at" IS NULL AND "rolled_back_at" IS NULL)::int AS incomplete
+                FROM "_prisma_migrations"`,
+              });
+              const targetMigrationNames = [
+                "20261111090000_add_product_specifications",
+                "20261226190000_add_admin_notifications",
+                "20261226203000_add_admin_notification_outbox",
+                "20261227030000_add_payment_idempotency",
+                "20261228180500_add_provider_confirmed_unpaid_audit_action",
+                "20261229100000_add_checkout_payment_attempt",
+                "20261229130000_add_bank_transfer_checkout_after_review",
+              ];
+              const targetMigrations = await client.query({
+                text: `SELECT "migration_name",
+                  CASE
+                    WHEN "finished_at" IS NOT NULL AND "rolled_back_at" IS NULL THEN 'APPLIED'
+                    WHEN "rolled_back_at" IS NOT NULL THEN 'ROLLED_BACK'
+                    ELSE 'INCOMPLETE'
+                  END AS state
+                FROM "_prisma_migrations"
+                WHERE "migration_name" = ANY($1::text[])
+                ORDER BY "migration_name"`,
+                values: [targetMigrationNames],
+              });
+
               const row = settings.rows[0];
+              const migrationCounts = migrationSummary.rows[0] || {};
               console.log('PRODUCTION_DB_AUDIT_SOURCE=ACTIVE_API_PROCESS_DATABASE_URL');
               console.log('PRODUCTION_DB_AUDIT_DATABASE=EXPECTED');
               console.log('PRODUCTION_DB_AUDIT_TRANSACTION=READ_ONLY');
@@ -190,6 +220,13 @@ jobs:
               console.log('PRODUCTION_BANK_ACCOUNTS_TOTAL=' + String(counts.total_accounts ?? 'UNKNOWN'));
               console.log('PRODUCTION_BANK_ACCOUNTS_ACTIVE=' + String(counts.active_accounts ?? 'UNKNOWN'));
               console.log('PRODUCTION_BANK_ACCOUNTS_INACTIVE=' + String(counts.inactive_accounts ?? 'UNKNOWN'));
+              console.log('PRODUCTION_MIGRATION_TOTAL=' + String(migrationCounts.total ?? 'UNKNOWN'));
+              console.log('PRODUCTION_MIGRATION_SUCCEEDED=' + String(migrationCounts.succeeded ?? 'UNKNOWN'));
+              console.log('PRODUCTION_MIGRATION_INCOMPLETE=' + String(migrationCounts.incomplete ?? 'UNKNOWN'));
+              for (const name of targetMigrationNames) {
+                const record = targetMigrations.rows.find((item) => item.migration_name === name);
+                console.log('PRODUCTION_MIGRATION_' + name + '=' + (record?.state || 'NOT_FOUND'));
+              }
               await client.query('ROLLBACK');
               transactionOpen = false;
               console.log('PRODUCTION_DB_AUDIT_ROLLBACK=PASS');
