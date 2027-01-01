@@ -210,6 +210,31 @@ jobs:
           remote_tmp_suffix="${remote_tmp##*.}"
           [[ "$remote_tmp_suffix" =~ ^[A-Za-z0-9]+$ ]] || { echo "ERROR: SSH temporary directory suffix is invalid."; exit 2; }
           echo "remote_tmp=$remote_tmp" >> "$GITHUB_OUTPUT"
+
+          helper_names=(
+            backup-staging-data.mjs
+            verify-staging-backup.mjs
+            restore-test-staging-database.mjs
+            verify-staging-restore-evidence.mjs
+            migrate-staging-candidate-database.mjs
+            staging-release-context.mjs
+            private-file-io.mjs
+            inspect-staging-database.mjs
+          )
+          helper_paths=()
+          for helper in "${helper_names[@]}"; do
+            source_file=".github/scripts/$helper"
+            [[ -f "$source_file" && ! -L "$source_file" ]] || {
+              echo "ERROR: pinned operational helper is missing from the workflow source checkout."
+              exit 2
+            }
+            helper_paths+=("$source_file")
+          done
+          scp -i "$SSH_KEY_FILE" -P "$STAGING_SSH_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 \
+            "${helper_paths[@]}" "$target:$remote_tmp/"
+
           if [[ "$OPERATION" == "backup-restore" || "$OPERATION" == "migrate" ]]; then
             case "$STAGING_DATABASE_HOST" in ""|*[!A-Za-z0-9._:-]*) exit 2 ;; esac
             case "$STAGING_DATABASE_ROLE" in ""|*[!A-Za-z0-9._-]*) exit 2 ;; esac
@@ -229,6 +254,16 @@ jobs:
           case "$tmp" in /tmp/persoona-staging-diagnostics.*) ;; *) exit 2 ;; esac
           [[ "$tmp" =~ ^/tmp/persoona-staging-diagnostics[.][A-Za-z0-9]+$ ]] || exit 2
           [[ -d "$tmp" && ! -L "$tmp" ]] || exit 2
+          for helper in \
+            backup-staging-data.mjs verify-staging-backup.mjs \
+            restore-test-staging-database.mjs verify-staging-restore-evidence.mjs \
+            migrate-staging-candidate-database.mjs staging-release-context.mjs \
+            private-file-io.mjs inspect-staging-database.mjs; do
+            [[ -f "$tmp/$helper" && ! -L "$tmp/$helper" ]] || {
+              echo "ERROR: workflow-pinned Staging operational helper is missing."
+              exit 2
+            }
+          done
           [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
           [[ "$(id -un)" == "deploy" && "$(id -u)" != "0" ]] || exit 2
           release_root="/var/www/persoona-staging-releases/$release_sha"
@@ -261,41 +296,81 @@ jobs:
           case "$operation" in
             backup-restore)
               echo "STAGING_OPERATION=BACKUP_AND_RESTORE; release=$release_sha"
-              backup_output="$(node "$release_root/.github/scripts/backup-staging-data.mjs")"
+              backup_output="$(node "$tmp/backup-staging-data.mjs")"
               printf '%s\n' "$backup_output"
               backup_name="$(printf '%s\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
-              node "$release_root/.github/scripts/verify-staging-backup.mjs"
-              node "$release_root/.github/scripts/restore-test-staging-database.mjs"
-              node "$release_root/.github/scripts/verify-staging-restore-evidence.mjs" "$backup_path"
+              node "$tmp/verify-staging-backup.mjs"
+              node "$tmp/restore-test-staging-database.mjs"
+              node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
               echo "STAGING_BACKUP_DIRECTORY=$backup_name"
-              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62 or 64; isolated PostgreSQL 16 socket only."
+              echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62, 64 or 65 as supported by the immutable release; isolated PostgreSQL 16 socket only."
               ;;
             migrate)
               echo "STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION; release=$release_sha"
-              backup_output="$(node "$release_root/.github/scripts/backup-staging-data.mjs")"
+              backup_output="$(node "$tmp/backup-staging-data.mjs")"
               printf '%s\n' "$backup_output"
               backup_name="$(printf '%s\n' "$backup_output" | awk -F= '/^BACKUP_DIRECTORY_NAME=/ {value=$2} END {print value}')"
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
-              node "$release_root/.github/scripts/verify-staging-backup.mjs"
-              node "$release_root/.github/scripts/restore-test-staging-database.mjs"
-              node "$release_root/.github/scripts/verify-staging-restore-evidence.mjs" "$backup_path"
-              node "$release_root/.github/scripts/migrate-staging-candidate-database.mjs" "$tmp" "$release_sha" "$backup_path"
+              node "$tmp/verify-staging-backup.mjs"
+              node "$tmp/restore-test-staging-database.mjs"
+              node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
+              node "$tmp/migrate-staging-candidate-database.mjs" "$tmp" "$release_sha" "$backup_path"
               node --input-type=module - "$backup_path" "$release_sha" <<'NODE'
           import fs from "node:fs";
           import path from "node:path";
           const backupPath = process.argv[2];
           const releaseSha = process.argv[3];
-          const root = path.join(process.env.HOME, "persoona-staging-backups");
-          if (!/^[0-9a-f]{40}$/.test(releaseSha || "") || path.dirname(path.resolve(backupPath)) !== root || fs.realpathSync(backupPath) !== path.resolve(backupPath)) throw new Error("Migration evidence path or release identity was rejected.");
-          const stat = fs.lstatSync(backupPath);
-          if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) throw new Error("Migration evidence backup directory is not private.");
+          const releaseRoot = process.env.PERSOONA_STAGING_RELEASE_ROOT;
+          const backupRoot = path.join(process.env.HOME, "persoona-staging-backups");
+          if (!/^[0-9a-f]{40}$/.test(releaseSha || "") ||
+              releaseRoot !== path.join("/var/www/persoona-staging-releases", releaseSha) ||
+              path.dirname(path.resolve(backupPath)) !== backupRoot ||
+              fs.realpathSync(backupPath) !== path.resolve(backupPath)) {
+            throw new Error("Migration evidence path or release identity was rejected.");
+          }
+          const backupStat = fs.lstatSync(backupPath);
+          if (!backupStat.isDirectory() || backupStat.isSymbolicLink() ||
+              backupStat.uid !== process.getuid() || (backupStat.mode & 0o777) !== 0o700) {
+            throw new Error("Migration evidence backup directory is not private.");
+          }
+
+          const migrationsRoot = path.join(releaseRoot, "back-end", "prisma", "migrations");
+          const migrationEntries = fs.readdirSync(migrationsRoot, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() &&
+              fs.existsSync(path.join(migrationsRoot, entry.name, "migration.sql")));
+          const migrationNames = migrationEntries.map((entry) => entry.name).sort();
+          const refundedMigration = "20270101134500_add_refunded_checkout_attempt_status";
+          let expectedNewMigrations;
+          if (migrationNames.length === 64 && !migrationNames.includes(refundedMigration)) {
+            expectedNewMigrations = [
+              "20261229100000_add_checkout_payment_attempt",
+              "20261229130000_add_bank_transfer_checkout_after_review",
+            ];
+          } else if (migrationNames.length === 65 && migrationNames.includes(refundedMigration)) {
+            expectedNewMigrations = [refundedMigration];
+          } else {
+            throw new Error("Candidate migration inventory is not an exact supported 64- or 65-migration release.");
+          }
+
           const markerPath = path.join(backupPath, "staging-migration-applied.json");
-          const marker = { version: 1, environment: "STAGING_ONLY", releaseSha, backupDirectory: path.basename(backupPath), appliedMigrationCount: 64, migrations: ["20261229100000_add_checkout_payment_attempt", "20261229130000_add_bank_transfer_checkout_after_review"], appliedAt: new Date().toISOString() };
-          fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2) + "\n", { mode: 0o600, flag: "wx" });
-          console.log("STAGING_MIGRATION_EVIDENCE=RECORDED; 64/64; private mode=0600");
+          const marker = {
+            version: 1,
+            environment: "STAGING_ONLY",
+            releaseSha,
+            backupDirectory: path.basename(backupPath),
+            appliedMigrationCount: migrationNames.length,
+            migrations: expectedNewMigrations,
+            appliedAt: new Date().toISOString(),
+          };
+          fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2) + "\n", {
+            mode: 0o600,
+            flag: "wx",
+          });
+          console.log("STAGING_MIGRATION_EVIDENCE=RECORDED; " +
+            migrationNames.length + "/" + migrationNames.length + "; private mode=0600");
           NODE
               echo "STAGING_MIGRATION_BACKUP_DIRECTORY=$backup_name"
               echo "STAGING_DATABASE_RESTORE_REHEARSAL=PASS; checksum-verified migration state is exactly 62 or 64; isolated PostgreSQL 16 socket only."
@@ -307,7 +382,7 @@ jobs:
             activate-api|activate-web)
               [[ "$backup_name" =~ ^persoona-staging-backup-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}-[0-9a-f]{6}$ ]] || exit 2
               backup_path="$HOME/persoona-staging-backups/$backup_name"
-              node "$release_root/.github/scripts/verify-staging-restore-evidence.mjs" "$backup_path"
+              node "$tmp/verify-staging-restore-evidence.mjs" "$backup_path"
               node --input-type=module - "$backup_path" "$release_sha" <<'NODE'
           import fs from "node:fs";
           import path from "node:path";
@@ -320,8 +395,39 @@ jobs:
           if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o600) throw new Error("Successful Migration evidence is missing or unsafe.");
           const marker = JSON.parse(fs.readFileSync(markerPath, "utf8"));
           const appliedAt = Date.parse(marker.appliedAt);
-          if (marker.version !== 1 || marker.environment !== "STAGING_ONLY" || marker.releaseSha !== releaseSha || marker.backupDirectory !== path.basename(backupPath) || marker.appliedMigrationCount !== 64 || JSON.stringify(marker.migrations) !== JSON.stringify(["20261229100000_add_checkout_payment_attempt", "20261229130000_add_bank_transfer_checkout_after_review"]) || !Number.isFinite(appliedAt) || Date.now() - appliedAt > 24 * 60 * 60 * 1000 || appliedAt > Date.now() + 5 * 60 * 1000) throw new Error("Successful Migration evidence does not match this recent immutable release.");
-          console.log("STAGING_MIGRATION_EVIDENCE=PASS; 64/64; release matches.");
+          const releaseRoot = process.env.PERSOONA_STAGING_RELEASE_ROOT;
+          if (releaseRoot !== path.join("/var/www/persoona-staging-releases", releaseSha)) {
+            throw new Error("Migration evidence release root does not match the exact Candidate SHA.");
+          }
+          const migrationsRoot = path.join(releaseRoot, "back-end", "prisma", "migrations");
+          const migrationEntries = fs.readdirSync(migrationsRoot, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() &&
+              fs.existsSync(path.join(migrationsRoot, entry.name, "migration.sql")));
+          const migrationNames = migrationEntries.map((entry) => entry.name).sort();
+          const refundedMigration = "20270101134500_add_refunded_checkout_attempt_status";
+          let expectedNewMigrations;
+          if (migrationNames.length === 64 && !migrationNames.includes(refundedMigration)) {
+            expectedNewMigrations = [
+              "20261229100000_add_checkout_payment_attempt",
+              "20261229130000_add_bank_transfer_checkout_after_review",
+            ];
+          } else if (migrationNames.length === 65 && migrationNames.includes(refundedMigration)) {
+            expectedNewMigrations = [refundedMigration];
+          } else {
+            throw new Error("Candidate migration inventory is not an exact supported 64- or 65-migration release.");
+          }
+          if (marker.version !== 1 || marker.environment !== "STAGING_ONLY" ||
+              marker.releaseSha !== releaseSha ||
+              marker.backupDirectory !== path.basename(backupPath) ||
+              marker.appliedMigrationCount !== migrationNames.length ||
+              JSON.stringify(marker.migrations) !== JSON.stringify(expectedNewMigrations) ||
+              !Number.isFinite(appliedAt) ||
+              Date.now() - appliedAt > 24 * 60 * 60 * 1000 ||
+              appliedAt > Date.now() + 5 * 60 * 1000) {
+            throw new Error("Successful Migration evidence does not match this recent immutable release.");
+          }
+          console.log("STAGING_MIGRATION_EVIDENCE=PASS; " +
+            migrationNames.length + "/" + migrationNames.length + "; release matches.");
           NODE
               if [[ "$operation" == "activate-api" ]]; then
                 [[ -x /usr/local/sbin/persoona-staging-api-release-switch ]] || { echo "ERROR: root-installed API switch wrapper is missing."; exit 2; }
