@@ -45,6 +45,7 @@ jobs:
               signal: AbortSignal.timeout(20000),
               headers: {
                 Accept: "application/json",
+                Origin: site,
                 ...(body === undefined ? {} : { "Content-Type": "application/json" }),
                 ...(cookie ? { Cookie: cookie } : {}),
                 ...headers,
