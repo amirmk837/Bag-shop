@@ -118,7 +118,7 @@ export default function BankTransferResult() {
                 <div className="mt-6 rounded-2xl border border-zinc-700 bg-zinc-950 p-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Info label="شناسه تلاش پرداخت" value={payment.checkoutAttemptId.toLocaleString("fa-IR")} />
-                    <Info label="مبلغ قابل واریز" value={formatPrice(payment.totalAmount)} />
+                    <Info label={refunded ? "مبلغ بازپرداخت‌شده" : "مبلغ قابل واریز"} value={formatPrice(payment.totalAmount)} />
                     <Info label="وضعیت" value={statusText} />
                     {payment.orderId && <Info label="شماره سفارش" value={payment.orderId.toLocaleString("fa-IR")} />}
                   </div>
