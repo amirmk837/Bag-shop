@@ -19,6 +19,18 @@ A first GET-only probe from the Staging server, [#53137436819](https://github.co
 
 **Production real-sale decision: NOT READY.** The earlier functional audit found a payment-availability HTTP 404 and an empty public card-to-card account list; the subsequent connectivity and timeout evidence above means these are historical last-known results, not currently reverified. No Production deployment, database migration, order write or payment request was made during this checkpoint.
 
+## Production backend root-cause confirmation — 2027-01-01 12:23 UTC
+
+Read-only host inspection [#53137897716](https://github.com/amirmk837/Bag-shop/actions/runs/53137897716) identified the live Production API process:
+- systemd unit `persoona-api.service` is active, running from `/var/www/persoona-release-657a7ad/back-end`.
+- The actual Git worktree HEAD is `657a7ad95faf0d0cdc26d3b336db054b0a0ab277` (commit authored 26 Dec 2026).
+- Nginx serves the matching release frontend root and has an active `location /api/` proxy. Raw upstream values/config contents were not exposed.
+- The Production commit's `back-end/src/app.js` mounts `/api/payments`, but its `back-end/src/routes/payment.routes.js` contains no GET `/availability` route (and no checkout-attempt status route). The Staging release source `8072c592...` adds the missing availability and checkout-status routes. This source-level mismatch directly explains the confirmed Production HTTP 404; it is not merely an Nginx route-prefix issue.
+- The Production process environment inspection did not yield reliable values for the live-payment gate or database identity; do not infer their values from this check. No secret values were printed.
+- Production public GET inspection reconfirmed zero public bank-transfer accounts. A real destination account must be added and validated through the Production admin process after the correct backend release and recovery plan are in place.
+
+No Production deployment, restart, migration, account change, order write, or payment request was performed. The remedy is a separately reviewed Production release of the payment-capable Backend and Frontend, after a Production backup/restore and schema-compatibility gate—not an ad hoc route or Nginx edit.
+
 ## Verified Staging
 
 - Main source under test: `8072c59214fa1d2efdbe42ad91c24b75cdab4888`.
