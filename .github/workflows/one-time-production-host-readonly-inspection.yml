@@ -1,0 +1,209 @@
+name: One-time Production host read-only inspection
+
+on:
+  push:
+    branches:
+      - ops/staging-restore-rehearsal-20270101
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-time-production-host-readonly-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Inspect Production process and source if co-located with Staging
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && contains(github.event.head_commit.message, 'RUN-PRODUCTION-HOST-READONLY-INSPECT')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Prepare pinned Staging SSH identity
+        shell: bash
+        env:
+          STAGING_SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT || '22' }}
+          STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          STAGING_SSH_PRIVATE_KEY_PASSPHRASE: ${{ secrets.STAGING_SSH_PRIVATE_KEY_PASSPHRASE }}
+          STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          [[ "$STAGING_SSH_USER" == "deploy" ]] || exit 2
+          case "$STAGING_SSH_HOST" in ""|*[!A-Za-z0-9._-]*) exit 2 ;; esac
+          [[ "$STAGING_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || exit 2
+          (( STAGING_SSH_PORT >= 1 && STAGING_SSH_PORT <= 65535 )) || exit 2
+          [[ -n "$STAGING_SSH_PRIVATE_KEY" && -n "$STAGING_SSH_KNOWN_HOSTS" ]] || exit 2
+          key_file="$RUNNER_TEMP/production_inspect_key"
+          known_hosts_file="$RUNNER_TEMP/production_inspect_known_hosts"
+          public_key_file="$RUNNER_TEMP/production_inspect_public_key"
+          keygen_error="$RUNNER_TEMP/production_inspect_keygen_error"
+          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
+          chmod 600 "$key_file" "$known_hosts_file"
+          key_header="$(head -n 1 "$key_file" | tr -d '\r')"
+          case "$key_header" in
+            ssh-*|ecdsa-sha2-*|sk-*) exit 2 ;;
+            "-----BEGIN OPENSSH PRIVATE KEY-----"|"-----BEGIN RSA PRIVATE KEY-----"|"-----BEGIN EC PRIVATE KEY-----"|"-----BEGIN DSA PRIVATE KEY-----"|"-----BEGIN PRIVATE KEY-----"|"-----BEGIN ENCRYPTED PRIVATE KEY-----") ;;
+            *) exit 2 ;;
+          esac
+          if ! ssh-keygen -y -P "" -f "$key_file" > "$public_key_file" 2> "$keygen_error"; then
+            [[ -n "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" ]] || exit 2
+            ssh-keygen -y -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -f "$key_file" > "$public_key_file" 2> "$keygen_error" || exit 2
+            ssh-keygen -p -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -N "" -f "$key_file" >/dev/null 2>&1 || exit 2
+          fi
+          fingerprint="$(ssh-keygen -lf "$public_key_file" 2>/dev/null | awk 'NR == 1 {print $2}')"
+          rm -f -- "$public_key_file" "$keygen_error"
+          [[ "$fingerprint" == "SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc" ]] || exit 2
+          host_key_name="$STAGING_SSH_HOST"
+          if [[ "$STAGING_SSH_PORT" != "22" ]]; then host_key_name="[$STAGING_SSH_HOST]:$STAGING_SSH_PORT"; fi
+          ssh-keygen -F "$host_key_name" -f "$known_hosts_file" >/dev/null 2>&1 || exit 2
+          {
+            echo "PROD_INSPECT_KEY_FILE=$key_file"
+            echo "PROD_INSPECT_KNOWN_HOSTS_FILE=$known_hosts_file"
+            echo "PROD_INSPECT_STAGING_HOST=$STAGING_SSH_HOST"
+            echo "PROD_INSPECT_STAGING_USER=$STAGING_SSH_USER"
+            echo "PROD_INSPECT_STAGING_PORT=$STAGING_SSH_PORT"
+          } >> "$GITHUB_ENV"
+          echo "Pinned Staging SSH identity verified; values remain hidden."
+
+      - name: Read Production runtime metadata on the Staging host
+        shell: bash
+        env:
+          SSH_KEY_FILE: ${{ env.PROD_INSPECT_KEY_FILE }}
+          SSH_KNOWN_HOSTS_FILE: ${{ env.PROD_INSPECT_KNOWN_HOSTS_FILE }}
+          STAGING_SSH_HOST: ${{ env.PROD_INSPECT_STAGING_HOST }}
+          STAGING_SSH_USER: ${{ env.PROD_INSPECT_STAGING_USER }}
+          STAGING_SSH_PORT: ${{ env.PROD_INSPECT_STAGING_PORT }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          target="$STAGING_SSH_USER@$STAGING_SSH_HOST"
+          ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 \
+            "$target" 'bash -s' <<'REMOTE_INSPECT'
+          set -u
+          [[ "$(id -un)" == "deploy" ]] || exit 2
+          echo "PRODUCTION_HOST_INSPECTION=READ_ONLY"
+          production_root="/var/www/persoona"
+          if [[ ! -d "$production_root" ]]; then
+            echo "PRODUCTION_ROOT=NOT_PRESENT_ON_STAGING_HOST"
+            exit 0
+          fi
+          production_root="$(readlink -f "$production_root" 2>/dev/null || true)"
+          echo "PRODUCTION_ROOT=PRESENT"
+          echo "PRODUCTION_ROOT_RESOLUTION=${production_root:-UNRESOLVED}"
+
+          service="persoona-api.service"
+          active="$(systemctl show "$service" --property=ActiveState --value 2>/dev/null || true)"
+          pid="$(systemctl show "$service" --property=MainPID --value 2>/dev/null || true)"
+          service_user="$(systemctl show "$service" --property=User --value 2>/dev/null || true)"
+          working="$(systemctl show "$service" --property=WorkingDirectory --value 2>/dev/null || true)"
+          fragment="$(systemctl show "$service" --property=FragmentPath --value 2>/dev/null || true)"
+          echo "PRODUCTION_API_SERVICE_STATE=${active:-UNKNOWN}"
+          echo "PRODUCTION_API_MAIN_PID_PRESENT=$([[ "$pid" =~ ^[1-9][0-9]*$ ]] && echo YES || echo NO)"
+          echo "PRODUCTION_API_SERVICE_USER=${service_user:-UNKNOWN}"
+          echo "PRODUCTION_API_WORKING_DIRECTORY=${working:-UNKNOWN}"
+          echo "PRODUCTION_API_UNIT_FILE=${fragment:-UNKNOWN}"
+
+          process_cwd=""
+          backend_root=""
+          if [[ "$pid" =~ ^[1-9][0-9]*$ && -d "/proc/$pid" ]]; then
+            process_cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+            echo "PRODUCTION_API_PROCESS_CWD=${process_cwd:-UNREADABLE}"
+            if [[ "$process_cwd" == */back-end ]]; then backend_root="$process_cwd"; fi
+          fi
+          if [[ -z "$backend_root" && -d "$production_root/back-end" ]]; then
+            backend_root="$production_root/back-end"
+          fi
+          echo "PRODUCTION_BACKEND_SOURCE=${backend_root:-NOT_RESOLVED}"
+
+          source_root=""
+          if [[ -n "$backend_root" ]] && git -C "$backend_root" rev-parse --show-toplevel >/dev/null 2>&1; then
+            source_root="$(git -C "$backend_root" rev-parse --show-toplevel)"
+          elif git -C "$production_root" rev-parse --show-toplevel >/dev/null 2>&1; then
+            source_root="$(git -C "$production_root" rev-parse --show-toplevel)"
+          fi
+          if [[ -n "$source_root" ]]; then
+            echo "PRODUCTION_GIT_ROOT=$source_root"
+            echo "PRODUCTION_GIT_HEAD=$(git -C "$source_root" rev-parse HEAD)"
+            echo "PRODUCTION_GIT_BRANCH=$(git -C "$source_root" branch --show-current)"
+          else
+            echo "PRODUCTION_GIT_CHECKOUT=NOT_A_GIT_WORKTREE"
+          fi
+
+          if [[ "$pid" =~ ^[1-9][0-9]*$ && -r "/proc/$pid/environ" ]]; then
+            node --input-type=commonjs - "$pid" "$backend_root" <<'NODE'
+          const fs = require('node:fs');
+          const pid = process.argv[2];
+          const backend = process.argv[3];
+          const raw = fs.readFileSync('/proc/' + pid + '/environ', 'utf8');
+          const env = Object.fromEntries(raw.split('\\0').filter(Boolean).map((entry) => {
+            const index = entry.indexOf('=');
+            return index < 0 ? [entry, ''] : [entry.slice(0, index), entry.slice(index + 1)];
+          }));
+          for (const [key, expected] of Object.entries({
+            NODE_ENV: 'production',
+            PORT: '5000',
+            FRONTEND_URL: 'https://persoona.ir'
+          })) {
+            console.log('PRODUCTION_ENV_' + key + '=' + (env[key] === expected ? 'PASS' : 'NOT_MATCHED_OR_UNSET'));
+          }
+          console.log('PRODUCTION_ENV_ZARINPAL_SANDBOX=' +
+            (env.ZARINPAL_SANDBOX === 'false' ? 'FALSE' :
+             env.ZARINPAL_SANDBOX === 'true' ? 'TRUE' : 'NOT_MATCHED_OR_UNSET'));
+          console.log('PRODUCTION_ENV_LIVE_PAYMENT_GATE=' +
+            (env.ZARINPAL_LIVE_PAYMENTS_ALLOWED === 'true' ? 'TRUE' :
+             env.ZARINPAL_LIVE_PAYMENTS_ALLOWED === 'false' ? 'FALSE' : 'NOT_MATCHED_OR_UNSET'));
+          try {
+            const url = new URL(env.DATABASE_URL);
+            const database = decodeURIComponent(url.pathname.replace(/^\\/+/, ''));
+            console.log('PRODUCTION_DATABASE_IDENTITY=' +
+              (database === 'persoona' ? 'EXPECTED_DATABASE_PRESENT' :
+               database ? 'DIFFERENT_DATABASE_NAME' : 'DATABASE_NAME_MISSING'));
+          } catch {
+            console.log('PRODUCTION_DATABASE_IDENTITY=NOT_READABLE_OR_UNSET');
+          }
+          if (backend) {
+            const fsPath = require('node:path');
+            const paymentPath = fsPath.join(backend, 'src', 'routes', 'payment.routes.js');
+            const bankPath = fsPath.join(backend, 'src', 'routes', 'bankTransfer.routes.js');
+            const appCandidates = [
+              fsPath.join(backend, 'src', 'app.js'),
+              fsPath.join(backend, 'server.js')
+            ];
+            let paymentText = '';
+            try { paymentText = fs.readFileSync(paymentPath, 'utf8'); } catch {}
+            const hasAvailability = /get\\s*\\(\\s*['"]\\/availability['"]/.test(paymentText);
+            console.log('PRODUCTION_SOURCE_PAYMENT_AVAILABILITY_ROUTE=' + (hasAvailability ? 'PRESENT' : 'MISSING_OR_UNKNOWN'));
+            console.log('PRODUCTION_SOURCE_BANK_TRANSFER_ROUTE_FILE=' + (fs.existsSync(bankPath) ? 'PRESENT' : 'MISSING'));
+            let appText = '';
+            for (const candidate of appCandidates) {
+              try { appText = fs.readFileSync(candidate, 'utf8'); break; } catch {}
+            }
+            console.log('PRODUCTION_SOURCE_BANK_TRANSFER_ROUTE_MOUNT=' +
+              (/bankTransferRoutes/.test(appText) ? 'PRESENT' : 'MISSING_OR_UNKNOWN'));
+          }
+          NODE
+          else
+            echo "PRODUCTION_API_PROCESS_ENV=NOT_READABLE"
+          fi
+
+          release_root="/var/www/persoona-staging-releases/8072c59214fa1d2efdbe42ad91c24b75cdab4888"
+          nginx_inspector="$release_root/.github/scripts/inspect-staging-nginx-sitemap.sh"
+          if [[ -f "$nginx_inspector" ]]; then
+            STAGING_NGINX_SERVER_NAME=persoona.ir bash "$nginx_inspector"
+          else
+            echo "PRODUCTION_NGINX_INSPECTION=HELPER_UNAVAILABLE"
+          fi
+          REMOTE_INSPECT
+
+      - name: Remove temporary local SSH credentials
+        if: always()
+        shell: bash
+        run: |
+          set +x
+          rm -f -- "$RUNNER_TEMP/production_inspect_key" "$RUNNER_TEMP/production_inspect_known_hosts" "$RUNNER_TEMP/production_inspect_public_key" "$RUNNER_TEMP/production_inspect_keygen_error"
