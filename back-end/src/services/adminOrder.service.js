@@ -459,6 +459,9 @@ export const recordManualCheckoutRefund = async (checkoutAttemptId, payload, adm
         status: true,
         verifiedAt: true,
         refId: true,
+        bankTransferSubmission: {
+          select: { status: true, reviewedAt: true, reviewedById: true },
+        },
         payment: { select: { id: true, orderId: true } },
       },
     });
@@ -467,13 +470,18 @@ export const recordManualCheckoutRefund = async (checkoutAttemptId, payload, adm
     if (attempt.status === "REFUNDED") {
       return { status: "already_refunded", checkoutAttemptId: id };
     }
+    const providerConfirmed = attempt.provider === "ZARINPAL" && Boolean(attempt.verifiedAt);
+    const receiptApproved = attempt.provider === "BANK_TRANSFER" &&
+      attempt.bankTransferSubmission?.status === "APPROVED" &&
+      Boolean(attempt.bankTransferSubmission.reviewedAt) &&
+      Boolean(attempt.bankTransferSubmission.reviewedById);
+
     if (
-      attempt.provider !== "ZARINPAL" ||
       attempt.status !== "NEEDS_REVIEW" ||
-      !attempt.verifiedAt ||
+      (!providerConfirmed && !receiptApproved) ||
       attempt.payment
     ) {
-      throw createOrderError(409, "فقط پرداخت تأییدشده‌ای که سفارش آن ساخته نشده و در وضعیت بررسی دستی است قابل ثبت به‌عنوان بازپرداخت است.");
+      throw createOrderError(409, "فقط پرداخت تأییدشده یا رسید کارت‌به‌کارت تأییدشده‌ای که سفارش آن ساخته نشده و در وضعیت بررسی دستی است قابل ثبت به‌عنوان بازپرداخت است.");
     }
 
     await tx.checkoutPaymentAttempt.update({
@@ -490,6 +498,7 @@ export const recordManualCheckoutRefund = async (checkoutAttemptId, payload, adm
           result: "manual_refund_confirmed_by_admin",
           refundReference,
           note,
+          provider: attempt.provider,
           gatewayReferenceId: attempt.refId,
           externalRefundPerformedByApplication: false,
         },
