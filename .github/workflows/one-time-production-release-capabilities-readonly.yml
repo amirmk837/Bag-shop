@@ -176,6 +176,7 @@ jobs:
 
           printf 'PRODUCTION_PATH_AUDIT=READ_ONLY\n'
           paths=(
+            /var/www
             /var/www/persoona
             /var/www/persoona-release-657a7ad
             /var/www/persoona-release-657a7ad/back-end
@@ -215,10 +216,27 @@ jobs:
           sudo_report="$(mktemp)"
           if sudo -n -l >"$sudo_report" 2>/dev/null; then
             echo "PRODUCTION_SUDO_LISTING=AVAILABLE"
-            if grep -Eiq 'persoona|nginx|systemctl|pg_dump|pg_restore|prisma' "$sudo_report"; then
-              echo "PRODUCTION_SUDO_RELEVANT_RULES=PRESENT"
+            rule_check() {
+              local label="$1"
+              local pattern="$2"
+              if grep -Eiq "$pattern" "$sudo_report"; then
+                printf 'PRODUCTION_SUDO_%s=RULE_DETECTED\n' "$label"
+              else
+                printf 'PRODUCTION_SUDO_%s=NO_MATCHING_RULE\n' "$label"
+              fi
+            }
+            rule_check API_RELEASE_SWITCH 'persoona-api-release-switch'
+            rule_check API_SERVICE_RESTART 'systemctl[^[:cntrl:]]*(restart|try-restart|start)[^[:cntrl:]]*persoona-api'
+            rule_check NGINX_CONFIG_TEST 'nginx[^[:cntrl:]]*(-t| -T)'
+            rule_check NGINX_RELOAD 'systemctl[^[:cntrl:]]*(reload|restart)[^[:cntrl:]]*nginx|nginx[^[:cntrl:]]*-s[[:space:]]+reload'
+            rule_check PG_DUMP 'pg_dump'
+            rule_check PG_RESTORE 'pg_restore'
+            rule_check SYSTEMD_UNIT_WRITE 'persoona-api\.service|systemd/system'
+            rule_check NGINX_CONFIG_WRITE 'nginx\.conf|conf\.d/persoona'
+            if grep -Eiq 'NOPASSWD:' "$sudo_report"; then
+              echo "PRODUCTION_SUDO_NOPASSWD_RULES=PRESENT"
             else
-              echo "PRODUCTION_SUDO_RELEVANT_RULES=NOT_DETECTED"
+              echo "PRODUCTION_SUDO_NOPASSWD_RULES=NOT_DETECTED"
             fi
           else
             echo "PRODUCTION_SUDO_LISTING=NOT_AVAILABLE"
