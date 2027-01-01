@@ -1,6 +1,21 @@
 # Current release checkpoint — 2027-01-01
 
-**Production real-sale decision: NOT READY.** The live storefront is reachable, but the current Production API does not expose the payment-availability endpoint and the public card-to-card account list is empty. No Production deployment, database migration, order write or payment request was made during this checkpoint.
+## Latest operational delta — 2027-01-01 12:16 UTC
+
+**Production remains NOT READY.** The last successful functional public audit, run [#53069827595](https://github.com/amirmk837/Bag-shop/actions/runs/53069827595), observed HTTP 200 for the storefront, 46 listed products, 3 active shipping methods, HTTP 404 from `GET /api/payments/availability`, and zero public card-transfer accounts. These are the last successful functional observations, not current confirmations.
+
+A later GET-only audit, [#53136404608](https://github.com/amirmk837/Bag-shop/actions/runs/53136404608), received no response bytes from any of its six Production probes; each ended with HTTP 000 after an 8-second timeout. The separate read-only connectivity check [#53136787268](https://github.com/amirmk837/Bag-shop/actions/runs/53136787268) resolved `persoona.ir`, completed TCP and TLS, but received no HTTP first byte within 12 seconds. Cloudflare and GitHub control probes returned HTTP 200. The fault is therefore specific to the Persoona HTTP serving path; the evidence does not yet distinguish the edge/proxy from the application origin. Do not treat the earlier 404/empty-account observations as reverified after the timeout.
+
+### New Staging evidence
+
+- Fresh backup/restore rehearsal [#53136600218](https://github.com/amirmk837/Bag-shop/actions/runs/53136600218) passed. The protected archive contained 335 database TOC entries; the isolated local PostgreSQL 16 restore contained 33 public tables and 64 migration records with matching checksums. Both Live and Candidate upload archives were checked (32 and 30 files respectively), restore cleanup passed, and no Staging database write or Production operation occurred.
+- Read-only host diagnostics [#53136600202](https://github.com/amirmk837/Bag-shop/actions/runs/53136600202) confirmed active API revision `8072c59214fa1d2efdbe42ad91c24b75cdab4888`, active systemd service, Sandbox configuration, disabled live payments, and 64/64 applied migrations with all checksums matching.
+- Web pointer inspection [#53137116659](https://github.com/amirmk837/Bag-shop/actions/runs/53137116659) confirmed the served Staging frontend is revision `8072c59214fa1d2efdbe42ad91c24b75cdab4888`; both root and `/index.html` returned HTTP 200 with the expected content hash.
+- PR [#94](https://github.com/amirmk837/Bag-shop/pull/94) adds mocked browser tests for admin card-transfer approval/rejection and the required rejection reason. It is Draft and its CI is still running; these tests do not substitute for a real authenticated admin session on Staging. The deployed Staging admin review remains an operational gate.
+- PR [#91](https://github.com/amirmk837/Bag-shop/pull/91), which makes the SELinux release-context correction persistent, remains Draft and unmerged.
+
+
+**Production real-sale decision: NOT READY.** The earlier functional audit found a payment-availability HTTP 404 and an empty public card-to-card account list; the subsequent connectivity and timeout evidence above means these are historical last-known results, not currently reverified. No Production deployment, database migration, order write or payment request was made during this checkpoint.
 
 ## Verified Staging
 
