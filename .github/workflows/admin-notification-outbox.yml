@@ -59,7 +59,7 @@ jobs:
       FRONTEND_ORIGINS: https://persoona.test
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -93,7 +93,7 @@ jobs:
       VITE_API_URL: /api
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
