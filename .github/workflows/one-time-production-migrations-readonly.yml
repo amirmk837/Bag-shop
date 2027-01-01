@@ -183,7 +183,7 @@ jobs:
           NODE
           chmod 700 "$script"
           echo "PRODUCTION_DB_INSPECTION_MODE=READ_ONLY"
-          echo "PRODUCTION_DB_TARGET=p deepsafe"
+          echo "PRODUCTION_DB_TARGET=persoona"
           if [[ -r "$env_file" ]]; then
             if ! result="$(PSQL_BIN="$psql_bin" node "$script" < "$env_file" 2>/dev/null)"; then
               echo "PRODUCTION_ENV_FILE_READ=FAILED"
