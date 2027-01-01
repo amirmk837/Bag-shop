@@ -103,7 +103,7 @@ jobs:
           set +x
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
           case "$OPERATION:$CONFIRMATION" in
-            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"update-web-helper:UPDATE-STAGING-WEB-HELPER"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB"|"inspect-web:INSPECT-STAGING-WEB") ;;
+            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"update-web-helper:UPDATE-STAGING-WEB-HELPER"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB"|"inspect-web:INSPECT-STAGING-WEB"|"audit-web-path:AUDIT-STAGING-WEB-PATH") ;;
             *) echo "ERROR: confirmation does not match the selected Staging operation."; exit 2 ;;
           esac
           case "$OPERATION" in
@@ -124,6 +124,9 @@ jobs:
             inspect-web)
               [[ "$SNAPSHOT_ID" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
               [[ -z "$BACKUP_DIRECTORY" ]] || exit 2
+              ;;
+            audit-web-path)
+              [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
               ;;
             *) echo "ERROR: unsupported Staging operation."; exit 2 ;;
           esac
@@ -345,6 +348,30 @@ jobs:
               [[ "$snapshot_id" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
               [[ -x /usr/local/sbin/persoona-staging-web-release-switch ]] || exit 2
               sudo -n /usr/local/sbin/persoona-staging-web-release-switch inspect "$snapshot_id"
+              ;;
+            audit-web-path)
+              echo "STAGING_WEB_PATH_AUDIT_BEGIN"
+              echo "SELINUX_MODE=$(getenforce 2>/dev/null || echo UNKNOWN)"
+              echo "NGINX_CONFIG_USER=$(awk '/^[[:space:]]*user[[:space:]]+/ {print $2; exit}' /etc/nginx/nginx.conf | tr -d ';')"
+              ps -C nginx -o user=,group=,pid=,args= 2>/dev/null || true
+              for target in /var /var/www /var/www/persoona-staging-releases "$release_root" "$release_root/front-end" "$release_root/front-end/dist" "$release_root/front-end/dist/index.html" /var/www/persoona-staging-web-current; do
+                [[ -e "$target" || -L "$target" ]] || continue
+                echo "PATH_COMPONENT=$target"
+                stat -c 'MODE=%A OCTAL=%a OWNER=%U:%G UID=%u GID=%g TYPE=%F' -- "$target" 2>&1 || true
+                ls -ldZ -- "$target" 2>&1 || true
+                if command -v matchpathcon >/dev/null 2>&1; then
+                  matchpathcon -n -- "$target" 2>&1 || true
+                fi
+                if command -v getfacl >/dev/null 2>&1; then
+                  getfacl -cp -- "$target" 2>/dev/null | sed -n '1,8p' || true
+                fi
+              done
+              echo "NGINX_RELEASE_PATH_TRAVERSAL"
+              namei -om -- "$release_root/front-end/dist/index.html" 2>&1 || true
+              if command -v findmnt >/dev/null 2>&1; then
+                findmnt -T "$release_root/front-end/dist/index.html" -o TARGET,FSTYPE,OPTIONS 2>&1 || true
+              fi
+              echo "STAGING_WEB_PATH_AUDIT_END"
               ;;
             *) echo "ERROR: unsupported Staging operation."; exit 2 ;;
           esac
