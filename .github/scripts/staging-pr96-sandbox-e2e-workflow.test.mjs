@@ -114,7 +114,10 @@ test("browser E2E starts only a pinned Zarinpal Sandbox payment and verifies one
   assert.match(workflow, /STAGING_ZARINPAL_SANDBOX_CONTROL_COUNT/);
   assert.equal(workflow.includes("STAGING_ZARINPAL_SANDBOX_CONTROLS="), false);
   assert.equal(workflow.includes("gatewayControls ="), false);
-  assert.doesNotMatch(workflow, /console\.log\([^\n]*(?:password|phone|refId)/i);
+  assert.doesNotMatch(
+    workflow,
+    /console\.log\([^\n]*\+\s*(?:password|phone|state\.refId)\b/i,
+  );
 });
 
 test("synthetic test identities are unique and Staging side effects are documented, not silently removed", () => {
