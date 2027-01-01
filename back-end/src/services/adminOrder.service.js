@@ -310,8 +310,13 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
     order: { status: "PENDING" },
   };
   const checkoutWhere = {
-    provider: "ZARINPAL",
-    status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED", "NEEDS_REVIEW"] },
+    OR: [
+      {
+        provider: "ZARINPAL",
+        status: { in: ["CREATED", "REQUESTING", "REQUESTED", "FAILED", "NEEDS_REVIEW"] },
+      },
+      { provider: "BANK_TRANSFER", status: "NEEDS_REVIEW" },
+    ],
   };
   const take = currentPage * currentPageSize;
 
@@ -398,7 +403,9 @@ export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 20 } 
       canCancelOrder: false,
       canExpireUnsent: attempt.status === "CREATED" && !attempt.authority && ageMinutes >= 15,
       reconciliationHint: attempt.status === "NEEDS_REVIEW"
-        ? "PROVIDER_VERIFIED_ORDER_NOT_CREATED_STOCK_OR_ORDER_REQUIRES_MANUAL_REVIEW"
+        ? attempt.provider === "BANK_TRANSFER"
+          ? "APPROVED_BANK_TRANSFER_ORDER_NOT_CREATED_REQUIRES_MANUAL_REFUND"
+          : "PROVIDER_VERIFIED_ORDER_NOT_CREATED_STOCK_OR_ORDER_REQUIRES_MANUAL_REVIEW"
         : attempt.status === "REQUESTING"
           ? "CHECKOUT_GATEWAY_REQUEST_RESULT_UNKNOWN_NO_ORDER_OR_STOCK_RESERVATION"
           : attempt.status === "REQUESTED"
