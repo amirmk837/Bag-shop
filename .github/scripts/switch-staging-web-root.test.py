@@ -556,6 +556,9 @@ server {{
             "pid": "4322",
             "startTicksSinceBoot": "200",
             "executableMatchesPinned": True,
+            "startedAfterMasterStart": True,
+            "startTimeUtc": "1970-01-12T13:46:42+00:00",
+            "startedAfterSnapshot": None,
         }])
 
     def test_nginx_runtime_reports_worker_generation_relative_to_master_and_snapshot(self):
