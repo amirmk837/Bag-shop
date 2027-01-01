@@ -158,6 +158,18 @@ jobs:
           console.log('PRODUCTION_ENV_LIVE_PAYMENT_GATE=' +
             (env.ZARINPAL_LIVE_PAYMENTS_ALLOWED === 'true' ? 'TRUE' :
              env.ZARINPAL_LIVE_PAYMENTS_ALLOWED === 'false' ? 'FALSE' : 'NOT_MATCHED_OR_UNSET'));
+          const encryptionKey = Buffer.from(env.PAYMENT_SETTINGS_ENCRYPTION_KEY || '', 'base64');
+          console.log('PRODUCTION_ENV_PAYMENT_SETTINGS_KEY_VALID=' +
+            (encryptionKey.length === 32 && encryptionKey.toString('base64') === env.PAYMENT_SETTINGS_ENCRYPTION_KEY
+              ? 'YES' : 'NO_OR_UNSET'));
+          try {
+            const callback = new URL(env.PAYMENT_CALLBACK_URL);
+            console.log('PRODUCTION_ENV_CALLBACK=' +
+              (callback.protocol === 'https:' && callback.pathname === '/api/payments/callback'
+                ? 'HTTPS_PATH_VALID' : 'NOT_MATCHED_OR_UNSET'));
+          } catch {
+            console.log('PRODUCTION_ENV_CALLBACK=NOT_MATCHED_OR_UNSET');
+          }
           try {
             const url = new URL(env.DATABASE_URL);
             const database = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
@@ -177,7 +189,7 @@ jobs:
             ];
             let paymentText = '';
             try { paymentText = fs.readFileSync(paymentPath, 'utf8'); } catch {}
-            const hasAvailability = /get\s*\(\s*['"]\/availability['"]/.test(paymentText);
+            const hasAvailability = paymentText.includes('\"/availability\"') || paymentText.includes('\'/availability\'');
             console.log('PRODUCTION_SOURCE_PAYMENT_AVAILABILITY_ROUTE=' + (hasAvailability ? 'PRESENT' : 'MISSING_OR_UNKNOWN'));
             console.log('PRODUCTION_SOURCE_BANK_TRANSFER_ROUTE_FILE=' + (fs.existsSync(bankPath) ? 'PRESENT' : 'MISSING'));
             let appText = '';
