@@ -39,7 +39,11 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.curl = Path("/fake/curl")
         self.proc_root = self.temp / "proc"
         self.proc_root.mkdir()
-        self.make_proc_process(4321, 1, "nginx: master process /usr/sbin/nginx", start_ticks=100)
+        self.runtime_root = self.temp / "run"
+        self.runtime_root.mkdir()
+        self.pid_file = self.runtime_root / "nginx.pid"
+        self.pid_file.write_text("4321\\n", encoding="ascii")
+        self.make_proc_process(4321, 1, "nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf", start_ticks=100)
         self.make_proc_process(4322, 4321, "nginx: worker process", start_ticks=200)
         self.paths = {
             "releases_root": self.releases,
@@ -53,6 +57,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
             "systemctl": self.systemctl,
             "curl": self.curl,
             "proc_root": self.proc_root,
+            "runtime_root": self.runtime_root,
         }
         self.sha_a = "a" * 40
         self.sha_b = "b" * 40
@@ -70,7 +75,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         (process / "exe").symlink_to(str(self.nginx))
 
     def fixture(self):
-        return f'''http {{
+        return f'''pid /run/nginx.pid;\nhttp {{
   server {{
     listen 443 ssl;
     server_name staging.persoona.ir;
@@ -156,14 +161,17 @@ class WebReleaseSwitchTests(unittest.TestCase):
             return ""
         if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState", "--value"]:
             return "active"
-        if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp,ExecReload"]:
+        if command == str(self.systemctl) and args == ["show", "nginx.service", "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp,ExecReload,ExecStart,PIDFile,Type"]:
             return "\n".join([
                 "ActiveState=active",
                 "MainPID=4321",
                 "ReloadResult=success",
                 "FragmentPath=/usr/lib/systemd/system/nginx.service",
                 "ExecMainStartTimestamp=Thu 2026-12-31 00:00:00 UTC",
-                "ExecReload={ path=/usr/bin/kill ; argv[]=/usr/bin/kill -s HUP $MAINPID ; ignore_errors=no }",
+                "ExecReload={ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -s reload -c /etc/nginx/nginx.conf ; ignore_errors=no }",
+                "ExecStart={ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -c /etc/nginx/nginx.conf ; ignore_errors=no }",
+                "PIDFile=/run/nginx.pid",
+                "Type=forking",
             ])
         if command == str(self.curl):
             output = Path(args[args.index("-o") + 1])
@@ -525,14 +533,50 @@ server {{
 
         self.assertEqual(result["status"], "READ")
         self.assertEqual(result["reloadResult"], "success")
-        self.assertEqual(result["execReloadPath"], "/usr/bin/kill")
-        self.assertEqual(result["reloadMechanism"], "SIGHUP")
+        self.assertEqual(result["execReloadPath"], "/usr/sbin/nginx")
+        self.assertEqual(result["reloadMechanism"], "NGINX_RELOAD_SIGNAL")
+        self.assertEqual(result["execStartConfigPath"], "/etc/nginx/nginx.conf")
+        self.assertEqual(result["execReloadConfigPath"], "/etc/nginx/nginx.conf")
+        self.assertEqual(result["nginxConfigPidFile"], "/run/nginx.pid")
+        self.assertEqual(result["systemdPidFile"], "/run/nginx.pid")
+        self.assertTrue(result["nginxAndSystemdPidFileMatch"])
+        self.assertEqual(result["pidFileValue"], "4321")
+        self.assertTrue(result["pidFileMatchesMainPid"])
+        self.assertTrue(result["reloadTargetCoherent"])
+        self.assertEqual(result["masterConfigPath"], "/etc/nginx/nginx.conf")
+        self.assertTrue(result["masterConfigMatchesExecReload"])
         self.assertEqual(result["workerCount"], 1)
         self.assertEqual(result["workerProcesses"], [{
             "pid": "4322",
             "startTicksSinceBoot": "200",
             "executableMatchesPinned": True,
         }])
+
+    def test_nginx_runtime_flags_pid_file_that_does_not_identify_systemd_master(self):
+        self.pid_file.write_text("9999\n", encoding="ascii")
+
+        result = MODULE.inspect_nginx_runtime(self.paths, self.runner)
+
+        self.assertEqual(result["pidFileValue"], "9999")
+        self.assertFalse(result["pidFileMatchesMainPid"])
+        self.assertFalse(result["reloadTargetCoherent"])
+
+    def test_nginx_runtime_flags_reload_command_using_a_different_config(self):
+        def mismatched_runner(command, args, timeout=30):
+            if str(command) == str(self.systemctl) and args and args[0] == "show":
+                output = self.runner(command, args, timeout)
+                return output.replace(
+                    "-s reload -c /etc/nginx/nginx.conf",
+                    "-s reload -c /etc/nginx/alternate.conf",
+                )
+            return self.runner(command, args, timeout)
+
+        result = MODULE.inspect_nginx_runtime(self.paths, mismatched_runner)
+
+        self.assertEqual(result["execStartConfigPath"], "/etc/nginx/nginx.conf")
+        self.assertEqual(result["execReloadConfigPath"], "/etc/nginx/alternate.conf")
+        self.assertFalse(result["reloadAndStartConfigMatch"])
+        self.assertFalse(result["reloadTargetCoherent"])
 
     def test_inspection_reports_snapshot_candidate_hash_routes_and_nginx_processes_read_only(self):
         self.config.write_text(
@@ -565,7 +609,8 @@ server {{
         self.assertEqual(report["nginxRuntime"]["reloadResult"], "success")
         self.assertTrue(report["nginxRuntime"]["masterExecutableMatchesPinned"])
         self.assertEqual(report["nginxRuntime"]["workerCount"], 1)
-        self.assertEqual(report["nginxRuntime"]["reloadMechanism"], "SIGHUP")
+        self.assertEqual(report["nginxRuntime"]["reloadMechanism"], "NGINX_RELOAD_SIGNAL")
+        self.assertTrue(report["nginxRuntime"]["reloadTargetCoherent"])
         self.assertEqual(report["nginxRuntime"]["workerProcesses"][0]["startTicksSinceBoot"], "200")
         self.assertEqual(report["nginxFileServingPolicy"]["status"], "PARSED")
         self.assertEqual(self.config.read_bytes(), config_before)
