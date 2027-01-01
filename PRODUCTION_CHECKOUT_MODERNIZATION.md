@@ -29,7 +29,7 @@ No Production application, database, systemd unit, Nginx configuration, environm
 
 The newer implementation is not a single-file change. The following dependency groups must move together and be adapted against the Production baseline.
 
-### Database (seven additive migrations)
+### Database (eight migration SQL files added relative to the Production baseline)
 
 - `20261111090000_add_product_specifications` — empty placeholder; do not treat as a structural change.
 - `20261226190000_add_admin_notifications`
@@ -38,8 +38,9 @@ The newer implementation is not a single-file change. The following dependency g
 - `20261228180500_add_provider_confirmed_unpaid_audit_action`
 - `20261229100000_add_checkout_payment_attempt`
 - `20261229130000_add_bank_transfer_checkout_after_review`
+- `20270101134500_add_refunded_checkout_attempt_status` — adds the terminal `REFUNDED` value to the checkout-attempt status enum.
 
-The six non-empty migrations were reviewed as additive (new tables, nullable columns, indexes, constraints, or an enum value). No destructive SQL was identified in those files. Before release, their exact contents and checksums must still be revalidated against the final backport commit, in order, with a verified Production backup and a rehearsal restore.
+Of the eight new migration SQL files, one is an intentionally empty compatibility migration and seven are non-empty additive migrations. The static Production migration gate checks the pinned historical file hashes and rejects destructive or insufficiently reviewed SQL patterns. CI confirms all eight new files pass that gate; the final exact migration order and checksums must still be rehearsed against an isolated Production-like restore before release.
 
 ### Backend dependency groups
 
@@ -49,6 +50,7 @@ The six non-empty migrations were reviewed as additive (new tables, nullable col
 - `order.service.js` helper that creates a paid order from the verified checkout snapshot within the same transaction.
 - `bankTransferCheckout.service.js`, plus compatible changes to bank-transfer controller/routes/service and administrative receipt review.
 - Admin notification/outbox integration and the worker/scheduled expiration path, if required by the selected implementation.
+- Admin reconciliation support for recording a refund that has already been completed outside the application, limited to the `RECONCILE_PAYMENTS` permission and written to the audit log. The endpoint never initiates a refund.
 - Private receipt storage validation, path ownership checks, and authorization/rate-limit middleware.
 
 The current Production runtime already has the legacy payment and bank-transfer routes mounted, but it does not have the newer checkout-attempt routes or their schema. Copying only the frontend or only the new service would therefore produce a broken deployment.
@@ -59,25 +61,28 @@ The current Production runtime already has the legacy payment and bank-transfer 
 - `front-end/src/pages/Checkout.jsx` — actual attempt-driven checkout; remove reliance on the compile-time flag as the sole payment readiness source.
 - The checkout result and bank-transfer receipt/status pages and their route registration.
 - Tests covering unavailable payment providers, duplicate submit, reload/resume, callback return, expired receipt window, and server-confirmed status.
+- Customer result pages now show the explicit `REFUNDED` state; the admin reconciliation page captures the external refund reference and a resolution note.
 
-## Verification completed on current branch head
+## Verification completed for the current code revision
 
-- Current head: `6e7662ffb30965e1f7eb7dbefbe31bf9861dc9cb`.
-- GitHub Actions run `53144033142`: all three jobs succeeded.
-- Frontend lint, production build, and production dependency audit: passed.
+- Code revision checked: `9e48c7571809cc81f2b638b5dc52324f13e63551`.
+- GitHub Actions run `53149998079`: all three jobs succeeded.
+- Frontend lint and production build: passed.
+- Frontend and backend production dependency audits: 0 production dependency findings. The frontend full dependency graph still reports 2 moderate development-dependency findings; no high or critical production finding was reported.
 - Playwright browser smoke: 4/4 passed.
 - Prisma validate and generate: passed.
-- All seven additive migrations applied successfully to the disposable CI PostgreSQL database.
-- Backend unit tests: 164/164 passed, including the regression test for callback redirect fallback to the validated frontend origin.
-- PostgreSQL integration/concurrency tests: 18/18 passed.
+- Production migration gate: 12/12 guard tests passed; 58 pinned baseline files were preserved; all 8 new migration SQL files passed static checks; 66 migration-history files were verified in total.
+- All migrations, including `20270101134500_add_refunded_checkout_attempt_status`, applied successfully to the disposable CI PostgreSQL database.
+- Backend unit tests: 164/164 passed.
+- PostgreSQL integration/concurrency tests: 19/19 passed, including manual refund recording for Zarinpal and approved card-transfer receipts, audit history and concurrent idempotent retries.
 - Backend JavaScript syntax checks: passed.
 - CI used only its disposable `persoona_test` database. No Staging or Production database was used.
 
 The completed CI run does not replace the remaining release rehearsals below:
-- A fresh Zarinpal Sandbox end-to-end pass on this exact backport commit, including callback return and server verification.
-- A Production-like database backup/restore rehearsal with the final seven migration checksums and final release bundle.
+- A fresh Zarinpal Sandbox end-to-end pass on this exact backport revision, including callback return and server verification; the earlier successful Sandbox run exercised the public Staging service, not this exact Production-backport candidate.
+- A Production-like database backup/restore rehearsal with the final eight migration SQL files and final release bundle.
 - Compatibility checks using representative legacy pending Production orders/payments on an isolated copy.
-- Manual-review/refund runbook validation for payment-confirmed-but-order-not-created cases.
+- An operator runbook rehearsal that performs any external refund through the provider/bank first, then records the verified reference in this application. The application does not transfer or return funds.
 
 ## Current Production blockers (read-only audit)
 
@@ -89,7 +94,7 @@ The completed CI run does not replace the remaining release rehearsals below:
 - Production live Zarinpal remains blocked by the server-side policy flag; this branch must not change it.
 
 - Production's environment did not provide a usable `FRONTEND_URL` in the read-only audit. The callback now falls back only to the first startup-validated `FRONTEND_ORIGINS` entry, verifies it remains allowlisted, and has a dedicated regression test. This fixes the post-callback redirect path without widening the CORS/CSRF allowlist.
-- When an approved card-transfer receipt cannot become an order due to stock or checkout snapshot validation, the submission is recorded as approved and the checkout attempt enters `NEEDS_REVIEW`; no partial order or stock reservation remains. This state requires a manual refund/reconciliation decision. No automatic refund capability is claimed or implemented.
+- When an approved card-transfer receipt cannot become an order due to stock or checkout snapshot validation, the submission is recorded as approved and the checkout attempt enters `NEEDS_REVIEW`; no partial order or stock reservation remains. The admin reconciliation queue now includes these bank-transfer attempts as well as Zarinpal attempts. Once a refund has actually been completed outside the application, an authorized admin can record its reference and note; the attempt moves to `REFUNDED` and the customer sees that resolution. This is an audit/status workflow only: it does not initiate, verify, or execute a bank or gateway refund.
 - The Production frontend example keeps `VITE_PAYMENT_FLOW_READY=false`; the client flag cannot authorize live charging and remains closed pending the separate release approval.
 
 ## Separate availability hotfix
