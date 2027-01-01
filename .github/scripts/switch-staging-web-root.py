@@ -1399,7 +1399,7 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
     except Exception as error:
         report["nginxTransitionLogEvidence"] = {
             "status": "UNAVAILABLE",
-            "detail": "Bounded Nginx reload log inspection failed: " + type(error).__name__,
+            "detail": "Bounded Nginx log inspection failed: " + type(error).__name__,
         }
 
     try:
