@@ -540,9 +540,9 @@ def inspect_nginx_runtime(paths, runner=run_command):
         "execReloadConfigPath": exec_reload["configPath"] or "DEFAULT",
     }
 
-    if exec_reload["is_hup"]:
+    if exec_reload["isHup"]:
         result["reloadMechanism"] = "SIGHUP"
-    elif exec_reload["is_signal_reload"]:
+    elif exec_reload["isSignalReload"]:
         result["reloadMechanism"] = "NGINX_RELOAD_SIGNAL"
     else:
         result["reloadMechanism"] = "UNKNOWN"
