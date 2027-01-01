@@ -44,7 +44,7 @@ test("Candidate input is pinned to the exact open Draft PR96 head and production
 });
 
 test("active Staging API process and Web pointer must both resolve to the exact immutable Candidate", () => {
-  assert.match(workflow, /STAGING_SSH_USER == "deploy"/);
+  assert.match(workflow, /\[\[ "\$\(id -un\)" == "deploy" && "\$\(id -u\)" != "0" \]\]/);
   assert.match(workflow, /SHA256:uT8sYGwU2zk\/Fxy6Ej5jLfs5UwQ\+fvXUYcDuodMmRVc/);
   assert.match(workflow, /StrictHostKeyChecking=yes/);
   assert.match(workflow, /UserKnownHostsFile=/);
@@ -104,8 +104,8 @@ test("synthetic test identities are unique and Staging side effects are document
 });
 
 test("inline browser checkout script has valid Node.js module syntax", () => {
-  const lines = workflow.split(/\\r?\\n/);
-  const start = lines.findIndex((line) => line.trim() === "node --input-type=module <<'NODE'");
+  const lines = workflow.split(String.fromCharCode(10));
+  const start = lines.findIndex((line) => line.includes("node --input-type=module <<'NODE'"));
   assert.ok(start >= 0, "Inline Node.js checkout script must exist.");
 
   const end = lines.findIndex((line, index) => index > start && line.trim() === "NODE");
@@ -114,7 +114,7 @@ test("inline browser checkout script has valid Node.js module syntax", () => {
   const source = lines
     .slice(start + 1, end)
     .map((line) => line.startsWith("          ") ? line.slice(10) : line)
-    .join("\\n") + "\\n";
+    .join(String.fromCharCode(10)) + String.fromCharCode(10);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "persoona-pr96-sandbox-e2e-"));
   const scriptPath = path.join(directory, "checkout-acceptance.mjs");
   try {
