@@ -17,7 +17,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: persoona-staging-pr96-sandbox-e2e
+  group: persoona-staging-release-operations
   cancel-in-progress: false
 
 jobs:
