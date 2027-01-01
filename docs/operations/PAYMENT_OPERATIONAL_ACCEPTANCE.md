@@ -17,6 +17,17 @@
 
 - No Production write request, deployment, migration, order creation, or payment request occurred.
 
+### Production live configuration and callback precedence — 2027-01-01 12:31 UTC
+
+The protected audit of the active Production process and its own database [#53138445472](https://github.com/amirmk837/Bag-shop/actions/runs/53138445472), repeated with callback path-only output in [#53138721751](https://github.com/amirmk837/Bag-shop/actions/runs/53138721751), confirms:
+- Environment flags: `ZARINPAL_SANDBOX=false`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, `TRUST_PROXY=true`; encryption key passes the 32-byte Base64 shape check.
+- `PAYMENT_CALLBACK_URL` fallback is currently the site root (`/`), not the callback endpoint. However, the persisted `PaymentSettings.callbackUrl` is `https://persoona.ir/api/payments/callback`; Production source selects the persisted row first and falls back to the environment value only when the row is absent/empty. Since the row is present and the stored callback path is correct, the effective callback currently resolves to the expected endpoint. Correct the fallback in a future controlled configuration change to avoid a latent failure if the DB value is ever cleared.
+- Stored payment settings: `ZARINPAL`, `PRODUCTION`, admin-disabled; Merchant ID exists encrypted; callback is present.
+- Bank-transfer account table: zero total, zero active, zero inactive.
+- Production migration history: 57 total, 57 succeeded, 0 incomplete; all seven migrations listed above are absent. The read-only transaction ended with `ROLLBACK=PASS`.
+
+Mainline commit `3b3ae62b1621469ad0440f6b6fcab54accb4053f` contains the full 64 migration directories and both payment availability and checkout-attempt status routes. The focused five-commit hotfix branch based exactly on Production's deployed commit passed CI [#53138398853](https://github.com/amirmk837/Bag-shop/actions/runs/53138398853), but mainline already contains those route/controller/service additions together with the broader payment-checkout changes. A single reviewed immutable mainline release is preferable to separately shipping the partial hotfix.
+
 ### Confirmed Production backend mismatch — 2027-01-01 12:23 UTC
 
 Read-only host inspection [#53137897716](https://github.com/amirmk837/Bag-shop/actions/runs/53137897716) found the active Production API process in `/var/www/persoona-release-657a7ad/back-end`, with Git HEAD `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`. The Production Nginx configuration uses an active `location /api/` proxy and serves the frontend from the corresponding immutable release root.
