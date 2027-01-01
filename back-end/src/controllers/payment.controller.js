@@ -3,6 +3,7 @@ import prisma from "../config/prisma.js";
 import { startCustomerPayment } from "../services/payment.service.js";
 import { handleZarinpalCallback } from "../services/paymentCallback.service.js";
 import { getCustomerPaymentStatus } from "../services/paymentStatus.service.js";
+import { getPublicPaymentAvailability } from "../services/paymentSettings.service.js";
 
 const getFrontendUrl = () => {
   const value = config.FRONTEND_URL;
@@ -21,6 +22,22 @@ const getFrontendUrl = () => {
   }
 
   return url;
+};
+
+export const getPaymentAvailabilityController = async (_req, res) => {
+  try {
+    res.setHeader("Cache-Control", "no-store, private");
+    return res.status(200).json({
+      success: true,
+      data: await getPublicPaymentAvailability(),
+    });
+  } catch (error) {
+    console.error("GET PAYMENT AVAILABILITY ERROR:", { errorType: error?.name || "Error" });
+    return res.status(503).json({
+      success: false,
+      message: "وضعیت پرداخت آنلاین در دسترس نیست.",
+    });
+  }
 };
 
 const redirectToResult = (res, status, orderId) => {
