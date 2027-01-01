@@ -1,4 +1,4 @@
-name: One-time Staging restore rehearsal
+name: One-time Staging migration-state verification
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push'
     uses: ./.github/workflows/staging-release-operations.yml
     with:
-      operation: backup-restore
+      operation: migrate
       release_sha: 8072c59214fa1d2efdbe42ad91c24b75cdab4888
-      confirmation: PREPARE-STAGING-BACKUP-RESTORE
+      confirmation: APPLY-STAGING-ADDITIVE-MIGRATIONS
     secrets: inherit
