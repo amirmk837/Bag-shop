@@ -68,15 +68,16 @@ export default function BankTransferResult() {
     : null;
 
   const paid = payment?.paymentStatus === "PAID" && payment?.orderStatus === "PAID" && Boolean(payment?.orderId);
+  const refunded = payment?.paymentStatus === "REFUNDED";
   const needsReview = payment?.paymentStatus === "NEEDS_REVIEW";
   const rejected = payment?.paymentStatus === "FAILED" && payment?.receiptStatus === "REJECTED";
   const expired = payment?.paymentStatus === "FAILED" && !payment?.receiptStatus;
 
   useEffect(() => {
-    if (paid || expired) {
+    if (paid || expired || refunded) {
       try { window.sessionStorage.removeItem("persoona.checkout.idempotency.v1"); } catch (storageError) { console.warn("Could not clear the completed checkout key.", storageError); }
     }
-  }, [paid, expired]);
+  }, [paid, expired, refunded]);
 
   const upload = async (event) => {
     event.preventDefault();
@@ -97,8 +98,9 @@ export default function BankTransferResult() {
     }
   };
 
-  const statusText = paid ? "پرداخت تأیید شد"
-    : needsReview ? "نیازمند پیگیری مدیریت"
+  const statusText = refunded ? "بازپرداخت ثبت شده"
+    : paid ? "پرداخت تأیید شد"
+      : needsReview ? "نیازمند پیگیری مدیریت"
       : rejected ? "رسید رد شده است"
         : expired ? "مهلت ارسال رسید پایان یافته"
           : payment?.paymentStatus === "REQUESTED" ? "در انتظار بررسی رسید"
@@ -122,7 +124,12 @@ export default function BankTransferResult() {
                   </div>
                 </div>
 
-                {paid ? (
+                {refunded ? (
+                  <div className="mt-6 rounded-2xl border border-emerald-800/60 bg-emerald-950/30 p-5">
+                    <h2 className="font-bold text-emerald-300">بازپرداخت وجه ثبت شده است</h2>
+                    <p className="mt-2 text-sm leading-7 text-zinc-300">مدیریت فروشگاه بازپرداخت را خارج از سایت انجام داده و سابقه آن را ثبت کرده است. برای جزئیات بیشتر با پشتیبانی تماس بگیرید.</p>
+                  </div>
+                ) : paid ? (
                   <div className="mt-6 rounded-2xl border border-emerald-800/60 bg-emerald-950/30 p-5 text-center">
                     <h2 className="text-lg font-bold text-emerald-300">واریز و رسید تأیید شد و سفارش ثبت شد</h2>
                     <p className="mt-2 text-sm leading-7 text-zinc-300">سفارش شما اکنون در بخش سفارش‌های حساب کاربری قابل مشاهده است.</p>
