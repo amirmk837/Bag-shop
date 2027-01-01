@@ -20,10 +20,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Install isolated browser runner
+        working-directory: front-end
         run: |
-          npm --prefix front-end ci
-          npm --prefix front-end install --no-save @playwright/test
-          cd front-end
+          npm ci
+          npm install --no-save @playwright/test
           npx playwright install --with-deps chromium
 
       - name: Register Staging-only test customer and start one Sandbox checkout
@@ -168,6 +168,11 @@ jobs:
             throw new Error("The checkout attempt has unexpected order or verification state before gateway completion.");
           }
 
+          console.log("STAGING_CHECKOUT_ATTEMPT=" + checkoutAttemptId);
+          const clearedCart = await request("/api/cart", { method: "DELETE", cookie });
+          if (!clearedCart.response.ok || (clearedCart.data?.items?.length ?? 0) !== 0) {
+            throw new Error("The isolated test customer's cart could not be cleared after the request-only test.");
+          }
           const { createRequire } = await import("node:module");
           const localRequire = createRequire(process.cwd() + "/front-end/package.json");
           const { chromium } = localRequire("@playwright/test");
@@ -208,11 +213,6 @@ jobs:
               state?.refId !== null ||
               state?.verifiedAt !== null) {
             throw new Error("Opening the Sandbox gateway page changed the checkout/order verification state unexpectedly.");
-          }
-
-          const clearedCart = await request("/api/cart", { method: "DELETE", cookie });
-          if (!clearedCart.response.ok || (clearedCart.data?.items?.length ?? 0) !== 0) {
-            throw new Error("The isolated test customer's cart could not be cleared after the request-only test.");
           }
 
           console.log("STAGING_TEST_CUSTOMER=PASS; role=USER; synthetic test-only identity");
