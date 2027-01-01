@@ -41,7 +41,7 @@ test("main preparation keeps its original exact confirmation and cannot accept a
 test("PR96 mode is pinned to the open Draft PR, exact branch, exact base and requested head SHA", () => {
   const candidateMode = workflow.slice(
     workflow.indexOf("            pr96-candidate)"),
-    workflow.indexOf("            \*)"),
+    workflow.indexOf("            *)"),
   );
   for (const required of [
     "PREPARE-PR96-STAGING-CANDIDATE",
