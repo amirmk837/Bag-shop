@@ -166,7 +166,7 @@ const PaymentResult = () => {
             <div className="mx-auto mt-8 max-w-lg rounded-2xl border border-slate-200 bg-slate-50 p-4 text-right dark:border-zinc-700 dark:bg-zinc-950/60 sm:p-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 {payment.orderId && <Info label="شماره سفارش" value={Number(payment.orderId).toLocaleString("fa-IR")} />}
-                <Info label="مبلغ سفارش" value={`${formatPrice(payment.totalAmount)} تومان`} />
+                <Info label={isRefunded ? "مبلغ بازپرداخت‌شده" : "مبلغ سفارش"} value={`${formatPrice(payment.totalAmount)} تومان`} />
                 {payment.checkoutAttemptId && <Info label="شناسه پرداخت" value={Number(payment.checkoutAttemptId).toLocaleString("fa-IR")} />}
                 <Info label="وضعیت پرداخت" value={paymentStatusLabel} />
                 {payment.refId && <Info label="شماره پیگیری" value={payment.refId} />}
