@@ -164,5 +164,5 @@ test("restore rehearsal is isolated from live Staging and Production targets", (
   assert.match(script,/createRequire/);
   assert.doesNotMatch(script,/systemctl["\s,]+(?:restart|stop|start|reload)/i);
   assert.doesNotMatch(script,/nginx\s+-s\s+reload|prisma\s+migrate|prisma\s+db\s+push/i);
-  assert.doesNotMatch(script,/console\.(?:log|error)\\([^)]*(?:DATABASE_URL|connectionString|password)/i);
+  assert.doesNotMatch(script, /console\.(?:log|error)\([^)]*(?:DATABASE_URL|connectionString|password)/i);
 });
