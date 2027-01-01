@@ -1,5 +1,26 @@
 # Current release evidence — 2027-01-01
 
+## Latest Production migration and deployment capability evidence — 2027-01-01 12:36 UTC
+
+The latest protected read-only Production capability audit [#53139332449](https://github.com/amirmk837/Bag-shop/actions/runs/53139332449) confirms exact baseline parity:
+- 57 deployed migration source files and 57 live `_prisma_migrations` rows.
+- 57 applied successfully; zero pending, DB-only, checksum mismatch, unfinished or rolled-back entries.
+- The metadata transaction was read-only and ended with a successful rollback.
+- The seven additional directories on mainline are new release work, not evidence that the current Production database is corrupt or drifted from its deployed 57-migration release.
+
+Host capability:
+- PostgreSQL client/backup/restore executables exist.
+- No dedicated protected Production backup directory exists yet; `/var/backups` is not writable by `deploy`.
+- No narrow sudo rule for Production API release switching, API restart, Nginx reload or direct PostgreSQL backup/restore was detected. Only `nginx -t` was detected among the checked deployment commands.
+- The Production cutover must remain blocked until a root-owned, narrowly allowlisted release helper and protected backup destination are installed and verified.
+
+The Production payment row is `ZARINPAL/PRODUCTION` but remains admin-disabled; the server live-payment gate is false. The persisted callback is the expected `/api/payments/callback`; the environment fallback remains `/` but does not override the present persisted row. Production has zero bank-transfer account rows. No live payment or order write has been attempted.
+
+PR [#95](https://github.com/amirmk837/Bag-shop/pull/95) is a Draft, exact-base hotfix for the missing public availability route only. Its application/test patch passed Project Checks [#53138398853](https://github.com/amirmk837/Bag-shop/actions/runs/53138398853), but this does not close the full Checkout, migration, backup, active bank-account, admin-session or live-payment gates. It has not been merged or deployed.
+
+The full operator sequence, protected backup requirements, restricted helper contract and rollback policy are maintained in [`PRODUCTION_CUTOVER_AND_ROLLBACK.md`](PRODUCTION_CUTOVER_AND_ROLLBACK.md).
+
+
 ## Latest operational verification — 2027-01-01 12:16 UTC
 
 ### Staging backup, restore and active release
