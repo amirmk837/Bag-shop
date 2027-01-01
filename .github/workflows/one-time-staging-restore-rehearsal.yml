@@ -1,0 +1,24 @@
+name: One-time Staging restore rehearsal
+
+on:
+  push:
+    branches:
+      - ops/staging-restore-rehearsal-20270101
+
+permissions:
+  contents: read
+
+concurrency:
+  group: persoona-one-time-staging-restore-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  isolated-restore:
+    name: Create protected Staging backup and verify isolated PostgreSQL restore
+    if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push'
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: backup-restore
+      release_sha: 8072c59214fa1d2efdbe42ad91c24b75cdab4888
+      confirmation: PREPARE-STAGING-BACKUP-RESTORE
+    secrets: inherit
