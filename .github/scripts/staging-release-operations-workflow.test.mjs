@@ -29,14 +29,6 @@ const migrationEvidenceVerifier = fs.readFileSync(
   path.resolve(process.cwd(), ".github/scripts/verify-staging-migration-evidence.mjs"),
   "utf8",
 );
-const migrationEvidenceWriter = fs.readFileSync(
-  path.resolve(process.cwd(), ".github/scripts/record-staging-migration-evidence.mjs"),
-  "utf8",
-);
-const migrationEvidenceVerifier = fs.readFileSync(
-  path.resolve(process.cwd(), ".github/scripts/verify-staging-migration-evidence.mjs"),
-  "utf8",
-);
 const webHelper = fs.readFileSync(
   path.resolve(process.cwd(), ".github/scripts/switch-staging-web-root.py"),
   "utf8",
