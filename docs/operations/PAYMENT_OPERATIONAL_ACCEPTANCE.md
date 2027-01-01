@@ -1,5 +1,28 @@
 # Current release evidence — 2027-01-01
 
+## Latest operational verification — 2027-01-01 12:16 UTC
+
+### Staging backup, restore and active release
+
+- A newer protected backup/restore rehearsal passed in [run #53136600218](https://github.com/amirmk837/Bag-shop/actions/runs/53136600218). Archive TOC entries: 335; Live upload archive: 32 files; Candidate upload archive: 30 files. The backup was restored into an isolated local PostgreSQL 16 instance, not the Staging database. Restore evidence: 33 public tables, 64 migration records, matching immutable-release migration checksums, private evidence permissions, and successful temporary restore cleanup.
+- The app database role still lacks `CREATEDB`; this was not relaxed. The dedicated restore helper used a separate isolated PostgreSQL 16 cluster, so the rehearsal passed without granting broader privileges or writing to the live Staging database.
+- Read-only host verification [#53136600202](https://github.com/amirmk837/Bag-shop/actions/runs/53136600202) confirmed the running API process and immutable release identify as `8072c59214fa1d2efdbe42ad91c24b75cdab4888`; systemd is active; Staging remains Sandbox-only; `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`; and the 64/64 migration history has matching checksums.
+- Read-only frontend inspection [#53137116659](https://github.com/amirmk837/Bag-shop/actions/runs/53137116659) confirmed the served frontend release is the same `8072c592...` revision and both root and `/index.html` return HTTP 200 with matching expected content hashes.
+
+### Production public connectivity — UNVERIFIED
+
+- The last successful functional audit [#53069827595](https://github.com/amirmk837/Bag-shop/actions/runs/53069827595) reported homepage/index HTTP 200, 46 products with positive stock, 3 active shipping methods, `/api/payments/availability` HTTP 404, and zero public card-transfer accounts.
+- A later GET-only audit [#53136404608](https://github.com/amirmk837/Bag-shop/actions/runs/53136404608) timed out on all six public probes with HTTP 000 and zero response bytes after 8 seconds.
+- Connectivity diagnostics [#53136787268](https://github.com/amirmk837/Bag-shop/actions/runs/53136787268) resolved the Production hostname and completed TCP/TLS, but received no first HTTP byte within 12 seconds. Cloudflare and GitHub control endpoints returned HTTP 200. This points to a Persoona-specific HTTP serving-path failure, but does not distinguish the proxy/edge from the application origin. The prior 404 and empty-account observations are not currently reverified.
+- No Production write request, deployment, migration, order creation, or payment request occurred.
+
+### Card-transfer administrative acceptance
+
+- Existing PostgreSQL integration coverage in `back-end/tests/bankTransferCheckoutAfterApproval.integration.js` exercises the no-order-before-approval invariant, receipt rejection/resubmission, duplicate approval, stock checks, and cleanup against the disposable CI database.
+- Draft PR [#94](https://github.com/amirmk837/Bag-shop/pull/94) adds browser-level mocked UI tests for the admin approval/rejection actions and mandatory rejection reason. Its CI is in progress; it does not prove a live authenticated administrator session.
+- Actual receipt upload followed by authenticated admin receipt viewing, approve/reject, customer status refresh, and final order verification on the deployed Staging origin remains unproven. Keep this gate open until a real Staging admin session is available and the test is completed.
+
+
 This dated checkpoint supersedes earlier statements in this runbook wherever the earlier text says that no Sandbox provider round-trip, backup/restore rehearsal, or Staging activation has been performed. It does **not** authorize a Production deployment or live payment activation.
 
 ## Verified Staging release
