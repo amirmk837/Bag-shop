@@ -1,4 +1,4 @@
-name: One-time Staging frontend SELinux relabel
+name: Retry Staging Web release after SELinux fix
 
 on:
   push:
@@ -18,8 +18,9 @@ jobs:
     if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push'
     uses: ./.github/workflows/staging-release-operations.yml
     with:
-      operation: relabel-web-content
+      operation: activate-web
       release_sha: 8072c59214fa1d2efdbe42ad91c24b75cdab4888
 
-      confirmation: RELABEL-STAGING-WEB-CONTENT
+      backup_directory: persoona-staging-backup-20270101T005107Z-8072c59214fa-d6275f
+      confirmation: ACTIVATE-STAGING-WEB
     secrets: inherit
