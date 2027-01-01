@@ -43,7 +43,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.runtime_root.mkdir()
         self.pid_file = self.runtime_root / "nginx.pid"
         self.pid_file.write_text("4321\n", encoding="ascii")
-        self.make_proc_process(4321, 1, "nginx: master process /usr/sbin/nginx -c /etc/nginx/nginx.conf", start_ticks=100)
+        self.make_proc_process(4321, 1, "nginx: master process /fake/nginx -c /etc/nginx/nginx.conf", start_ticks=100)
         self.make_proc_process(4322, 4321, "nginx: worker process", start_ticks=200)
         self.paths = {
             "releases_root": self.releases,
@@ -168,8 +168,8 @@ class WebReleaseSwitchTests(unittest.TestCase):
                 "ReloadResult=success",
                 "FragmentPath=/usr/lib/systemd/system/nginx.service",
                 "ExecMainStartTimestamp=Thu 2026-12-31 00:00:00 UTC",
-                "ExecReload={ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -s reload -c /etc/nginx/nginx.conf ; ignore_errors=no }",
-                "ExecStart={ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -c /etc/nginx/nginx.conf ; ignore_errors=no }",
+                "ExecReload={ path=/fake/nginx ; argv[]=/fake/nginx -s reload -c /etc/nginx/nginx.conf ; ignore_errors=no }",
+                "ExecStart={ path=/fake/nginx ; argv[]=/fake/nginx -c /etc/nginx/nginx.conf ; ignore_errors=no }",
                 "PIDFile=/run/nginx.pid",
                 "Type=forking",
             ])
@@ -533,7 +533,7 @@ server {{
 
         self.assertEqual(result["status"], "READ")
         self.assertEqual(result["reloadResult"], "success")
-        self.assertEqual(result["execReloadPath"], "/usr/sbin/nginx")
+        self.assertEqual(result["execReloadPath"], "/fake/nginx")
         self.assertEqual(result["reloadMechanism"], "NGINX_RELOAD_SIGNAL")
         self.assertEqual(result["execStartConfigPath"], "/etc/nginx/nginx.conf")
         self.assertEqual(result["execReloadConfigPath"], "/etc/nginx/nginx.conf")
