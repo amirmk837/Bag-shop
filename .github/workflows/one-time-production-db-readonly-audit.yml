@@ -119,6 +119,22 @@ jobs:
             console.log('PRODUCTION_DB_AUDIT=BLOCKED_ENVIRONMENT_GUARD');
             process.exit(2);
           }
+          const normalized = (value) => String(value ?? '').trim().toLowerCase();
+          const sandbox = normalized(env.ZARINPAL_SANDBOX);
+          const liveGate = normalized(env.ZARINPAL_LIVE_PAYMENTS_ALLOWED);
+          console.log('PRODUCTION_ENV_ZARINPAL_SANDBOX=' + (sandbox === 'false' ? 'FALSE' : sandbox === 'true' ? 'TRUE' : 'UNSET_OR_OTHER'));
+          console.log('PRODUCTION_ENV_LIVE_PAYMENT_GATE=' + (liveGate === 'false' ? 'FALSE' : liveGate === 'true' ? 'TRUE' : 'UNSET_OR_OTHER'));
+          console.log('PRODUCTION_ENV_TRUST_PROXY=' + (normalized(env.TRUST_PROXY) === 'true' ? 'TRUE' : normalized(env.TRUST_PROXY) === 'false' ? 'FALSE' : 'UNSET_OR_OTHER'));
+          const encryptionKey = String(env.PAYMENT_SETTINGS_ENCRYPTION_KEY || '').trim();
+          const decodedKey = Buffer.from(encryptionKey, 'base64');
+          console.log('PRODUCTION_ENV_PAYMENT_KEY=' + (/^[A-Za-z0-9+/]+={0,2}$/.test(encryptionKey) && decodedKey.length === 32 ? 'VALID_32_BYTE_BASE64' : 'MISSING_OR_INVALID'));
+          try {
+            const callback = new URL(env.PAYMENT_CALLBACK_URL || '');
+            console.log('PRODUCTION_ENV_CALLBACK=' + (callback.pathname === '/api/payments/callback' ? 'EXPECTED_PATH' : 'DIFFERENT_PATH')
+              + '; host=' + callback.host);
+          } catch {
+            console.log('PRODUCTION_ENV_CALLBACK=UNSET_OR_INVALID');
+          }
           let databaseUrl;
           try { databaseUrl = new URL(env.DATABASE_URL); }
           catch {
