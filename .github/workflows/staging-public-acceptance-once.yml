@@ -68,6 +68,12 @@ jobs:
           JSON.parse((await get(api + "/api/categories")).body);
           JSON.parse((await get(api + "/api/shipping-methods/active")).body);
           console.log("STAGING_CATALOG=PASS; products=" + catalog.data.length + "; inStock=" + sellableProducts.length);
+          console.log("STAGING_PRODUCT_STOCK_DETAILS=" + JSON.stringify(sellableProducts.map((product) => ({
+            productCode: product.productCode,
+            count: Number(product.count),
+            price: Number(product.discountedPrice ?? product.price),
+            colors: Array.isArray(product.colorStocks) ? product.colorStocks.map((stock) => ({ color: stock.color, count: Number(stock.count) })) : [],
+          }))));
           const availability = JSON.parse((await get(api + "/api/payments/availability")).body);
           if (availability?.success !== true || availability?.data?.zarinpalAvailable !== true ||
               availability?.data?.environment !== "SANDBOX") {
