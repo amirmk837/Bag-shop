@@ -10,6 +10,7 @@ import {
   EXPECTED_MIGRATIONS,
   EXPECTED_RELEASE_MIGRATIONS,
   SUPPORTED_RESTORE_MIGRATION_COUNTS,
+  SUPPORTED_RELEASE_MIGRATION_COUNTS,
 } from "./restore-test-staging-database.mjs";
 
 test("restore helper imports crypto before generating its isolated port", () => {
@@ -25,23 +26,26 @@ test("restore rehearsal requires matching PostgreSQL major versions", () => {
   assert.throws(() => parsePostgresMajor("not a PostgreSQL version"));
 });
 
-test("restore rehearsal accepts only the exact 62-migration baseline or 64-migration completed state", () => {
+test("restore rehearsal accepts only exact 62-, 64- or 65-migration database histories", () => {
   assert.equal(EXPECTED_MIGRATIONS, 62);
   assert.equal(EXPECTED_RELEASE_MIGRATIONS, 64);
-  assert.deepEqual(SUPPORTED_RESTORE_MIGRATION_COUNTS, [62, 64]);
+  assert.deepEqual(SUPPORTED_RESTORE_MIGRATION_COUNTS, [62, 64, 65]);
+  assert.deepEqual(SUPPORTED_RELEASE_MIGRATION_COUNTS, [64, 65]);
   assert.deepEqual(parseRestoreSummary("87|62\n"), { tableCount:87, migrationCount:62 });
   assert.deepEqual(parseRestoreSummary("87|64\n"), { tableCount:87, migrationCount:64 });
+  assert.deepEqual(parseRestoreSummary("87|65\n"), { tableCount:87, migrationCount:65 });
   assert.throws(() => parseRestoreSummary("0|62"));
   assert.throws(() => parseRestoreSummary("87|61"));
   assert.throws(() => parseRestoreSummary("87|63"));
-  assert.throws(() => parseRestoreSummary("87|65"));
+  assert.throws(() => parseRestoreSummary("87|66"));
   assert.throws(() => parseRestoreSummary("87|not-a-number"));
 });
 
-test("isolated restore matches migration names and checksums to the exact immutable release", () => {
+test("isolated restore plans the original 62-to-64 release from exact migration checksums", () => {
   const releaseMigrations = migrationInventoryModule.readMigrationFiles(
     path.resolve(process.cwd(), "back-end"),
   );
+  assert.equal(releaseMigrations.size, 64);
   const rows = [...releaseMigrations.entries()].map(([migration_name, checksum]) => ({
     migration_name,
     checksum,
@@ -52,22 +56,22 @@ test("isolated restore matches migration names and checksums to the exact immuta
   const baselineRows = rows.filter(row => !pendingNames.includes(row.migration_name));
 
   assert.deepEqual(
-    parseRestoreMigrationHistory(JSON.stringify(baselineRows), releaseMigrations, true),
+    parseRestoreMigrationHistory(JSON.stringify(baselineRows), releaseMigrations, true, false),
     { appliedCount:62, action:"APPLY_TWO_REVIEWED_MIGRATIONS" },
   );
   assert.deepEqual(
-    parseRestoreMigrationHistory(JSON.stringify(rows), releaseMigrations, true),
+    parseRestoreMigrationHistory(JSON.stringify(rows), releaseMigrations, true, false),
     { appliedCount:64, action:"VERIFY_ALREADY_MIGRATED" },
   );
 
   const mismatch = rows.map(row => ({...row}));
   mismatch[0].checksum = "0".repeat(64);
   assert.throws(
-    () => parseRestoreMigrationHistory(JSON.stringify(mismatch), releaseMigrations, true),
+    () => parseRestoreMigrationHistory(JSON.stringify(mismatch), releaseMigrations, true, false),
     /checksum-clean history/,
   );
   assert.throws(
-    () => parseRestoreMigrationHistory(JSON.stringify(rows), releaseMigrations, false),
+    () => parseRestoreMigrationHistory(JSON.stringify(rows), releaseMigrations, false, false),
     /checksum-clean history/,
   );
   const unknown = [...rows, {
@@ -77,8 +81,50 @@ test("isolated restore matches migration names and checksums to the exact immuta
     rolled_back_at:false,
   }];
   assert.throws(
-    () => parseRestoreMigrationHistory(JSON.stringify(unknown), releaseMigrations, true),
+    () => parseRestoreMigrationHistory(JSON.stringify(unknown), releaseMigrations, true, false),
     /checksum-clean history/,
+  );
+});
+
+test("PR96 restore rehearsal recognizes the exact 64-to-65 REFUNDED enum transition", () => {
+  const baseMigrations = migrationInventoryModule.readMigrationFiles(
+    path.resolve(process.cwd(), "back-end"),
+  );
+  const refundedMigrations = new Map(baseMigrations);
+  refundedMigrations.set(
+    migrationInventoryModule.REFUNDED_STATUS_MIGRATION,
+    "f".repeat(64),
+  );
+  const baseRows = [...baseMigrations.entries()].map(([migration_name, checksum]) => ({
+    migration_name,
+    checksum,
+    finished_at: true,
+    rolled_back_at: false,
+  }));
+
+  assert.deepEqual(
+    parseRestoreMigrationHistory(JSON.stringify(baseRows), refundedMigrations, true, false),
+    { appliedCount:64, action:"APPLY_REFUNDED_ENUM_MIGRATION" },
+  );
+
+  const completeRows = [...refundedMigrations.entries()].map(([migration_name, checksum]) => ({
+    migration_name,
+    checksum,
+    finished_at: true,
+    rolled_back_at: false,
+  }));
+  assert.deepEqual(
+    parseRestoreMigrationHistory(JSON.stringify(completeRows), refundedMigrations, true, true),
+    { appliedCount:65, action:"VERIFY_ALREADY_MIGRATED" },
+  );
+
+  assert.throws(
+    () => parseRestoreMigrationHistory(JSON.stringify(baseRows), refundedMigrations, true, true),
+    /exact checksum-matched baseline/,
+  );
+  assert.throws(
+    () => parseRestoreMigrationHistory(JSON.stringify(completeRows), refundedMigrations, true, false),
+    /exact checksum-matched baseline/,
   );
 });
 
@@ -101,6 +147,9 @@ test("restore rehearsal is isolated from live Staging and Production targets", (
   assert.match(script,/--exit-on-error/);
   assert.match(script,/database-restore-rehearsal\.json/);
   assert.match(script,/readMigrationFiles\(release\.backendRoot\)/);
+  assert.match(script,/SUPPORTED_RELEASE_MIGRATION_COUNTS\.includes/);
+  assert.match(script,/refundedStatusEnumOutput/);
+  assert.match(script,/targetReleaseMigrationCount: releaseMigrations\.size/);
   assert.match(script,/resolveStagingReleaseContext/);
   assert.match(script,/validateActiveStagingApiLocation/);
   assert.match(script,/manifest\.release\?\.sourceCommit !== expectedCommit/);
@@ -113,7 +162,7 @@ test("restore rehearsal is isolated from live Staging and Production targets", (
   assert.match(privateIo,/O_NOFOLLOW/);
   assert.match(privateIo,/O_EXCL/);
   assert.match(script,/createRequire/);
-  assert.doesNotMatch(script,/systemctl["\s,]+(?:restart|stop|start|reload)/i);
-  assert.doesNotMatch(script,/nginx\s+-s\s+reload|prisma\s+migrate|prisma\s+db\s+push/i);
-  assert.doesNotMatch(script,/console\.(?:log|error)\([^)]*(?:DATABASE_URL|connectionString|password)/i);
+  assert.doesNotMatch(script,/systemctl["\\s,]+(?:restart|stop|start|reload)/i);
+  assert.doesNotMatch(script,/nginx\\s+-s\\s+reload|prisma\\s+migrate|prisma\\s+db\\s+push/i);
+  assert.doesNotMatch(script,/console\\.(?:log|error)\\([^)]*(?:DATABASE_URL|connectionString|password)/i);
 });
