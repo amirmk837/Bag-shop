@@ -211,6 +211,7 @@ jobs:
           }
 
           console.log("STAGING_TEST_CUSTOMER=PASS; role=USER; synthetic test-only identity");
+          console.log("STAGING_TEST_IDENTITY_TAG=stg-e2e-" + runId);
           console.log("STAGING_TEST_ADDRESS=PASS");
           console.log("STAGING_TEST_CART=PASS; cleared after test");
           console.log("STAGING_ZARINPAL_REQUEST=PASS; Sandbox StartPay only");
