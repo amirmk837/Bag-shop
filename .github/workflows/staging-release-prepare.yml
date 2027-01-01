@@ -271,6 +271,41 @@ jobs:
           ZARINPAL_SANDBOX=true \
           ZARINPAL_LIVE_PAYMENTS_ALLOWED=false \
             node "$tmp/prepare-staging-release.mjs" "$tmp" "$source_sha"
+
+          # Nginx runs in the confined httpd domain on AlmaLinux with SELinux
+          # enforcing. Newly-created immutable release trees inherit var_t,
+          # so restore the policy-defined read-only web-content labels before
+          # the release can be activated. This changes SELinux labels only.
+          release_root="/var/www/persoona-staging-releases/$source_sha"
+          [[ -x /usr/sbin/restorecon && -x /usr/sbin/matchpathcon ]] || {
+            echo "ERROR: SELinux restorecon/matchpathcon utilities are unavailable."
+            exit 2
+          }
+          [[ -d "$release_root" && ! -L "$release_root" ]] || exit 2
+          [[ -d "$release_root/front-end" && ! -L "$release_root/front-end" ]] || exit 2
+          [[ -d "$release_root/front-end/dist" && ! -L "$release_root/front-end/dist" ]] || exit 2
+          [[ -f "$release_root/front-end/dist/index.html" && ! -L "$release_root/front-end/dist/index.html" ]] || exit 2
+          expected_root_context="$(/usr/sbin/matchpathcon -n -- "$release_root")"
+          expected_front_context="$(/usr/sbin/matchpathcon -n -- "$release_root/front-end")"
+          expected_dist_context="$(/usr/sbin/matchpathcon -n -- "$release_root/front-end/dist")"
+          for context in "$expected_root_context" "$expected_front_context" "$expected_dist_context"; do
+            [[ "$context" == *":httpd_sys_content_t:"* ]] || {
+              echo "ERROR: SELinux policy does not define Staging frontend paths as httpd_sys_content_t."
+              exit 2
+            }
+          done
+          index_sha_before="$(/usr/bin/sha256sum "$release_root/front-end/dist/index.html" | awk '{print $1}')"
+          index_mode_before="$(/usr/bin/stat -c '%a' "$release_root/front-end/dist/index.html")"
+          /usr/sbin/restorecon -v -- "$release_root"
+          /usr/sbin/restorecon -Rv -- "$release_root/front-end"
+          /usr/sbin/matchpathcon -V -- "$release_root" "$release_root/front-end" "$release_root/front-end/dist" "$release_root/front-end/dist/index.html"
+          index_sha_after="$(/usr/bin/sha256sum "$release_root/front-end/dist/index.html" | awk '{print $1}')"
+          index_mode_after="$(/usr/bin/stat -c '%a' "$release_root/front-end/dist/index.html")"
+          [[ "$index_sha_before" == "$index_sha_after" && "$index_mode_before" == "$index_mode_after" ]] || {
+            echo "ERROR: SELinux relabel changed frontend content or unix permissions."
+            exit 2
+          }
+          echo "STAGING_RELEASE_SELINUX_CONTEXT=PASS; frontend matches httpd_sys_content_t; content and unix modes unchanged."
           REMOTE_STAGING_RELEASE
           remote_status=${PIPESTATUS[0]}
           set -e
