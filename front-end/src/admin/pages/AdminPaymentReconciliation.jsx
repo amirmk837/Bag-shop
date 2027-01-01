@@ -170,7 +170,7 @@ export default function AdminPaymentReconciliation() {
               {item.kind === "CHECKOUT_ATTEMPT" && item.status === "NEEDS_REVIEW" && (
                 <div className="mt-4 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] p-3 text-sm leading-7 text-rose-100">
                   <div className="flex items-center gap-2 font-bold"><FiAlertTriangle /> پرداخت تأیید شده، اما سفارش ساخته نشده است</div>
-                  <p className="mt-1 text-rose-100/85">به‌دلیل مشکل موجودی یا اطلاعات سفارش، سیستم از ساخت سفارش ناقص و کسر بخشی از موجودی جلوگیری کرده است. وضعیت وجه را در زرین‌پال بررسی کنید و نتیجهٔ بازپرداخت یا تعیین‌تکلیف را با مشتری هماهنگ کنید. پرداخت مجدد انجام نشود.</p>
+                  <p className="mt-1 text-rose-100/85">به‌دلیل مشکل موجودی یا اطلاعات سفارش، سیستم از ساخت سفارش ناقص و کسر بخشی از موجودی جلوگیری کرده است. وضعیت وجه را با سوابق درگاه یا گردش حساب بانکی تطبیق دهید و نتیجه را با مشتری هماهنگ کنید. پرداخت مجدد انجام نشود.</p>
                   <p className="mt-2 text-xs text-rose-100/75">بازپرداخت باید ابتدا خارج از سایت انجام شود. دکمهٔ زیر فقط پس از بررسی و تکمیل واقعی بازپرداخت، سابقهٔ آن را ثبت می‌کند و هیچ درخواست مالی به درگاه ارسال نمی‌کند.</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     <label className="grid gap-1 text-xs font-bold text-zinc-200">
