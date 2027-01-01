@@ -105,15 +105,21 @@ jobs:
           console.log("PRODUCTION_PAYMENT_REQUESTS=NONE");
           NODE
 
+      - name: Install browser test dependencies
+        working-directory: front-end
+        run: |
+          npm ci
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
       - name: Verify guest checkout remains protected without writing data
+        working-directory: front-end
         shell: bash
         run: |
           set -Eeuo pipefail
-          npm install --global playwright
-          npx --yes playwright install --with-deps chromium
           node --input-type=module <<'NODE'
           import { createRequire } from "node:module";
-          const require = createRequire(process.env.HOME + "/package.json");
+          const require = createRequire(process.cwd() + "/package.json");
           const { chromium } = require("playwright");
           const browser = await chromium.launch({ headless: true });
           try {
