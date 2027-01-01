@@ -1,4 +1,4 @@
-name: One-time Staging Web release activation
+name: One-time read-only Staging Web failure inspection
 
 on:
   push:
@@ -18,8 +18,8 @@ jobs:
     if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push'
     uses: ./.github/workflows/staging-release-operations.yml
     with:
-      operation: activate-web
+      operation: inspect-web
       release_sha: 8072c59214fa1d2efdbe42ad91c24b75cdab4888
-      backup_directory: persoona-staging-backup-20270101T005107Z-8072c59214fa-d6275f
-      confirmation: ACTIVATE-STAGING-WEB
+      snapshot_id: 20270101T005251Z-26633fcd6c8a
+      confirmation: INSPECT-STAGING-WEB
     secrets: inherit
