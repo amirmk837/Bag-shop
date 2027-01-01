@@ -19,6 +19,20 @@ A first GET-only probe from the Staging server, [#53137436819](https://github.co
 
 **Production real-sale decision: NOT READY.** The earlier functional audit found a payment-availability HTTP 404 and an empty public card-to-card account list; the subsequent connectivity and timeout evidence above means these are historical last-known results, not currently reverified. No Production deployment, database migration, order write or payment request was made during this checkpoint.
 
+## Production payment configuration and mainline candidate — 2027-01-01 12:31 UTC
+
+A further protected audit of the active Production process and database, [run #53138445472](https://github.com/amirmk837/Bag-shop/actions/runs/53138445472) and [run #53138721751](https://github.com/amirmk837/Bag-shop/actions/runs/53138721751), used only sanitized values and a read-only transaction:
+- `ZARINPAL_SANDBOX=false`; `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`; `TRUST_PROXY=true`.
+- The payment settings encryption key passes the 32-byte Base64 format check.
+- The environment fallback `PAYMENT_CALLBACK_URL` is `https://persoona.ir/` (path `/`), but the persisted Production `PaymentSettings.callbackUrl` is `https://persoona.ir/api/payments/callback`. Production service code uses the persisted row first (`row.callbackUrl || config.PAYMENT_CALLBACK_URL)); with the existing row present, the effective callback path is correct. The environment fallback should be corrected in a future controlled configuration release, but it is not currently the effective callback.
+- Persisted gateway settings: provider ZARINPAL, environment PRODUCTION, admin `isEnabled=false`, Merchant ID present and encrypted, callback present.
+- Production bank-transfer accounts: 0 total, 0 active, 0 inactive.
+- Production `_prisma_migrations`: 57 total, 57 succeeded, 0 incomplete. All seven newer Staging migration names are absent from the live history; the audit explicitly rolled back its read-only transaction.
+
+The current `main` candidate at `3b3ae62b1621469ad0440f6b6fcab54accb4053f` contains 64 migration directories and both public payment-availability and checkout-attempt status routes. The focused branch `hotfix/production-payment-availability-657a7ad` was created from the exact deployed Production base and passed CI [#53138398853](https://github.com/amirmk837/Bag-shop/actions/runs/53138398853), but its route/controller/service additions are already represented in mainline, which also contains the broader checkout changes. Prefer one reviewed immutable mainline release rather than a second partial hotfix release.
+
+**Production real-sale decision remains NOT READY.** Required next gates: validate and back up the live database; rehearse the exact additive migration sequence against a restore; review the full mainline release and its rollback path; configure at least one real Production bank-transfer account if that method is to be offered; correct the environment fallback callback; and only after explicit approval enable Zarinpal in the admin UI and the server-side live gate. No production configuration or database writes were made by these audits.
+
 ## Production backend root-cause confirmation — 2027-01-01 12:23 UTC
 
 Read-only host inspection [#53137897716](https://github.com/amirmk837/Bag-shop/actions/runs/53137897716) identified the live Production API process:
