@@ -1,0 +1,571 @@
+name: PR96 Staging Sandbox end-to-end checkout acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full current head SHA of open Draft PR #96; Candidate must already be active on Staging.
+        required: true
+        type: string
+      confirmation:
+        description: This creates one Staging test customer and paid Sandbox order and consumes one stock unit. Type RUN-PR96-STAGING-SANDBOX-E2E.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: persoona-staging-pr96-sandbox-e2e
+  cancel-in-progress: false
+
+jobs:
+  sandbox-checkout:
+    name: Verify the exact active PR96 Candidate through one Sandbox paid-order flow
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout the exact workflow source
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact open PR96 Candidate and explicit Staging test approval
+        shell: bash
+        env:
+          CANDIDATE_SHA: \${{ inputs.candidate_sha }}
+          CONFIRMATION: \${{ inputs.confirmation }}
+          GH_TOKEN: \${{ github.token }}
+          GITHUB_REPOSITORY: \${{ github.repository }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "ERROR: Candidate SHA must be a full 40-character Git commit."
+            exit 2
+          }
+          [[ "$CONFIRMATION" == "RUN-PR96-STAGING-SANDBOX-E2E" ]] || {
+            echo "ERROR: explicit PR96 Staging Sandbox E2E confirmation is required."
+            exit 2
+          }
+
+          pr_file="$RUNNER_TEMP/persoona-pr96-sandbox-e2e.json"
+          curl --fail --silent --show-error --retry 2 \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/pulls/96" \
+            -o "$pr_file"
+          jq --exit-status \
+            --arg expected_sha "$CANDIDATE_SHA" \
+            --arg expected_repo "$GITHUB_REPOSITORY" \
+            '
+              .number == 96 and
+              .state == "open" and
+              .draft == true and
+              .merged == false and
+              .head.ref == "production/checkout-modernization-657a7ad" and
+              .head.sha == $expected_sha and
+              .head.repo.full_name == $expected_repo and
+              .base.ref == "production/release-657a7ad" and
+              .base.sha == "657a7ad95faf0d0cdc26d3b336db054b0a0ab277" and
+              .base.repo.full_name == $expected_repo
+            ' "$pr_file" >/dev/null
+          rm -f -- "$pr_file"
+
+          git fetch --no-tags origin refs/pull/96/head:refs/remotes/origin/pull/96/head
+          fetched_sha="$(git rev-parse refs/remotes/origin/pull/96/head)"
+          [[ "$fetched_sha" == "$CANDIDATE_SHA" ]] || {
+            echo "ERROR: fetched PR96 head differs from the requested Candidate SHA."
+            exit 2
+          }
+          echo "STAGING_RELEASE_SHA=$CANDIDATE_SHA" >> "$GITHUB_ENV"
+          echo "PR96 Draft head and one-time Sandbox acceptance confirmation verified."
+          echo "This workflow creates Staging test data and is not a Production payment."
+
+      - name: Prepare pinned read-only Staging SSH identity
+        shell: bash
+        env:
+          STAGING_SSH_HOST: \${{ secrets.STAGING_SSH_HOST }}
+          STAGING_SSH_USER: \${{ secrets.STAGING_SSH_USER }}
+          STAGING_SSH_PORT: \${{ secrets.STAGING_SSH_PORT || '22' }}
+          STAGING_SSH_PRIVATE_KEY: \${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+          STAGING_SSH_PRIVATE_KEY_PASSPHRASE: \${{ secrets.STAGING_SSH_PRIVATE_KEY_PASSPHRASE }}
+          STAGING_SSH_KNOWN_HOSTS: \${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          [[ "$STAGING_SSH_USER" == "deploy" ]] || exit 2
+          case "$STAGING_SSH_HOST" in ""|*[!A-Za-z0-9._-]*) exit 2 ;; esac
+          [[ "$STAGING_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || exit 2
+          (( STAGING_SSH_PORT >= 1 && STAGING_SSH_PORT <= 65535 )) || exit 2
+          [[ -n "$STAGING_SSH_PRIVATE_KEY" && -n "$STAGING_SSH_KNOWN_HOSTS" ]] || exit 2
+
+          key_file="$RUNNER_TEMP/staging_pr96_e2e_key"
+          known_hosts_file="$RUNNER_TEMP/staging_pr96_e2e_known_hosts"
+          public_key_file="$RUNNER_TEMP/staging_pr96_e2e_public_key"
+          keygen_error="$RUNNER_TEMP/staging_pr96_e2e_keygen_error"
+          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > "$key_file"
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > "$known_hosts_file"
+          chmod 600 "$key_file" "$known_hosts_file"
+          key_header="$(head -n 1 "$key_file" | tr -d '\r')"
+          case "$key_header" in
+            ssh-*|ecdsa-sha2-*|sk-*) exit 2 ;;
+            "-----BEGIN OPENSSH PRIVATE KEY-----"|"-----BEGIN RSA PRIVATE KEY-----"|"-----BEGIN EC PRIVATE KEY-----"|"-----BEGIN DSA PRIVATE KEY-----"|"-----BEGIN PRIVATE KEY-----"|"-----BEGIN ENCRYPTED PRIVATE KEY-----") ;;
+            *) exit 2 ;;
+          esac
+          if ! ssh-keygen -y -P "" -f "$key_file" > "$public_key_file" 2> "$keygen_error"; then
+            [[ -n "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" ]] || exit 2
+            ssh-keygen -y -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -f "$key_file" > "$public_key_file" 2> "$keygen_error" || exit 2
+            ssh-keygen -p -P "$STAGING_SSH_PRIVATE_KEY_PASSPHRASE" -N "" -f "$key_file" >/dev/null 2>&1 || exit 2
+          fi
+          fingerprint="$(ssh-keygen -lf "$public_key_file" 2>/dev/null | awk 'NR == 1 {print $2}')"
+          rm -f -- "$public_key_file" "$keygen_error"
+          [[ "$fingerprint" == "SHA256:uT8sYGwU2zk/Fxy6Ej5jLfs5UwQ+fvXUYcDuodMmRVc" ]] || exit 2
+          host_key_name="$STAGING_SSH_HOST"
+          if [[ "$STAGING_SSH_PORT" != "22" ]]; then host_key_name="[$STAGING_SSH_HOST]:$STAGING_SSH_PORT"; fi
+          ssh-keygen -F "$host_key_name" -f "$known_hosts_file" >/dev/null 2>&1 || exit 2
+
+          {
+            echo "STAGING_E2E_SSH_KEY_FILE=$key_file"
+            echo "STAGING_E2E_KNOWN_HOSTS_FILE=$known_hosts_file"
+            echo "STAGING_E2E_SSH_HOST=$STAGING_SSH_HOST"
+            echo "STAGING_E2E_SSH_USER=$STAGING_SSH_USER"
+            echo "STAGING_E2E_SSH_PORT=$STAGING_SSH_PORT"
+          } >> "$GITHUB_ENV"
+          echo "Pinned Staging SSH identity verified; credential values remain hidden."
+
+      - name: Verify active Staging API and Web point to the exact Candidate SHA
+        shell: bash
+        env:
+          STAGING_RELEASE_SHA: \${{ env.STAGING_RELEASE_SHA }}
+          SSH_KEY_FILE: \${{ env.STAGING_E2E_SSH_KEY_FILE }}
+          SSH_KNOWN_HOSTS_FILE: \${{ env.STAGING_E2E_KNOWN_HOSTS_FILE }}
+          STAGING_SSH_HOST: \${{ env.STAGING_E2E_SSH_HOST }}
+          STAGING_SSH_USER: \${{ env.STAGING_E2E_SSH_USER }}
+          STAGING_SSH_PORT: \${{ env.STAGING_E2E_SSH_PORT }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          [[ "$STAGING_RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          target="$STAGING_SSH_USER@$STAGING_SSH_HOST"
+          ssh -i "$SSH_KEY_FILE" -p "$STAGING_SSH_PORT" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$SSH_KNOWN_HOSTS_FILE" -o ConnectTimeout=15 \
+            "$target" "bash -s -- '$STAGING_RELEASE_SHA'" <<'REMOTE'
+          set -Eeuo pipefail
+          set +x
+          expected_sha="$1"
+          [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
+          [[ "$(id -un)" == "deploy" && "$(id -u)" != "0" ]] || exit 2
+          release_root="/var/www/persoona-staging-releases/$expected_sha"
+          [[ -d "$release_root" && ! -L "$release_root" ]] || exit 2
+          [[ "$(readlink -f -- "$release_root")" == "$release_root" ]] || exit 2
+          systemctl is-active --quiet persoona-staging-api.service
+
+          api_link="/var/www/persoona-staging-api-current"
+          web_link="/var/www/persoona-staging-web-current"
+          api_root="$(readlink -f -- "$api_link")"
+          web_root="$(readlink -f -- "$web_link")"
+          [[ "$api_root" == "$release_root/back-end" ]] || {
+            echo "ERROR: active Staging API pointer does not target the exact Candidate."
+            exit 2
+          }
+          [[ "$web_root" == "$release_root/front-end/dist" ]] || {
+            echo "ERROR: active Staging Web pointer does not target the exact Candidate."
+            exit 2
+          }
+
+          working_directory="$(systemctl show persoona-staging-api.service --property=WorkingDirectory --value)"
+          [[ "$working_directory" == "$api_link" || "$working_directory" == "$api_root" ]] || exit 2
+          pid="$(systemctl show persoona-staging-api.service --property=MainPID --value)"
+          [[ "$pid" =~ ^[1-9][0-9]*$ ]] || exit 2
+          process_cwd="$(readlink -f -- "/proc/$pid/cwd")"
+          [[ "$process_cwd" == "$api_root" ]] || {
+            echo "ERROR: active Staging API process is not running from the exact Candidate release."
+            exit 2
+          }
+
+          echo "STAGING_ACTIVE_API_RELEASE_SHA=$expected_sha"
+          echo "STAGING_ACTIVE_WEB_RELEASE_SHA=$expected_sha"
+          echo "STAGING_API_PROCESS=ACTIVE; process cwd matches immutable Candidate."
+          REMOTE
+          echo "Active Staging API and Web both match the exact Candidate SHA."
+
+      - name: Verify served Staging frontend build metadata
+        shell: bash
+        env:
+          FRONTEND_URL: https://staging.persoona.ir
+          BACKEND_URL: https://staging-api.persoona.ir
+          EXPECTED_SOURCE_COMMIT: \${{ env.STAGING_RELEASE_SHA }}
+        run: |
+          set -Eeuo pipefail
+          body="$(mktemp)"
+          trap 'rm -f "$body"' EXIT
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H 'Cache-Control: no-cache' -H 'Pragma: no-cache' \
+            --output "$body" --write-out '%{http_code}' \
+            "$FRONTEND_URL/persoona-staging-build.json")"
+          [[ "$status" == "200" ]] || { echo "Staging frontend build metadata returned HTTP $status"; exit 1; }
+
+          node --input-type=module - "$body" "$FRONTEND_URL" "$BACKEND_URL" "$EXPECTED_SOURCE_COMMIT" <<'NODE'
+          import fs from "node:fs";
+          const [file, siteOrigin, backendOrigin, expectedSourceCommit] = process.argv.slice(2);
+          const build = JSON.parse(fs.readFileSync(file, "utf8"));
+          const expected = {
+            environment: "STAGING",
+            siteOrigin,
+            apiOrigin: backendOrigin + "/api",
+            paymentFlowReady: true,
+            serverLivePaymentsAllowed: false,
+          };
+          for (const [key, value] of Object.entries(expected)) {
+            if (build?.[key] !== value) throw new Error("Staging frontend build metadata mismatch: " + key);
+          }
+          if (!/^[0-9a-f]{40}$/.test(expectedSourceCommit || "") ||
+              build.sourceCommit !== expectedSourceCommit) {
+            throw new Error("Served Staging frontend does not match the exact active Candidate SHA.");
+          }
+          console.log("STAGING_FRONTEND_BUILD=PASS; exact Candidate SHA; Sandbox checkout only.");
+          NODE
+
+      - name: Install isolated browser runner
+        working-directory: front-end
+        run: |
+          npm ci
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+
+      - name: Register Staging-only test customer and start one Sandbox checkout
+        shell: bash
+        env:
+          STAGING_RUN_ID: ${{ github.run_id }}
+          STAGING_RELEASE_SHA: ${{ env.STAGING_RELEASE_SHA }}
+        run: |
+          set -Eeuo pipefail
+          node --input-type=module <<'NODE'
+          import crypto from "node:crypto";
+
+          const api = "https://staging-api.persoona.ir";
+          const site = "https://staging.persoona.ir";
+          const runId = String(process.env.STAGING_RUN_ID || "");
+          const expectedReleaseSha = String(process.env.STAGING_RELEASE_SHA || "");
+          if (!/^\d{8,15}$/.test(runId)) throw new Error("Invalid isolated Staging run identity.");
+          if (!/^[0-9a-f]{40}$/.test(expectedReleaseSha)) throw new Error("Invalid pinned Staging Candidate SHA.");
+
+          const homepage = await fetch(site + "/", {
+            signal: AbortSignal.timeout(20000),
+            headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
+          });
+          const homepageHtml = await homepage.text();
+          if (!homepage.ok || !/<!doctype html|<html/i.test(homepageHtml)) {
+            throw new Error("Active Staging storefront did not return HTTP 200 HTML.");
+          }
+
+          const buildResponse = await fetch(site + "/persoona-staging-build.json", {
+            signal: AbortSignal.timeout(20000),
+            headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
+          });
+          const build = buildResponse.ok ? await buildResponse.json() : null;
+          if (!buildResponse.ok ||
+              build?.environment !== "STAGING" ||
+              build?.sourceCommit !== expectedReleaseSha ||
+              build?.paymentFlowReady !== true ||
+              build?.serverLivePaymentsAllowed !== false ||
+              build?.siteOrigin !== site ||
+              build?.apiOrigin !== api + "/api") {
+            throw new Error("Served Staging frontend build is not the exact Sandbox-only Candidate.");
+          }
+
+          async function request(path, { method = "GET", body, cookie, headers = {}, redirect = "follow" } = {}) {
+            const response = await fetch(api + path, {
+              method,
+              redirect,
+              signal: AbortSignal.timeout(20000),
+              headers: {
+                Accept: "application/json",
+                Origin: site,
+                ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+                ...(cookie ? { Cookie: cookie } : {}),
+                ...headers,
+              },
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            });
+            const text = await response.text();
+            let data = {};
+            try { data = text ? JSON.parse(text) : {}; } catch {}
+            return { response, data, text };
+          }
+
+          const catalogResult = await request("/api/products");
+          if (!catalogResult.response.ok || catalogResult.data?.success !== true || !Array.isArray(catalogResult.data.data)) {
+            throw new Error("Staging public product catalog is unavailable.");
+          }
+          const product = catalogResult.data.data.find((item) =>
+            typeof item?.productCode === "string" &&
+            item.productCode.trim() &&
+            Number.isSafeInteger(Number(item.count)) &&
+            Number(item.count) >= 2
+          );
+          if (!product) throw new Error("No Staging product has enough stock for a single sandbox sale test.");
+
+          const initialProductStock = Number(product.count);
+          const colorStocks = Array.isArray(product.colorStocks) ? product.colorStocks : [];
+          const selectedStock = colorStocks.find((entry) => Number(entry?.count) >= 2);
+          const parsedColors = typeof product.color === "string"
+            ? product.color.split(/[,،\n|]/).map((value) => value.trim()).filter(Boolean)
+            : [];
+          const color = selectedStock?.color ?? (parsedColors.length ? parsedColors[0] : "");
+          if (colorStocks.length && !selectedStock) throw new Error("No color variant has enough stock for a one-unit sandbox sale.");
+
+          const shippingResult = await request("/api/shipping-methods/active");
+          if (!shippingResult.response.ok || !Array.isArray(shippingResult.data?.items)) {
+            throw new Error("Active Staging shipping methods are unavailable.");
+          }
+          const shipping = shippingResult.data.items.find((item) => item?.isActive !== false && Number(item?.id) > 0);
+          if (!shipping) throw new Error("No active Staging shipping method is configured.");
+
+          const uniqueSuffix = crypto.randomBytes(4).toString("hex");
+          const username = "stg-e2e-" + runId + "-" + uniqueSuffix;
+          const phone = "090" + String(crypto.randomInt(10000000, 99999999));
+          const password = "Stg!" + crypto.randomBytes(18).toString("hex");
+
+          const register = await request("/api/auth/register", {
+            method: "POST",
+            body: { username, phone, password },
+          });
+          if (register.response.status !== 201 || !register.data?.user || register.data.user.role !== "USER") {
+            throw new Error("Could not register the isolated Staging test customer (HTTP " + register.response.status + ").");
+          }
+          const cookieHeaders = typeof register.response.headers.getSetCookie === "function"
+            ? register.response.headers.getSetCookie()
+            : [register.response.headers.get("set-cookie") || ""];
+          const cookie = cookieHeaders.map((value) => value.split(";")[0]).filter(Boolean).join("; ");
+          if (!cookie) throw new Error("Staging registration did not return an authenticated customer cookie.");
+
+          const address = await request("/api/auth/address", {
+            method: "PUT",
+            cookie,
+            body: {
+              recipientName: "مشتری آزمایشی فروشگاه",
+              recipientPhone: phone,
+              province: "تهران",
+              city: "تهران",
+              addressLine: "نشانی آزمایشی برای بررسی مسیر خرید فروشگاه",
+              postalCode: "1234567890",
+              plateNumber: "۱",
+              unitNumber: "۱",
+            },
+          });
+          if (!address.response.ok || !address.data?.address) {
+            throw new Error("Could not save the test customer's Staging-only delivery address.");
+          }
+
+          const cart = await request("/api/cart/items", {
+            method: "POST",
+            cookie,
+            body: { productCode: product.productCode, quantity: 1, color },
+          });
+          if (!cart.response.ok || !Array.isArray(cart.data?.items) || cart.data.items.length !== 1) {
+            throw new Error("Could not add the in-stock Staging product to the test customer's cart.");
+          }
+
+          const availability = await request("/api/payments/availability");
+          if (availability.data?.success !== true ||
+              availability.data?.data?.zarinpalAvailable !== true ||
+              availability.data?.data?.environment !== "SANDBOX") {
+            throw new Error("Staging Zarinpal availability is not confirmed as Sandbox.");
+          }
+
+          const idempotencyKey = "stg-e2e-" + runId + "-" + crypto.randomBytes(6).toString("hex");
+          const start = await request("/api/payments/start", {
+            method: "POST",
+            cookie,
+            headers: { "Idempotency-Key": idempotencyKey },
+            body: { shippingMethodId: Number(shipping.id) },
+          });
+          if (start.response.status !== 200 ||
+              !Number.isSafeInteger(Number(start.data?.checkoutAttemptId)) ||
+              start.data?.status !== "REQUESTED" ||
+              start.data?.orderId !== null ||
+              typeof start.data?.paymentUrl !== "string") {
+            throw new Error("Sandbox payment request did not return a clean REQUESTED checkout attempt.");
+          }
+          const paymentUrl = new URL(start.data.paymentUrl);
+          if (paymentUrl.protocol !== "https:" || paymentUrl.hostname !== "sandbox.zarinpal.com" ||
+              !paymentUrl.pathname.startsWith("/pg/StartPay/")) {
+            throw new Error("Payment URL did not resolve to the pinned Zarinpal Sandbox StartPay host.");
+          }
+
+          const checkoutAttemptId = Number(start.data.checkoutAttemptId);
+          const status = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
+          if (!status.response.ok ||
+              status.data?.data?.paymentStatus !== "REQUESTED" ||
+              status.data?.data?.orderId !== null ||
+              status.data?.data?.refId !== null ||
+              status.data?.data?.verifiedAt !== null) {
+            throw new Error("The checkout attempt has unexpected order or verification state before gateway completion.");
+          }
+
+          const { createRequire } = await import("node:module");
+          const localRequire = createRequire(process.cwd() + "/front-end/package.json");
+          const { chromium } = localRequire("@playwright/test");
+          const browser = await chromium.launch({ headless: true });
+          let gatewayTitle = "";
+          let gatewayControls = [];
+          try {
+            const page = await browser.newPage();
+            const pageErrors = [];
+            page.on("pageerror", (error) => pageErrors.push(error.message));
+            const gateway = await page.goto(paymentUrl.toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
+            if (!gateway || !gateway.ok()) throw new Error("Zarinpal Sandbox payment page did not load successfully.");
+            const finalUrl = new URL(page.url());
+            if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "sandbox.zarinpal.com") {
+              throw new Error("Sandbox navigation escaped the pinned sandbox host.");
+            }
+            await page.locator("body").waitFor({ state: "visible", timeout: 15000 });
+            gatewayTitle = await page.title();
+            const bodyText = await page.locator("body").innerText({ timeout: 10000 });
+            gatewayControls = await page.locator("button, input[type=submit], a").evaluateAll((items) =>
+              items.map((item) => ({
+                tag: item.tagName,
+                text: (item.innerText || item.getAttribute("aria-label") || item.getAttribute("value") || "").trim().slice(0, 80),
+                type: item.getAttribute("type") || "",
+              })).filter((item) => item.text)
+            );
+            if (pageErrors.length) throw new Error("Sandbox page JavaScript errors: " + pageErrors.join(" | "));
+            if (gatewayTitle !== "سند باکس") throw new Error("Unexpected Zarinpal Sandbox page title.");
+            const payButton = page.getByRole("button", { name: "پرداخت", exact: true });
+            if (await payButton.count() !== 1) throw new Error("The exact Sandbox payment button was not uniquely identified.");
+            const cancelButton = page.getByRole("button", { name: "انصراف", exact: true });
+            if (await cancelButton.count() !== 1) throw new Error("The exact Sandbox cancel button was not uniquely identified.");
+            console.log("STAGING_ZARINPAL_SANDBOX_PAGE=PASS; HTTP " + gateway.status() + "; host=" + finalUrl.hostname);
+            console.log("STAGING_ZARINPAL_SANDBOX_PAGE_TITLE=" + gatewayTitle);
+            console.log("STAGING_ZARINPAL_SANDBOX_TEXT_BYTES=" + Buffer.byteLength(bodyText, "utf8"));
+            console.log("STAGING_ZARINPAL_SANDBOX_CONTROLS=" + JSON.stringify(gatewayControls));
+            await payButton.click();
+            try {
+              await page.waitForURL((url) => url.origin === site && url.pathname === "/payment/result", { timeout: 45000 });
+              console.log("STAGING_ZARINPAL_SANDBOX_CALLBACK_REDIRECT=PASS");
+            } catch {
+              console.log("STAGING_ZARINPAL_SANDBOX_CALLBACK_REDIRECT=NOT_OBSERVED; verifying authoritative API state");
+            }
+          } finally {
+            await browser.close();
+          }
+
+          let state = null;
+          let finalStatusResponse = null;
+          for (let attempt = 0; attempt < 30; attempt += 1) {
+            finalStatusResponse = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
+            state = finalStatusResponse.data?.data ?? null;
+            if (finalStatusResponse.response.ok && state?.paymentStatus === "PAID") break;
+            if (["FAILED", "CANCELLED", "NEEDS_REVIEW"].includes(state?.paymentStatus)) break;
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+          }
+          if (!finalStatusResponse?.response.ok ||
+              state?.paymentStatus !== "PAID" ||
+              !Number.isSafeInteger(Number(state?.orderId)) ||
+              Number(state.orderId) <= 0 ||
+              state?.orderStatus !== "PAID" ||
+              typeof state?.refId !== "string" ||
+              !state.refId ||
+              !state?.verifiedAt) {
+            throw new Error("Sandbox success callback did not result in one authoritative PAID order with refId and verifiedAt.");
+          }
+
+          const orderHistory = await request("/api/orders/my", { cookie });
+          if (!orderHistory.response.ok || !Array.isArray(orderHistory.data?.orders)) {
+            throw new Error("Customer order history could not be loaded after Sandbox success.");
+          }
+          const matchingOrders = orderHistory.data.orders.filter((order) => Number(order.id) === Number(state.orderId));
+          if (matchingOrders.length !== 1 ||
+              matchingOrders[0].status !== "PAID" ||
+              matchingOrders[0].payments?.[0]?.status !== "PAID" ||
+              String(matchingOrders[0].payments?.[0]?.refId) !== state.refId) {
+            throw new Error("Customer order history does not match the verified Sandbox payment.");
+          }
+
+          const callback = await request("/api/payments/callback?Authority=" + encodeURIComponent(paymentUrl.pathname.split("/").at(-1)) + "&Status=OK", {
+            redirect: "manual",
+          });
+          if (![302, 303].includes(callback.response.status)) {
+            throw new Error("Duplicate callback did not return the expected result redirect.");
+          }
+          const afterDuplicate = await request("/api/payments/checkouts/" + checkoutAttemptId + "/status", { cookie });
+          const afterDuplicateHistory = await request("/api/orders/my", { cookie });
+          const duplicateOrders = afterDuplicateHistory.data?.orders?.filter((order) => Number(order.id) === Number(state.orderId)) ?? [];
+          if (!afterDuplicate.response.ok ||
+              afterDuplicate.data?.data?.paymentStatus !== "PAID" ||
+              Number(afterDuplicate.data?.data?.orderId) !== Number(state.orderId) ||
+              String(afterDuplicate.data?.data?.refId) !== state.refId ||
+              duplicateOrders.length !== 1) {
+            throw new Error("Duplicate Sandbox callback was not idempotent.");
+          }
+
+          const replay = await request("/api/payments/start", {
+            method: "POST",
+            cookie,
+            headers: { "Idempotency-Key": idempotencyKey },
+            body: { shippingMethodId: Number(shipping.id) },
+          });
+          if (!replay.response.ok ||
+              replay.data?.status !== "PAID" ||
+              Number(replay.data?.checkoutAttemptId) !== checkoutAttemptId ||
+              Number(replay.data?.orderId) !== Number(state.orderId)) {
+            throw new Error("Replaying the original idempotency key did not return the same paid order.");
+          }
+
+          const productAfterResult = await request("/api/products/" + encodeURIComponent(product.productCode));
+          const productAfter = productAfterResult.data?.data;
+          const initialColorCount = selectedStock ? Number(selectedStock.count) : null;
+          const remainingColor = selectedStock
+            ? productAfter?.colorStocks?.find((entry) => entry.color === selectedStock.color)
+            : null;
+          if (!productAfterResult.response.ok ||
+              Number(productAfter?.count) !== initialProductStock - 1 ||
+              (selectedStock && Number(remainingColor?.count) !== initialColorCount - 1)) {
+            throw new Error("Sandbox paid order did not decrement product and color stock exactly once.");
+          }
+
+          const cartAfter = await request("/api/cart", { cookie });
+          if (!cartAfter.response.ok || (cartAfter.data?.items?.length ?? 0) !== 0) {
+            throw new Error("Customer cart was not cleared after successful Sandbox payment.");
+          }
+
+          console.log("STAGING_TEST_CUSTOMER=PASS; role=USER; synthetic test-only identity");
+          console.log("STAGING_TEST_IDENTITY_TAG=" + username);
+          console.log("STAGING_RELEASE_SHA=" + expectedReleaseSha);
+          console.log("STAGING_TEST_ADDRESS=PASS");
+          console.log("STAGING_TEST_CART=PASS; cleared after paid order");
+          console.log("STAGING_ZARINPAL_REQUEST=PASS; Sandbox StartPay only");
+          console.log("STAGING_ZARINPAL_SANDBOX_PAYMENT=PASS; no real funds");
+          console.log("STAGING_CHECKOUT_ATTEMPT=" + checkoutAttemptId);
+          console.log("STAGING_PAID_ORDER=" + state.orderId);
+          console.log("STAGING_PAYMENT_REFERENCE=PASS; refId stored and verifiedAt set");
+          console.log("STAGING_CUSTOMER_ORDER_HISTORY=PASS");
+          console.log("STAGING_DUPLICATE_CALLBACK=PASS; single order preserved");
+          console.log("STAGING_IDEMPOTENCY_REPLAY=PASS; same paid order returned");
+          console.log("STAGING_STOCK_DECREMENT=PASS; exactly one unit");
+          console.log("STAGING_TEST_ORDER_RETAINED=YES; Staging test customer/order are not automatically deleted.");
+          console.log("STAGING_STOCK_EFFECT=ONE_UNIT_DECREMENTED; successful sandbox order retains its normal inventory effect.");
+          console.log("STAGING_PRODUCTION_PAYMENT_REQUESTS=NONE");
+          NODE
+
+      - name: Report Staging test side effects
+        if: always()
+        run: |
+          echo "This workflow is a single-use Staging acceptance test, not a Production payment."
+          echo "A successful run creates one synthetic test customer and one paid Sandbox order."
+          echo "A successful order decrements one Staging inventory unit; test records are retained for audit."
+          echo "A failed run may leave partial Staging test data; no automatic customer or order deletion is attempted."
+
+      - name: Remove temporary local SSH credentials
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          rm -f -- "$RUNNER_TEMP/staging_pr96_e2e_key" "$RUNNER_TEMP/staging_pr96_e2e_known_hosts" "$RUNNER_TEMP/staging_pr96_e2e_public_key" "$RUNNER_TEMP/staging_pr96_e2e_keygen_error"
