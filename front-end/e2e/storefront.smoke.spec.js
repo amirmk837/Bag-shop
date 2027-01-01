@@ -197,7 +197,7 @@ test("customer can start bank-transfer checkout and submit a receipt without cre
   await expect(submitOrder).toBeEnabled();
   await submitOrder.click();
 
-  await expect(page).toHaveURL(/\\/payment\\/bank-transfer\\?checkoutId=321$/);
+  await expect(page).toHaveURL("http://127.0.0.1:4173/payment/bank-transfer?checkoutId=321");
   await expect(page.getByRole("heading", { name: "پرداخت کارت‌به‌کارت" })).toBeVisible();
   await expect(page.getByText("بانک آزمایشی")).toBeVisible();
   await expect(page.getByText("Persoona Test")).toBeVisible();
