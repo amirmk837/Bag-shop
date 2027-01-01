@@ -6,6 +6,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).with_name("switch-staging-web-root.py")
@@ -39,6 +40,10 @@ class WebReleaseSwitchTests(unittest.TestCase):
         self.curl = Path("/fake/curl")
         self.proc_root = self.temp / "proc"
         self.proc_root.mkdir()
+        (self.proc_root / "stat").write_text("btime 1000000\\n", encoding="ascii")
+        self.nginx_log_root = self.temp / "nginx-logs"
+        self.nginx_log_root.mkdir()
+        self.nginx_error_log = self.nginx_log_root / "error.log"
         self.runtime_root = self.temp / "run"
         self.runtime_root.mkdir()
         self.pid_file = self.runtime_root / "nginx.pid"
@@ -58,6 +63,7 @@ class WebReleaseSwitchTests(unittest.TestCase):
             "curl": self.curl,
             "proc_root": self.proc_root,
             "runtime_root": self.runtime_root,
+            "nginx_log_root": self.nginx_log_root,
         }
         self.sha_a = "a" * 40
         self.sha_b = "b" * 40
@@ -551,6 +557,45 @@ server {{
             "startTicksSinceBoot": "200",
             "executableMatchesPinned": True,
         }])
+
+    def test_nginx_runtime_reports_worker_generation_relative_to_master_and_snapshot(self):
+        snapshot = datetime.fromtimestamp(1000003, timezone.utc).isoformat()
+
+        result = MODULE.inspect_nginx_runtime(self.paths, self.runner, snapshot)
+
+        self.assertEqual(result["masterStartTicksSinceBoot"], "100")
+        self.assertEqual(result["workerGenerationAfterMasterStart"], True)
+        self.assertEqual(result["workersStartedAfterSnapshot"], 0)
+        self.assertEqual(result["workerProcesses"][0]["startedAfterMasterStart"], True)
+        self.assertFalse(result["workerProcesses"][0]["startedAfterSnapshot"])
+        self.assertTrue(result["masterStartTimeUtc"].startswith("1970-01-12T13:46:"))
+
+    def test_nginx_reload_log_evidence_is_bounded_to_snapshot_and_redacts_request_identity(self):
+        snapshot_time = datetime.now(timezone.utc).replace(microsecond=0)
+        local_time = snapshot_time.astimezone()
+        stamp = local_time.strftime("%Y/%m/%d %H:%M:%S")
+        old_stamp = datetime.fromtimestamp(snapshot_time.timestamp() - 3600).astimezone().strftime("%Y/%m/%d %H:%M:%S")
+        content = (
+            f"error_log {self.nginx_error_log};\\n"
+            + self.fixture()
+        )
+        self.nginx_error_log.write_text(
+            f'{stamp} [notice] 4321#4321: signal 1 (SIGHUP) received, reconfiguring\\n'
+            f'{stamp} [emerg] 4321#4321: open() "/var/www/persoona-staging-web-current/index.html" failed (13: Permission denied), client: 198.51.100.8\\n'
+            f'{old_stamp} [error] 4321#4321: old unrelated error\\n',
+            encoding="utf-8",
+        )
+
+        result = MODULE.inspect_nginx_reload_log_evidence(
+            content, snapshot_time.isoformat(), self.nginx_log_root
+        )
+
+        self.assertEqual(result["status"], "READ")
+        self.assertEqual(result["eventCount"], 2)
+        self.assertIn("reconfiguring", result["events"][0]["message"])
+        self.assertIn("Permission denied", result["events"][1]["message"])
+        self.assertNotIn("198.51.100.8", json.dumps(result))
+        self.assertEqual(result["filesRead"], ["error.log"])
 
     def test_nginx_runtime_flags_pid_file_that_does_not_identify_systemd_master(self):
         self.pid_file.write_text("9999\n", encoding="ascii")
