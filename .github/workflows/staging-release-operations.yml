@@ -103,7 +103,7 @@ jobs:
           set +x
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 2
           case "$OPERATION:$CONFIRMATION" in
-            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"update-web-helper:UPDATE-STAGING-WEB-HELPER"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB"|"inspect-web:INSPECT-STAGING-WEB"|"audit-web-path:AUDIT-STAGING-WEB-PATH") ;;
+            "backup-restore:PREPARE-STAGING-BACKUP-RESTORE"|"migrate:APPLY-STAGING-ADDITIVE-MIGRATIONS"|"activate-api:ACTIVATE-STAGING-API"|"activate-web:ACTIVATE-STAGING-WEB"|"update-web-helper:UPDATE-STAGING-WEB-HELPER"|"rollback-api:ROLLBACK-STAGING-API"|"rollback-web:ROLLBACK-STAGING-WEB"|"inspect-web:INSPECT-STAGING-WEB"|"audit-web-path:AUDIT-STAGING-WEB-PATH"|"relabel-web-content:RELABEL-STAGING-WEB-CONTENT") ;;
             *) echo "ERROR: confirmation does not match the selected Staging operation."; exit 2 ;;
           esac
           case "$OPERATION" in
@@ -125,7 +125,7 @@ jobs:
               [[ "$SNAPSHOT_ID" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
               [[ -z "$BACKUP_DIRECTORY" ]] || exit 2
               ;;
-            audit-web-path)
+            audit-web-path|relabel-web-content)
               [[ -z "$BACKUP_DIRECTORY" && -z "$SNAPSHOT_ID" ]] || exit 2
               ;;
             *) echo "ERROR: unsupported Staging operation."; exit 2 ;;
@@ -348,6 +348,31 @@ jobs:
               [[ "$snapshot_id" =~ ^[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}$ ]] || exit 2
               [[ -x /usr/local/sbin/persoona-staging-web-release-switch ]] || exit 2
               sudo -n /usr/local/sbin/persoona-staging-web-release-switch inspect "$snapshot_id"
+              ;;
+            relabel-web-content)
+              [[ -x /usr/sbin/restorecon ]] || { echo "ERROR: SELinux restorecon utility is unavailable."; exit 2; }
+              [[ -d "$release_root/front-end" && ! -L "$release_root/front-end" ]] || exit 2
+              [[ -d "$release_root/front-end/dist" && ! -L "$release_root/front-end/dist" ]] || exit 2
+              [[ -f "$release_root/front-end/dist/index.html" && ! -L "$release_root/front-end/dist/index.html" ]] || exit 2
+              [[ "$(stat -c '%u' -- "$release_root")" == "$(id -u deploy)" ]] || exit 2
+              [[ "$(stat -c '%u' -- "$release_root/front-end")" == "$(id -u deploy)" ]] || exit 2
+              [[ "$(stat -c '%u' -- "$release_root/front-end/dist")" == "$(id -u deploy)" ]] || exit 2
+              [[ "$(stat -c '%a' -- "$release_root")" == "555" && "$(stat -c '%a' -- "$release_root/front-end")" == "555" && "$(stat -c '%a' -- "$release_root/front-end/dist")" == "555" ]] || exit 2
+              expected_root_context="$(matchpathcon -n -- "$release_root")"
+              expected_front_context="$(matchpathcon -n -- "$release_root/front-end")"
+              expected_dist_context="$(matchpathcon -n -- "$release_root/front-end/dist")"
+              for context in "$expected_root_context" "$expected_front_context" "$expected_dist_context"; do
+                [[ "$context" == *":httpd_sys_content_t:"* ]] || { echo "ERROR: default SELinux policy does not expect httpd_sys_content_t for the approved Staging path."; exit 2; }
+              done
+              before_index_sha="$(sha256sum "$release_root/front-end/dist/index.html" | awk '{print $1}')"
+              echo "STAGING_WEB_SELINUX_RELABEL_BEGIN"
+              restorecon -v -- "$release_root"
+              restorecon -Rv -- "$release_root/front-end"
+              matchpathcon -V -- "$release_root" "$release_root/front-end" "$release_root/front-end/dist" "$release_root/front-end/dist/index.html"
+              after_index_sha="$(sha256sum "$release_root/front-end/dist/index.html" | awk '{print $1}')"
+              [[ "$before_index_sha" == "$after_index_sha" ]] || { echo "ERROR: frontend index content changed during SELinux relabel."; exit 2; }
+              [[ "$(stat -c '%a' -- "$release_root")" == "555" && "$(stat -c '%a' -- "$release_root/front-end")" == "555" && "$(stat -c '%a' -- "$release_root/front-end/dist")" == "555" ]] || exit 2
+              echo "STAGING_WEB_SELINUX_RELABEL=PASS; exact Staging release root and frontend tree now match policy; content/modes unchanged."
               ;;
             audit-web-path)
               echo "STAGING_WEB_PATH_AUDIT_BEGIN"
