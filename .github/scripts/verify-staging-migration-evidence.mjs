@@ -11,6 +11,7 @@ import {
 import {
   readMigrationFiles,
   REFUNDED_STATUS_MIGRATION,
+  BASE_TARGET_MIGRATIONS,
   EXPECTED_POST_MIGRATION_COUNT,
   EXPECTED_REFUNDED_MIGRATION_COUNT,
 } from "./migrate-staging-candidate-database.mjs";
@@ -31,6 +32,7 @@ export function expectedNewMigrations(migrations) {
 
   if (
     migrations.size === EXPECTED_POST_MIGRATION_COUNT &&
+    BASE_TARGET_MIGRATIONS.every((name) => migrations.has(name)) &&
     !migrations.has(REFUNDED_STATUS_MIGRATION) &&
     migrations.has("20261229100000_add_checkout_payment_attempt") &&
     migrations.has("20261229130000_add_bank_transfer_checkout_after_review")
@@ -43,6 +45,7 @@ export function expectedNewMigrations(migrations) {
 
   if (
     migrations.size === EXPECTED_REFUNDED_MIGRATION_COUNT &&
+    BASE_TARGET_MIGRATIONS.every((name) => migrations.has(name)) &&
     migrations.has(REFUNDED_STATUS_MIGRATION)
   ) {
     return [REFUNDED_STATUS_MIGRATION];
