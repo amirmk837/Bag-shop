@@ -112,23 +112,35 @@ jobs:
             if (!home || home.status() !== 200) throw new Error("Homepage did not return HTTP 200.");
             await page.locator("body").waitFor({ state: "visible", timeout: 15000 });
             await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
-            const products = page.locator('a[href^="/product/"]');
-            const count = await products.count();
-            if (count > 0) {
-              const href = await products.first().getAttribute("href");
-              const product = await page.goto(new URL(href, site).toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
-              if (!product || product.status() !== 200) throw new Error("First visible product route did not return HTTP 200.");
+            const categoriesPage = await page.goto(site + "/categories", { waitUntil: "domcontentloaded", timeout: 30000 });
+            if (!categoriesPage || categoriesPage.status() !== 200) throw new Error("Categories route did not return HTTP 200.");
+            await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
+            const categories = page.locator('a[href^="/category/"]');
+            const categoryCount = await categories.count();
+            if (categoryCount < 1) throw new Error("No public category links were found on /categories.");
+            let productRoute = null;
+            for (let i = 0; i < Math.min(categoryCount, 8); i += 1) {
+              const href = await categories.nth(i).getAttribute("href");
+              const categoryPage = await page.goto(new URL(href, site).toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
+              if (!categoryPage || categoryPage.status() !== 200) throw new Error("A visible category route did not return HTTP 200: " + href);
               await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
-            } else {
-              throw new Error("No public product links were found on the homepage.");
+              const productLinks = page.locator('a[href^="/product/"]');
+              if (await productLinks.count() > 0) {
+                productRoute = await productLinks.first().getAttribute("href");
+                break;
+              }
             }
+            if (!productRoute) throw new Error("No product card was found in the first public categories.");
+            const productPage = await page.goto(new URL(productRoute, site).toString(), { waitUntil: "domcontentloaded", timeout: 30000 });
+            if (!productPage || productPage.status() !== 200) throw new Error("Public product detail route did not return HTTP 200.");
+            await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
             await page.goto(site + "/checkout", { waitUntil: "domcontentloaded", timeout: 30000 });
             const currentUrl = new URL(page.url());
             if (currentUrl.pathname !== "/login") throw new Error("Unauthenticated checkout did not redirect to /login.");
             if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join(" | "));
             if (writeRequests.length) throw new Error("Unexpected write request during smoke test: " + writeRequests.join(" | "));
             console.log("STAGING_BROWSER_HOME=PASS");
-            console.log("STAGING_BROWSER_PRODUCT_ROUTE=PASS");
+            console.log("STAGING_BROWSER_CATEGORY_AND_PRODUCT_ROUTES=PASS");
             console.log("STAGING_BROWSER_UNAUTHENTICATED_CHECKOUT=PASS; redirected to login");
             console.log("STAGING_BROWSER_RUNTIME_ERRORS=0");
             console.log("STAGING_BROWSER_PAYMENT_OR_ORDER_WRITES=0");
