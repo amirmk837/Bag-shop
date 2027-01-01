@@ -141,7 +141,7 @@ jobs:
           const pid = process.argv[2];
           const backend = process.argv[3];
           const raw = fs.readFileSync('/proc/' + pid + '/environ', 'utf8');
-          const env = Object.fromEntries(raw.split('\\0').filter(Boolean).map((entry) => {
+          const env = Object.fromEntries(raw.split('\0').filter(Boolean).map((entry) => {
             const index = entry.indexOf('=');
             return index < 0 ? [entry, ''] : [entry.slice(0, index), entry.slice(index + 1)];
           }));
