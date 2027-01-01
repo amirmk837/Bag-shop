@@ -20,7 +20,7 @@
 - candidate_sha: SHA کامل و فعلی head در PR #96.
 - confirmation: مقدار دقیق RUN-PR96-STAGING-SANDBOX-E2E.
 
-Workflow خودش PR #96 را از نظر open، Draft، base و head بررسی می‌کند، سپس SHA را مجدداً از GitHub fetch می‌کند. فقط بعد از این کنترل‌ها به Staging متصل می‌شود و با دسترسی غیر-root صرفاً هویت release فعال را می‌خواند؛ هیچ pointer، فایل، سرویس یا تنظیمی را تغییر نمی‌دهد.
+Workflow خودش PR #96 را از نظر open، Draft، base و head بررسی می‌کند، سپس SHA را مجدداً از GitHub fetch می‌کند. فقط بعد از این کنترل‌ها به Staging متصل می‌شود و با دسترسی غیر-root صرفاً هویت release فعال را می‌خواند؛ هیچ pointer، فایل، سرویس یا تنظیمی را تغییر نمی‌دهد. این workflow از همان concurrency group عملیات release استفاده می‌کند تا با backup، migration، activation یا rollback هم‌زمان نشود.
 
 ## سناریوهای بررسی‌شده
 
