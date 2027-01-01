@@ -1,0 +1,26 @@
+name: One-time Staging Web release inspection
+
+on:
+  push:
+    branches:
+      - ops/staging-restore-rehearsal-20270101
+
+permissions:
+  contents: read
+
+concurrency:
+  group: one-time-staging-web-readonly-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Inspect current immutable Staging Web pointer and served content
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && contains(github.event.head_commit.message, 'RUN-STAGING-WEB-READONLY-INSPECT')
+    uses: ./.github/workflows/staging-release-operations.yml
+    with:
+      operation: inspect-web
+      release_sha: 8072c59214fa1d2efdbe42ad91c24b75cdab4888
+      confirmation: INSPECT-STAGING-WEB
+      backup_directory: ""
+      snapshot_id: "20261231T230013Z-bb98da3868d5"
+    secrets: inherit
