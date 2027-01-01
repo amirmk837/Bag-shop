@@ -328,7 +328,7 @@ jobs:
           const shipping = shippingResult.data.items.find((item) => item?.isActive !== false && Number(item?.id) > 0);
           if (!shipping) throw new Error("No active Staging shipping method is configured.");
 
-          const uniqueSuffix = crypto.randomBytes(4).toString("hex");
+          const uniqueSuffix = crypto.randomBytes(2).toString("hex");
           const username = "stg-e2e-" + runId + "-" + uniqueSuffix;
           const phone = "090" + String(crypto.randomInt(10000000, 99999999));
           const password = "Stg!" + crypto.randomBytes(18).toString("hex");
