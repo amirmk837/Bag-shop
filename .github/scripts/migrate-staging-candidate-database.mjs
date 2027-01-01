@@ -131,8 +131,16 @@ ALTER TABLE "BankTransferCheckoutSubmission"
   ON DELETE SET NULL ON UPDATE CASCADE;
 `,
   ],
+  [
+    "20270101134500_add_refunded_checkout_attempt_status",
+    'ALTER TYPE "CheckoutPaymentAttemptStatus" ADD VALUE \'REFUNDED\';\n',
+  ],
 ]);
+export const REFUNDED_STATUS_MIGRATION = "20270101134500_add_refunded_checkout_attempt_status";
 export const TARGET_MIGRATIONS = [...TARGET_MIGRATION_SQL.keys()].sort();
+export const BASE_TARGET_MIGRATIONS = TARGET_MIGRATIONS.filter(
+  (name) => name !== REFUNDED_STATUS_MIGRATION,
+);
 export const EXPECTED_PRE_APPLIED_MIGRATIONS = [
   "20261228180500_add_provider_confirmed_unpaid_audit_action",
 ];
@@ -142,6 +150,7 @@ export const EXPECTED_NEW_PENDING_MIGRATIONS = [
 ];
 export const EXPECTED_PRE_MIGRATION_COUNT = 62;
 export const EXPECTED_POST_MIGRATION_COUNT = 64;
+export const EXPECTED_REFUNDED_MIGRATION_COUNT = 65;
 
 function fail(message) {
   throw new Error(message);
@@ -238,11 +247,12 @@ export function readMigrationFiles(backendRoot) {
       fs.closeSync(fd);
     }
   }
-  if (
-    result.size !== EXPECTED_POST_MIGRATION_COUNT ||
-    TARGET_MIGRATIONS.some((name) => !result.has(name))
-  ) {
-    fail("Candidate migration inventory is not the expected 64-migration release set.");
+  const hasRefundedStatusMigration = result.has(REFUNDED_STATUS_MIGRATION);
+  const supportedInventory =
+    (result.size === EXPECTED_POST_MIGRATION_COUNT && !hasRefundedStatusMigration) ||
+    (result.size === EXPECTED_REFUNDED_MIGRATION_COUNT && hasRefundedStatusMigration);
+  if (!supportedInventory || BASE_TARGET_MIGRATIONS.some((name) => !result.has(name))) {
+    fail("Candidate migration inventory is not the exact supported 64- or 65-migration release set.");
   }
   const lockFile = fs.readFileSync(path.join(directory, "migration_lock.toml"), "utf8");
   if (!/^\s*provider\s*=\s*"postgresql"\s*$/m.test(lockFile)) {
@@ -291,23 +301,47 @@ export function reconcileMigrationHistory(candidateMigrations, rows) {
   };
 }
 
-export function planStagingMigration(history, enumValuePresent) {
-  if (!history || history.ok !== true || enumValuePresent !== true) {
-    fail("Staging migration plan requires checksum-clean history and the approved audit enum.");
+export function planStagingMigration(
+  history,
+  auditEnumValuePresent,
+  refundedStatusEnumValuePresent,
+  candidateMigrationCount,
+) {
+  if (!history || history.ok !== true || auditEnumValuePresent !== true ||
+      typeof refundedStatusEnumValuePresent !== "boolean") {
+    fail("Staging migration plan requires checksum-clean history and exact enum inspection.");
   }
 
-  const expectedPending = [...EXPECTED_NEW_PENDING_MIGRATIONS].sort();
-  if (history.appliedCount === EXPECTED_PRE_MIGRATION_COUNT &&
-      JSON.stringify(history.pending) === JSON.stringify(expectedPending)) {
-    return "APPLY_TWO_REVIEWED_MIGRATIONS";
+  const pending = Array.isArray(history.pending) ? [...history.pending].sort() : [];
+  const basePending = [...EXPECTED_NEW_PENDING_MIGRATIONS].sort();
+
+  if (candidateMigrationCount === EXPECTED_POST_MIGRATION_COUNT) {
+    if (refundedStatusEnumValuePresent) {
+      fail("The 64-migration Candidate must not include the REFUNDED enum value.");
+    }
+    if (history.appliedCount === EXPECTED_PRE_MIGRATION_COUNT &&
+        JSON.stringify(pending) === JSON.stringify(basePending)) {
+      return "APPLY_TWO_REVIEWED_MIGRATIONS";
+    }
+    if (history.appliedCount === EXPECTED_POST_MIGRATION_COUNT && pending.length === 0) {
+      return "VERIFY_ALREADY_MIGRATED";
+    }
   }
 
-  if (history.appliedCount === EXPECTED_POST_MIGRATION_COUNT &&
-      Array.isArray(history.pending) && history.pending.length === 0) {
-    return "VERIFY_ALREADY_MIGRATED";
+  if (candidateMigrationCount === EXPECTED_REFUNDED_MIGRATION_COUNT) {
+    if (history.appliedCount === EXPECTED_POST_MIGRATION_COUNT &&
+        JSON.stringify(pending) === JSON.stringify([REFUNDED_STATUS_MIGRATION]) &&
+        !refundedStatusEnumValuePresent) {
+      return "APPLY_REFUNDED_ENUM_MIGRATION";
+    }
+    if (history.appliedCount === EXPECTED_REFUNDED_MIGRATION_COUNT &&
+        pending.length === 0 &&
+        refundedStatusEnumValuePresent) {
+      return "VERIFY_ALREADY_MIGRATED";
+    }
   }
 
-  fail("Staging database is neither the exact 62-migration baseline nor the exact checksum-matched 64-migration release state.");
+  fail("Staging database is not the exact checksum-matched baseline for this 64- or 65-migration Candidate.");
 }
 
 function createReadOnlyClient(connectionString, backendRoot) {
@@ -347,12 +381,19 @@ async function inspectDatabase(connectionString, candidateMigrations, backendRoo
       "WHERE t.typname = 'AdminAuditAction' AND e.enumlabel = 'PAYMENT_PROVIDER_CONFIRMED_UNPAID'" +
       ") AS present"
     );
+    const refundedStatusEnumValue = await client.query(
+      "SELECT EXISTS (" +
+      "SELECT 1 FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid " +
+      "WHERE t.typname = 'CheckoutPaymentAttemptStatus' AND e.enumlabel = 'REFUNDED'" +
+      ") AS present"
+    );
     await client.query("ROLLBACK");
     opened = false;
     return {
       identity: { databaseName: row.database_name, roleName: row.role_name },
       history,
       enumValuePresent: enumValue.rows[0]?.present === true,
+      refundedStatusEnumValuePresent: refundedStatusEnumValue.rows[0]?.present === true,
     };
   } finally {
     if (opened) {
@@ -491,23 +532,34 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
   if (before.identity.databaseName !== EXPECTED_DATABASE || before.identity.roleName !== identityPins.role) {
     fail("The connected PostgreSQL database identity differs from the exact Staging pins.");
   }
-  const migrationPlan = planStagingMigration(before.history, before.enumValuePresent);
-  if (migrationPlan === "APPLY_TWO_REVIEWED_MIGRATIONS") {
-    if (EXPECTED_PRE_APPLIED_MIGRATIONS.some((name) => before.history.pending.includes(name))) {
-      fail("The previously applied audit-enum migration unexpectedly appears pending.");
-    }
+  const candidateMigrationCount = migrations.size;
+  const migrationPlan = planStagingMigration(
+    before.history,
+    before.enumValuePresent,
+    before.refundedStatusEnumValuePresent,
+    candidateMigrationCount,
+  );
+  if (
+    migrationPlan === "APPLY_TWO_REVIEWED_MIGRATIONS" ||
+    migrationPlan === "APPLY_REFUNDED_ENUM_MIGRATION"
+  ) {
     runPrismaMigration(serviceEnvironment.DATABASE_URL, release.backendRoot);
   } else if (migrationPlan === "VERIFY_ALREADY_MIGRATED") {
-    console.log("STAGING_MIGRATION_ACTION=SKIP; exact 64/64 release migration history is already applied.");
+    console.log(
+      "STAGING_MIGRATION_ACTION=SKIP; exact " + candidateMigrationCount +
+      "/" + candidateMigrationCount + " release migration history is already applied.",
+    );
   } else {
     fail("Staging migration planner returned an unsupported action.");
   }
 
   const after = await inspectDatabase(target.connectionString, migrations, release.backendRoot);
-  if (!after.history.ok || after.history.appliedCount !== EXPECTED_POST_MIGRATION_COUNT ||
+  const expectsRefundedStatus = migrations.has(REFUNDED_STATUS_MIGRATION);
+  if (!after.history.ok || after.history.appliedCount !== candidateMigrationCount ||
       after.history.pending.length !== 0 || after.history.failed.length !== 0 ||
-      !after.enumValuePresent) {
-    fail("Post-migration read-only verification did not confirm the complete Candidate migration set.");
+      !after.enumValuePresent ||
+      after.refundedStatusEnumValuePresent !== expectsRefundedStatus) {
+    fail("Post-migration read-only verification did not confirm the complete Candidate migration set and enum state.");
   }
 
   const serviceAfter = getServiceSnapshot();
@@ -515,13 +567,14 @@ export async function executeStagingMigration({ tempDirectory, expectedCommit, b
     fail("Staging API process identity changed during database migration.");
   }
 
-  console.log(migrationPlan === "APPLY_TWO_REVIEWED_MIGRATIONS"
-    ? "STAGING_DATABASE_MIGRATION=PASS; exact reviewed immutable-release additive Prisma migrations applied."
-    : "STAGING_DATABASE_MIGRATION=PASS; exact immutable-release migration history revalidated without rerunning Prisma.");
+  console.log(migrationPlan === "VERIFY_ALREADY_MIGRATED"
+    ? "STAGING_DATABASE_MIGRATION=PASS; exact immutable-release migration history revalidated without rerunning Prisma."
+    : "STAGING_DATABASE_MIGRATION=PASS; exact reviewed immutable-release additive Prisma migration(s) applied.");
   console.log("STAGING_DATABASE_IDENTITY=PASS; dedicated Staging database and pinned non-Production role verified.");
-  console.log("STAGING_MIGRATION_HISTORY=PASS; 64/64 immutable-release migrations applied with matching checksums (62 existing + 2 reviewed additive).");
+  console.log("STAGING_MIGRATION_HISTORY=PASS; " + candidateMigrationCount + "/" + candidateMigrationCount + " immutable-release migrations applied with matching checksums.");
   console.log("STAGING_ACTIVE_API_SLOT=" + serviceBefore.activeSlot.slot + "; active API PID/CWD remained unchanged.");
   console.log("STAGING_PAYMENT_AUDIT_ENUM=PASS; provider-confirmed-unpaid action is present.");
+  console.log("STAGING_REFUNDED_STATUS_ENUM=" + (expectsRefundedStatus ? "PASS" : "NOT_REQUIRED") + "; Candidate schema and PostgreSQL enum state match.");
   console.log("STAGING_API_UNTOUCHED=PASS; active API PID/CWD unchanged.");
   console.log("NO_DB_PUSH=PASS; NO_RESET=PASS; NO_MANUAL_SQL=PASS; NO_NGINX_RELOAD=PASS; PRODUCTION_UNTOUCHED=PASS.");
 }

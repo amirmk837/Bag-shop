@@ -14,6 +14,7 @@ import {
   planStagingMigration,
   EXPECTED_PRE_MIGRATION_COUNT,
   EXPECTED_POST_MIGRATION_COUNT,
+  EXPECTED_REFUNDED_MIGRATION_COUNT,
 } from "./migrate-staging-candidate-database.mjs";
 import { assertPrivateDirectory, hashPrivateRegularFile, readPrivateRegularFile, writeNewPrivateFile } from "./private-file-io.mjs";
 import {
@@ -25,10 +26,15 @@ const SERVICE = "persoona-staging-api.service";
 const BACKUP_ROOT = path.join(os.homedir(), "persoona-staging-backups");
 const EXPECTED_DATABASE = "persoona_staging";
 export const EXPECTED_RELEASE_MIGRATIONS = EXPECTED_POST_MIGRATION_COUNT;
+export const SUPPORTED_RELEASE_MIGRATION_COUNTS = Object.freeze([
+  EXPECTED_POST_MIGRATION_COUNT,
+  EXPECTED_REFUNDED_MIGRATION_COUNT,
+]);
 export const EXPECTED_MIGRATIONS = EXPECTED_PRE_MIGRATION_COUNT;
 export const SUPPORTED_RESTORE_MIGRATION_COUNTS = Object.freeze([
   EXPECTED_PRE_MIGRATION_COUNT,
   EXPECTED_POST_MIGRATION_COUNT,
+  EXPECTED_REFUNDED_MIGRATION_COUNT,
 ]);
 
 export function parsePostgresMajor(versionText) {
@@ -50,7 +56,12 @@ export function parseRestoreSummary(output) {
   return { tableCount, migrationCount };
 }
 
-export function parseRestoreMigrationHistory(output, candidateMigrations, enumValuePresent) {
+export function parseRestoreMigrationHistory(
+  output,
+  candidateMigrations,
+  auditEnumValuePresent,
+  refundedStatusEnumValuePresent,
+) {
   let rows;
   try {
     rows = JSON.parse(String(output || ""));
@@ -59,7 +70,12 @@ export function parseRestoreMigrationHistory(output, candidateMigrations, enumVa
   }
   if (!Array.isArray(rows)) throw new Error("Restored migration history must be an array.");
   const history = reconcileMigrationHistory(candidateMigrations, rows);
-  const action = planStagingMigration(history, enumValuePresent);
+  const action = planStagingMigration(
+    history,
+    auditEnumValuePresent,
+    refundedStatusEnumValuePresent,
+    candidateMigrations.size,
+  );
   return { appliedCount: history.appliedCount, action };
 }
 
@@ -236,8 +252,8 @@ async function main() {
     releaseSha: process.env.PERSOONA_STAGING_RELEASE_SHA,
   });
   const releaseMigrations = readMigrationFiles(release.backendRoot);
-  if (releaseMigrations.size !== EXPECTED_RELEASE_MIGRATIONS) {
-    throw new Error("Immutable release migration inventory is not the exact reviewed 64-migration set.");
+  if (!SUPPORTED_RELEASE_MIGRATION_COUNTS.includes(releaseMigrations.size)) {
+    throw new Error("Immutable release migration inventory is not an exact reviewed 64- or 65-migration set.");
   }
 
   const liveEnvironment = readServiceEnvironment();
@@ -372,15 +388,29 @@ async function main() {
       "SELECT EXISTS (SELECT 1 FROM pg_type t JOIN pg_enum e ON e.enumtypid=t.oid " +
       "WHERE t.typname='AdminAuditAction' AND e.enumlabel='PAYMENT_PROVIDER_CONFIRMED_UNPAID')"
     ], { env: localEnv, timeout: 30000 });
+    const refundedStatusEnumOutput = run("psql", [
+      "--no-psqlrc", "--no-align", "--tuples-only", "--quiet",
+      "--set", "ON_ERROR_STOP=1",
+      "--host", socketDirectory, "--port", String(port),
+      "--username", "deploy", "--dbname", databaseName,
+      "--command",
+      "SELECT EXISTS (SELECT 1 FROM pg_type t JOIN pg_enum e ON e.enumtypid=t.oid " +
+      "WHERE t.typname='CheckoutPaymentAttemptStatus' AND e.enumlabel='REFUNDED')"
+    ], { env: localEnv, timeout: 30000 });
     const restoreHistory = parseRestoreMigrationHistory(
       historyOutput,
       releaseMigrations,
-      enumOutput.trim() === "t"
+      enumOutput.trim() === "t",
+      refundedStatusEnumOutput.trim() === "t",
     );
     if (restoreHistory.appliedCount !== restoreSummary.migrationCount) {
       throw new Error("Restored migration count differs from the checksum-verified migration history.");
     }
-    restoreSummary = { ...restoreSummary, migrationPlan: restoreHistory.action };
+    restoreSummary = {
+      ...restoreSummary,
+      migrationPlan: restoreHistory.action,
+      targetReleaseMigrationCount: releaseMigrations.size,
+    };
   } finally {
     const pidFile = path.join(dataDirectory, "postmaster.pid");
     if (started || fs.existsSync(pidFile)) {
@@ -432,6 +462,7 @@ async function main() {
     restoredAppliedMigrations: restoreSummary.migrationCount,
     restoredMigrationHistoryVerified: true,
     restoreMigrationAction: restoreSummary.migrationPlan,
+    targetReleaseMigrationCount: restoreSummary.targetReleaseMigrationCount,
     temporaryClusterStopped: true,
     temporaryClusterRemoved: true
   };
