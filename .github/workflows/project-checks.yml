@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, hotfix/production-payment-availability-657a7ad, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass]
   pull_request:
     branches: [main, feature/store-redesign]
   workflow_dispatch:
