@@ -589,7 +589,7 @@ server {{
             encoding="utf-8",
         )
 
-        result = MODULE.inspect_nginx_reload_log_evidence(
+        result = MODULE.inspect_nginx_transition_log_evidence(
             content, snapshot_time.isoformat(), self.nginx_log_root
         )
 
