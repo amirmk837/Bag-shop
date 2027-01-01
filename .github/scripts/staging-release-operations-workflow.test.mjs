@@ -127,7 +127,10 @@ test("failed Web release snapshots can be inspected through a read-only root hel
   assert.doesNotMatch(inspectionBody, /systemctl.*reload|atomic_symlink\(|atomic_write_config\(|\.unlink\(/s);
 });
 
-test("operational helper closure is copied from the workflow checkout, not assumed to exist in the Candidate release", () => {
+test("operational helper closure is copied from the pinned workflow checkout, not the Candidate release", () => {
+  assert.ok(workflow.includes("uses: actions/checkout@v4"));
+  assert.ok(workflow.includes("ref: ${{ github.sha }}"));
+  assert.ok(workflow.includes("persist-credentials: false"));
   for (const helper of [
     "backup-staging-data.mjs",
     "verify-staging-backup.mjs",
