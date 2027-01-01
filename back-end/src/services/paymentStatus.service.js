@@ -54,3 +54,35 @@ export const getCustomerPaymentStatus = async ({ userId, orderId }) => {
     verifiedAt: payment?.verifiedAt ?? null,
   };
 };
+
+
+export const getCheckoutPaymentStatus = async ({ userId, checkoutAttemptId }) => {
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    const error = new Error("کاربر معتبر نیست."); error.status = 401; throw error;
+  }
+  if (!Number.isSafeInteger(checkoutAttemptId) || checkoutAttemptId <= 0) {
+    const error = new Error("شناسه تلاش پرداخت معتبر نیست."); error.status = 400; throw error;
+  }
+  const attempt = await prisma.checkoutPaymentAttempt.findFirst({
+    where: { id: checkoutAttemptId, userId },
+    select: {
+      id: true, status: true, amountRial: true, refId: true, verifiedAt: true, createdAt: true,
+      payment: { select: { orderId: true, order: { select: { status: true, totalAmount: true } } } },
+    },
+  });
+  if (!attempt) {
+    const error = new Error("تلاش پرداخت پیدا نشد."); error.status = 404; throw error;
+  }
+  return {
+    checkoutAttemptId: attempt.id,
+    orderId: attempt.payment?.orderId ?? null,
+    orderStatus: attempt.payment?.order.status ?? null,
+    totalAmount: attempt.payment?.order.totalAmount ?? Math.floor(attempt.amountRial / 10),
+    paymentStatus: attempt.status,
+    amountRial: attempt.amountRial,
+    refId: attempt.refId,
+    verifiedAt: attempt.verifiedAt,
+    requiresManualReview: attempt.status === "NEEDS_REVIEW",
+    createdAt: attempt.createdAt,
+  };
+};
