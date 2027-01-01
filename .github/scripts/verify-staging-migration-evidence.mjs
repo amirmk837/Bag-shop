@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,11 +108,20 @@ export function verifyStagingMigrationEvidence({
   homeDirectory = os.homedir(),
   now = Date.now(),
 } = {}) {
+  let executionUser = "";
+  try {
+    executionUser = execFileSync("id", ["-un"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    throw new Error("Migration evidence execution identity could not be verified.");
+  }
   if (
     process.getuid?.() === 0 ||
     typeof process.getuid !== "function" ||
     process.getuid() < 0 ||
-    process.env.USER !== "deploy" && process.env.LOGNAME !== "deploy"
+    executionUser !== "deploy"
   ) {
     throw new Error("Migration evidence verification must run as the Staging deploy account.");
   }
