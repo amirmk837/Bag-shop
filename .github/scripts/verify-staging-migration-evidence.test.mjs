@@ -141,8 +141,19 @@ test("migration evidence rejects inconsistent release inventories and stale or f
   const valid65 = createMarker(migration65, [REFUNDED_STATUS_MIGRATION]);
   for (const migrationCount of [63, 64, 66]) {
     const invalidInventory = new Map(migration65);
+    const requiredNames = new Set([
+      ...BASE_TARGET_MIGRATIONS,
+      REFUNDED_STATUS_MIGRATION,
+    ]);
     while (invalidInventory.size > migrationCount) {
-      invalidInventory.delete(invalidInventory.keys().next().value);
+      const removable = [...invalidInventory.keys()].find((name) => !requiredNames.has(name));
+      invalidInventory.delete(removable);
+    }
+    while (invalidInventory.size < migrationCount) {
+      invalidInventory.set(
+        "20270102000000_unreviewed_" + invalidInventory.size,
+        "d".repeat(64),
+      );
     }
     assert.equal(validateStagingMigrationEvidence(valid65, {
       backupName,
