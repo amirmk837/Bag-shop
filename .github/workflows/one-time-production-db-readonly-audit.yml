@@ -106,6 +106,7 @@ jobs:
           const fs = require('node:fs');
           const path = require('node:path');
           const { createRequire } = require('node:module');
+          const { pathToFileURL } = require('node:url');
 
           const pid = process.argv[2];
           const backend = process.argv[3];
@@ -174,7 +175,9 @@ jobs:
                   ("merchantId" IS NOT NULL AND btrim("merchantId") <> '') AS plaintext_merchant_present,
                   ("merchantIdCiphertext" IS NOT NULL AND btrim("merchantIdCiphertext") <> '') AS encrypted_merchant_present,
                   ("callbackUrl" IS NOT NULL AND btrim("callbackUrl") <> '') AS callback_present,
-                  "callbackUrl" AS callback_url
+                  "callbackUrl" AS callback_url,
+                  "merchantId" AS merchant_value,
+                  "merchantIdCiphertext" AS merchant_ciphertext
                 FROM "PaymentSettings"
                 WHERE "id" = 1
                 LIMIT 1`,
@@ -218,6 +221,70 @@ jobs:
 
               const row = settings.rows[0];
               const migrationCounts = migrationSummary.rows[0] || {};
+
+              // Validate the encrypted Merchant ID in memory; never log its value.
+              Object.assign(process.env, env);
+              let merchantValidation = 'NOT_PRESENT';
+              if (row?.merchant_ciphertext || row?.merchant_value) {
+                try {
+                  const cryptoModule = await import(pathToFileURL(
+                    path.join(backend, 'src', 'utils', 'paymentSettings.crypto.js')
+                  ).href);
+                  const merchantValue = row.merchant_ciphertext
+                    ? cryptoModule.decryptPaymentSecret(row.merchant_ciphertext)
+                    : String(row.merchant_value || '').trim();
+                  merchantValidation = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(merchantValue)
+                    ? 'VALID_UUID'
+                    : 'INVALID_FORMAT';
+                } catch {
+                  merchantValidation = 'DECRYPTION_FAILED';
+                }
+              }
+
+              let callbackValidation = 'NOT_PRESENT';
+              if (row?.callback_url) {
+                try {
+                  const callback = new URL(row.callback_url);
+                  const safePath = callback.protocol === 'https:' &&
+                    callback.pathname === '/api/payments/callback' &&
+                    !callback.username && !callback.password &&
+                    !callback.search && !callback.hash;
+                  const expectedHost = ['persoona.ir', 'www.persoona.ir'].includes(callback.hostname.toLowerCase());
+                  callbackValidation = safePath && expectedHost ? 'VALID_PRODUCTION_CALLBACK' :
+                    safePath ? 'VALID_HTTPS_CALLBACK_OTHER_HOST' : 'INVALID_CALLBACK';
+                } catch {
+                  callbackValidation = 'INVALID_CALLBACK';
+                }
+              }
+
+              // Reconcile the active DB migration history with the exact deployed source.
+              const sourceMigrationsRoot = path.join(backend, 'prisma', 'migrations');
+              const sourceMigrationNames = fs.readdirSync(sourceMigrationsRoot, { withFileTypes: true })
+                .filter((entry) => entry.isDirectory() &&
+                  fs.existsSync(path.join(sourceMigrationsRoot, entry.name, 'migration.sql')))
+                .map((entry) => entry.name)
+                .sort();
+              const allMigrationRows = await client.query({
+                text: `SELECT "migration_name", "checksum", "finished_at", "rolled_back_at"
+                  FROM "_prisma_migrations"`,
+              });
+              const appliedRows = allMigrationRows.rows.filter((item) =>
+                item.finished_at !== null && item.rolled_back_at === null
+              );
+              const appliedByName = new Map(appliedRows.map((item) => [item.migration_name, item]));
+              const sourceMigrationSet = new Set(sourceMigrationNames);
+              const migrationPending = sourceMigrationNames.filter((name) => !appliedByName.has(name)).length;
+              const migrationDbOnly = appliedRows.filter((item) => !sourceMigrationSet.has(item.migration_name)).length;
+              const migrationChecksumMismatch = sourceMigrationNames.filter((name) => {
+                const applied = appliedByName.get(name);
+                if (!applied) return false;
+                const sql = fs.readFileSync(path.join(sourceMigrationsRoot, name, 'migration.sql'));
+                const digest = require('node:crypto').createHash('sha256').update(sql).digest('hex');
+                return digest !== applied.checksum;
+              }).length;
+              const migrationUnfinished = allMigrationRows.rows.filter((item) =>
+                item.finished_at === null && item.rolled_back_at === null
+              ).length;
               console.log('PRODUCTION_DB_AUDIT_SOURCE=ACTIVE_API_PROCESS_DATABASE_URL');
               console.log('PRODUCTION_DB_AUDIT_DATABASE=EXPECTED');
               console.log('PRODUCTION_DB_AUDIT_TRANSACTION=READ_ONLY');
@@ -232,15 +299,9 @@ jobs:
                   (row.encrypted_merchant_present ? 'YES' : 'NO'));
                 console.log('PRODUCTION_PAYMENT_CALLBACK_PRESENT=' +
                   (row.callback_present ? 'YES' : 'NO'));
-                try {
-                  const callback = new URL(row.callback_url || '');
-                  console.log('PRODUCTION_DB_PAYMENT_CALLBACK=' +
-                    (callback.pathname === '/api/payments/callback' ? 'EXPECTED_PATH' : 'DIFFERENT_PATH')
-                    + '; host=' + callback.host + '; path=' + callback.pathname);
-                } catch {
-                  console.log('PRODUCTION_DB_PAYMENT_CALLBACK=UNSET_OR_INVALID');
-                }
               }
+              console.log('PRODUCTION_MERCHANT_DECRYPTION=' + merchantValidation);
+              console.log('PRODUCTION_DB_CALLBACK_VALIDATION=' + callbackValidation);
               const counts = accounts.rows[0] || {};
               console.log('PRODUCTION_BANK_ACCOUNTS_TOTAL=' + String(counts.total_accounts ?? 'UNKNOWN'));
               console.log('PRODUCTION_BANK_ACCOUNTS_ACTIVE=' + String(counts.active_accounts ?? 'UNKNOWN'));
@@ -248,6 +309,11 @@ jobs:
               console.log('PRODUCTION_MIGRATION_TOTAL=' + String(migrationCounts.total ?? 'UNKNOWN'));
               console.log('PRODUCTION_MIGRATION_SUCCEEDED=' + String(migrationCounts.succeeded ?? 'UNKNOWN'));
               console.log('PRODUCTION_MIGRATION_INCOMPLETE=' + String(migrationCounts.incomplete ?? 'UNKNOWN'));
+              console.log('PRODUCTION_SOURCE_MIGRATION_FILES=' + sourceMigrationNames.length);
+              console.log('PRODUCTION_DB_MIGRATION_PENDING=' + migrationPending);
+              console.log('PRODUCTION_DB_MIGRATION_ONLY=' + migrationDbOnly);
+              console.log('PRODUCTION_DB_MIGRATION_CHECKSUM_MISMATCH=' + migrationChecksumMismatch);
+              console.log('PRODUCTION_DB_MIGRATION_UNFINISHED=' + migrationUnfinished);
               for (const name of targetMigrationNames) {
                 const record = targetMigrations.rows.find((item) => item.migration_name === name);
                 console.log('PRODUCTION_MIGRATION_' + name + '=' + (record?.state || 'NOT_FOUND'));
