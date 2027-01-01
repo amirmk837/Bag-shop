@@ -227,6 +227,10 @@ jobs:
           node --test .github/scripts/refresh-staging-candidate-backend.test.mjs
           node --check .github/scripts/migrate-staging-candidate-database.mjs
           node --test .github/scripts/migrate-staging-candidate-database.test.mjs
+          node --check .github/scripts/record-staging-migration-evidence.mjs
+          node --test .github/scripts/record-staging-migration-evidence.test.mjs
+          node --check .github/scripts/verify-staging-migration-evidence.mjs
+          node --test .github/scripts/verify-staging-migration-evidence.test.mjs
           node --test .github/scripts/dependency-review-policy.test.mjs
           node --test .github/scripts/checkout-payment-loading.test.mjs
           node --test .github/scripts/checkout-payment-loading.test.mjs
