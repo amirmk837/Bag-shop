@@ -131,7 +131,7 @@ jobs:
           try {
             const callback = new URL(env.PAYMENT_CALLBACK_URL || '');
             console.log('PRODUCTION_ENV_CALLBACK=' + (callback.pathname === '/api/payments/callback' ? 'EXPECTED_PATH' : 'DIFFERENT_PATH')
-              + '; host=' + callback.host);
+              + '; host=' + callback.host + '; path=' + callback.pathname);
           } catch {
             console.log('PRODUCTION_ENV_CALLBACK=UNSET_OR_INVALID');
           }
@@ -173,7 +173,8 @@ jobs:
                   "isEnabled" AS enabled,
                   ("merchantId" IS NOT NULL AND btrim("merchantId") <> '') AS plaintext_merchant_present,
                   ("merchantIdCiphertext" IS NOT NULL AND btrim("merchantIdCiphertext") <> '') AS encrypted_merchant_present,
-                  ("callbackUrl" IS NOT NULL AND btrim("callbackUrl") <> '') AS callback_present
+                  ("callbackUrl" IS NOT NULL AND btrim("callbackUrl") <> '') AS callback_present,
+                  "callbackUrl" AS callback_url
                 FROM "PaymentSettings"
                 WHERE "id" = 1
                 LIMIT 1`,
@@ -231,6 +232,14 @@ jobs:
                   (row.encrypted_merchant_present ? 'YES' : 'NO'));
                 console.log('PRODUCTION_PAYMENT_CALLBACK_PRESENT=' +
                   (row.callback_present ? 'YES' : 'NO'));
+                try {
+                  const callback = new URL(row.callback_url || '');
+                  console.log('PRODUCTION_DB_PAYMENT_CALLBACK=' +
+                    (callback.pathname === '/api/payments/callback' ? 'EXPECTED_PATH' : 'DIFFERENT_PATH')
+                    + '; host=' + callback.host + '; path=' + callback.pathname);
+                } catch {
+                  console.log('PRODUCTION_DB_PAYMENT_CALLBACK=UNSET_OR_INVALID');
+                }
               }
               const counts = accounts.rows[0] || {};
               console.log('PRODUCTION_BANK_ACCOUNTS_TOTAL=' + String(counts.total_accounts ?? 'UNKNOWN'));
