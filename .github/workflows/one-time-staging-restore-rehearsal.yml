@@ -1,4 +1,4 @@
-name: One-time read-only Staging Web failure inspection
+name: One-time read-only Staging Web path permission audit
 
 on:
   push:
@@ -18,8 +18,8 @@ jobs:
     if: github.ref == 'refs/heads/ops/staging-restore-rehearsal-20270101' && github.event_name == 'push'
     uses: ./.github/workflows/staging-release-operations.yml
     with:
-      operation: inspect-web
+      operation: audit-web-path
       release_sha: 8072c59214fa1d2efdbe42ad91c24b75cdab4888
-      snapshot_id: 20270101T005251Z-26633fcd6c8a
-      confirmation: INSPECT-STAGING-WEB
+
+      confirmation: AUDIT-STAGING-WEB-PATH
     secrets: inherit
