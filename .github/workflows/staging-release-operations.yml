@@ -227,6 +227,7 @@ jobs:
             private-file-io.mjs
             inspect-staging-database.mjs
             verify-staging-migration-evidence.mjs
+            record-staging-migration-evidence.mjs
           )
           helper_paths=()
           for helper in "${helper_names[@]}"; do
@@ -266,7 +267,8 @@ jobs:
             restore-test-staging-database.mjs verify-staging-restore-evidence.mjs \
             migrate-staging-candidate-database.mjs staging-release-context.mjs \
             private-file-io.mjs inspect-staging-database.mjs \
-            verify-staging-migration-evidence.mjs; do
+            verify-staging-migration-evidence.mjs \
+            record-staging-migration-evidence.mjs; do
             [[ -f "$tmp/$helper" && ! -L "$tmp/$helper" ]] || {
               echo "ERROR: workflow-pinned Staging operational helper is missing."
               exit 2
