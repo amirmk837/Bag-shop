@@ -511,7 +511,131 @@ def systemd_exec_details(value: str):
     }
 
 
-def inspect_nginx_runtime(paths, runner=run_command):
+def inspect_nginx_reload_log_evidence(content: str, snapshot_created_at: str,
+                                      log_root: Path = Path("/var/log/nginx")):
+    """Read bounded Nginx error-log evidence around one immutable Web switch snapshot."""
+    if not snapshot_created_at:
+        return {"status": "UNAVAILABLE", "detail": "Snapshot creation time is unavailable."}
+    try:
+        snapshot_time = datetime.fromisoformat(snapshot_created_at.replace("Z", "+00:00"))
+        if snapshot_time.tzinfo is None:
+            snapshot_time = snapshot_time.replace(tzinfo=timezone.utc)
+        snapshot_epoch = snapshot_time.timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return {"status": "UNAVAILABLE", "detail": "Snapshot creation time is invalid."}
+
+    parser = load_nginx_parser()
+    configured_logs = set()
+    for line in content.splitlines():
+        code = parser.strip_comment(line).strip()
+        match = re.match(r"^error_log\s+(\S+)(?:\s+[^;]+)?\s*;\s*$", code)
+        if not match:
+            continue
+        raw_path = match.group(1)
+        candidate = Path(raw_path)
+        if candidate.is_absolute() and candidate.parent == log_root:
+            configured_logs.add(candidate)
+
+    if not configured_logs:
+        return {
+            "status": "NO_SAFE_FILE_LOG_CONFIGURED",
+            "detail": "No absolute Nginx error log under the fixed /var/log/nginx allowlist was found.",
+            "events": [],
+        }
+
+    try:
+        root_stat = log_root.lstat()
+        if not stat.S_ISDIR(root_stat.st_mode) or stat.S_ISLNK(root_stat.st_mode):
+            return {"status": "UNAVAILABLE", "detail": "The fixed Nginx log directory is not a real directory."}
+    except OSError as error:
+        return {"status": "UNAVAILABLE", "detail": "The fixed Nginx log directory could not be read: " + type(error).__name__}
+
+    files = set()
+    for configured in configured_logs:
+        files.add(configured)
+        files.update(configured.parent.glob(configured.name + ".*"))
+        files.update(configured.parent.glob(configured.name + "-*"))
+
+    local_timezone = datetime.now().astimezone().tzinfo or timezone.utc
+    window_start = snapshot_epoch - 300
+    window_end = snapshot_epoch + 300
+    events = []
+    files_read = []
+    skipped_files = 0
+
+    for log_file in sorted(files, key=lambda item: item.name):
+        try:
+            file_stat = log_file.lstat()
+            if (
+                log_file.parent != log_root
+                or not stat.S_ISREG(file_stat.st_mode)
+                or stat.S_ISLNK(file_stat.st_mode)
+                or file_stat.st_size > 64 * 1024 * 1024
+            ):
+                skipped_files += 1
+                continue
+            with log_file.open("rb") as stream:
+                if file_stat.st_size > 8 * 1024 * 1024:
+                    stream.seek(-8 * 1024 * 1024, os.SEEK_END)
+                raw_lines = stream.read(8 * 1024 * 1024).decode("utf-8", "replace").splitlines()
+            files_read.append(log_file.name)
+        except OSError:
+            skipped_files += 1
+            continue
+
+        for raw_line in raw_lines:
+            match = re.match(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[([a-z]+)\] (.*)$", raw_line)
+            if not match:
+                continue
+            try:
+                line_time = datetime.strptime(match.group(1), "%Y/%m/%d %H:%M:%S").replace(tzinfo=local_timezone)
+                line_epoch = line_time.timestamp()
+            except (ValueError, OverflowError):
+                continue
+            if line_epoch < window_start or line_epoch > window_end:
+                continue
+
+            level = match.group(2)
+            message = match.group(3)
+            lower_message = message.lower()
+            relevant = (
+                "signal" in lower_message
+                or "reconfigur" in lower_message
+                or "worker process" in lower_message
+                or level in ("emerg", "alert", "crit", "error")
+                or "permission denied" in lower_message
+                or "failed" in lower_message
+            )
+            if not relevant:
+                continue
+
+            message = re.sub(r"\bclient:\s*[^,]+", "client: <redacted>", message)
+            message = re.sub(r'\brequest:\s*"[^"]*"', 'request: "<redacted>"', message)
+            message = re.sub(r'\bhost:\s*"[^"]*"', 'host: "<redacted>"', message)
+            message = re.sub(r'\bupstream:\s*"[^"]*"', 'upstream: "<redacted>"', message)
+            message = re.sub(r"(?<![A-Za-z0-9])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?", "<ip>", message)
+            events.append({
+                "timestamp": match.group(1),
+                "level": level,
+                "message": message[:600],
+                "logFile": log_file.name,
+            })
+
+    events.sort(key=lambda item: (item["timestamp"], item["logFile"]))
+    snapshot_utc = datetime.fromtimestamp(snapshot_epoch, timezone.utc)
+    return {
+        "status": "READ" if events else "NO_MATCHING_EVENTS",
+        "snapshotCreatedAt": snapshot_utc.isoformat(),
+        "windowStartUtc": datetime.fromtimestamp(window_start, timezone.utc).isoformat(),
+        "windowEndUtc": datetime.fromtimestamp(window_end, timezone.utc).isoformat(),
+        "filesRead": sorted(set(files_read)),
+        "skippedFiles": skipped_files,
+        "eventCount": len(events),
+        "events": events[-50:],
+    }
+
+
+def inspect_nginx_runtime(paths, runner=run_command, snapshot_created_at=None):
     """Read Nginx systemd, PID-file and process identity without changing host state."""
     output = runner(paths["systemctl"], [
         "show", "nginx.service",
@@ -568,6 +692,48 @@ def inspect_nginx_runtime(paths, runner=run_command):
         return result
 
     result["masterExecutable"] = master_executable
+    master_start_ticks = None
+    try:
+        master_stat_text = (master_dir / "stat").read_text(encoding="utf-8")
+        master_close_paren = master_stat_text.rfind(")")
+        master_fields = master_stat_text[master_close_paren + 2:].split()
+        if master_close_paren >= 0 and len(master_fields) > 19 and master_fields[19].isdigit():
+            master_start_ticks = int(master_fields[19])
+            result["masterStartTicksSinceBoot"] = str(master_start_ticks)
+        else:
+            result["masterStartTicksSinceBoot"] = "UNAVAILABLE"
+    except OSError:
+        result["masterStartTicksSinceBoot"] = "UNAVAILABLE"
+
+    boot_time_epoch = None
+    ticks_per_second = None
+    try:
+        for proc_stat_line in (proc_root / "stat").read_text(encoding="ascii").splitlines():
+            if proc_stat_line.startswith("btime "):
+                boot_time_epoch = int(proc_stat_line.split()[1])
+                break
+        ticks_per_second = int(os.sysconf("SC_CLK_TCK"))
+        if ticks_per_second <= 0:
+            ticks_per_second = None
+    except (OSError, ValueError, IndexError, TypeError):
+        boot_time_epoch = None
+        ticks_per_second = None
+
+    snapshot_epoch = None
+    if snapshot_created_at:
+        try:
+            snapshot_dt = datetime.fromisoformat(snapshot_created_at.replace("Z", "+00:00"))
+            if snapshot_dt.tzinfo is None:
+                snapshot_dt = snapshot_dt.replace(tzinfo=timezone.utc)
+            snapshot_epoch = snapshot_dt.timestamp()
+        except (TypeError, ValueError, OverflowError):
+            snapshot_epoch = None
+
+    if boot_time_epoch is not None and master_start_ticks is not None and ticks_per_second:
+        master_epoch = boot_time_epoch + master_start_ticks / ticks_per_second
+        result["masterStartTimeUtc"] = datetime.fromtimestamp(master_epoch, timezone.utc).isoformat()
+    else:
+        result["masterStartTimeUtc"] = "UNAVAILABLE"
     result["masterExecutableMatchesPinned"] = master_executable == str(paths["nginx"])
     result["execStartMatchesMasterBinary"] = exec_start["path"] == master_executable if exec_start["path"] else None
     result["execReloadMatchesMasterBinary"] = exec_reload["path"] == master_executable if exec_reload["path"] else None
@@ -660,16 +826,39 @@ def inspect_nginx_runtime(paths, runner=run_command):
             if b"worker process" in command_line:
                 worker_count += 1
                 worker_executable = os.readlink(entry / "exe")
-                worker_processes.append({
+                worker_start_ticks = int(fields[19]) if len(fields) > 19 and fields[19].isdigit() else None
+                worker_item = {
                     "pid": entry.name,
-                    "startTicksSinceBoot": fields[19] if len(fields) > 19 else "UNKNOWN",
+                    "startTicksSinceBoot": str(worker_start_ticks) if worker_start_ticks is not None else "UNKNOWN",
                     "executableMatchesPinned": worker_executable == str(paths["nginx"]),
-                })
+                    "startedAfterMasterStart": (
+                        worker_start_ticks > master_start_ticks
+                        if worker_start_ticks is not None and master_start_ticks is not None else None
+                    ),
+                }
+                if boot_time_epoch is not None and worker_start_ticks is not None and ticks_per_second:
+                    worker_epoch = boot_time_epoch + worker_start_ticks / ticks_per_second
+                    worker_item["startTimeUtc"] = datetime.fromtimestamp(worker_epoch, timezone.utc).isoformat()
+                    worker_item["startedAfterSnapshot"] = (
+                        worker_epoch > snapshot_epoch if snapshot_epoch is not None else None
+                    )
+                else:
+                    worker_item["startTimeUtc"] = "UNAVAILABLE"
+                    worker_item["startedAfterSnapshot"] = None
+                worker_processes.append(worker_item)
         except (OSError, ValueError):
             continue
 
     result["workerCount"] = worker_count
     result["workerProcesses"] = sorted(worker_processes, key=lambda item: int(item["pid"]))
+    result["workerGenerationAfterMasterStart"] = (
+        any(item["startedAfterMasterStart"] is True for item in worker_processes)
+        if worker_processes else None
+    )
+    result["workersStartedAfterSnapshot"] = (
+        sum(1 for item in worker_processes if item["startedAfterSnapshot"] is True)
+        if snapshot_epoch is not None else None
+    )
     return result
 
 
@@ -1186,6 +1375,7 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
     except Exception as error:
         report["candidateRelease"] = {"status": "FAIL", "detail": str(error)}
 
+    effective_dump = None
     try:
         effective_dump = runner(paths["nginx"], ["-T"], timeout=30)
         report["nginxLocationOverrides"] = inspect_effective_location_overrides(
@@ -1198,9 +1388,19 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
         report["nginxLocationOverrides"] = {"status": "FAIL", "detail": str(error)}
 
     try:
-        report["nginxRuntime"] = inspect_nginx_runtime(paths, runner)
+        report["nginxRuntime"] = inspect_nginx_runtime(paths, runner, snapshot.get("createdAt"))
     except Exception as error:
         report["nginxRuntime"] = {"status": "UNAVAILABLE", "detail": str(error)}
+
+    try:
+        report["nginxReloadLogEvidence"] = inspect_nginx_reload_log_evidence(
+            effective_dump or "", snapshot.get("createdAt")
+        )
+    except Exception as error:
+        report["nginxReloadLogEvidence"] = {
+            "status": "UNAVAILABLE",
+            "detail": "Bounded Nginx reload log inspection failed: " + type(error).__name__,
+        }
 
     try:
         active = runner(paths["systemctl"], ["show", "nginx.service", "--property=ActiveState", "--value"])
