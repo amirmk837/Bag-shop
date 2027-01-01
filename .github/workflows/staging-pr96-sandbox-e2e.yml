@@ -450,7 +450,7 @@ jobs:
           const { chromium } = localRequire("@playwright/test");
           const browser = await chromium.launch({ headless: true });
           let gatewayTitle = "";
-          let gatewayControls = [];
+          let gatewayControlCount = 0;
           try {
             const page = await browser.newPage();
             const pageErrors = [];
@@ -464,13 +464,7 @@ jobs:
             await page.locator("body").waitFor({ state: "visible", timeout: 15000 });
             gatewayTitle = await page.title();
             const bodyText = await page.locator("body").innerText({ timeout: 10000 });
-            gatewayControls = await page.locator("button, input[type=submit], a").evaluateAll((items) =>
-              items.map((item) => ({
-                tag: item.tagName,
-                text: (item.innerText || item.getAttribute("aria-label") || item.getAttribute("value") || "").trim().slice(0, 80),
-                type: item.getAttribute("type") || "",
-              })).filter((item) => item.text)
-            );
+            gatewayControlCount = await page.locator("button, input[type=submit], a").count();
             if (pageErrors.length) throw new Error("Sandbox page JavaScript errors: " + pageErrors.join(" | "));
             if (gatewayTitle !== "سند باکس") throw new Error("Unexpected Zarinpal Sandbox page title.");
             const payButton = page.getByRole("button", { name: "پرداخت", exact: true });
@@ -480,7 +474,7 @@ jobs:
             console.log("STAGING_ZARINPAL_SANDBOX_PAGE=PASS; HTTP " + gateway.status() + "; host=" + finalUrl.hostname);
             console.log("STAGING_ZARINPAL_SANDBOX_PAGE_TITLE=" + gatewayTitle);
             console.log("STAGING_ZARINPAL_SANDBOX_TEXT_BYTES=" + Buffer.byteLength(bodyText, "utf8"));
-            console.log("STAGING_ZARINPAL_SANDBOX_CONTROLS=" + JSON.stringify(gatewayControls));
+            console.log("STAGING_ZARINPAL_SANDBOX_CONTROL_COUNT=" + gatewayControlCount);
             await payButton.click();
             try {
               await page.waitForURL((url) => url.origin === site && url.pathname === "/payment/result", { timeout: 45000 });
