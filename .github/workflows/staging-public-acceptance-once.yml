@@ -116,8 +116,9 @@ jobs:
             if (!categoriesPage || categoriesPage.status() !== 200) throw new Error("Categories route did not return HTTP 200.");
             await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
             const categories = page.locator('a[href^="/category/"]');
+            await categories.first().waitFor({ state: "visible", timeout: 15000 });
             const categoryCount = await categories.count();
-            if (categoryCount < 1) throw new Error("No public category links were found on /categories.");
+            if (categoryCount < 1) throw new Error("No public category links were found on /categories after data loading.");
             let productRoute = null;
             for (let i = 0; i < Math.min(categoryCount, 8); i += 1) {
               const href = await categories.nth(i).getAttribute("href");
@@ -125,6 +126,7 @@ jobs:
               if (!categoryPage || categoryPage.status() !== 200) throw new Error("A visible category route did not return HTTP 200: " + href);
               await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
               const productLinks = page.locator('a[href^="/product/"]');
+              try { await productLinks.first().waitFor({ state: "visible", timeout: 3500 }); } catch {}
               if (await productLinks.count() > 0) {
                 productRoute = await productLinks.first().getAttribute("href");
                 break;
