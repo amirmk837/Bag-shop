@@ -50,24 +50,27 @@ const PaymentResult = () => {
   }, [hasValidCheckoutId, payment?.paymentStatus, loadStatus]);
 
   const isPaid = payment?.paymentStatus === "PAID" && payment?.orderStatus === "PAID";
+  const isRefunded = payment?.paymentStatus === "REFUNDED";
   const needsManualReview = payment?.paymentStatus === "NEEDS_REVIEW";
   const isFailed =
     ["FAILED", "CANCELLED", "REJECTED"].includes(payment?.paymentStatus) ||
     payment?.orderStatus === "CANCELLED";
 
   useEffect(() => {
-    if (!isFailed) return;
+    if (!isFailed && !isRefunded) return;
     try {
       window.sessionStorage.removeItem("persoona.checkout.idempotency.v1");
     } catch {
       // The next checkout will generate a new in-memory key if storage is unavailable.
     }
-  }, [isFailed]);
+  }, [isFailed, isRefunded]);
 
   const paymentStatusLabel = isPaid
     ? "پرداخت‌شده"
-    : needsManualReview
-      ? "نیازمند پیگیری مدیریت"
+    : isRefunded
+      ? "بازپرداخت ثبت شده"
+      : needsManualReview
+        ? "نیازمند پیگیری مدیریت"
       : payment?.paymentStatus === "CANCELLED" || payment?.orderStatus === "CANCELLED"
         ? "لغوشده"
         : payment?.paymentStatus === "FAILED"
@@ -88,8 +91,10 @@ const PaymentResult = () => {
       ? "دریافت وضعیت پرداخت انجام نشد"
       : isPaid
         ? "پرداخت با موفقیت تأیید شد"
-        : needsManualReview
-          ? "پرداخت تأیید شد و نیازمند پیگیری است"
+        : isRefunded
+          ? "بازپرداخت وجه توسط مدیریت تأیید و ثبت شده است"
+          : needsManualReview
+            ? "پرداخت تأیید شد و نیازمند پیگیری است"
           : isFailed
             ? "پرداخت تکمیل نشده است"
             : "وضعیت پرداخت هنوز نهایی نیست";
@@ -100,15 +105,17 @@ const PaymentResult = () => {
       ? error
       : isPaid
         ? "پرداخت شما با موفقیت ثبت شده است. می‌توانید به فروشگاه بازگردید."
-        : needsManualReview
-          ? "درگاه پرداخت را تأیید کرده است، اما ثبت سفارش به‌دلیل نیاز به بررسی موجودی یا اطلاعات سفارش نهایی نشده است. لطفاً از پرداخت مجدد خودداری کنید و با پشتیبانی تماس بگیرید."
+        : isRefunded
+          ? "مدیریت فروشگاه بازپرداخت را خارج از سایت انجام داده و سابقه آن را ثبت کرده است. برای جزئیات بیشتر با پشتیبانی تماس بگیرید."
+          : needsManualReview
+            ? "درگاه پرداخت را تأیید کرده است، اما ثبت سفارش به‌دلیل نیاز به بررسی موجودی یا اطلاعات سفارش نهایی نشده است. لطفاً از پرداخت مجدد خودداری کنید و با پشتیبانی تماس بگیرید."
           : isFailed
             ? "پرداخت تأیید نشده است. اگر مبلغی از حساب شما کسر شده، پیش از پرداخت مجدد وضعیت را دوباره بررسی کنید یا با پشتیبانی تماس بگیرید."
             : callbackStatus === "error"
               ? "درگاه نتیجه قطعی ارسال نکرده است. تا دریافت وضعیت نهایی از سرور، از پرداخت مجدد خودداری کنید."
               : "تأیید نهایی هنوز از درگاه دریافت نشده است. تا مشخص شدن وضعیت قطعی، از پرداخت مجدد خودداری کنید.";
 
-  const statusTone = loading || (!error && !isPaid && !isFailed && !needsManualReview)
+  const statusTone = loading || (!error && !isPaid && !isRefunded && !isFailed && !needsManualReview)
     ? "amber"
     : error || isFailed || needsManualReview
       ? "rose"

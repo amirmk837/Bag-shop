@@ -6,13 +6,19 @@ import { getCustomerPaymentStatus, getCheckoutPaymentStatus } from "../services/
 import { getPublicPaymentAvailability } from "../services/paymentSettings.service.js";
 
 const getFrontendUrl = () => {
-  const value = config.FRONTEND_URL;
+  // FRONTEND_ORIGINS is a required, validated allowlist. Production may omit
+  // FRONTEND_URL, so use its first explicitly configured origin as the
+  // canonical callback destination instead of failing after a verified payment.
+  const value = config.FRONTEND_URL || config.FRONTEND_ORIGINS[0];
 
   if (!value) {
-    throw new Error("آدرس فرانت‌اند تنظیم نشده است.");
+    throw new Error("هیچ مبدأ مجازی برای فرانت‌اند تنظیم نشده است.");
   }
 
   const url = new URL(value);
+  if (!config.FRONTEND_ORIGINS.includes(url.origin)) {
+    throw new Error("مبدأ بازگشت پرداخت در فهرست مجاز فرانت‌اند نیست.");
+  }
 
   const isLocalhost =
     url.hostname === "localhost" || url.hostname === "127.0.0.1";

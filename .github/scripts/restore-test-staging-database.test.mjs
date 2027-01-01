@@ -42,8 +42,13 @@ test("restore rehearsal accepts only exact 62-, 64- or 65-migration database his
 });
 
 test("isolated restore plans the original 62-to-64 release from exact migration checksums", () => {
-  const releaseMigrations = migrationInventoryModule.readMigrationFiles(
+  const candidateMigrations = migrationInventoryModule.readMigrationFiles(
     path.resolve(process.cwd(), "back-end"),
+  );
+  const releaseMigrations = new Map(
+    [...candidateMigrations.entries()].filter(
+      ([name]) => name !== migrationInventoryModule.REFUNDED_STATUS_MIGRATION,
+    ),
   );
   assert.equal(releaseMigrations.size, 64);
   const rows = [...releaseMigrations.entries()].map(([migration_name, checksum]) => ({
@@ -87,14 +92,16 @@ test("isolated restore plans the original 62-to-64 release from exact migration 
 });
 
 test("PR96 restore rehearsal recognizes the exact 64-to-65 REFUNDED enum transition", () => {
-  const baseMigrations = migrationInventoryModule.readMigrationFiles(
+  const refundedMigrations = migrationInventoryModule.readMigrationFiles(
     path.resolve(process.cwd(), "back-end"),
   );
-  const refundedMigrations = new Map(baseMigrations);
-  refundedMigrations.set(
-    migrationInventoryModule.REFUNDED_STATUS_MIGRATION,
-    "f".repeat(64),
+  const baseMigrations = new Map(
+    [...refundedMigrations.entries()].filter(
+      ([name]) => name !== migrationInventoryModule.REFUNDED_STATUS_MIGRATION,
+    ),
   );
+  assert.equal(baseMigrations.size, 64);
+  assert.equal(refundedMigrations.size, 65);
   const baseRows = [...baseMigrations.entries()].map(([migration_name, checksum]) => ({
     migration_name,
     checksum,
