@@ -69,6 +69,14 @@ test("served Staging build must match the exact Candidate and keep live payments
   assert.match(workflow, /STAGING_ACTIVE_WEB_RELEASE_SHA/);
 });
 
+test("Sandbox availability is checked before creating the synthetic customer or writing a cart", () => {
+  const availability = workflow.indexOf('request("/api/payments/availability")');
+  const register = workflow.indexOf('request("/api/auth/register"');
+  const cart = workflow.indexOf('request("/api/cart/items"');
+  assert.ok(availability >= 0 && register > availability && cart > register);
+  assert.ok(workflow.indexOf('availability.data?.data?.environment !== "SANDBOX"') > availability);
+});
+
 test("browser E2E starts only a pinned Zarinpal Sandbox payment and verifies one paid order", () => {
   for (const required of [
     'environment !== "SANDBOX"',
