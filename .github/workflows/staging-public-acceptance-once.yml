@@ -138,6 +138,7 @@ jobs:
             await page.locator("main").first().waitFor({ state: "visible", timeout: 15000 });
             await page.getByRole("heading", { name: product.title || product.productCode }).first().waitFor({ state: "visible", timeout: 15000 });
             await page.goto(site + "/checkout", { waitUntil: "domcontentloaded", timeout: 30000 });
+            await page.waitForURL((url) => url.pathname === "/login", { timeout: 12000 });
             const currentUrl = new URL(page.url());
             if (currentUrl.pathname !== "/login") throw new Error("Unauthenticated checkout did not redirect to /login.");
             if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join(" | "));
