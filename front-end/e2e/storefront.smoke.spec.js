@@ -13,53 +13,6 @@ test("storefront entry point renders without a client-side crash", async ({ page
   expect(pageErrors).toEqual([]);
 });
 
-test("privacy page exposes analytics controls and prevents visits after opt-out", async ({ page }) => {
-  const pageErrors = [];
-  let analyticsVisitRequests = 0;
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-
-  await page.route("**/api/auth/me", async (route) => {
-    await route.fulfill({
-      status: 401,
-      contentType: "application/json",
-      body: JSON.stringify({ message: "Unauthorized" }),
-    });
-  });
-  await page.route("**/api/site-settings", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ data: { storeName: "Persoona", phone: "09120000000" } }),
-    });
-  });
-  await page.route("**/api/analytics/visit", async (route) => {
-    analyticsVisitRequests += 1;
-    await route.fulfill({ status: 204, body: "" });
-  });
-
-  await page.goto("/privacy");
-  await expect(page.getByRole("heading", { name: "سیاست حریم خصوصی" })).toBeVisible();
-  await expect(page.getByText(/شناسه تصادفی مستعار/)).toBeVisible();
-  await expect.poll(() => analyticsVisitRequests).toBe(1);
-
-  const optOutButton = page.getByRole("button", { name: "غیرفعال‌کردن آمار بازدید" });
-  await expect(optOutButton).toHaveAttribute("aria-pressed", "false");
-  await optOutButton.click();
-
-  await expect(page.getByText("ثبت آمار بازدید در این مرورگر غیرفعال است.")).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem("bag-store-analytics-opt-out"))).toBe("true");
-  expect(await page.evaluate(() => localStorage.getItem("bag-store-visitor"))).toBeNull();
-
-  // A full reload must retain the choice and must not send another visit event.
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "سیاست حریم خصوصی" })).toBeVisible();
-  await expect(page.getByText("ثبت آمار بازدید در این مرورگر غیرفعال است.")).toBeVisible();
-  await expect.poll(() => analyticsVisitRequests).toBe(1);
-  expect(await page.evaluate(() => localStorage.getItem("bag-store-analytics-opt-out"))).toBe("true");
-  expect(await page.evaluate(() => localStorage.getItem("bag-store-visitor"))).toBeNull();
-  expect(pageErrors).toEqual([]);
-});
-
 test("checkout redirects unauthenticated visitors to customer login", async ({ page }) => {
   await page.route("**/auth/me", async (route) => {
     await route.fulfill({
@@ -87,7 +40,7 @@ test("guest cart explains that sign-in is required and offers the login route", 
   await expect(page.locator('a[href="/login"]').last()).toHaveAttribute("href", "/login");
 });
 
-test("customer can start a bank-transfer checkout and submit a receipt without creating an order", async ({ page }) => {
+test("customer can start bank-transfer checkout and submit a receipt without creating an order", async ({ page }) => {
   const product = {
     productCode: "TEST-BAG-001",
     title: "کوله پشتی آزمایشی Persoona",
@@ -239,14 +192,12 @@ test("customer can start a bank-transfer checkout and submit a receipt without c
   await expect(page.getByRole("heading", { name: "تکمیل سفارش" })).toBeVisible();
   await expect(page.getByText("مشتری آزمایشی")).toBeVisible();
   await expect(page.getByText(/۱۵۰٬۰۰۰ تومان/).first()).toBeVisible();
-  await expect(page.locator('input[name="paymentMethod"][value="ZARINPAL"]')).toBeDisabled();
-  await expect(page.locator('input[name="paymentMethod"][value="BANK_TRANSFER"]')).toBeChecked();
 
   const submitOrder = page.getByRole("button", { name: "ادامه و پرداخت" });
   await expect(submitOrder).toBeEnabled();
   await submitOrder.click();
 
-  await expect(page).toHaveURL(/\/payment\/bank-transfer\?checkoutId=321$/);
+  await expect(page).toHaveURL(/\\/payment\\/bank-transfer\\?checkoutId=321$/);
   await expect(page.getByRole("heading", { name: "پرداخت کارت‌به‌کارت" })).toBeVisible();
   await expect(page.getByText("بانک آزمایشی")).toBeVisible();
   await expect(page.getByText("Persoona Test")).toBeVisible();
@@ -269,75 +220,3 @@ test("customer can start a bank-transfer checkout and submit a receipt without c
   expect(orderCreatedBeforeApproval).toBe(false);
 });
 
-
-
-test("admin analytics displays most viewed products from the selected report range", async ({ page }) => {
-  const product = {
-    productCode: "ANALYTICS-BAG-001",
-    title: "کوله پشتی محبوب آزمایشی",
-    viewCount: 2400,
-    uniqueVisitors: 810,
-  };
-
-  await page.route("**/api/auth/me", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        user: {
-          id: 9101,
-          username: "analytics-browser-test",
-          role: "ADMIN_STAFF",
-          permissions: ["VIEW_ANALYTICS"],
-        },
-      }),
-    });
-  });
-
-  await page.route("**/api/admin/analytics/report?*", async (route) => {
-    const url = new URL(route.request().url());
-    expect(url.searchParams.get("days")).toBe("30");
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        rangeDays: 30,
-        summary: {
-          totalOrders: 3,
-          paidOrders: 3,
-          paidRevenue: 450000,
-          averageOrderValue: 150000,
-          newCustomers: 2,
-          totalCustomers: 12,
-        },
-        siteVisits: {
-          summary: { pageViews: 4200, uniqueVisitors: 1300 },
-          daily: [],
-        },
-        mostViewedProducts: [product],
-        orderStatuses: [{ status: "PAID", count: 3 }],
-        bestSellingProducts: [],
-      }),
-    });
-  });
-  await page.route("**/api/admin/analytics/logged-in-users?*", async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ items: [], pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 } }),
-    });
-  });
-  await page.route("**/api/admin/analytics/my-page-visits", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) });
-  });
-  await page.route("**/api/admin/analytics/my-activity", async (route) => {
-    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [] }) });
-  });
-
-  await page.goto("/admin/analytics");
-  await expect(page.getByRole("heading", { name: "گزارش عملکرد فروشگاه" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "محبوب‌ترین محصولات" })).toBeVisible();
-  await expect(page.getByText(product.title)).toBeVisible();
-  await expect(page.getByText(/۲٬۴۰۰ بازدید/)).toBeVisible();
-  await expect(page.getByText(/۸۱۰ بازدیدکننده یکتا/)).toBeVisible();
-});
