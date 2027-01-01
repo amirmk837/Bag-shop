@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 
 import {
   reconcileMigrationHistory,
@@ -111,6 +112,40 @@ test("Staging inventory accepts the unchanged main release and the exact additio
     TARGET_MIGRATION_SQL.get(REFUNDED_STATUS_MIGRATION),
     'ALTER TYPE "CheckoutPaymentAttemptStatus" ADD VALUE \'REFUNDED\';\n',
   );
+});
+
+test("Staging inventory accepts the exact 65-file PR96 migration set and rejects no pinned SQL changes", () => {
+  const temporaryBackend = fs.mkdtempSync(
+    path.join(os.tmpdir(), "persoona-staging-migrations-test-"),
+  );
+  try {
+    const sourceMigrations = path.resolve(root, "back-end/prisma/migrations");
+    const targetMigrations = path.join(temporaryBackend, "prisma", "migrations");
+    fs.cpSync(sourceMigrations, targetMigrations, { recursive: true });
+
+    const refundDirectory = path.join(targetMigrations, REFUNDED_STATUS_MIGRATION);
+    fs.mkdirSync(refundDirectory);
+    fs.writeFileSync(
+      path.join(refundDirectory, "migration.sql"),
+      TARGET_MIGRATION_SQL.get(REFUNDED_STATUS_MIGRATION),
+      { flag: "wx" },
+    );
+
+    const accepted = readMigrationFiles(temporaryBackend);
+    assert.equal(accepted.size, EXPECTED_REFUNDED_MIGRATION_COUNT);
+    assert.ok(accepted.has(REFUNDED_STATUS_MIGRATION));
+
+    fs.writeFileSync(
+      path.join(refundDirectory, "migration.sql"),
+      "ALTER TYPE \"CheckoutPaymentAttemptStatus\" ADD VALUE 'UNREVIEWED';\n",
+    );
+    assert.throws(
+      () => readMigrationFiles(temporaryBackend),
+      /exact reviewed additive SQL snapshot/,
+    );
+  } finally {
+    fs.rmSync(temporaryBackend, { recursive: true, force: true });
+  }
 });
 
 test("Staging preflight accepts the exact 62-migration baseline with two approved migrations pending", () => {
