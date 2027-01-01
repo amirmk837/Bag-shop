@@ -17,25 +17,63 @@ const context = fs.readFileSync(
   "utf8",
 );
 
-test("release preparation is manual-only, owner-only and pinned to main", () => {
+test("release preparation remains manual-only, owner-only and main-dispatched", () => {
   assert.match(workflow, /^on:\n  workflow_dispatch:/m);
   assert.doesNotMatch(workflow, /^\s+(push|pull_request|schedule):/m);
   assert.match(workflow, /github\.actor == github\.repository_owner/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(workflow, /"\$RELEASE_CONFIRMATION" == "PREPARE-STAGING-RELEASE"/);
-  assert.match(workflow, /permissions:\s*\n\s+contents:\s+read/);
+  assert.match(workflow, /source_mode:/);
+  assert.match(workflow, /candidate_sha:/);
+  assert.match(workflow, /permissions:\s*\n\s+contents:\s+read\s+pull-requests:\s+read/);
   assert.match(workflow, /cancel-in-progress: false/);
 });
 
-test("workflow bundles and prepares the exact full Git SHA without checkout drift", () => {
-  assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/);
-  assert.match(workflow, /fetch-depth: 0/);
-  assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
+test("main preparation keeps its original exact confirmation and cannot accept an override SHA", () => {
+  const mainMode = workflow.slice(
+    workflow.indexOf("            main)"),
+    workflow.indexOf("            pr96-candidate)"),
+  );
+  assert.match(mainMode, /PREPARE-STAGING-RELEASE/);
+  assert.match(mainMode, /-z "\$CANDIDATE_SHA"/);
+  assert.match(mainMode, /source_sha="\$DEFAULT_SHA"/);
+});
+
+test("PR96 mode is pinned to the open Draft PR, exact branch, exact base and requested head SHA", () => {
+  const candidateMode = workflow.slice(
+    workflow.indexOf("            pr96-candidate)"),
+    workflow.indexOf("            *)"),
+  );
+  for (const required of [
+    "PREPARE-PR96-STAGING-CANDIDATE",
+    "CANDIDATE_SHA",
+    "pulls/96",
+    '.number == 96',
+    '.state == "open"',
+    ".draft == true",
+    ".merged == false",
+    '.head.ref == "production/checkout-modernization-657a7ad"',
+    ".head.sha == $expected_sha",
+    ".head.repo.full_name == $expected_repo",
+    '.base.ref == "production/release-657a7ad"',
+    '.base.sha == "657a7ad95faf0d0cdc26d3b336db054b0a0ab277"',
+    ".base.repo.full_name == $expected_repo",
+    "refs/pull/96/head:refs/remotes/origin/pull/96/head",
+    '[[ "$fetched_sha" == "$CANDIDATE_SHA" ]]',
+  ]) {
+    assert.ok(candidateMode.includes(required), "Missing PR96 identity guard: " + required);
+  }
+  assert.match(workflow, /pull-requests:\s+read/);
+  assert.match(workflow, /Authorization: Bearer \$GH_TOKEN/);
+});
+
+test("the validated source SHA is used for both bundle creation and remote release preparation", () => {
+  assert.match(workflow, /echo "SOURCE_SHA=\$source_sha" >> "\$GITHUB_ENV"/);
   assert.match(workflow, /git bundle create "\$bundle" "\$bundle_ref"/);
-  assert.match(workflow, /git bundle verify "\$bundle"/);
-  assert.match(workflow, /prepare-staging-release\.mjs/);
-  assert.match(workflow, /staging-release-context\.mjs/);
+  assert.match(workflow, /git update-ref "\$bundle_ref" "\$SOURCE_SHA"/);
   assert.match(workflow, /node "\$tmp\/prepare-staging-release\.mjs" "\$tmp" "\$source_sha"/);
+  assert.match(workflow, /STAGING_RELEASE_SHA=\$SOURCE_SHA/);
+  assert.doesNotMatch(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /git bundle verify "\$bundle"/);
 });
 
 test("workflow uses only the pinned deploy identity, host key and dedicated temporary path", () => {
@@ -65,7 +103,7 @@ test("release build is Staging Sandbox-only and does not receive production cred
   assert.match(context, /STAGING_RELEASES_ROOT = "\/var\/www\/persoona-staging-releases"/);
 });
 
-test("workflow never backs up, migrates, activates a pointer, restarts services or changes Nginx", () => {
+test("preparation never backs up, migrates, activates a pointer, restarts services or changes Nginx", () => {
   assert.doesNotMatch(workflow, /\bsudo\b/i);
   assert.doesNotMatch(workflow, /prisma\s+migrate|prisma\s+db\s+push|migrate\s+reset/i);
   assert.doesNotMatch(workflow, /pg_dump|pg_restore|backup-staging-data|restore-test-staging-database/i);
