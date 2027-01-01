@@ -231,6 +231,7 @@ jobs:
           node --test .github/scripts/checkout-payment-loading.test.mjs
           node --test .github/scripts/checkout-payment-loading.test.mjs
           node --test .github/scripts/staging-preflight-workflow.test.mjs
+          node --test .github/scripts/staging-pr96-sandbox-e2e-workflow.test.mjs
 
   runtime-dependency-audit:
     name: Audit all runtime dependency graphs
