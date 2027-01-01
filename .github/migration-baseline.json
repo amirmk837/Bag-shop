@@ -1,0 +1,239 @@
+{
+  "productionCommit": "657a7ad95faf0d0cdc26d3b336db054b0a0ab277",
+  "productionTree": "e66bac19c668d07df448038476d8bdffb0ae1ae5",
+  "generatedAt": "2026-12-27",
+  "files": [
+    {
+      "path": "back-end/prisma/migrations/20260821171538_init/migration.sql",
+      "sha": "2688a5ebdc86a044776127248517eb4e9288175f"
+    },
+    {
+      "path": "back-end/prisma/migrations/20260823195032_add_category/migration.sql",
+      "sha": "1c67a850eccd3d18f3183ac780033ae22f8d8d7e"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261005170719_add_user_auth/migration.sql",
+      "sha": "914976b033b5feab17067d66b1dd326f5c981e38"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261006123830_add_cart/migration.sql",
+      "sha": "9abac91ff78b76ce3443bdb2760552a74d420bbc"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261007091756_add_user_phone/migration.sql",
+      "sha": "a0e51acfb30a61c5d52b43364f7492992449d0ba"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261007102028_add_user_management/migration.sql",
+      "sha": "31a78ca0694f28e4b5b915b406800a42d50c96aa"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261008163019_add_user_address/migration.sql",
+      "sha": "e901d2713ebbe44ff04ebb7d88a3f80cb653070a"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261012151807_sync_banner_schema/migration.sql",
+      "sha": "d1bd7e747a4ff15aba65ea772381e3c336dd6b7e"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261012174144_add_banner_responsive_images/migration.sql",
+      "sha": "e743749fbe1605ee748b4e73042423c7033941b5"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261014202901_add_social_links/migration.sql",
+      "sha": "d7ccb6bb63387580684060d414ba8125ee98a702"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261018180554_cart_item_unique_with_color/migration.sql",
+      "sha": "7cc102619b3a0c04d1f5a69965ecf637f4fb5670"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261018182243_order_item_color/migration.sql",
+      "sha": "3f24fa0ed3988d6ccc41147096303a92bb3c4232"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261020115516_add_product_color_stock/migration.sql",
+      "sha": "1f3a5312c86254be5a6f70b6b89ae626860bbd19"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261020121827_add_payment_settings/migration.sql",
+      "sha": "8c160d6722da45f308eb7972e3db4567f8386a68"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261020122212_add_payment_settings/migration.sql",
+      "sha": "af5102c8ba20cc6051c01d3ca06b2e7f8d7e14d9"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261021092139_add_payment_transactions/migration.sql",
+      "sha": "880dd43790946eadad5ce1e58f65cc65091f9895"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261028162347_add_payment_merchant_snapshot/migration.sql",
+      "sha": "55cbdc86cb8fd7908161765294ed0c1da3e011df"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261028194133_add_order_shipping_tracking/migration.sql",
+      "sha": "e79d43a326d6de7c347a02f806031f0a7ff6068c"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261028224858_add_shipping_methods/migration.sql",
+      "sha": "4be30fd5fd9f2dfbf32b2c46eda5a3454cb10221"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261029090000_add_payment_requesting_status/migration.sql",
+      "sha": "bf4dc19137c7ae28ea8a13f6a36054bcf553c988"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261029120000_add_order_stock_release_marker/migration.sql",
+      "sha": "5f4fe8e42c3272c7e3f8728ec0ef43c3c0497add"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261031090000_add_admin_audit_log/migration.sql",
+      "sha": "ce15060c88e5376b0942264af1c3be8a749a8062"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261031100000_extend_admin_audit_actions/migration.sql",
+      "sha": "d0899039d64bb18296d516643110edb2fd6b33cb"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261031110000_add_admin_login_failure_audit/migration.sql",
+      "sha": "7ae08a96488512d9924cd3f726ec46aed4d99dd2"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261031120000_add_user_admin_audit_actions/migration.sql",
+      "sha": "f79063183528a358e0ee5d304f63096e0039ee79"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261031130000_add_user_token_version/migration.sql",
+      "sha": "90821c1b9e7d4962836d397a37f66c90d8184c4e"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261103160000_hard_delete_users_preserve_orders/migration.sql",
+      "sha": "fd21c805795894cbbb7d133af669066fec597947"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261103180000_add_site_settings/migration.sql",
+      "sha": "089472531129b37b2057b193e77bc35133a3fae9"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261106100000_add_site_analytics/migration.sql",
+      "sha": "d121de67f6fdaf993b84947f15cb857b55e0d5d1"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261109120000_add_product_feedback_and_support/migration.sql",
+      "sha": "938f2bf2eb8350eb1d2bcc1b76f0a42e388bb95c"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261109160000_refine_customer_support/migration.sql",
+      "sha": "729674d9780bbb8e498cea06c9f9cf7e33170657"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261110003000_remove_product_comment_priority/migration.sql",
+      "sha": "bd538815f332ecd45a23f7c0e90496ab7d92329d"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261110050000_add_product_discount/migration.sql",
+      "sha": "e8fdf62aa73ed0e29e80e5d70ffd1a0e60d9a91d"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261110090000_add_category_hierarchy/migration.sql",
+      "sha": "cad99fadb02f1cedc42734a6f301ac5639e4c467"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261111100000_add_home_showcase_visibility/migration.sql",
+      "sha": "b6b9759ce41d7386f275dd08b7d5d674183e3cfd"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261111110000_add_order_archive_inventory_returns/migration.sql",
+      "sha": "aac64c576640df85918173c8ffbcca1f0b4ee74e"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261111130000_add_footer_trust_badges/migration.sql",
+      "sha": "f10342ba5ae0667b4cbf90726be8ac9c2c60acae"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261111153000_extend_social_links/migration.sql",
+      "sha": "9fd969bd1bbfa9967f35f0b22420c22d553ef3d0"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261112100000_social_platforms_to_dynamic/migration.sql",
+      "sha": "838f3fe670e2cd7dd70f1db696b86f3bbb3d16ca"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261112140000_add_about_page/migration.sql",
+      "sha": "edbecc7612bd072121ef490131fc73f75650ebf5"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261112150000_add_faq_items/migration.sql",
+      "sha": "f2e5b61f5adbea58b20cf84c830e1c4dea765c12"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261117120000_add_granular_admin_rbac/migration.sql",
+      "sha": "425036c4bdcf3cd1db4d52ca53a3d1a8d5273235"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261117150000_add_admin_page_visits/migration.sql",
+      "sha": "852d857fc477674ab5161707c913d11897882854"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261117170000_add_admin_security_audit_actions/migration.sql",
+      "sha": "6b997bdfbdbe797336b4be1c1d7bed52ef16006f"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261220100000_convert_monetary_columns_to_bigint/migration.sql",
+      "sha": "9f090a25e327ee0a38c17075cd7386d62209d7e1"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261221150000_set_persoona_site_default/migration.sql",
+      "sha": "ee37caa9f630ef3a2152557fa5c300820f87257d"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222100000_add_shipping_method_tracking_url/migration.sql",
+      "sha": "48aed74d296871d2991874414b6247989b33a1a3"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222110000_persoona_about_page_defaults/migration.sql",
+      "sha": "e897040026472d1fe755dcb2bda5387fb66ca4f0"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222120000_extend_footer_and_legal_settings/migration.sql",
+      "sha": "4ccffc27a11759323e73782dfc44dda10c2cdc11"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222130000_add_product_specifications/migration.sql",
+      "sha": "46787fc64d7fa9adb0170230d948610741f0425b"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222140000_add_managed_store_benefits/migration.sql",
+      "sha": "495d605d02f531fca79b667b95b64c67e9116a55"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222150000_add_bank_transfer_review/migration.sql",
+      "sha": "2bc7f0cdebfa69794cb292a483d8e82db5e08bdd"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222160000_add_order_cancellation_reason/migration.sql",
+      "sha": "036e5f0e594c21a096fc2277083748137c7d9614"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222170000_add_bank_transfer_review_audit_actions/migration.sql",
+      "sha": "4db0da0f57aef4ac7b3c38298c00d99706c1aeaa"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261222180000_add_bank_transfer_submission_audit_action/migration.sql",
+      "sha": "83f3d90346b6c967c4be615e0967a260266b7698"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261223120000_secure_admin_payment_settings/migration.sql",
+      "sha": "ba0660e74b633607f7728f672511d7948f5e18c9"
+    },
+    {
+      "path": "back-end/prisma/migrations/20261225100000_add_order_trash/migration.sql",
+      "sha": "3819b4541df39125738d4ccbae3d6e2185a6ca67"
+    },
+    {
+      "path": "back-end/prisma/migrations/migration_lock.toml",
+      "sha": "044d57cdb0d5b5bff3475112359a4ee70439bf78"
+    }
+  ]
+}

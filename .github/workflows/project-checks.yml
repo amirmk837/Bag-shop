@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass]
+    branches: [main, feature/store-redesign, feature/persoona-quality-overhaul, feature/persoona-completion-pass, production/checkout-modernization-657a7ad]
   pull_request:
     branches: [main, feature/store-redesign]
   workflow_dispatch:
@@ -117,6 +117,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: back-end/package-lock.json
+      - name: Guard Production migration history and additive SQL
+        run: |
+          node --test .github/scripts/check-additive-migrations.test.mjs
+          node .github/scripts/check-additive-migrations.mjs
       - name: Install backend dependencies
         working-directory: back-end
         run: npm ci

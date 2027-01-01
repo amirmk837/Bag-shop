@@ -38,6 +38,7 @@ const AdminCategoryProducts = lazy(
   () => import("./admin/pages/AdminCategoryProducts"),
 );
 const AdminOrders = lazy(() => import("./admin/pages/AdminOrders"));
+const AdminPaymentReconciliation = lazy(() => import("./admin/pages/AdminPaymentReconciliation"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const AdminAdmins = lazy(() => import("./admin/pages/AdminAdmins"));
 const CategoryProducts = lazy(() => import("./components/CategoryProducts"));
@@ -55,6 +56,7 @@ const AdminPaymentSettings = lazy(
   () => import("./admin/pages/AdminPaymentSettings"),
 );
 const AdminBankTransfers = lazy(() => import("./admin/pages/AdminBankTransfers"));
+const BankTransferResult = lazy(() => import("./pages/payment/BankTransferResult"));
 const PaymentResult = lazy(() => import("./pages/payment/PaymentResult"));
 const MyOrders = lazy(() => import("./pages/account/MyOrders"));
 const AdminShippingMethods = lazy(
@@ -263,6 +265,18 @@ const routes = [
     ),
   },
 
+  // Payment reconciliation
+  {
+    path: "/admin/payment-reconciliation",
+    element: (
+      <ProtectedRoute>
+        <AdminLayout>
+          <AdminPaymentReconciliation />
+        </AdminLayout>
+      </ProtectedRoute>
+    ),
+  },
+
   // Product feedback moderation
   {
     path: "/admin/product-comments",
@@ -414,6 +428,14 @@ const routes = [
     ),
   },
 
+  {
+    path: "/payment/bank-transfer",
+    element: (
+      <CustomerOnlyRoute>
+        <BankTransferResult />
+      </CustomerOnlyRoute>
+    ),
+  },
   {
     path: "/account/orders",
     element: (

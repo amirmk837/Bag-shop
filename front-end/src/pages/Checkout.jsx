@@ -18,7 +18,14 @@ import {
   getAddress,
   saveAddress,
 } from "../services/addressApi";
-import { getBankTransferAccounts, getBankTransferSettings, startBankTransfer, startPayment, submitBankTransferReceipt } from "../services/paymentApi";
+import {
+  getBankTransferAccounts,
+  getBankTransferSettings,
+  getZarinpalAvailability,
+  startBankTransfer,
+  startPayment,
+  submitBankTransferReceipt,
+} from "../services/paymentApi";
 import BackPage from "../components/BackPage";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -75,6 +82,16 @@ const formatPrice = (value) =>
 const getErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
 
+const fingerprintCheckoutAddress = (address) => {
+  const input = JSON.stringify(address ?? null);
+  let hash = 2166136261;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+};
+
 export default function Checkout() {
   const location = useLocation();
   const auth = useAuth();
@@ -116,12 +133,16 @@ export default function Checkout() {
   const [shippingMethodId, setShippingMethodId] = useState("");
   const [shippingLoading, setShippingLoading] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState(PAYMENT_FLOW_READY ? "ZARINPAL" : "BANK_TRANSFER");
+  const [zarinpalAvailable, setZarinpalAvailable] = useState(false);
+  const [zarinpalAvailabilityLoading, setZarinpalAvailabilityLoading] = useState(PAYMENT_FLOW_READY);
   const [bankAccounts, setBankAccounts] = useState([]);
   const [selectedBankAccountId, setSelectedBankAccountId] = useState("");
   const [bankAccountsLoading, setBankAccountsLoading] = useState(true);
   const [reviewHoursText, setReviewHoursText] = useState("رسیدها توسط مدیریت در ساعات کاری بررسی می‌شوند.");
-  const [transferSession, setTransferSession] = useState(null);
+  const transferSession = null;
   const transferDetailsRef = useRef(null);
+  const placingOrderLockRef = useRef(false);
+  const checkoutIdempotencyRef = useRef({ signature: "", key: "" });
   const [copiedCardNumber, setCopiedCardNumber] = useState(false);
   const [transferNow, setTransferNow] = useState(0);
   const [receiptFile, setReceiptFile] = useState(null);
@@ -146,6 +167,48 @@ export default function Checkout() {
     (method) => String(method.id) === String(shippingMethodId),
   );
 
+  const getCheckoutIdempotencyKey = useCallback((provider, accountId = null) => {
+    const signature = JSON.stringify({
+      userId: user?.id ?? null,
+      provider,
+      shippingMethodId: selectedShippingMethod?.id ?? null,
+      shippingPrice: String(selectedShippingMethod?.price ?? ""),
+      accountId,
+      cart: cartItems.map((item) => ({
+        id: item.id ?? null,
+        productId: item.productId ?? item.product?.id ?? item.productCode ?? null,
+        quantity: Number(item.quantity ?? 1),
+        color: item.color ?? "",
+        unitPrice: String(item.discountedPrice ?? item.product?.discountedPrice ?? item.price ?? item.product?.price ?? ""),
+      })),
+      addressFingerprint: fingerprintCheckoutAddress(address),
+    });
+    if (checkoutIdempotencyRef.current.signature !== signature) {
+      let persisted = null;
+      try {
+        persisted = JSON.parse(window.sessionStorage.getItem("persoona.checkout.idempotency.v1") || "null");
+      } catch {
+        // A storage read failure falls back to an in-memory key.
+      }
+      let key = persisted?.signature === signature && typeof persisted?.key === "string"
+        ? persisted.key
+        : "";
+      if (!key) {
+        if (typeof window.crypto?.randomUUID !== "function") {
+          throw new Error("برای پرداخت امن، مرورگر را به‌روزرسانی کنید.");
+        }
+        key = window.crypto.randomUUID();
+      }
+      checkoutIdempotencyRef.current = { signature, key };
+      try {
+        window.sessionStorage.setItem("persoona.checkout.idempotency.v1", JSON.stringify({ signature, key }));
+      } catch {
+        // The in-memory key still protects retries during this page session.
+      }
+    }
+    return checkoutIdempotencyRef.current.key;
+  }, [user?.id, selectedShippingMethod?.id, selectedShippingMethod?.price, cartItems, address]);
+
   const shippingCost = selectedShippingMethod
     ? Number(selectedShippingMethod.price)
     : 0;
@@ -155,7 +218,9 @@ export default function Checkout() {
   const finalTotal = productSubtotal + shippingCost;
 
   const canPlaceOrder =
-    (paymentMethod === "ZARINPAL" ? PAYMENT_FLOW_READY : (!bankAccountsLoading && bankAccounts.length > 0 && Boolean(selectedBankAccountId))) &&
+    (paymentMethod === "ZARINPAL"
+      ? PAYMENT_FLOW_READY && !zarinpalAvailabilityLoading && zarinpalAvailable
+      : (!bankAccountsLoading && bankAccounts.length > 0 && Boolean(selectedBankAccountId))) &&
     hasAddress &&
     !hasUnsavedAddressChanges &&
     Boolean(selectedShippingMethod) &&
@@ -193,7 +258,7 @@ export default function Checkout() {
     } finally {
       setAddressLoading(false);
     }
-  }, []);
+  }, [setError]);
 
   const loadShippingMethods = useCallback(async () => {
     setShippingLoading(true);
@@ -257,7 +322,7 @@ export default function Checkout() {
     } finally {
       setShippingLoading(false);
     }
-  }, []);
+  }, [setError]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -277,16 +342,43 @@ export default function Checkout() {
 
       loadAddress();
       loadShippingMethods();
-      Promise.all([getBankTransferAccounts(), getBankTransferSettings()])
-        .then(([items, hours]) => {
-          if (!cancelled) {
-            setBankAccounts(items);
-            setSelectedBankAccountId(items[0] ? String(items[0].id) : "");
+      // حساب مقصد و متن ساعات بررسی مستقل هستند؛ اختلال متن توضیحات نباید
+      // روش کارت‌به‌کارت را غیرفعال کند.
+      getBankTransferAccounts()
+        .then((items) => {
+          if (cancelled) return;
+          const accounts = Array.isArray(items) ? items : [];
+          setBankAccounts(accounts);
+          setSelectedBankAccountId((currentId) => {
+            const currentIsActive = accounts.some(
+              (account) => String(account.id) === String(currentId),
+            );
+            return currentIsActive
+              ? String(currentId)
+              : accounts[0]
+                ? String(accounts[0].id)
+                : "";
+          });
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setBankAccounts([]);
+          setSelectedBankAccountId("");
+          setError(getErrorMessage(err, "دریافت حساب‌های مقصد کارت‌به‌کارت ناموفق بود."));
+        })
+        .finally(() => {
+          if (!cancelled) setBankAccountsLoading(false);
+        });
+
+      getBankTransferSettings()
+        .then((hours) => {
+          if (!cancelled && typeof hours === "string" && hours.trim()) {
             setReviewHoursText(hours);
           }
         })
-        .catch((err) => { if (!cancelled) setError(getErrorMessage(err, "دریافت تنظیمات کارت‌به‌کارت ناموفق بود.")); })
-        .finally(() => { if (!cancelled) setBankAccountsLoading(false); });
+        .catch(() => {
+          // The configured fallback remains visible; account availability is independent.
+        });
 
       if (!cartInitialized && !cartRequestLoading && refreshCart) {
         refreshCart().catch((err) => {
@@ -311,6 +403,41 @@ export default function Checkout() {
     cartRequestLoading,
     refreshCart,
   ]);
+
+  useEffect(() => {
+    if (authLoading || !user) return undefined;
+
+    if (!PAYMENT_FLOW_READY) {
+      setZarinpalAvailable(false);
+      setZarinpalAvailabilityLoading(false);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setZarinpalAvailabilityLoading(true);
+
+    getZarinpalAvailability()
+      .then(({ zarinpalAvailable: available }) => {
+        if (cancelled) return;
+        const enabled = available === true;
+        setZarinpalAvailable(enabled);
+        if (!enabled) {
+          setPaymentMethod((current) => current === "ZARINPAL" ? "BANK_TRANSFER" : current);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setZarinpalAvailable(false);
+        setPaymentMethod((current) => current === "ZARINPAL" ? "BANK_TRANSFER" : current);
+      })
+      .finally(() => {
+        if (!cancelled) setZarinpalAvailabilityLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, user]);
 
   const handleFormChange = (event) => {
     const { name, value } = event.target;
@@ -391,13 +518,14 @@ export default function Checkout() {
   };
 
   const handlePlaceOrder = async () => {
-    if (placingOrder) return;
+    if (placingOrderLockRef.current || placingOrder) return;
 
     setError("");
     setSuccess("");
 
-    if (paymentMethod === "ZARINPAL" && !PAYMENT_FLOW_READY) {
-      setError("پرداخت آنلاین هنوز در تنظیمات محیط فعال نشده است.");
+    if (paymentMethod === "ZARINPAL" &&
+        (!PAYMENT_FLOW_READY || zarinpalAvailabilityLoading || !zarinpalAvailable)) {
+      setError("درگاه آنلاین در حال حاضر در تنظیمات سرور فعال نیست.");
       return;
     }
 
@@ -410,14 +538,20 @@ export default function Checkout() {
         setError("ابتدا آدرس، روش ارسال و سبد خرید را بررسی کنید.");
         return;
       }
+      placingOrderLockRef.current = true;
       setPlacingOrder(true);
       try {
-        const result = await startBankTransfer({ shippingMethodId: selectedShippingMethod.id, accountId: selectedBankAccountId });
-        setTransferSession(result);
-        setSuccess("سفارش ایجاد شد. مبلغ را به حساب مقصد واریز و تصویر رسید را ثبت کنید.");
+        const result = await startBankTransfer({
+          shippingMethodId: selectedShippingMethod.id,
+          accountId: selectedBankAccountId,
+          idempotencyKey: getCheckoutIdempotencyKey("BANK_TRANSFER", selectedBankAccountId),
+        });
+        window.location.assign(`/payment/bank-transfer?checkoutId=${encodeURIComponent(result.checkoutAttemptId)}`);
+        return;
       } catch (err) {
-        setError(getErrorMessage(err, "ایجاد سفارش کارت‌به‌کارت ناموفق بود."));
+        setError(getErrorMessage(err, "شروع پرداخت کارت‌به‌کارت ناموفق بود."));
       } finally {
+        placingOrderLockRef.current = false;
         setPlacingOrder(false);
       }
       return;
@@ -445,47 +579,30 @@ export default function Checkout() {
       return;
     }
 
+    placingOrderLockRef.current = true;
     setPlacingOrder(true);
 
     try {
       const result = await startPayment({
         shippingMethodId: selectedShippingMethod.id,
+        idempotencyKey: getCheckoutIdempotencyKey("ZARINPAL"),
       });
 
-      const payload = result?.data ?? result;
-
-      const paymentUrl =
-        payload?.paymentUrl ??
-        payload?.url ??
-        payload?.data?.paymentUrl ??
-        payload?.data?.url;
-
-      if (typeof paymentUrl !== "string" || !paymentUrl.trim()) {
-        throw new Error("لینک پرداخت معتبر از سرور دریافت نشد.");
+      // The order does not exist until the server confirms the provider payment.
+      if (!result.paymentUrl) {
+        window.location.assign(`/payment/result?checkoutId=${encodeURIComponent(result.checkoutAttemptId)}`);
+        return;
       }
 
-      let parsedUrl;
-
-      try {
-        parsedUrl = new URL(paymentUrl);
-      } catch {
-        throw new Error("آدرس درگاه پرداخت معتبر نیست.");
-      }
-
-      const isLocalhost = ["localhost", "127.0.0.1"].includes(
-        parsedUrl.hostname,
-      );
-
-      if (
-        parsedUrl.protocol !== "https:" &&
-        !(isLocalhost && parsedUrl.protocol === "http:")
-      ) {
+      const parsedUrl = new URL(result.paymentUrl);
+      const isLocalhost = ["localhost", "127.0.0.1"].includes(parsedUrl.hostname);
+      if (parsedUrl.protocol !== "https:" && !(isLocalhost && parsedUrl.protocol === "http:")) {
         throw new Error("لینک پرداخت باید از اتصال امن HTTPS باشد.");
       }
-
       window.location.assign(parsedUrl.href);
     } catch (err) {
       setError(getErrorMessage(err, "شروع فرایند پرداخت با خطا مواجه شد."));
+      placingOrderLockRef.current = false;
       setPlacingOrder(false);
     }
   };
@@ -945,10 +1062,10 @@ export default function Checkout() {
                   <span className="min-w-0 flex-1"><strong className="block text-sm">کارت‌به‌کارت</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">واریز به حساب فروشگاه و ارسال تصویر رسید برای بررسی مدیر.</span></span>
                   <span className="text-xs text-zinc-400">{bankAccountsLoading ? "در حال بررسی..." : bankAccounts.length ? "فعال" : "حساب مقصد ثبت نشده"}</span>
                 </label>
-                <label className={`flex items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "ZARINPAL" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"} ${!PAYMENT_FLOW_READY ? "opacity-60" : "cursor-pointer"}`}>
-                  <input type="radio" name="paymentMethod" value="ZARINPAL" checked={paymentMethod === "ZARINPAL"} onChange={() => setPaymentMethod("ZARINPAL")} disabled={!PAYMENT_FLOW_READY} className="mt-1 accent-cyan-500" />
+                <label className={`flex items-start gap-3 rounded-2xl border p-4 ${paymentMethod === "ZARINPAL" ? "border-cyan-600 bg-cyan-950/30" : "border-zinc-800 bg-zinc-950/40"} ${!PAYMENT_FLOW_READY || zarinpalAvailabilityLoading || !zarinpalAvailable ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
+                  <input type="radio" name="paymentMethod" value="ZARINPAL" checked={paymentMethod === "ZARINPAL"} onChange={() => setPaymentMethod("ZARINPAL")} disabled={!PAYMENT_FLOW_READY || zarinpalAvailabilityLoading || !zarinpalAvailable} className="mt-1 accent-cyan-500" />
                   <span className="min-w-0 flex-1"><strong className="block text-sm">پرداخت آنلاین از طریق زرین‌پال</strong><span className="mt-1 block text-xs leading-6 text-zinc-400">پرداخت از طریق درگاه بانکی.</span></span>
-                  <span className="text-xs text-zinc-400">{PAYMENT_FLOW_READY ? "فعال" : "غیرفعال"}</span>
+                  <span className="text-xs text-zinc-400">{zarinpalAvailabilityLoading ? "در حال بررسی..." : zarinpalAvailable ? "فعال" : "غیرفعال"}</span>
                 </label>
               </div>
               {paymentMethod === "BANK_TRANSFER" && bankAccounts.length > 0 && !transferSession && (

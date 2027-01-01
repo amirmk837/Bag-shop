@@ -150,3 +150,31 @@ export const restoreAdminOrderFromTrash = async (orderId) =>
   request(`${API_URL}/admin/orders/${encodeURIComponent(orderId)}/trash/restore`, {
     method: "POST",
   });
+
+
+export const getPaymentReconciliationQueue = async ({ page = 1, pageSize = 50 } = {}) => {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  const data = await request(`${API_URL}/admin/orders/payment-reconciliation?${params.toString()}`);
+  if (!Array.isArray(data?.items) || !data?.pagination) {
+    throw new Error("پاسخ سرور برای فهرست پیگیری پرداخت‌ها معتبر نیست.");
+  }
+  return data;
+};
+
+export const verifyCheckoutReconciliationPayment = async (checkoutAttemptId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/checkouts/${encodeURIComponent(checkoutAttemptId)}/verify`, { method: "POST" });
+
+export const recordManualCheckoutRefund = async (checkoutAttemptId, payload) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/checkouts/${encodeURIComponent(checkoutAttemptId)}/record-refund`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const verifyReconciliationPayment = async (paymentId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/verify`, { method: "POST" });
+
+export const expireUnsentReconciliationPayment = async (paymentId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/${encodeURIComponent(paymentId)}/expire-unsent`, { method: "POST" });
+
+export const expireUnsentCheckoutReconciliationAttempt = async (checkoutAttemptId) =>
+  request(`${API_URL}/admin/orders/payment-reconciliation/checkouts/${encodeURIComponent(checkoutAttemptId)}/expire-unsent`, { method: "POST" });

@@ -1,9 +1,11 @@
-import { reconcileRequestedPaymentById } from "../services/paymentCallback.service.js";
+import { reconcileRequestedPaymentById, reconcileRequestedCheckoutPaymentById } from "../services/paymentCallback.service.js";
 import { getAdminAuditLogs } from "../services/adminAudit.service.js";
 
 import {
   getPaymentReconciliationQueue,
+  recordManualCheckoutRefund,
   expireUnsentPayment,
+  expireUnsentCheckoutPaymentAttempt,
   getAdminOrderDetail,
   getAdminOrders,
   updateAdminOrderStatus,
@@ -193,7 +195,9 @@ export const reconcileRequestedPaymentController = async (req, res) => {
     const result = await reconcileRequestedPaymentById(req.params.paymentId, req.user.id);
     return res.status(200).json({
       success: true,
-      message: "وضعیت پرداخت با پاسخ تأیید زرین‌پال بررسی شد.",
+      message: result.status === "failed"
+        ? "زرین‌پال ناموفق بودن پرداخت Sandbox را تأیید کرد؛ سفارش و موجودی برای تصمیم جداگانه مدیریت حفظ شده‌اند."
+        : "وضعیت پرداخت با پاسخ تأیید زرین‌پال بررسی شد.",
       data: result,
     });
   } catch (error) {
@@ -210,6 +214,78 @@ export const reconcileRequestedPaymentController = async (req, res) => {
   }
 };
 
+
+// VERIFY A CHECKOUT ATTEMPT THAT HAS NOT YET CREATED AN ORDER
+export const reconcileRequestedCheckoutPaymentController = async (req, res) => {
+  try {
+    const result = await reconcileRequestedCheckoutPaymentById(req.params.checkoutAttemptId, req.user.id);
+    const message = result.status === "review"
+      ? "پرداخت توسط زرین‌پال تأیید شده است اما ثبت سفارش نیازمند بررسی مدیریت است؛ هیچ سفارش ناقصی ساخته نشده است."
+      : result.status === "failed"
+        ? "زرین‌پال ناموفق بودن پرداخت را تأیید کرد؛ سفارش و موجودی ایجاد یا تغییر نکردند."
+        : "وضعیت تلاش پرداخت از زرین‌پال دریافت شد و ثبت سفارش به‌صورت خودکار انجام شد.";
+    return res.status(200).json({ success: true, message, data: result });
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    if (status >= 500) {
+      console.error("ADMIN CHECKOUT PAYMENT RECONCILIATION ERROR:", { errorType: error?.name || "Error" });
+    }
+    return res.status(status).json({
+      success: false,
+      message: status >= 500 ? "بررسی تلاش پرداخت ناموفق بود؛ وضعیت آن برای پیگیری حفظ شده است." : error.message,
+    });
+  }
+};
+
+// RECORD A MANUALLY COMPLETED REFUND FOR A VERIFIED CHECKOUT ATTEMPT
+export const recordManualCheckoutRefundController = async (req, res) => {
+  try {
+    const result = await recordManualCheckoutRefund(
+      req.params.checkoutAttemptId,
+      req.body,
+      req.user.id,
+    );
+    return res.status(200).json({
+      success: true,
+      message: result.status === "already_refunded"
+        ? "بازپرداخت این تلاش پرداخت قبلاً ثبت شده است."
+        : "بازپرداخت انجام‌شده خارج از سایت در سوابق پرداخت ثبت شد.",
+      data: result,
+    });
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    if (status >= 500) {
+      console.error("ADMIN CHECKOUT REFUND RECORDING ERROR:", {
+        errorType: error?.name || "Error",
+      });
+    }
+    return res.status(status).json({
+      success: false,
+      message: status >= 500
+        ? "ثبت سابقه بازپرداخت ناموفق بود؛ وضعیت پرداخت تغییر نکرد."
+        : error.message,
+    });
+  }
+};
+
+// EXPIRE A CHECKOUT ATTEMPT ONLY WHEN IT WAS NEVER SENT TO THE GATEWAY
+export const expireUnsentCheckoutPaymentAttemptController = async (req, res) => {
+  try {
+    const result = await expireUnsentCheckoutPaymentAttempt(req.params.checkoutAttemptId, req.user.id);
+    return res.status(200).json({
+      success: true,
+      message: "تلاش پرداختِ ارسال‌نشده بسته شد؛ سفارش، موجودی و سبد خرید تغییری نکردند.",
+      data: result,
+    });
+  } catch (error) {
+    const status = Number.isInteger(error?.status) ? error.status : 500;
+    if (status >= 500) console.error("EXPIRE UNSENT CHECKOUT ATTEMPT ERROR:", { errorType: error?.name || "Error" });
+    return res.status(status).json({
+      success: false,
+      message: status >= 500 ? "بستن تلاش پرداخت ناموفق بود؛ وضعیت آن حفظ شده است." : error.message,
+    });
+  }
+};
 
 // EXPIRE A STALE PAYMENT THAT WAS NEVER SENT TO THE GATEWAY
 export const expireUnsentPaymentController = async (req, res) => {
