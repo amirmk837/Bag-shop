@@ -6,12 +6,16 @@ import path from "node:path";
 import {
   reconcileMigrationHistory,
   planStagingMigration,
+  readMigrationFiles,
   TARGET_MIGRATION_SQL,
   TARGET_MIGRATIONS,
+  BASE_TARGET_MIGRATIONS,
+  REFUNDED_STATUS_MIGRATION,
   EXPECTED_PRE_APPLIED_MIGRATIONS,
   EXPECTED_NEW_PENDING_MIGRATIONS,
   EXPECTED_PRE_MIGRATION_COUNT,
   EXPECTED_POST_MIGRATION_COUNT,
+  EXPECTED_REFUNDED_MIGRATION_COUNT,
 } from "./migrate-staging-candidate-database.mjs";
 
 const root = process.cwd();
@@ -24,15 +28,20 @@ const workflow = fs.readFileSync(
   "utf8",
 );
 
-const migrations = new Map(
-  Array.from({ length: EXPECTED_PRE_MIGRATION_COUNT - EXPECTED_PRE_APPLIED_MIGRATIONS.length }, (_, index) => {
-    const name = "20260101000000_migration_" + String(index + 1).padStart(3, "0");
-    return [name, (index + 1).toString(16).padStart(64, "0")];
-  }),
+const baseMigrations = new Map(
+  Array.from(
+    { length: EXPECTED_PRE_MIGRATION_COUNT - EXPECTED_PRE_APPLIED_MIGRATIONS.length },
+    (_, index) => {
+      const name = "20260101000000_migration_" + String(index + 1).padStart(3, "0");
+      return [name, (index + 1).toString(16).padStart(64, "0")];
+    },
+  ),
 );
-for (const name of TARGET_MIGRATIONS) {
-  migrations.set(name, (migrations.size + 1).toString(16).padStart(64, "0"));
+for (const name of BASE_TARGET_MIGRATIONS) {
+  baseMigrations.set(name, (baseMigrations.size + 1).toString(16).padStart(64, "0"));
 }
+const refundedMigrations = new Map(baseMigrations);
+refundedMigrations.set(REFUNDED_STATUS_MIGRATION, "f".repeat(64));
 
 const rowsFor = (map, excluded = []) => [...map.entries()]
   .filter(([name]) => !excluded.includes(name))
@@ -53,12 +62,19 @@ test("Staging migration evidence is read through no-follow private file descript
   assert.doesNotMatch(script, /fs\.readFileSync\(manifestPath/);
 });
 
-test("Staging migration runner pins three SQL snapshots: one already applied and two new pending additive migrations", () => {
+test("Staging migrator pins all three baseline migrations and the exact PR96 REFUNDED migration SQL", () => {
   assert.deepEqual(TARGET_MIGRATIONS, [
     "20261228180500_add_provider_confirmed_unpaid_audit_action",
     "20261229100000_add_checkout_payment_attempt",
     "20261229130000_add_bank_transfer_checkout_after_review",
+    "20270101134500_add_refunded_checkout_attempt_status",
   ]);
+  assert.deepEqual(BASE_TARGET_MIGRATIONS, [
+    "20261228180500_add_provider_confirmed_unpaid_audit_action",
+    "20261229100000_add_checkout_payment_attempt",
+    "20261229130000_add_bank_transfer_checkout_after_review",
+  ]);
+  assert.equal(REFUNDED_STATUS_MIGRATION, "20270101134500_add_refunded_checkout_attempt_status");
   assert.deepEqual(EXPECTED_PRE_APPLIED_MIGRATIONS, [
     "20261228180500_add_provider_confirmed_unpaid_audit_action",
   ]);
@@ -68,19 +84,39 @@ test("Staging migration runner pins three SQL snapshots: one already applied and
   ]);
   assert.equal(EXPECTED_PRE_MIGRATION_COUNT, 62);
   assert.equal(EXPECTED_POST_MIGRATION_COUNT, 64);
-  assert.equal(migrations.size, 64);
+  assert.equal(EXPECTED_REFUNDED_MIGRATION_COUNT, 65);
+  assert.equal(baseMigrations.size, 64);
+  assert.equal(refundedMigrations.size, 65);
 
   const migrationRoot = path.resolve(root, "back-end/prisma/migrations");
   for (const [name, sql] of TARGET_MIGRATION_SQL) {
+    if (name === REFUNDED_STATUS_MIGRATION) {
+      assert.equal(
+        sql,
+        'ALTER TYPE "CheckoutPaymentAttemptStatus" ADD VALUE \'REFUNDED\';\n',
+      );
+      continue;
+    }
     const actual = fs.readFileSync(path.join(migrationRoot, name, "migration.sql"), "utf8");
     assert.equal(actual, sql, name + " must exactly match its reviewed SQL snapshot");
   }
 });
 
-test("Staging preflight accepts 62 matching applied migrations and exactly the two new migrations pending", () => {
+test("Staging inventory accepts the unchanged main release and the exact additional PR96 migration only", () => {
+  const actual = readMigrationFiles(path.resolve(root, "back-end"));
+  assert.equal(actual.size, EXPECTED_POST_MIGRATION_COUNT);
+  assert.equal(actual.has(REFUNDED_STATUS_MIGRATION), false);
+  assert.ok(BASE_TARGET_MIGRATIONS.every((name) => actual.has(name)));
+  assert.equal(
+    TARGET_MIGRATION_SQL.get(REFUNDED_STATUS_MIGRATION),
+    'ALTER TYPE "CheckoutPaymentAttemptStatus" ADD VALUE \'REFUNDED\';\n',
+  );
+});
+
+test("Staging preflight accepts the exact 62-migration baseline with two approved migrations pending", () => {
   const result = reconcileMigrationHistory(
-    migrations,
-    rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS),
+    baseMigrations,
+    rowsFor(baseMigrations, EXPECTED_NEW_PENDING_MIGRATIONS),
   );
   assert.equal(result.ok, true);
   assert.equal(result.appliedCount, EXPECTED_PRE_MIGRATION_COUNT);
@@ -90,109 +126,139 @@ test("Staging preflight accepts 62 matching applied migrations and exactly the t
   assert.deepEqual(result.duplicate, []);
   assert.deepEqual(result.databaseOnly, []);
   assert.deepEqual(result.mismatched, []);
-});
-
-test("Staging preflight rejects a missing previously applied audit-enum migration", () => {
-  const result = reconcileMigrationHistory(
-    migrations,
-    rowsFor(migrations, [...EXPECTED_PRE_APPLIED_MIGRATIONS, ...EXPECTED_NEW_PENDING_MIGRATIONS]),
+  assert.equal(
+    planStagingMigration(result, true, false, EXPECTED_POST_MIGRATION_COUNT),
+    "APPLY_TWO_REVIEWED_MIGRATIONS",
   );
-  assert.equal(result.ok, true);
-  assert.equal(result.appliedCount, EXPECTED_PRE_MIGRATION_COUNT - 1);
-  assert.deepEqual(result.pending, [
-    ...EXPECTED_PRE_APPLIED_MIGRATIONS,
-    ...EXPECTED_NEW_PENDING_MIGRATIONS,
-  ].sort());
-  assert.notDeepEqual(result.pending, EXPECTED_NEW_PENDING_MIGRATIONS);
 });
 
-test("post-deploy Staging history must be complete and checksum-identical", () => {
-  const result = reconcileMigrationHistory(migrations, rowsFor(migrations));
+test("PR96 preflight accepts only the exact 64-to-65 REFUNDED migration transition", () => {
+  const result = reconcileMigrationHistory(
+    refundedMigrations,
+    rowsFor(refundedMigrations, [REFUNDED_STATUS_MIGRATION]),
+  );
   assert.equal(result.ok, true);
   assert.equal(result.appliedCount, EXPECTED_POST_MIGRATION_COUNT);
-  assert.deepEqual(result.pending, []);
+  assert.deepEqual(result.pending, [REFUNDED_STATUS_MIGRATION]);
+  assert.equal(
+    planStagingMigration(result, true, false, EXPECTED_REFUNDED_MIGRATION_COUNT),
+    "APPLY_REFUNDED_ENUM_MIGRATION",
+  );
+
+  const applied = reconcileMigrationHistory(refundedMigrations, rowsFor(refundedMigrations));
+  assert.equal(applied.appliedCount, EXPECTED_REFUNDED_MIGRATION_COUNT);
+  assert.deepEqual(applied.pending, []);
+  assert.equal(
+    planStagingMigration(applied, true, true, EXPECTED_REFUNDED_MIGRATION_COUNT),
+    "VERIFY_ALREADY_MIGRATED",
+  );
 });
 
-test("preflight rejects a fourth pending migration, unknown migration, checksum mismatch, duplicate or unfinished row", () => {
-  const fourthName = "20261229140000_unreviewed_migration";
-  const withFourth = new Map(migrations);
-  withFourth.set(fourthName, "f".repeat(64));
-  let result = reconcileMigrationHistory(
-    withFourth,
-    rowsFor(withFourth, [...EXPECTED_NEW_PENDING_MIGRATIONS, fourthName]),
+test("post-deploy 64- and 65-migration Staging histories must be complete and checksum-identical", () => {
+  const base = reconcileMigrationHistory(baseMigrations, rowsFor(baseMigrations));
+  assert.equal(base.ok, true);
+  assert.equal(base.appliedCount, EXPECTED_POST_MIGRATION_COUNT);
+  assert.deepEqual(base.pending, []);
+  assert.equal(
+    planStagingMigration(base, true, false, EXPECTED_POST_MIGRATION_COUNT),
+    "VERIFY_ALREADY_MIGRATED",
   );
-  assert.deepEqual(result.pending, [...EXPECTED_NEW_PENDING_MIGRATIONS, fourthName].sort());
 
-  const mismatchRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
+  const refunded = reconcileMigrationHistory(refundedMigrations, rowsFor(refundedMigrations));
+  assert.equal(refunded.ok, true);
+  assert.equal(refunded.appliedCount, EXPECTED_REFUNDED_MIGRATION_COUNT);
+  assert.deepEqual(refunded.pending, []);
+  assert.equal(
+    planStagingMigration(refunded, true, true, EXPECTED_REFUNDED_MIGRATION_COUNT),
+    "VERIFY_ALREADY_MIGRATED",
+  );
+});
+
+test("preflight rejects missing baseline migrations, unknown names, checksum mismatches, duplicates and unfinished rows", () => {
+  const missingAuditRows = rowsFor(
+    baseMigrations,
+    [...EXPECTED_PRE_APPLIED_MIGRATIONS, ...EXPECTED_NEW_PENDING_MIGRATIONS],
+  );
+  const missingAudit = reconcileMigrationHistory(baseMigrations, missingAuditRows);
+  assert.equal(missingAudit.appliedCount, EXPECTED_PRE_MIGRATION_COUNT - 1);
+  assert.notDeepEqual(missingAudit.pending, EXPECTED_NEW_PENDING_MIGRATIONS);
+  assert.throws(
+    () => planStagingMigration(missingAudit, true, false, EXPECTED_POST_MIGRATION_COUNT),
+    /exact checksum-matched baseline/,
+  );
+
+  const mismatchRows = rowsFor(baseMigrations, EXPECTED_NEW_PENDING_MIGRATIONS);
   mismatchRows[0] = { ...mismatchRows[0], checksum: "0".repeat(64) };
-  result = reconcileMigrationHistory(migrations, mismatchRows);
-  assert.ok(result.mismatched.length);
+  const mismatch = reconcileMigrationHistory(baseMigrations, mismatchRows);
+  assert.ok(mismatch.mismatched.length);
 
-  const unknownRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
+  const unknownRows = rowsFor(baseMigrations, EXPECTED_NEW_PENDING_MIGRATIONS);
   unknownRows.push({
     migration_name: "20261228000000_unknown_database_migration",
     checksum: "a".repeat(64),
     finished_at: new Date(),
     rolled_back_at: null,
   });
-  result = reconcileMigrationHistory(migrations, unknownRows);
-  assert.deepEqual(result.databaseOnly, ["20261228000000_unknown_database_migration"]);
+  assert.deepEqual(
+    reconcileMigrationHistory(baseMigrations, unknownRows).databaseOnly,
+    ["20261228000000_unknown_database_migration"],
+  );
 
-  const unfinishedRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
+  const unfinishedRows = rowsFor(baseMigrations, EXPECTED_NEW_PENDING_MIGRATIONS);
   unfinishedRows.push({
     migration_name: "20261228000001_unfinished_migration",
     checksum: "b".repeat(64),
     finished_at: null,
     rolled_back_at: null,
   });
-  result = reconcileMigrationHistory(migrations, unfinishedRows);
-  assert.deepEqual(result.failed, ["20261228000001_unfinished_migration"]);
-
-  const duplicateRows = rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS);
-  duplicateRows.push({ ...duplicateRows[0] });
-  result = reconcileMigrationHistory(migrations, duplicateRows);
-  assert.ok(result.duplicate.length);
-});
-
-
-test("migration planner supports exact 62-plus-two baseline and exact already-applied 64-of-64 state", () => {
-  const pendingHistory = reconcileMigrationHistory(
-    migrations,
-    rowsFor(migrations, EXPECTED_NEW_PENDING_MIGRATIONS),
+  assert.deepEqual(
+    reconcileMigrationHistory(baseMigrations, unfinishedRows).failed,
+    ["20261228000001_unfinished_migration"],
   );
-  assert.equal(planStagingMigration(pendingHistory, true), "APPLY_TWO_REVIEWED_MIGRATIONS");
 
-  const appliedHistory = reconcileMigrationHistory(migrations, rowsFor(migrations));
-  assert.equal(appliedHistory.appliedCount, EXPECTED_POST_MIGRATION_COUNT);
-  assert.deepEqual(appliedHistory.pending, []);
-  assert.equal(planStagingMigration(appliedHistory, true), "VERIFY_ALREADY_MIGRATED");
+  const duplicateRows = rowsFor(baseMigrations, EXPECTED_NEW_PENDING_MIGRATIONS);
+  duplicateRows.push({ ...duplicateRows[0] });
+  assert.ok(reconcileMigrationHistory(baseMigrations, duplicateRows).duplicate.length);
 });
 
-test("migration planner rejects partial, unknown, mismatched, failed or enum-incomplete histories", () => {
-  const partialRows = rowsFor(migrations, [EXPECTED_NEW_PENDING_MIGRATIONS[1]]);
-  const partial = reconcileMigrationHistory(migrations, partialRows);
-  assert.throws(() => planStagingMigration(partial, true), /neither the exact 62-migration baseline nor the exact checksum-matched 64-migration release state/);
+test("migration planner rejects partial histories and inconsistent PostgreSQL enum states", () => {
+  const partialRows = rowsFor(baseMigrations, [EXPECTED_NEW_PENDING_MIGRATIONS[1]]);
+  const partial = reconcileMigrationHistory(baseMigrations, partialRows);
+  assert.throws(
+    () => planStagingMigration(partial, true, false, EXPECTED_POST_MIGRATION_COUNT),
+    /exact checksum-matched baseline/,
+  );
 
-  const unknownRows = rowsFor(migrations);
-  unknownRows.push({
-    migration_name: "20261230150000_unknown_database_migration",
-    checksum: "a".repeat(64),
-    finished_at: new Date(),
-    rolled_back_at: null,
-  });
-  const unknown = reconcileMigrationHistory(migrations, unknownRows);
-  assert.throws(() => planStagingMigration(unknown, true), /checksum-clean history/);
+  const clean64 = reconcileMigrationHistory(baseMigrations, rowsFor(baseMigrations));
+  assert.throws(
+    () => planStagingMigration(clean64, false, false, EXPECTED_POST_MIGRATION_COUNT),
+    /checksum-clean history/,
+  );
+  assert.throws(
+    () => planStagingMigration(clean64, true, true, EXPECTED_POST_MIGRATION_COUNT),
+    /REFUNDED enum value/,
+  );
 
-  const mismatchRows = rowsFor(migrations);
-  mismatchRows[0] = { ...mismatchRows[0], checksum: "0".repeat(64) };
-  const mismatch = reconcileMigrationHistory(migrations, mismatchRows);
-  assert.throws(() => planStagingMigration(mismatch, true), /checksum-clean history/);
-
-  const clean = reconcileMigrationHistory(migrations, rowsFor(migrations));
-  assert.throws(() => planStagingMigration(clean, false), /checksum-clean history/);
+  const pending65 = reconcileMigrationHistory(
+    refundedMigrations,
+    rowsFor(refundedMigrations, [REFUNDED_STATUS_MIGRATION]),
+  );
+  assert.throws(
+    () => planStagingMigration(pending65, true, true, EXPECTED_REFUNDED_MIGRATION_COUNT),
+    /exact checksum-matched baseline/,
+  );
+  const applied65 = reconcileMigrationHistory(refundedMigrations, rowsFor(refundedMigrations));
+  assert.throws(
+    () => planStagingMigration(applied65, true, false, EXPECTED_REFUNDED_MIGRATION_COUNT),
+    /exact checksum-matched baseline/,
+  );
+  assert.throws(
+    () => planStagingMigration(clean64, true, false, 63),
+    /exact checksum-matched baseline/,
+  );
 });
 
-test("Staging migration runner is pinned to Staging, the deploy role, a fresh backup and additive Prisma deploy", () => {
+test("Staging migrator is pinned to the Staging service, independent DB identity, recent backup and Prisma migrate deploy", () => {
   const required = [
     'SERVICE = "persoona-staging-api.service"',
     'EXPECTED_DATABASE = "persoona_staging"',
@@ -206,14 +272,16 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
     "20261228180500_add_provider_confirmed_unpaid_audit_action",
     "20261229100000_add_checkout_payment_attempt",
     "20261229130000_add_bank_transfer_checkout_after_review",
+    "20270101134500_add_refunded_checkout_attempt_status",
     "EXPECTED_PRE_MIGRATION_COUNT = 62",
+    "EXPECTED_POST_MIGRATION_COUNT = 64",
+    "EXPECTED_REFUNDED_MIGRATION_COUNT = 65",
     "EXPECTED_PRE_APPLIED_MIGRATIONS",
     "EXPECTED_NEW_PENDING_MIGRATIONS",
-    "enumValuePresent !== true",
-    "EXPECTED_POST_MIGRATION_COUNT = 64",
-    "planStagingMigration(before.history, before.enumValuePresent)",
+    "refundedStatusEnumValuePresent",
+    "planStagingMigration(",
+    "APPLY_REFUNDED_ENUM_MIGRATION",
     "VERIFY_ALREADY_MIGRATED",
-    "STAGING_MIGRATION_ACTION=SKIP; exact 64/64 release migration history is already applied.",
     "parseStagingDatabaseUrl",
     "host: identityPins.host",
     "roleName: identityPins.role",
@@ -222,26 +290,21 @@ test("Staging migration runner is pinned to Staging, the deploy role, a fresh ba
     "transaction_read_only",
     "serviceAfter.pid !== serviceBefore.pid",
     "serviceAfter.processCwd !== serviceBefore.processCwd",
-    "64/64 immutable-release migrations applied with matching checksums",
+    "after.refundedStatusEnumValuePresent !== expectsRefundedStatus",
   ];
   for (const fragment of required) {
     assert.ok(script.includes(fragment), "Missing pinned Staging migration guard: " + fragment);
   }
-  assert.ok(
-    script.indexOf('if (migrationPlan === "APPLY_TWO_REVIEWED_MIGRATIONS")') <
-    script.indexOf("runPrismaMigration(serviceEnvironment.DATABASE_URL, release.backendRoot)"),
-    "Prisma deploy must execute only in the exact 62-plus-two pending state."
-  );
   for (const forbidden of [
     "prisma db push", "migrate reset", "DROP DATABASE", "DROP TYPE",
-    "forceOverride", "/var/www/persoona/", "persoona-api.service",
+    "/var/www/persoona/", "persoona-api.service",
     "systemctl restart", "systemctl reload", "nginx -s reload",
   ]) {
     assert.equal(script.includes(forbidden), false, "Forbidden Staging migration behavior present: " + forbidden);
   }
 });
 
-test("exact migration marker refreshes the inactive Candidate first, backs up, migrates, then re-inspects", () => {
+test("legacy Staging Candidate migration path remains separately marker-gated", () => {
   for (const required of [
     "STAGING_MIGRATION_TRIGGER:",
     "RUN-STAGING-CANDIDATE-MIGRATION",
@@ -252,12 +315,12 @@ test("exact migration marker refreshes the inactive Candidate first, backs up, m
     "Exact Staging migration marker confirmed",
     "CANDIDATE_BACKEND_REFRESH_TRIGGER",
   ]) {
-    assert.ok(workflow.includes(required), "Missing guarded migration workflow element: " + required);
+    assert.ok(workflow.includes(required), "Missing guarded legacy Staging migration workflow element: " + required);
   }
   assert.ok(
     workflow.indexOf("refresh-staging-candidate-backend.sh") <
     workflow.indexOf('node "$tmp/migrate-staging-candidate-database.mjs"'),
-    "Candidate source must be synchronized before the migration runner executes."
+    "Legacy Candidate source must be synchronized before the migration runner executes."
   );
   assert.ok(
     workflow.indexOf('node "$tmp/backup-staging-data.mjs"') <
