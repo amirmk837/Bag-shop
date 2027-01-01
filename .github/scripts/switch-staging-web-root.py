@@ -511,7 +511,7 @@ def systemd_exec_details(value: str):
     }
 
 
-def inspect_nginx_reload_log_evidence(content: str, snapshot_created_at: str,
+def inspect_nginx_transition_log_evidence(content: str, snapshot_created_at: str,
                                       log_root: Path = Path("/var/log/nginx")):
     """Read bounded Nginx error-log evidence around one immutable Web switch snapshot."""
     if not snapshot_created_at:
@@ -1393,11 +1393,11 @@ def inspect_staging_web_release(snapshot_id, paths=None, runner=run_command,
         report["nginxRuntime"] = {"status": "UNAVAILABLE", "detail": str(error)}
 
     try:
-        report["nginxReloadLogEvidence"] = inspect_nginx_reload_log_evidence(
+        report["nginxTransitionLogEvidence"] = inspect_nginx_transition_log_evidence(
             effective_dump or "", snapshot.get("createdAt")
         )
     except Exception as error:
-        report["nginxReloadLogEvidence"] = {
+        report["nginxTransitionLogEvidence"] = {
             "status": "UNAVAILABLE",
             "detail": "Bounded Nginx reload log inspection failed: " + type(error).__name__,
         }
