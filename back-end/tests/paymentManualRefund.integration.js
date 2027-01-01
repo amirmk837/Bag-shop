@@ -28,30 +28,56 @@ test("PostgreSQL manual refund recording is restricted, audited and idempotent",
 
   const suffix = crypto.randomUUID();
   const attemptIds = [];
+  const submissionIds = [];
   let adminId = null;
 
-  const createAttempt = async (label, status) => {
+  const createAttempt = async (label, status, provider = "ZARINPAL") => {
     const attempt = await prisma.checkoutPaymentAttempt.create({
       data: {
-        provider: "ZARINPAL",
+        provider,
         status,
         amountRial: 1250000,
         idempotencyKey: `ci-manual-refund-${label}-${suffix}`,
         requestFingerprint: "a".repeat(64),
         checkoutSnapshotEncrypted: "ci-only-encrypted-snapshot-placeholder",
-        providerEnvironment: "SANDBOX",
-        authority: `CI-MANUAL-REFUND-AUTH-${label}-${suffix}`,
-        ...(status === "NEEDS_REVIEW"
+        ...(provider === "ZARINPAL"
           ? {
-              refId: `CI-MANUAL-REFUND-GATEWAY-REF-${suffix}`,
+              providerEnvironment: "SANDBOX",
+              authority: `CI-MANUAL-REFUND-AUTH-${label}-${suffix}`,
+              refId: `CI-MANUAL-REFUND-GATEWAY-REF-${label}-${suffix}`,
               verifiedAt: new Date(),
             }
-          : {}),
+          : {
+              verifiedAt: new Date(),
+              bankTransferBankNameSnapshot: "CI Bank",
+              bankTransferAccountHolderSnapshot: "CI Account",
+              bankTransferCardNumberSnapshot: "6037990000000000",
+            }),
       },
       select: { id: true },
     });
     attemptIds.push(attempt.id);
     return attempt.id;
+  };
+
+  const createApprovedReceipt = async (checkoutAttemptId, label) => {
+    const submission = await prisma.bankTransferCheckoutSubmission.create({
+      data: {
+        checkoutAttemptId,
+        bankNameSnapshot: "CI Bank",
+        accountHolderSnapshot: "CI Account",
+        cardNumberSnapshot: "6037990000000000",
+        receiptStorageKey: `ci-manual-refund-${label}-${suffix}.jpg`,
+        receiptMimeType: "image/jpeg",
+        receiptSize: 128,
+        receiptSha256: "b".repeat(64),
+        status: "APPROVED",
+        reviewedById: adminId,
+        reviewedAt: new Date(),
+      },
+      select: { id: true },
+    });
+    submissionIds.push(submission.id);
   };
 
   try {
@@ -65,7 +91,10 @@ test("PostgreSQL manual refund recording is restricted, audited and idempotent",
     });
     adminId = admin.id;
 
-    const attemptId = await createAttempt("REVIEW", "NEEDS_REVIEW");
+    const attemptId = await createAttempt("ZARINPAL", "NEEDS_REVIEW");
+    const bankTransferAttemptId = await createAttempt("BANK", "NEEDS_REVIEW", "BANK_TRANSFER");
+    await createApprovedReceipt(bankTransferAttemptId, "BANK");
+
     const pendingAttemptId = await createAttempt("PENDING", "REQUESTED");
     const payload = {
       refundReference: `BANK-REFUND-${suffix}`,
@@ -88,7 +117,14 @@ test("PostgreSQL manual refund recording is restricted, audited and idempotent",
       "Concurrent retries must result in one refund record and one idempotent response.",
     );
 
-    const [refundedAttempt, auditLogs, remainingQueue] = await Promise.all([
+    const bankResult = await recordManualCheckoutRefund(
+      bankTransferAttemptId,
+      { ...payload, refundReference: `CARD-REFUND-${suffix}` },
+      adminId,
+    );
+    assert.equal(bankResult.status, "refunded", "An admin-approved card-transfer receipt can be refunded and resolved.");
+
+    const [refundedAttempt, bankRefundedAttempt, auditLogs, remainingQueue] = await Promise.all([
       prisma.checkoutPaymentAttempt.findUnique({
         where: { id: attemptId },
         select: {
@@ -98,34 +134,52 @@ test("PostgreSQL manual refund recording is restricted, audited and idempotent",
           payment: { select: { id: true, orderId: true } },
         },
       }),
+      prisma.checkoutPaymentAttempt.findUnique({
+        where: { id: bankTransferAttemptId },
+        select: { status: true, payment: { select: { id: true, orderId: true } } },
+      }),
       prisma.adminAuditLog.findMany({
         where: {
           adminId,
           action: "PAYMENT_RECONCILIATION",
           targetType: "CHECKOUT_PAYMENT_ATTEMPT",
-          targetId: attemptId,
+          targetId: { in: [attemptId, bankTransferAttemptId] },
         },
-        select: { details: true },
+        orderBy: { targetId: "asc" },
+        select: { targetId: true, details: true },
       }),
       getPaymentReconciliationQueue({ page: 1, pageSize: 100 }),
     ]);
 
     assert.equal(refundedAttempt.status, "REFUNDED");
-    assert.equal(refundedAttempt.refId, `CI-MANUAL-REFUND-GATEWAY-REF-${suffix}`);
+    assert.equal(refundedAttempt.refId, `CI-MANUAL-REFUND-GATEWAY-REF-ZARINPAL-${suffix}`);
     assert.ok(refundedAttempt.verifiedAt);
     assert.equal(refundedAttempt.payment, null, "Recording a refund must not create an order or payment.");
-    assert.equal(auditLogs.length, 1, "A refund resolution must create exactly one audit record.");
-    assert.deepEqual(auditLogs[0].details, {
+    assert.equal(bankRefundedAttempt.status, "REFUNDED");
+    assert.equal(bankRefundedAttempt.payment, null);
+    assert.equal(auditLogs.length, 2, "Each refund resolution must create exactly one audit record.");
+
+    const zarinpalAudit = auditLogs.find((entry) => entry.targetId === attemptId);
+    assert.deepEqual(zarinpalAudit.details, {
       result: "manual_refund_confirmed_by_admin",
       refundReference: payload.refundReference,
       note: payload.note,
-      gatewayReferenceId: `CI-MANUAL-REFUND-GATEWAY-REF-${suffix}`,
+      provider: "ZARINPAL",
+      gatewayReferenceId: `CI-MANUAL-REFUND-GATEWAY-REF-ZARINPAL-${suffix}`,
       externalRefundPerformedByApplication: false,
     });
+
+    const bankAudit = auditLogs.find((entry) => entry.targetId === bankTransferAttemptId);
+    assert.equal(bankAudit.details.provider, "BANK_TRANSFER");
+    assert.equal(bankAudit.details.refundReference, `CARD-REFUND-${suffix}`);
+    assert.equal(bankAudit.details.externalRefundPerformedByApplication, false);
+
     assert.equal(
-      remainingQueue.items.some((item) => item.checkoutAttemptId === attemptId),
+      remainingQueue.items.some((item) =>
+        [attemptId, bankTransferAttemptId].includes(item.checkoutAttemptId)
+      ),
       false,
-      "A manually resolved refund must leave the unresolved payment queue.",
+      "Manually resolved refunds must leave the unresolved payment queue.",
     );
 
     await assert.rejects(
@@ -157,11 +211,19 @@ test("PostgreSQL manual refund recording is restricted, audited and idempotent",
           targetId: { in: attemptIds },
         },
       });
+    }
+    if (submissionIds.length) {
+      await prisma.bankTransferCheckoutSubmission.deleteMany({
+        where: { id: { in: submissionIds } },
+      });
+    }
+    if (attemptIds.length) {
       await prisma.checkoutPaymentAttempt.deleteMany({
         where: { id: { in: attemptIds } },
       });
     }
     if (adminId) {
+      await prisma.adminAuditLog.deleteMany({ where: { adminId } });
       await prisma.user.deleteMany({ where: { id: adminId } });
     }
     await prisma.$disconnect();
