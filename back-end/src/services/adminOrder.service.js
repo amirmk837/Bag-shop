@@ -442,7 +442,7 @@ export const recordManualCheckoutRefund = async (checkoutAttemptId, payload, adm
 
   if (!id) throw createOrderError(400, "شناسه تلاش پرداخت معتبر نیست.");
   if (!aid) throw createOrderError(401, "شناسه مدیر معتبر نیست.");
-  if (refundReference.length < 4 || refundReference.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(refundReference)) {
+  if (refundReference.length < 4 || refundReference.length > 120 || /[\u0000-\u001f\u007f]/.test(refundReference)) {
     throw createOrderError(400, "شناسه مرجع بازپرداخت باید بین ۴ تا ۱۲۰ نویسه معتبر باشد.");
   }
   if (note.length < 5 || note.length > 500) {
