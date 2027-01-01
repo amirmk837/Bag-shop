@@ -71,7 +71,7 @@ test("remote connection is pinned to the dedicated deploy identity and exact SSH
   assert.doesNotMatch(workflow, /echo\s+["']?\$STAGING_DATABASE_(HOST|ROLE)/);
 });
 
-test("migration operation takes a fresh protected backup and accepts only exact 62-apply or 64-no-op migration states", () => {
+test("migration operation backs up first and validates exact 62-to-64 or 64-to-65 additive migration states", () => {
   const start = workflow.indexOf('STAGING_OPERATION=FRESH_BACKUP_RESTORE_AND_MIGRATION');
   const end = workflow.indexOf('activate-api|activate-web)', start);
   assert.ok(start >= 0 && end > start, "Fresh backup/migration operation block must exist.");
@@ -83,12 +83,18 @@ test("migration operation takes a fresh protected backup and accepts only exact 
   const migrate = block.indexOf("migrate-staging-candidate-database.mjs");
   const marker = block.indexOf("staging-migration-applied.json");
   assert.ok(backup >= 0 && verify > backup && restore > verify && evidence > restore && migrate > evidence && marker > migrate);
-  assert.match(block, /checksum-verified migration state is exactly 62 or 64/);
-  assert.match(migrationRunner, /VERIFY_ALREADY_MIGRATED/);
-  assert.match(migrationRunner, /planStagingMigration\(before\.history, before\.enumValuePresent\)/);
-  assert.match(block, /20261229100000_add_checkout_payment_attempt/);
-  assert.match(block, /20261229130000_add_bank_transfer_checkout_after_review/);
-  assert.match(block, /appliedMigrationCount: 64/);
+  assert.ok(block.includes("checksum-verified migration state is exactly 62, 64 or 65"));
+  assert.ok(migrationRunner.includes("VERIFY_ALREADY_MIGRATED"));
+  assert.ok(migrationRunner.includes("planStagingMigration("));
+  assert.ok(migrationRunner.includes("APPLY_REFUNDED_ENUM_MIGRATION"));
+  assert.ok(migrationRunner.includes("refundedStatusEnumValuePresent"));
+  assert.ok(block.includes("20261229100000_add_checkout_payment_attempt"));
+  assert.ok(block.includes("20261229130000_add_bank_transfer_checkout_after_review"));
+  assert.ok(block.includes("20270101134500_add_refunded_checkout_attempt_status"));
+  assert.ok(block.includes("migrationNames.length === 64"));
+  assert.ok(block.includes("migrationNames.length === 65"));
+  assert.ok(block.includes("appliedMigrationCount: migrationNames.length"));
+  assert.ok(block.includes("STAGING_MIGRATION_EVIDENCE=RECORDED"));
   assert.doesNotMatch(block, /prisma\s+db\s+push|migrate\s+reset|DROP\s+DATABASE|DROP\s+TYPE/i);
 });
 
@@ -119,6 +125,27 @@ test("failed Web release snapshots can be inspected through a read-only root hel
   const inspectionBody = webHelper.slice(inspectionStart, inspectionEnd);
   assert.ok(inspectionStart >= 0 && inspectionEnd > inspectionStart);
   assert.doesNotMatch(inspectionBody, /systemctl.*reload|atomic_symlink\(|atomic_write_config\(|\.unlink\(/s);
+});
+
+test("operational helper closure is copied from the workflow checkout, not assumed to exist in the Candidate release", () => {
+  for (const helper of [
+    "backup-staging-data.mjs",
+    "verify-staging-backup.mjs",
+    "restore-test-staging-database.mjs",
+    "verify-staging-restore-evidence.mjs",
+    "migrate-staging-candidate-database.mjs",
+    "staging-release-context.mjs",
+    "private-file-io.mjs",
+    "inspect-staging-database.mjs",
+  ]) {
+    assert.ok(workflow.includes(helper), "Missing workflow-pinned Staging helper: " + helper);
+  }
+  assert.ok(workflow.includes('"$target:$remote_tmp/"'));
+  assert.ok(workflow.includes('source_file=".github/scripts/$helper"'));
+  assert.ok(workflow.includes('node "$tmp/backup-staging-data.mjs"'));
+  assert.ok(workflow.includes('node "$tmp/migrate-staging-candidate-database.mjs"'));
+  assert.ok(workflow.includes('node "$tmp/verify-staging-restore-evidence.mjs"'));
+  assert.equal(workflow.includes('$release_root/.github/scripts/'), false);
 });
 
 test("API and Web activation are separate exact Staging wrappers with independently recorded rollback snapshots", () => {
