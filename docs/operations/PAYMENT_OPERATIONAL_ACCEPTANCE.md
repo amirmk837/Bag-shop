@@ -1,3 +1,130 @@
+# Current release evidence — 2027-01-01
+
+## Latest Production migration and deployment capability evidence — 2027-01-01 12:36 UTC
+
+The latest protected read-only Production capability audit [#53139332449](https://github.com/amirmk837/Bag-shop/actions/runs/53139332449) confirms exact baseline parity:
+- 57 deployed migration source files and 57 live `_prisma_migrations` rows.
+- 57 applied successfully; zero pending, DB-only, checksum mismatch, unfinished or rolled-back entries.
+- The metadata transaction was read-only and ended with a successful rollback.
+- The seven additional directories on mainline are new release work, not evidence that the current Production database is corrupt or drifted from its deployed 57-migration release.
+
+Host capability:
+- PostgreSQL client/backup/restore executables exist.
+- No dedicated protected Production backup directory exists yet; `/var/backups` is not writable by `deploy`.
+- No narrow sudo rule for Production API release switching, API restart, Nginx reload or direct PostgreSQL backup/restore was detected. Only `nginx -t` was detected among the checked deployment commands.
+- The Production cutover must remain blocked until a root-owned, narrowly allowlisted release helper and protected backup destination are installed and verified.
+
+The Production payment row is `ZARINPAL/PRODUCTION` but remains admin-disabled; the server live-payment gate is false. The persisted callback is the expected `/api/payments/callback`; the environment fallback remains `/` but does not override the present persisted row. Production has zero bank-transfer account rows. No live payment or order write has been attempted.
+
+PR [#95](https://github.com/amirmk837/Bag-shop/pull/95) is a Draft, exact-base hotfix for the missing public availability route only. Its application/test patch passed Project Checks [#53138398853](https://github.com/amirmk837/Bag-shop/actions/runs/53138398853), but this does not close the full Checkout, migration, backup, active bank-account, admin-session or live-payment gates. It has not been merged or deployed.
+
+The full operator sequence, protected backup requirements, restricted helper contract and rollback policy are maintained in [`PRODUCTION_CUTOVER_AND_ROLLBACK.md`](PRODUCTION_CUTOVER_AND_ROLLBACK.md).
+
+
+## Latest operational verification — 2027-01-01 12:16 UTC
+
+### Staging backup, restore and active release
+
+- A newer protected backup/restore rehearsal passed in [run #53136600218](https://github.com/amirmk837/Bag-shop/actions/runs/53136600218). Archive TOC entries: 335; Live upload archive: 32 files; Candidate upload archive: 30 files. The backup was restored into an isolated local PostgreSQL 16 instance, not the Staging database. Restore evidence: 33 public tables, 64 migration records, matching immutable-release migration checksums, private evidence permissions, and successful temporary restore cleanup.
+- The app database role still lacks `CREATEDB`; this was not relaxed. The dedicated restore helper used a separate isolated PostgreSQL 16 cluster, so the rehearsal passed without granting broader privileges or writing to the live Staging database.
+- Read-only host verification [#53136600202](https://github.com/amirmk837/Bag-shop/actions/runs/53136600202) confirmed the running API process and immutable release identify as `8072c59214fa1d2efdbe42ad91c24b75cdab4888`; systemd is active; Staging remains Sandbox-only; `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`; and the 64/64 migration history has matching checksums.
+- Read-only frontend inspection [#53137116659](https://github.com/amirmk837/Bag-shop/actions/runs/53137116659) confirmed the served frontend release is the same `8072c592...` revision and both root and `/index.html` return HTTP 200 with matching expected content hashes.
+
+### Production public connectivity — UNVERIFIED
+
+- The last successful functional audit [#53069827595](https://github.com/amirmk837/Bag-shop/actions/runs/53069827595) reported homepage/index HTTP 200, 46 products with positive stock, 3 active shipping methods, `/api/payments/availability` HTTP 404, and zero public card-transfer accounts.
+- A later GET-only audit from GitHub-hosted runners [#53136404608](https://github.com/amirmk837/Bag-shop/actions/runs/53136404608) timed out on all six public probes with HTTP 000 after 8 seconds. The runner connectivity diagnostic [#53136787268](https://github.com/amirmk837/Bag-shop/actions/runs/53136787268) resolved the Production hostname and completed TCP/TLS but received no HTTP first byte within 12 seconds; Cloudflare and GitHub controls returned HTTP 200.
+- A follow-up GET-only probe executed **from the Staging server itself**, [#53137436819](https://github.com/amirmk837/Bag-shop/actions/runs/53137436819), received HTTP 200 from Production homepage, Products API and Shipping API; payment availability returned HTTP 404 and card-transfer accounts returned HTTP 200. A second sanitized probe [#53137668090](https://github.com/amirmk837/Bag-shop/actions/runs/53137668090) re-confirmed the 404 and counted **zero active public card-transfer accounts** without printing bank/card details. The earlier timeouts are specific to the GitHub-runner network path; they do not indicate a general Production outage. Both checkout API blockers are currently confirmed from the Staging host.
+
+- No Production write request, deployment, migration, order creation, or payment request occurred.
+
+### Production live configuration and callback precedence — 2027-01-01 12:31 UTC
+
+The protected audit of the active Production process and its own database [#53138445472](https://github.com/amirmk837/Bag-shop/actions/runs/53138445472), repeated with callback path-only output in [#53138721751](https://github.com/amirmk837/Bag-shop/actions/runs/53138721751), confirms:
+- Environment flags: `ZARINPAL_SANDBOX=false`, `ZARINPAL_LIVE_PAYMENTS_ALLOWED=false`, `TRUST_PROXY=true`; encryption key passes the 32-byte Base64 shape check.
+- `PAYMENT_CALLBACK_URL` fallback is currently the site root (`/`), not the callback endpoint. However, the persisted `PaymentSettings.callbackUrl` is `https://persoona.ir/api/payments/callback`; Production source selects the persisted row first and falls back to the environment value only when the row is absent/empty. Since the row is present and the stored callback path is correct, the effective callback currently resolves to the expected endpoint. Correct the fallback in a future controlled configuration change to avoid a latent failure if the DB value is ever cleared.
+- Stored payment settings: `ZARINPAL`, `PRODUCTION`, admin-disabled; Merchant ID exists encrypted; callback is present.
+- Bank-transfer account table: zero total, zero active, zero inactive.
+- Production migration history: 57 total, 57 succeeded, 0 incomplete; all seven migrations listed above are absent. The read-only transaction ended with `ROLLBACK=PASS`.
+
+Mainline commit `3b3ae62b1621469ad0440f6b6fcab54accb4053f` contains the full 64 migration directories and both payment availability and checkout-attempt status routes. The focused five-commit hotfix branch based exactly on Production's deployed commit passed CI [#53138398853](https://github.com/amirmk837/Bag-shop/actions/runs/53138398853), but mainline already contains those route/controller/service additions together with the broader payment-checkout changes. A single reviewed immutable mainline release is preferable to separately shipping the partial hotfix.
+
+### Confirmed Production backend mismatch — 2027-01-01 12:23 UTC
+
+Read-only host inspection [#53137897716](https://github.com/amirmk837/Bag-shop/actions/runs/53137897716) found the active Production API process in `/var/www/persoona-release-657a7ad/back-end`, with Git HEAD `657a7ad95faf0d0cdc26d3b336db054b0a0ab277`. The Production Nginx configuration uses an active `location /api/` proxy and serves the frontend from the corresponding immutable release root.
+
+At this exact Production commit, `back-end/src/app.js` mounts `/api/payments`, but `back-end/src/routes/payment.routes.js` does **not** register GET `/availability` or the checkout-attempt status endpoint. The payment-capable Staging source at `8072c592...` registers both. This code mismatch explains why the live Production endpoint returns HTTP 404 while the payment route exists in the current candidate source.
+
+The Production release source contains 57 Prisma migration directories versus 64 in Staging. Seven are missing from the Production source tree: `20261111090000_add_product_specifications`, `20261226190000_add_admin_notifications`, `20261226203000_add_admin_notification_outbox`, `20261227030000_add_payment_idempotency`, `20261228180500_add_provider_confirmed_unpaid_audit_action`, `20261229100000_add_checkout_payment_attempt`, and `20261229130000_add_bank_transfer_checkout_after_review`. These counts describe migration files bundled in each code release, **not** migrations applied to the live Production database. The Production `_prisma_migrations` history remains to be inspected read-only before any migration plan; only additive migration deployment is acceptable.
+
+The same sanitized public probe [#53137668090](https://github.com/amirmk837/Bag-shop/actions/runs/53137668090) confirmed zero active public card-transfer accounts. The read-only process-environment check did not establish reliable values for the Production live-payment gate or database identity; those settings remain unverified rather than assumed. No secret values were printed.
+
+**Required before Production sale:** prepare and review a new immutable Production release containing the payment-capable backend/frontend; verify the live database schema against that exact release; complete a fresh Production backup and isolated restore rehearsal; configure and validate the Production bank-transfer destination account; confirm the live Zarinpal merchant/callback and server-side policy using the protected admin/runtime process; then perform only the separately approved Production cutover. Do not patch the route or Nginx directly on the active release.
+
+### Card-transfer administrative acceptance
+
+- Existing PostgreSQL integration coverage in `back-end/tests/bankTransferCheckoutAfterApproval.integration.js` exercises the no-order-before-approval invariant, receipt rejection/resubmission, duplicate approval, stock checks, and cleanup against the disposable CI database.
+- Draft PR [#94](https://github.com/amirmk837/Bag-shop/pull/94) adds browser-level mocked UI tests for admin approval/rejection and the mandatory rejection reason. Corrected head `794fec505653bc1407ad83afe713888559dbfcee` passed Project Checks [#53137338898](https://github.com/amirmk837/Bag-shop/actions/runs/53137338898) and CodeQL [#53137338886](https://github.com/amirmk837/Bag-shop/actions/runs/53137338886); all 8 browser tests passed. The tests still use mocked API responses and do not prove a live authenticated administrator session.
+- Actual receipt upload followed by authenticated admin receipt viewing, approve/reject, customer status refresh, and final order verification on the deployed Staging origin remains unproven. Keep this gate open until a real Staging admin session is available and the test is completed.
+
+
+This dated checkpoint supersedes earlier statements in this runbook wherever the earlier text says that no Sandbox provider round-trip, backup/restore rehearsal, or Staging activation has been performed. It does **not** authorize a Production deployment or live payment activation.
+
+## Verified Staging release
+
+- Main source revision under test: `8072c59214fa1d2efdbe42ad91c24b75cdab4888`.
+- The immutable Staging API and frontend were both activated from this release. API activation run: [#53065041001](https://github.com/amirmk837/Bag-shop/actions/runs/53065041001). Frontend activation after the SELinux context repair: [#53066957635](https://github.com/amirmk837/Bag-shop/actions/runs/53066957635).
+- The Staging frontend release initially failed Nginx access because its SELinux label was `var_t`; the policy expected `httpd_sys_content_t`. The exact Staging release was relabelled with `restorecon`, validated with `matchpathcon -V`, and its file hash and Unix permissions were unchanged. SELinux remained Enforcing.
+- A persistent release-preparation correction is proposed in [PR #91](https://github.com/amirmk837/Bag-shop/pull/91). It is still Draft and has not been merged; therefore the currently active Staging release has the one-time relabel repair, but future releases do not yet inherit the correction from `main`.
+- A fresh Staging backup was verified at `persoona-staging-backup-20270101T005107Z-8072c59214fa-d6275f`. The archive had 335 database TOC entries, 32 Live upload files and 30 Candidate upload files; SHA-256 checks and a PostgreSQL 16 isolated restore passed. The restored database contained 33 public tables and 64 applied migrations.
+- The latest read-only Staging migration-state check confirmed 64/64 immutable-release migrations with matching checksums. No migration was rerun; `prisma migrate reset` and `prisma db push` were not used. API process identity remained unchanged during the migration-state verification.
+
+## Sandbox provider round-trip — PASS
+
+Run [#53069264655](https://github.com/amirmk837/Bag-shop/actions/runs/53069264655) completed the following against the dedicated Staging database and the Zarinpal Sandbox host only:
+
+- Registered a synthetic Staging-only customer, saved a test delivery address, and added one in-stock product to that customer's cart.
+- Opened `https://sandbox.zarinpal.com/pg/StartPay/...`; the Sandbox page returned HTTP 200 and its title was `سند باکس`.
+- Selected the Sandbox page's explicit **پرداخت** action. The provider callback returned to the Staging result route.
+- The authenticated checkout attempt transitioned from `REQUESTED` to `PAID`. The resulting Staging order was **#19** (checkout attempt **#3**); a non-empty provider reference and `verifiedAt` were stored.
+- The customer's order history showed exactly one matching PAID order. Replaying the callback preserved the same order; replaying the same idempotency key returned that same paid order. No duplicate order or second stock decrement occurred.
+- Product stock in Staging decreased by exactly one unit and the customer's cart was empty after the paid order.
+- No Production payment request or real-money charge occurred. This is a simulated Sandbox order, not evidence of a live Production charge. It remains a test artefact in the Staging database; the Staging stock count for the tested product is therefore lower by one.
+
+## Public Staging smoke — PASS
+
+- The Staging root and `/index.html` return HTTP 200 and identical HTML.
+- The public build marker identifies revision `8072c592...`, the Staging API origin and `serverLivePaymentsAllowed=false`.
+- Products, shipping methods, Zarinpal Sandbox availability, and the public card-to-card configuration are present. At the latest public Staging check there was one in-stock product before the Sandbox success order and one active bank-transfer account.
+- Browser smoke opened the homepage and an actual product detail route, confirmed that an unauthenticated visitor to `/checkout` is redirected to `/login`, recorded zero JavaScript runtime errors, and sent no order/payment write request.
+
+## Real Production domain — current blockers
+
+Read-only public checks against `https://persoona.ir` observed:
+
+- Homepage and `/index.html`: HTTP 200.
+- Products API: 46 listed products, 46 with positive stock.
+- Active shipping-method API: 3 methods.
+- `GET /api/payments/availability`: HTTP 404 — the live API currently does not expose the payment-availability endpoint required by this release's checkout readiness flow.
+- `GET /api/bank-transfers/accounts`: successful response but zero returned public destination accounts.
+- No Production write, customer login, order creation, or payment request was performed during the audit.
+
+The Production site is reachable, but the current public API response is **not sufficient to accept a real paid order**. The payment-availability 404 is a version/API compatibility blocker; the empty card-to-card account list is a configuration blocker. The Production merchant configuration and server-side live-payment allow gate have not been enabled or verified by this Staging acceptance process.
+
+## Remaining release gates
+
+1. Diagnose and resolve the Production API version mismatch so `/api/payments/availability` is served by the intended backend release.
+2. Configure and verify the Production card-to-card destination account, private receipt storage and an authorised admin review/approval flow.
+3. Prepare a separate Production database backup and restore/recovery plan; verify schema compatibility and all additive migrations against the actual Production database before any migration.
+4. Merge the reviewed SELinux release-preparation correction only after human review and required CI. PR #91 remains Draft.
+5. Perform an explicitly approved Production application release and read-only post-deploy smoke tests. No Production deploy or migration has been run by this checkpoint.
+6. Configure the Production Zarinpal merchant/callback and test the live-payment server gate. Enabling `ZARINPAL_LIVE_PAYMENTS_ALLOWED=true` and making any real charge require a separate explicit owner approval after all preceding gates pass.
+7. Complete a real customer-facing purchase test only after Production release and payment readiness are independently verified.
+
+**Release decision: NOT READY FOR REAL SALES CHECKOUT.** Staging's full Sandbox online payment and callback/order lifecycle is verified; Production is publicly reachable but its payment availability API currently returns 404 and its public card-to-card account list is empty. No Production mutation or real charge has occurred.
+
+---
+
 # Persoona Payment & Operational Acceptance
 
 This runbook is the release gate for the payment subsystem. It distinguishes automated verification from a real provider round-trip. A green CI run is not evidence that Zarinpal accepted a live request or delivered a callback.
