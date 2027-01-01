@@ -160,7 +160,7 @@ jobs:
              env.ZARINPAL_LIVE_PAYMENTS_ALLOWED === 'false' ? 'FALSE' : 'NOT_MATCHED_OR_UNSET'));
           try {
             const url = new URL(env.DATABASE_URL);
-            const database = decodeURIComponent(url.pathname.replace(/^\\/+/, ''));
+            const database = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
             console.log('PRODUCTION_DATABASE_IDENTITY=' +
               (database === 'persoona' ? 'EXPECTED_DATABASE_PRESENT' :
                database ? 'DIFFERENT_DATABASE_NAME' : 'DATABASE_NAME_MISSING'));
@@ -177,7 +177,7 @@ jobs:
             ];
             let paymentText = '';
             try { paymentText = fs.readFileSync(paymentPath, 'utf8'); } catch {}
-            const hasAvailability = /get\\s*\\(\\s*['"]\\/availability['"]/.test(paymentText);
+            const hasAvailability = /get\s*\(\s*['"]\/availability['"]/.test(paymentText);
             console.log('PRODUCTION_SOURCE_PAYMENT_AVAILABILITY_ROUTE=' + (hasAvailability ? 'PRESENT' : 'MISSING_OR_UNKNOWN'));
             console.log('PRODUCTION_SOURCE_BANK_TRANSFER_ROUTE_FILE=' + (fs.existsSync(bankPath) ? 'PRESENT' : 'MISSING'));
             let appText = '';
