@@ -84,6 +84,18 @@ The completed CI run does not replace the remaining release rehearsals below:
 - Compatibility checks using representative legacy pending Production orders/payments on an isolated copy.
 - An operator runbook rehearsal that performs any external refund through the provider/bank first, then records the verified reference in this application. The application does not transfer or return funds.
 
+## Staging Candidate compatibility — currently blocked
+
+The existing Staging release workflows are not yet compatible with this Production-backport revision:
+
+- The current Staging `main` source inventory contains 64 migration SQL files. PR96 contains 65: the same 64-file set plus `20270101134500_add_refunded_checkout_attempt_status`.
+- The PR96 Prisma schema adds only the `REFUNDED` enum value relative to current `main`, but the current Staging migration helper is explicitly pinned to 64 migrations, 62 pre-applied plus two approved pending migrations. It will reject a 65-file PR96 release before applying anything.
+- The existing immutable-release preparation workflow is owner-only, `workflow_dispatch`-only, restricted to `main`, and bundles the current `main` commit; it does not accept the PR96 release SHA as its source input.
+- The last read-only Staging Web inspection (Actions run `53137116659`, 1 January 2027) confirmed the served frontend SHA is `8072c59214fa1d2efdbe42ad91c24b75cdab4888`. A separate prepared Candidate directory at `97a209aa54608f77349fee9dc9f2030df5871e46` was present but was not the currently served Web release. Neither SHA is the PR96 head.
+- Therefore the existing `prepare` / `migrate` / activation sequence must not be invoked with PR96's SHA. A PR96-specific, SHA-pinned Candidate preparation path and an independently reviewed 64-to-65 migration/rehearsal adapter are required first. No Candidate for PR96 has been prepared, no PR96 migration has run on Staging, and no traffic switch has occurred.
+
+The GitHub connector available in this session exposes workflow reads and logs but not a workflow-dispatch action, so I cannot start the owner-only preparation workflow through this connection. The required manual operation must retain its exact owner confirmation and remain separate from any API/Web activation.
+
 ## Current Production blockers (read-only audit)
 
 - Production database currently has 57 successful migrations with exact checksum parity to the deployed source; the new schema migrations are not applied.
