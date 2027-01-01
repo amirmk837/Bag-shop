@@ -459,11 +459,63 @@ def inspect_nginx_file_serving_policy(content: str, web_current: Path, live_dist
     }
 
 
+def inspect_nginx_main_pid_file(content: str):
+    """Read only the main-context Nginx pid directive from the first nginx -T file."""
+    parser = load_nginx_parser()
+    in_first_file = False
+    first_file_complete = False
+    depth = 0
+    values = []
+    for line in content.splitlines():
+        if line.startswith("# configuration file ") and line.endswith(":"):
+            if in_first_file:
+                first_file_complete = True
+                break
+            in_first_file = True
+            continue
+        if not in_first_file or first_file_complete:
+            continue
+        code = parser.strip_comment(line).strip()
+        if not code:
+            continue
+        if depth == 0:
+            match = re.match(r"^pid\s+(.+?)\s*;\s*$", code)
+            if match:
+                value = match.group(1).strip()
+                if len(value.split()) == 1 and value.startswith("/"):
+                    values.append(value)
+        depth += parser.brace_delta(line)
+    if len(values) > 1:
+        fail("Nginx main configuration declares multiple PID files.")
+    return values[0] if values else None
+
+
+def systemd_exec_details(value: str):
+    path_match = re.search(r"(?:^|[;{ ])path=([^;]+)", value or "")
+    argv_match = re.search(
+        r"argv\[\]=(.*?)(?:\s;\s(?:ignore_errors|start_time|stop_time|pid|code|status)=|\s*\})",
+        value or "",
+    )
+    path = path_match.group(1).strip() if path_match else None
+    argv = argv_match.group(1).strip() if argv_match else ""
+    config_match = re.search(r"(?:^|\s)-c(?:\s+|=)(\"[^\"]+\"|'[^']+'|[^\s;]+)", argv)
+    config_path = config_match.group(1).strip("\"'") if config_match else None
+    is_signal_reload = bool(re.search(r"(?:^|\s)-s\s+reload(?:\s|$)", argv))
+    is_hup = bool(re.search(r"(?:^|\s)(?:-s\s+HUP|HUP)(?:\s|$)", argv))
+    return {
+        "path": path,
+        "argv": argv,
+        "configPath": config_path,
+        "isSignalReload": is_signal_reload,
+        "isHup": is_hup,
+    }
+
+
 def inspect_nginx_runtime(paths, runner=run_command):
-    """Read bounded systemd and /proc identity data without exposing command-line secrets."""
+    """Read Nginx systemd, PID-file and process identity without changing host state."""
     output = runner(paths["systemctl"], [
         "show", "nginx.service",
-        "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp,ExecReload",
+        "--property=ActiveState,MainPID,ReloadResult,FragmentPath,ExecMainStartTimestamp,ExecReload,ExecStart,PIDFile,Type",
     ], timeout=15)
     properties = {}
     for line in output.splitlines():
@@ -471,6 +523,8 @@ def inspect_nginx_runtime(paths, runner=run_command):
         if separator:
             properties[name] = value
 
+    exec_start = systemd_exec_details(properties.get("ExecStart", ""))
+    exec_reload = systemd_exec_details(properties.get("ExecReload", ""))
     result = {
         "status": "READ",
         "activeState": properties.get("ActiveState", "UNKNOWN"),
@@ -478,18 +532,26 @@ def inspect_nginx_runtime(paths, runner=run_command):
         "reloadResult": properties.get("ReloadResult", "UNKNOWN"),
         "unitFile": properties.get("FragmentPath", "UNKNOWN"),
         "masterStartTimestamp": properties.get("ExecMainStartTimestamp", "UNKNOWN"),
+        "serviceType": properties.get("Type", "UNKNOWN"),
+        "systemdPidFile": properties.get("PIDFile") or None,
+        "execStartPath": exec_start["path"] or "UNKNOWN",
+        "execStartConfigPath": exec_start["configPath"] or "DEFAULT",
+        "execReloadPath": exec_reload["path"] or "UNKNOWN",
+        "execReloadConfigPath": exec_reload["configPath"] or "DEFAULT",
     }
-    exec_reload = properties.get("ExecReload", "")
-    reload_argv_match = re.search(r"argv\[\]=([^;]+)", exec_reload)
-    reload_path_match = re.search(r"(?:^|[;{ ])path=([^;]+)", exec_reload)
-    reload_argv = reload_argv_match.group(1).strip() if reload_argv_match else ""
-    result["execReloadPath"] = reload_path_match.group(1).strip() if reload_path_match else "UNKNOWN"
-    if re.search(r"(?:^|\s)(?:-s\s+HUP|HUP)(?:\s|$)", reload_argv):
+
+    if exec_reload["isHup"]:
         result["reloadMechanism"] = "SIGHUP"
-    elif "nginx" in reload_argv and re.search(r"(?:^|\s)-s\s+reload(?:\s|$)", reload_argv):
+    elif exec_reload["isSignalReload"]:
         result["reloadMechanism"] = "NGINX_RELOAD_SIGNAL"
     else:
         result["reloadMechanism"] = "UNKNOWN"
+
+    result["reloadAndStartConfigMatch"] = (
+        exec_start["configPath"] == exec_reload["configPath"]
+        if exec_start["path"] and exec_reload["path"] else None
+    )
+
     main_pid = properties.get("MainPID", "")
     if not re.fullmatch(r"[1-9][0-9]*", main_pid):
         result["status"] = "PARTIAL"
@@ -507,6 +569,75 @@ def inspect_nginx_runtime(paths, runner=run_command):
 
     result["masterExecutable"] = master_executable
     result["masterExecutableMatchesPinned"] = master_executable == str(paths["nginx"])
+    result["execStartMatchesMasterBinary"] = exec_start["path"] == master_executable if exec_start["path"] else None
+    result["execReloadMatchesMasterBinary"] = exec_reload["path"] == master_executable if exec_reload["path"] else None
+
+    try:
+        master_command = (master_dir / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+    except OSError:
+        master_command = ""
+    master_config_match = re.search(r"(?:^|\s)-c(?:\s+|=)(\"[^\"]+\"|'[^']+'|[^\s;]+)", master_command)
+    master_config_path = master_config_match.group(1).strip("\"'") if master_config_match else None
+    result["masterConfigPath"] = master_config_path or "DEFAULT"
+    result["masterConfigMatchesExecStart"] = (
+        master_config_path == exec_start["configPath"]
+        if exec_start["path"] else None
+    )
+    result["masterConfigMatchesExecReload"] = (
+        master_config_path == exec_reload["configPath"]
+        if exec_reload["path"] else None
+    )
+
+    try:
+        nginx_dump = runner(paths["nginx"], ["-T"], timeout=30)
+        configured_pid_file = inspect_nginx_main_pid_file(nginx_dump)
+        result["nginxConfigPidFile"] = configured_pid_file or "DEFAULT"
+    except Exception as error:
+        configured_pid_file = None
+        result["nginxConfigPidFile"] = "UNAVAILABLE"
+        result["pidFileInspectionDetail"] = type(error).__name__
+
+    systemd_pid_file = properties.get("PIDFile") or None
+    if configured_pid_file and systemd_pid_file:
+        result["nginxAndSystemdPidFileMatch"] = configured_pid_file == systemd_pid_file
+    else:
+        result["nginxAndSystemdPidFileMatch"] = None
+
+    effective_pid_file = configured_pid_file or systemd_pid_file
+    result["pidFilePath"] = effective_pid_file or "DEFAULT_OR_UNKNOWN"
+    result["pidFileValue"] = "UNAVAILABLE"
+    result["pidFileMatchesMainPid"] = None
+    if effective_pid_file:
+        pid_path = Path(effective_pid_file)
+        allowed_parent = str(pid_path.parent) in ("/run", "/var/run")
+        safe_name = bool(re.fullmatch(r"[A-Za-z0-9_.-]+", pid_path.name)) and pid_path.name not in (".", "..")
+        runtime_root = Path(paths.get("runtime_root", "/run"))
+        read_path = runtime_root / pid_path.name
+        if not pid_path.is_absolute() or not allowed_parent or not safe_name:
+            result["pidFileValue"] = "UNSAFE_PATH"
+        else:
+            try:
+                pid_stat = read_path.lstat()
+                if not stat.S_ISREG(pid_stat.st_mode) or stat.S_ISLNK(pid_stat.st_mode):
+                    result["pidFileValue"] = "UNSAFE_FILE"
+                else:
+                    pid_value = read_path.read_text(encoding="ascii").strip()
+                    if re.fullmatch(r"[1-9][0-9]{0,9}", pid_value):
+                        result["pidFileValue"] = pid_value
+                        result["pidFileMatchesMainPid"] = pid_value == main_pid
+                    else:
+                        result["pidFileValue"] = "INVALID_CONTENT"
+            except OSError as error:
+                result["pidFileValue"] = "UNAVAILABLE_" + type(error).__name__
+
+    result["reloadTargetCoherent"] = (
+        result["execReloadMatchesMasterBinary"] is True
+        and result["masterConfigMatchesExecReload"] is True
+        and result["reloadAndStartConfigMatch"] is True
+        and result["pidFileMatchesMainPid"] is True
+        and result["nginxAndSystemdPidFileMatch"] in (True, None)
+    )
+
     worker_count = 0
     worker_processes = []
     try:
@@ -540,7 +671,6 @@ def inspect_nginx_runtime(paths, runner=run_command):
     result["workerCount"] = worker_count
     result["workerProcesses"] = sorted(worker_processes, key=lambda item: int(item["pid"]))
     return result
-
 
 
 PROCESS_ENVIRONMENT_KEYS = frozenset({
